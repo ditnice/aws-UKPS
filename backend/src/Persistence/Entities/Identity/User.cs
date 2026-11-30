@@ -165,6 +165,27 @@ internal sealed partial class User
         }
     }
 
+    /// <summary>
+    /// Records a completed sign-in as the last active time for the user and for each
+    /// organisation they are authorised in.
+    /// </summary>
+    internal void RecordSignIn(DateTime dateTime)
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+
+        LastActive = dateTime;
+
+        foreach (UserOrgMembership membership in UserOrgMemberships.Where(x => x.IsAuthorised()))
+        {
+            Organisation organisation =
+                membership.Organisation
+                ?? throw new InvalidOperationException(
+                    "Cannot record the sign-in because the membership's organisation has not been loaded."
+                );
+            organisation.LastActive = dateTime;
+        }
+    }
+
     internal void UpdateDetails(string fullName, string? workTelephone, DateTime dateTime)
     {
         if (

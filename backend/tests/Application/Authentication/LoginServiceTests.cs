@@ -405,6 +405,90 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldRecordLastActive()
+    {
+        await CompleteFullLogin();
+
+        (await GetLastActive()).ShouldBe(_testTime);
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.Active, true)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive, true)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated, false)]
+    [InlineData((int)UserOrgMembershipStatus.Removed, false)]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldRecordLastActiveOnlyForAuthorisedOrganisations(
+        int membershipStatus,
+        bool shouldRecord
+    )
+    {
+        UserOrgMembership membership = new UserOrgMembershipFaker()
+            .RuleFor(x => x.Status, _ => (UserOrgMembershipStatus)membershipStatus)
+            .Generate()
+            .Update(x =>
+            {
+                x.UserId = _user.Id;
+                x.Organisation = new OrganisationFaker()
+                    .Generate()
+                    .Update(o => o.LastActive = null);
+            });
+        await AddEntity(membership, Ct);
+
+        await CompleteFullLogin();
+
+        DateTime? organisationLastActive = await _harness
+            .GetClearedContext()
+            .Organisations.Where(x => x.Id == membership.OrganisationId)
+            .Select(x => x.LastActive)
+            .SingleAsync(Ct);
+        organisationLastActive.ShouldBe(shouldRecord ? _testTime : null);
+    }
+
+    [Fact]
+    public async Task Login_WhenAChallengeIsReturned_ShouldNotRecordLastActive()
+    {
+        DateTime? before = await GetLastActive();
+
+        await AttemptLoginAndGetChallenge();
+
+        (await GetLastActive()).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotRecordLastActive()
+    {
+        DateTime? before = await GetLastActive();
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await GetLastActive()).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task RefreshAuthenticationToken_ShouldNotRecordLastActive()
+    {
+        AuthenticationCredentialsDto credentials = await CompleteFullLogin();
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastActive, (DateTime?)null), Ct);
+
+        await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
+            Ct
+        );
+
+        (await GetLastActive()).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task InitiateForgottenPasswordFlow_ShouldReturnSuccessResult()
     {
         await PerformForBothRealAndNonRealUser(
@@ -716,6 +800,13 @@ public class LoginServiceTests : DatabaseTestBase
             )
             .Select(x => x.OrganisationId)
             .ToArrayAsync(TestContext.Current.CancellationToken);
+
+    private Task<DateTime?> GetLastActive() =>
+        _harness
+            .GetClearedContext()
+            .Users.Where(x => x.Id == _user.Id)
+            .Select(x => x.LastActive)
+            .SingleAsync(Ct);
 
     private async Task<InitiateAuthenticationError.Challenge> AttemptLoginAndGetChallenge(
         LoginRequest? overrideLogin = null

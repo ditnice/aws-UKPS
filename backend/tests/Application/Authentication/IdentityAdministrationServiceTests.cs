@@ -675,6 +675,45 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifyMultiFactorAuthentication_ShouldRecordLastActiveForUserAndOrganisation()
+    {
+        var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        var result = await _harness.Service.VerifyMultiFactorAuthentication(
+            new VerifyMultiFactorAuthenticationCommand()
+            {
+                SetupToken = setupToken,
+                Code = _harness.Cognito.ValidMfaCode,
+                AuthenticationSession = session,
+            },
+            Ct
+        );
+        result.ShouldBeSuccess();
+
+        await ShouldHaveRecordedSignIn(userIdentityId);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthentication_WhenSuppliedIncorrectCode_ShouldNotRecordLastActive()
+    {
+        var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        await _harness.Service.VerifyMultiFactorAuthentication(
+            new VerifyMultiFactorAuthenticationCommand()
+            {
+                SetupToken = setupToken,
+                Code = "9999",
+                AuthenticationSession = session,
+            },
+            Ct
+        );
+
+        User user = await GetUserWithOrganisations(userIdentityId);
+        user.LastActive.ShouldBeNull();
+        user.UserOrgMemberships!.ShouldAllBe(x => x.Organisation!.LastActive != _testTime);
+    }
+
+    [Fact]
     public async Task VerifyMultiFactorAuthentication_WhenSuppliedIncorrectCode_ShouldNotSetupMfaAndReturnInvalidCodeError()
     {
         var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
@@ -793,6 +832,36 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             );
 
         result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenValidCode_ShouldRecordLastActiveForUserAndOrganisation()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommand
+                {
+                    SetupToken = setupToken,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+                },
+                Ct
+            );
+        result.ShouldBeSuccess();
+
+        await ShouldHaveRecordedSignIn(userIdentityId);
     }
 
     [Fact]
@@ -1024,6 +1093,23 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             setupResult.AuthenticationSession,
             onboardingRecord.ResultingUser!.CognitoUsername
         );
+    }
+
+    private async Task ShouldHaveRecordedSignIn(CognitoUsername userIdentityId)
+    {
+        User user = await GetUserWithOrganisations(userIdentityId);
+        user.LastActive.ShouldBe(_testTime);
+        user.UserOrgMemberships.ShouldNotBeEmpty();
+        user.UserOrgMemberships.ShouldAllBe(x => x.Organisation!.LastActive == _testTime);
+    }
+
+    private async Task<User> GetUserWithOrganisations(CognitoUsername userIdentityId)
+    {
+        return await _harness
+            .GetClearedContext()
+            .Users.Include(x => x.UserOrgMemberships)!
+                .ThenInclude(x => x.Organisation)
+            .SingleAsync(x => x.CognitoUsername == userIdentityId, Ct);
     }
 
     private async Task<UserOnboardingRecord> OnboardUserViaSelfSignUpFlow()
