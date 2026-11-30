@@ -3,7 +3,9 @@ import Image from 'next/image'
 
 import styles from './Footer.module.scss'
 import { Legal } from './Legal/Legal'
-import { partnerLogos, providerLogo } from './partnerLogos'
+import { partnerLogos, partnerRowWidth, providerLogo } from './partnerLogos'
+
+import type { CSSProperties } from 'react'
 
 export function Footer() {
   return (
@@ -23,10 +25,23 @@ export function Footer() {
           <h2 className={styles.heading} id="footer-partners">
             In association with
           </h2>
-          <ul className={styles.logoList}>
-            {partnerLogos.map(({ size, alt, ...logo }) => (
+          <ul
+            className={styles.logoList}
+            style={
+              {
+                '--logo-row-width': partnerRowWidth,
+                '--logo-count': partnerLogos.length,
+              } as CSSProperties
+            }
+          >
+            {partnerLogos.map(({ maxHeight, alt, ...logo }) => (
               <li key={logo.src}>
-                <Image {...logo} alt={alt} className={clsx(styles.logo, styles[size])} />
+                <Image
+                  {...logo}
+                  alt={alt}
+                  className={clsx(styles.logo, styles.partnerLogo)}
+                  style={{ '--logo-max-height': maxHeight } as CSSProperties}
+                />
               </li>
             ))}
           </ul>

@@ -7,6 +7,7 @@
 @use '@/styles/visibility';
 
 $mobile-logo-width: 185;
+$logo-gap: spacing.$medium;
 
 .footer {
   background: variables.$footer-background;
@@ -83,7 +84,9 @@ $mobile-logo-width: 185;
   }
 
   .partners {
+    container-type: inline-size;
     flex: 1;
+    min-width: 0;
   }
 
   .heading {
@@ -93,7 +96,7 @@ $mobile-logo-width: 185;
   .logoList {
     align-items: center;
     flex-direction: row;
-    gap: utils.rem(spacing.$medium);
+    gap: utils.rem($logo-gap);
     justify-content: space-between;
   }
 
@@ -106,16 +109,16 @@ $mobile-logo-width: 185;
     height: utils.rem(68);
   }
 
-  .small {
-    height: utils.rem(30);
-  }
-
-  .medium {
-    height: utils.rem(50);
-  }
-
-  .large {
-    height: utils.rem(72);
+  // Each logo is its full-size height when the row has room, otherwise every logo scales down by the
+  // same factor so the row always fits the space available (--logo-row-width is the full-size width).
+  .partnerLogo {
+    height: min(
+      calc(var(--logo-max-height) * #{utils.rem(1)}),
+      calc(
+        (100cqi - #{utils.rem($logo-gap)} * (var(--logo-count) - 1)) * var(--logo-max-height) /
+          var(--logo-row-width)
+      )
+    );
   }
 }
 
@@ -131,17 +134,5 @@ $mobile-logo-width: 185;
 
   .providerLogo {
     height: utils.rem(88);
-  }
-
-  .small {
-    height: utils.rem(40);
-  }
-
-  .medium {
-    height: utils.rem(62);
-  }
-
-  .large {
-    height: utils.rem(94);
   }
 }
