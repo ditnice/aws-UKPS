@@ -10,17 +10,15 @@ const legalLinks = [
 export function Legal() {
   return (
     <div className={styles.wrapper}>
-      <div className={styles.container}>
-        <nav className={styles.menu} aria-label="Legal menu">
-          <ul>
-            {legalLinks.map(({ href, label }) => (
-              <li key={href}>
-                <a href={href}>{label}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
+      <nav className={styles.menu} aria-label="Legal menu">
+        <ul>
+          {legalLinks.map(({ href, label }) => (
+            <li key={href}>
+              <a href={href}>{label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
     </div>
   )
 }

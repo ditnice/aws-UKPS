@@ -1,7 +1,9 @@
+import { useRouter } from 'next/navigation'
 import { useSyncExternalStore } from 'react'
 
 import { signOut as sendSignOutRequest } from '@/client/generated'
 import { csrfCookieName, csrfHeaderName, getCookie } from '@/lib/auth/cookies'
+import { buildSignInHref } from '@/lib/auth/routing'
 
 // csrf_token is set alongside access_token on login and is the browser-readable session signal.
 function hasSessionCookie(): boolean {
@@ -22,13 +24,13 @@ function getServerSnapshot(): boolean {
   return false
 }
 
-export function useIsLoggedIn(): boolean {
+function useIsLoggedIn(): boolean {
   return useSyncExternalStore(subscribe, hasSessionCookie, getServerSnapshot)
 }
 
 // Sign-out goes through the /backend-api proxy so the browser sends the refresh_token cookie
 // (scoped to /backend-api/auth) and receives the backend's cookie-clearing Set-Cookie headers.
-export async function signOut(): Promise<boolean> {
+async function signOut(): Promise<boolean> {
   try {
     const { error } = await sendSignOutRequest({
       credentials: 'include',
@@ -48,4 +50,17 @@ export async function signOut(): Promise<boolean> {
 
   for (const listener of sessionListeners) listener()
   return true
+}
+
+// Shared by the header button and the mobile menu item, which only differ in markup.
+export function useAccountActions() {
+  const router = useRouter()
+
+  return {
+    isLoggedIn: useIsLoggedIn(),
+    signInHref: buildSignInHref(undefined),
+    signOutAndGoHome: async () => {
+      if (await signOut()) router.push('/')
+    },
+  }
 }

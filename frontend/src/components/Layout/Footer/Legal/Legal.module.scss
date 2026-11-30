@@ -3,11 +3,9 @@
 @use '@/styles/spacing';
 @use '@/styles/layout';
 @use '@/styles/variables';
-@use '@/styles/visibility';
 @use '@/styles/media-queries';
 
 .wrapper {
-  @include visibility.hide-print;
   background: variables.$footer-legal-background;
   padding: utils.rem(spacing.$medium 0);
 
@@ -16,11 +14,9 @@
   }
 }
 
-.container {
-  @include layout.container;
-}
-
 .menu {
+  @include layout.container;
+
   ul {
     display: flex;
     flex-direction: column;
@@ -36,7 +32,6 @@
 
   a {
     color: colours.$text;
-    text-decoration-line: underline;
 
     &:visited,
     &:hover,

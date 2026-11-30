@@ -33,17 +33,12 @@
 .home {
   @include visibility.remove-appended-print-link;
   align-self: flex-start;
-  color: colours.$text;
   display: inline-block;
   margin: 0 utils.rem(layout.$container-gutter);
   padding: utils.rem(spacing.$medium 0);
 
   &:focus {
     @include focus.default-focus-style;
-  }
-
-  &:visited {
-    color: colours.$text;
   }
 }
 
@@ -77,7 +72,6 @@
   color: colours.$text;
   cursor: pointer;
   flex-shrink: 0;
-  font-family: inherit;
   font-size: 110%;
   height: utils.rem(header-settings.$control-height);
   min-width: utils.rem(75); // Stops width changing when button text changes
@@ -155,7 +149,6 @@
   padding: 0;
 
   li {
-    list-style: none;
     margin: 0;
   }
 }

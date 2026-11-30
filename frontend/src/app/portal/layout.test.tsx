@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { UserOrganisationContext } from '@/components/Layout/Header/Header'
-
 import PortalLayout, { metadata } from './layout'
+
+import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
 const { mockGetUserOrganisationContext, applicationLayoutSpy } = vi.hoisted(() => ({
   mockGetUserOrganisationContext: vi.fn(),

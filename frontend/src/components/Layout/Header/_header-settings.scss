@@ -1,7 +1,6 @@
 @use '@/styles/spacing';
 
-// Shared header control height copied from global-nav to align the logo,
-// mobile menu button and search-related controls.
+// Height of the mobile menu button, copied from global-nav.
 $control-height: spacing.$large + spacing.$small;
 
 // High base copied from global-nav after cross-application stacking conflicts;

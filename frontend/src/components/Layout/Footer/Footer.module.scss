@@ -10,33 +10,14 @@ $mobile-logo-width: 185;
 $logo-gap: spacing.$medium;
 
 .footer {
+  @include visibility.hide-print;
   background: variables.$footer-background;
-  box-sizing: border-box;
   color: variables.$footer-text;
-  contain-intrinsic-size: 100vw utils.rem(1400); /* stylelint-disable-line */
-  content-visibility: auto; /* stylelint-disable-line */
   font-family: typography.get-font-family(sans);
-  position: relative;
-  z-index: 0;
-
-  *,
-  *:before,
-  *:after {
-    box-sizing: inherit;
-  }
-
-  // Estimates of intrinsic height across breakpoints
-  @include media-queries.mq($from: md) {
-    contain-intrinsic-height: utils.rem(250);
-  }
-  @include media-queries.mq($from: lg) {
-    contain-intrinsic-height: utils.rem(280);
-  }
 }
 
 .container {
   @include layout.container;
-  @include visibility.hide-print;
   display: flex;
   flex-direction: column;
   gap: utils.rem(spacing.$large);
@@ -87,10 +68,6 @@ $logo-gap: spacing.$medium;
     container-type: inline-size;
     flex: 1;
     min-width: 0;
-  }
-
-  .heading {
-    font-size: utils.rem(18);
   }
 
   .logoList {

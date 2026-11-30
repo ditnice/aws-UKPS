@@ -1,11 +1,24 @@
 @use '@/styles/colours';
-@use '@/styles/utils';
-@use '@/styles/spacing';
+@use '@/styles/layout';
 @use '@/styles/media-queries';
-@use '../nav-shared';
+@use '@/styles/spacing';
+@use '@/styles/utils';
+@use '@/styles/variables';
+@use '../../header-settings';
 
 .menuList {
-  @extend %menu-list;
+  list-style: none;
+  margin: 0;
+
+  > li {
+    margin: 0;
+  }
+
+  @include media-queries.mq($from: md) {
+    @include layout.container;
+    display: flex;
+    gap: utils.rem(spacing.$medium);
+  }
 }
 
 // The account action lives in the header on wider screens, so it only appears in the mobile menu.
@@ -15,37 +28,64 @@
   }
 }
 
+// Qualified with 'a' and 'button' to add specificity over application link styles (NW-1253).
 a.link,
 button.link {
-  @extend %link-styling;
-  column-gap: utils.rem(spacing.$small);
+  align-items: center;
+  background: none;
+  // Navy border is invisible on the navy bar but insets the white active item on mobile.
+  border: utils.rem(spacing.$x-small) solid variables.$ukps-navy;
+  border-radius: 0;
+  color: colours.$text-inverse;
+  cursor: pointer;
+  display: flex;
+  font-size: inherit;
+  font-weight: normal;
+  height: 100%;
+  line-height: 1.25;
+  margin-bottom: 0;
   padding: utils.rem(spacing.$small);
+  position: relative;
+  text-decoration: none;
+  width: 100%;
 
   &:visited {
     color: colours.$text-inverse;
   }
 
-  &[aria-current='true'],
-  &[aria-current='page'] {
-    color: colours.$text;
+  &:focus {
+    color: colours.$text-inverse;
+    outline: utils.rem(spacing.$x-small) solid colours.$focus-inverse;
+    outline-offset: utils.rem(-(spacing.$small));
+    z-index: header-settings.$z-index-nav-focus;
   }
 
-  // reduce chevron size on smaller viewport to prevent back-to-top floating issue when site is wider than content
-  svg {
-    max-height: 0.8rem;
-    max-width: 0.8rem;
+  &:active,
+  &:hover {
+    background: variables.$ukps-navy-hover;
+    color: colours.$text-inverse;
+    text-decoration-line: underline;
+    // Overrides the global NDS 3px link-hover underline to match the header design.
+    // ^^ check with Michael
+    text-decoration-thickness: 1px;
+  }
+
+  &[aria-current='page'] {
+    background: colours.$fill-white-background;
+    color: colours.$text;
+    text-decoration-line: none;
+
+    &:focus {
+      outline-color: colours.$focus;
+    }
   }
 
   @include media-queries.mq($from: md) {
-    padding: utils.rem(spacing.$medium + spacing.$small) utils.rem(spacing.$medium + spacing.$small);
+    border-width: 0;
+    padding: utils.rem(spacing.$medium + spacing.$small);
   }
 
   @include media-queries.mq($from: lg) {
     padding: utils.rem(spacing.$large) utils.rem(spacing.$large - spacing.$x-small);
-
-    svg {
-      max-height: 1rem;
-      max-width: 1rem;
-    }
   }
 }

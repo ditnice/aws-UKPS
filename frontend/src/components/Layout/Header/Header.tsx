@@ -4,20 +4,11 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState, type ReactElement } from 'react'
 
-import { UserRole } from '@/client/generated'
-
 import { Account } from './Account/Account'
 import styles from './Header.module.scss'
 import { Nav } from './Nav/Nav'
 import { NavLinkItem } from './Nav/NavLinks/NavLinks'
 import { SkipLink } from './SkipLink/SkipLink'
-
-export type UserOrganisationContext = {
-  organisationId: number
-  organisationName: string
-  hasMultipleOrganisations: boolean
-  userRole: UserRole
-}
 
 export type HeaderProps = {
   skipLinkId: string
