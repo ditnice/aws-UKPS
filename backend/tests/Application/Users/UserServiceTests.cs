@@ -65,6 +65,25 @@ public class UserServiceTests : DatabaseTestBase
 
     private static readonly TimeSpan _pendingEmailTimeout = TimeSpan.FromMinutes(30);
 
+    // Mirrors the labels shown by the frontend (userLabels.ts), which Role and Status sort by.
+    private static readonly Dictionary<UserRole, string> _roleLabels = new()
+    {
+        [UserRole.Champion] = "Champion user",
+        [UserRole.Standard] = "Standard user",
+        [UserRole.Super] = "Super user",
+    };
+
+    private static readonly Dictionary<UserOrgStatus, string> _statusLabels = new()
+    {
+        [UserOrgStatus.Active] = "Active",
+        [UserOrgStatus.AwaitingSetup] = "Pending",
+        [UserOrgStatus.Deactivated] = "Deactivated",
+        [UserOrgStatus.Inactive] = "Inactive",
+        [UserOrgStatus.Rejected] = "Rejected",
+        [UserOrgStatus.RequestedAccess] = "Requested",
+        [UserOrgStatus.Removed] = "Removed",
+    };
+
     private readonly GetUsersQueryDto _getAllUserQuery = new GetUsersQueryDto() { PageSize = 1000 };
     private readonly Faker _faker = new Faker();
     private readonly IReadOnlyCollection<UserRegistrationRequest> _userRegistrationRequests;
@@ -484,8 +503,8 @@ public class UserServiceTests : DatabaseTestBase
         {
             { GetUsersQuerySortValue.LastActive, x => x.LastActive },
             { GetUsersQuerySortValue.Email, x => x.EmailAddress },
-            { GetUsersQuerySortValue.Role, x => x.Role },
-            { GetUsersQuerySortValue.Status, x => x.Status },
+            { GetUsersQuerySortValue.Role, x => _roleLabels[x.Role] },
+            { GetUsersQuerySortValue.Status, x => _statusLabels[x.Status] },
         };
 
         foreach (var sortableValue in Enum.GetValues<GetUsersQuerySortValue>())
@@ -494,7 +513,7 @@ public class UserServiceTests : DatabaseTestBase
                 ? g
                 : throw new InvalidOperationException($"No getter defined for {sortableValue}");
 
-            var baseQuery = new GetUsersQueryDto() { SortBy = sortableValue };
+            var baseQuery = _getAllUserQuery with { SortBy = sortableValue };
 
             GetUsersResult resultAsc = await Service.GetUsers(
                 baseQuery with
