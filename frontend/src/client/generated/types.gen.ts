@@ -13,7 +13,8 @@ export const AuthenticationFailCode = {
     MEMBERSHIP_NOT_IN_VALID_STATE: 'MembershipNotInValidState',
     ORGANISATION_NOT_ACTIVE: 'OrganisationNotActive',
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
-    PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification'
+    PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
+    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -163,6 +164,66 @@ export type CreateRecordDto = {
      * user goes next to the record's task list.
      */
     canEditContent: boolean;
+};
+
+/**
+ * Represents the information for the currently authenticated user, including
+ * their multi-factor authentication (MFA) settings.
+ */
+export type CurrentUserInformationDto = {
+    /**
+     * Gets the MFA method in use for the current user.
+     */
+    mfaMethod: string;
+    /**
+     * Gets the obfuscated phone number used for SMS MFA, if applicable.
+     */
+    mfaPhoneNumber: string;
+    /**
+     * Gets whether the user can select more than one organisation.
+     */
+    hasMultipleOrganisations: boolean;
+    /**
+     * Gets the unique identifier of the user.
+     */
+    userId: number;
+    /**
+     * Gets the full name of the user.
+     */
+    fullName: string;
+    /**
+     * Gets the user's work telephone number.
+     */
+    workTelephone: string;
+    /**
+     * Gets the user's email address.
+     */
+    workEmail: string;
+    /**
+     * Gets the unique identifier of the user's organisation membership.
+     */
+    organisationMembershipId: number;
+    /**
+     * Gets the unique identifier of the user's organisation.
+     */
+    organisationId: number;
+    /**
+     * Gets the name of the user's organisation.
+     */
+    organisationName: string;
+    /**
+     * Gets the role assigned to the user within the organisation.
+     */
+    userRole: UserRole;
+    /**
+     * Gets the user's membership status within the organisation.
+     */
+    status: UserOrgStatus;
+    /**
+     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     */
+    allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    pendingWorkEmail?: null | PendingWorkEmailChangeDto;
 };
 
 /**
@@ -1166,6 +1227,15 @@ export type RecordTaskListDto = {
      */
     recordTitle: null | string;
     /**
+     * The record's type; needed to link to the record's discard page.
+     */
+    recordType: RecordType;
+    /**
+     * Whether the caller may discard the record: it has never been submitted and their role
+     * allows it.
+     */
+    canDiscard: boolean;
+    /**
      * Sections and their ordered tasks.
      */
     sections: Array<RecordTaskListSectionDto>;
@@ -1541,7 +1611,11 @@ export type SubmitRecordCommand = {
     revisionHash: string;
 };
 
-export const UkpsChallengeType = { MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'MultiFactorAuthenticationRequired', MULTI_FACTOR_AUTHENTICATION_SETUP_REQUIRED: 'MultiFactorAuthenticationSetupRequired' } as const;
+export const UkpsChallengeType = {
+    MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'MultiFactorAuthenticationRequired',
+    MULTI_FACTOR_AUTHENTICATION_SETUP_REQUIRED: 'MultiFactorAuthenticationSetupRequired',
+    SMS_MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'SmsMultiFactorAuthenticationRequired'
+} as const;
 
 export type UkpsChallengeType = typeof UkpsChallengeType[keyof typeof UkpsChallengeType];
 
@@ -1694,22 +1768,10 @@ export type UserInformationDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets whether the user can select more than one organisation. Only set for the current user.
-     */
-    hasMultipleOrganisations: boolean;
-    /**
      * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the obfuscated phone number used for SMS MFA, if applicable.
-     */
-    mfaPhoneNumber: string;
 };
 
 /**
@@ -3418,6 +3480,10 @@ export type GetRecordTaskListErrors = {
      */
     401: AuthenticationProblemDetails;
     /**
+     * The caller can read the record but not edit it.
+     */
+    403: ProblemDetails;
+    /**
      * The record is not found or is not accessible to the caller.
      */
     404: ProblemDetails;
@@ -3462,7 +3528,7 @@ export type GetUsersMeResponses = {
     /**
      * Returns the information for the currently authenticated user.
      */
-    200: UserInformationDto;
+    200: CurrentUserInformationDto;
 };
 
 export type GetUsersMeResponse = GetUsersMeResponses[keyof GetUsersMeResponses];
@@ -3801,6 +3867,10 @@ export type VerifyPendingEmailAddressErrors = {
      * The user has no pending email address, or the pending email address has already been verified.
      */
     409: AuthenticationProblemDetails;
+    /**
+     * The pending email address has expired and can no longer be verified.
+     */
+    410: ProblemDetails;
 };
 
 export type VerifyPendingEmailAddressError = VerifyPendingEmailAddressErrors[keyof VerifyPendingEmailAddressErrors];

@@ -23,7 +23,7 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   return (
     <html className={`${inter.variable} ${lora.variable}`} lang="en">
       <body>
-        <ApplicationLayout links={links} headerExtension={headerExtension}>
+        <ApplicationLayout links={links} headerExtension={headerExtension} showFooterLogos={false}>
           {children}
         </ApplicationLayout>
       </body>

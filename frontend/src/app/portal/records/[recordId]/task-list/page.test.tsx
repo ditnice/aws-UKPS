@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getRecordTaskList } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { navigationState } from '@/test-utils/nextNavigation'
 
 import RecordTaskListPage from './page'
 
@@ -20,7 +21,8 @@ vi.mock('@/client/server-api', () => ({
   createServerApiClient: vi.fn(),
 }))
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => ({
+  ...(await import('@/test-utils/nextNavigation')),
   notFound: mocks.notFound,
 }))
 
@@ -35,6 +37,8 @@ const taskList = {
     displayStatus: 'Draft',
     companyCode: 'GC123',
     recordTitle: 'COVID-19, 18+ who do not require supplemental oxygen',
+    recordType: 'Medicine',
+    canDiscard: false,
     sections: [
       {
         id: 'indication-and-development',
@@ -88,7 +92,15 @@ const mandatoryTasksCompleteTaskList = {
   },
 } satisfies GetRecordTaskListResult
 
+// The same list for a draft the user may discard.
+const discardableTaskList = {
+  ...taskList,
+  data: { ...taskList.data, canDiscard: true },
+} satisfies GetRecordTaskListResult
+
 const renderPage = async (recordId = '42', action?: string) => {
+  // The alert is shown once, only when the URL carries the banner parameter
+  navigationState.searchParams = new URLSearchParams(action ? { action } : {})
   const page = await RecordTaskListPage({
     params: Promise.resolve({ recordId }),
     searchParams: Promise.resolve({ action }),
@@ -242,6 +254,23 @@ describe('RecordTaskListPage', () => {
     )
   })
 
+  it('links to the discard page when the record can be discarded', async () => {
+    vi.mocked(getRecordTaskList).mockResolvedValue(discardableTaskList)
+
+    await renderPage()
+
+    expect(screen.getByRole('link', { name: 'Discard record' })).toHaveAttribute(
+      'href',
+      '/portal/organisations/7/records/42/discard?recordType=Medicine&returnTo=task-list',
+    )
+  })
+
+  it('does not offer discard when the record cannot be discarded', async () => {
+    await renderPage()
+
+    expect(screen.queryByRole('link', { name: 'Discard record' })).not.toBeInTheDocument()
+  })
+
   it('shows the draft saved alert when the draft-saved action is set', async () => {
     await renderPage('42', 'draft-saved')
 
@@ -282,6 +311,23 @@ describe('RecordTaskListPage', () => {
     } as never)
 
     await expect(renderPage()).rejects.toThrow('NEXT_NOT_FOUND')
+  })
+
+  it('says the record cannot be edited, without the task list, when the API returns 403', async () => {
+    vi.mocked(getRecordTaskList).mockResolvedValue({
+      data: undefined,
+      error: { detail: 'You are not authorised to edit this record.' },
+      response: { status: 403 },
+    } as never)
+
+    await renderPage()
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: "You can't edit this record" }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('You are not authorised to edit this record.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/portal')
+    expect(screen.queryByRole('link', { name: 'Return to my records' })).not.toBeInTheDocument()
   })
 
   it('shows an error when the task list cannot be loaded', async () => {

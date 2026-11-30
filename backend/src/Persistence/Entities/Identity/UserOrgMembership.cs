@@ -54,6 +54,18 @@ internal sealed class UserOrgMembership
     internal bool IsAuthorised() => EnabledStatuses.Contains(Status);
 
     /// <summary>
+    /// Records activity on the membership: an inactive membership becomes active again. Any
+    /// other status is left unchanged.
+    /// </summary>
+    internal void RecordActivity()
+    {
+        if (Status == UserOrgMembershipStatus.Inactive)
+        {
+            _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.MarkedAsActive);
+        }
+    }
+
+    /// <summary>
     /// Whether the user can select the organisation as their current organisation: the membership
     /// must be authorised or deactivated and the organisation itself must be active. Deactivated
     /// memberships are selectable so the user can reach the deactivated page for that organisation.

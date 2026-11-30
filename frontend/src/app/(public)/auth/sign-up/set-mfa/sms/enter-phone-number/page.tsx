@@ -133,7 +133,7 @@ export default function EnterPhoneNumber() {
       <p>
         Text messages will be sent to this phone to verify your identity when you sign in. We will
         send a security code to this number to set up your authentication method. This is a normal
-        part of keeping you account secure.
+        part of keeping your account secure.
       </p>
       <form
         method="post"

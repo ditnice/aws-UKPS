@@ -18,6 +18,7 @@ import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
+import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
 
 const signInSchema = z.object({
@@ -64,17 +65,24 @@ export function SignInForm({ returnTo }: SignInFormProps) {
         return
       }
 
-      if (result.error?.code === 'PendingEmailRequiredVerification') {
+      if (
+        result.error?.code === 'PendingEmailRequiredVerification' ||
+        result.error?.code === 'PendingEmailExpired'
+      ) {
         formApi.setErrorMap({
           onSubmit: {
-            form: 'PendingEmailRequiredVerification',
+            form: result.error.code,
             fields: {},
           },
         })
         return
       }
 
-      if (result.error.challengeType === 'MultiFactorAuthenticationRequired') {
+      const { challengeType } = result.error
+      if (
+        challengeType === 'MultiFactorAuthenticationRequired' ||
+        challengeType === 'SmsMultiFactorAuthenticationRequired'
+      ) {
         const { authenticationSession } = result.error
 
         if (!authenticationSession) {
@@ -87,7 +95,11 @@ export function SignInForm({ returnTo }: SignInFormProps) {
         })
         if (returnTo) params.set('returnTo', returnTo)
 
-        router.push(`/auth/sign-in/mfa?${params.toString()}`)
+        const mfaPath =
+          challengeType === 'SmsMultiFactorAuthenticationRequired'
+            ? '/auth/sign-in/mfa/sms'
+            : '/auth/sign-in/mfa'
+        router.push(`${mfaPath}?${params.toString()}`)
         return
       }
 
@@ -130,6 +142,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
             if (!formError) return null
             if (formError === 'PendingEmailRequiredVerification')
               return <EmailVerificationRequiredAlert />
+            if (formError === 'PendingEmailExpired') return <PendingEmailExpiredAlert />
             return <ErrorState>{formError}</ErrorState>
           }}
         </form.Subscribe>

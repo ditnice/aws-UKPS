@@ -15,6 +15,7 @@ import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
+import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
 
 import styles from './SignInMfaForm.module.scss'
 
@@ -41,8 +42,14 @@ type SignInFormProps = {
   returnTo?: string
   username: string
   session: string
+  method?: 'authenticator' | 'sms'
 }
-export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) {
+export function SignInMfaForm({
+  username,
+  returnTo,
+  session,
+  method = 'authenticator',
+}: SignInFormProps) {
   // The authentication session is single-use, so once it has been accepted the form stays disabled
   // while the full page load to the portal is in progress.
   const [succeeded, setSucceeded] = useState(false)
@@ -73,10 +80,13 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
         navigateOnSuccessfulAuth(returnTo)
         return
       }
-      if (response.error?.code === 'PendingEmailRequiredVerification') {
+      if (
+        response.error?.code === 'PendingEmailRequiredVerification' ||
+        response.error?.code === 'PendingEmailExpired'
+      ) {
         formApi.setErrorMap({
           onSubmit: {
-            form: 'PendingEmailRequiredVerification',
+            form: response.error.code,
             fields: {},
           },
         })
@@ -111,6 +121,7 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
           if (!formError) return null
           if (formError === 'PendingEmailRequiredVerification')
             return <EmailVerificationRequiredAlert />
+          if (formError === 'PendingEmailExpired') return <PendingEmailExpiredAlert />
           return <ErrorState>{formError}</ErrorState>
         }}
       </form.Subscribe>
@@ -143,9 +154,12 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
         Continue
       </Button>
 
-      {/* TODO 620 - link this up when the page is created */}
       <p className={styles.helpLink}>
-        <Link href="/">I do not have access to my authenticator</Link>
+        <Link href="/auth/account-recovery">
+          {method === 'sms'
+            ? 'I do not have access to my phone'
+            : 'I do not have access to my authenticator'}
+        </Link>
       </p>
     </form>
   )

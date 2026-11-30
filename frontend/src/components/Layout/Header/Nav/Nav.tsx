@@ -10,19 +10,10 @@ export type NavProps = {
 
 export function Nav({ isExpanded, links }: NavProps) {
   return (
-    <>
-      <div
-        id="header-menu"
-        className={clsx(styles.wrapper, {
-          [styles.wrapperExpanded]: isExpanded,
-        })}
-      >
-        <nav className={styles.nav} aria-label="primary navigation">
-          <div className={styles.menuWrapper}>
-            <NavLinks links={links} />
-          </div>
-        </nav>
-      </div>
-    </>
+    <div id="header-menu" className={clsx(styles.wrapper, isExpanded && styles.wrapperExpanded)}>
+      <nav className={styles.nav} aria-label="primary navigation">
+        <NavLinks links={links} />
+      </nav>
+    </div>
   )
 }

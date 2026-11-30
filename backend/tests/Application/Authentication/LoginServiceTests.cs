@@ -99,6 +99,27 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Login_WhenUserUsesSms_ShouldRespondWithAnSmsMfaChallenge()
+    {
+        await _harness.Cognito.Mock.AdminUpdateUserAttributesAsync(
+            new AdminUpdateUserAttributesRequest
+            {
+                UserPoolId = "eu-west-2_test123",
+                Username = _harness.Cognito.TestUser.Username,
+                UserAttributes =
+                [
+                    new AttributeType { Name = "phone_number", Value = "+447700900123" },
+                ],
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeAndSessionAreCorrect_ShouldReturnSuccessfulLogin()
     {
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
@@ -166,11 +187,7 @@ public class LoginServiceTests : DatabaseTestBase
         var newEmail = "pending@email.com";
         var context = _harness.GetClearedContext();
         var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(
-            newEmail,
-            "verification-code",
-            new DateTime(2022, 2, 11, 12, 12, 0, DateTimeKind.Utc)
-        );
+        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
         await context.SaveChangesAsync(Ct);
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
@@ -189,6 +206,41 @@ public class LoginServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.VerificationRequired>();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessfulLoginAndPendingEmailHasTimedOut_ShouldReturnPendingEmailExpiredError()
+    {
+        _userServiceMock
+            .UpdateEmailToCompletePendingEmailChange(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Result<UpdateEmailToCompletePendingEmailError>.Err(
+                    new UpdateEmailToCompletePendingEmailError.PendingEmailExpired()
+                )
+            );
+
+        var newEmail = "pending@email.com";
+        var context = _harness.GetClearedContext();
+        var user = await context.Users.FindAsync([_user.Id], Ct);
+        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
+        await context.SaveChangesAsync(Ct);
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Username = newEmail,
+            }
+        );
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                Username = newEmail,
+                AuthenticationSession = challenge.AuthenticationSession,
+            },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.PendingEmailExpired>();
     }
 
     [Fact]
@@ -350,6 +402,119 @@ public class LoginServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
         (await GetSelectedOrganisationIds()).ShouldBe([memberships[1].OrganisationId]);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldRecordLastActive()
+    {
+        await CompleteFullLogin();
+
+        (await GetLastActive()).ShouldBe(_testTime);
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.Active, true)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive, true)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated, false)]
+    [InlineData((int)UserOrgMembershipStatus.Removed, false)]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldRecordLastActiveOnlyForAuthorisedOrganisations(
+        int membershipStatus,
+        bool shouldRecord
+    )
+    {
+        UserOrgMembership membership = await AddMembershipWithStatus(
+            (UserOrgMembershipStatus)membershipStatus
+        );
+
+        await CompleteFullLogin();
+
+        DateTime? organisationLastActive = await _harness
+            .GetClearedContext()
+            .Organisations.Where(x => x.Id == membership.OrganisationId)
+            .Select(x => x.LastActive)
+            .SingleAsync(Ct);
+        organisationLastActive.ShouldBe(shouldRecord ? _testTime : null);
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.Active, (int)UserOrgMembershipStatus.Active)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive, (int)UserOrgMembershipStatus.Active)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated, (int)UserOrgMembershipStatus.Deactivated)]
+    [InlineData((int)UserOrgMembershipStatus.Removed, (int)UserOrgMembershipStatus.Removed)]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldMarkInactiveMembershipsAsActive(
+        int membershipStatus,
+        int expectedStatus
+    )
+    {
+        UserOrgMembership membership = await AddMembershipWithStatus(
+            (UserOrgMembershipStatus)membershipStatus
+        );
+
+        await CompleteFullLogin();
+
+        (await GetMembershipStatus(membership)).ShouldBe((UserOrgMembershipStatus)expectedStatus);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotMarkInactiveMembershipsAsActive()
+    {
+        UserOrgMembership membership = await AddMembershipWithStatus(
+            UserOrgMembershipStatus.Inactive
+        );
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await GetMembershipStatus(membership)).ShouldBe(UserOrgMembershipStatus.Inactive);
+    }
+
+    [Fact]
+    public async Task Login_WhenAChallengeIsReturned_ShouldNotRecordLastActive()
+    {
+        DateTime? before = await GetLastActive();
+
+        await AttemptLoginAndGetChallenge();
+
+        (await GetLastActive()).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotRecordLastActive()
+    {
+        DateTime? before = await GetLastActive();
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await GetLastActive()).ShouldBe(before);
+    }
+
+    [Fact]
+    public async Task RefreshAuthenticationToken_ShouldNotRecordLastActive()
+    {
+        AuthenticationCredentialsDto credentials = await CompleteFullLogin();
+        await ClearLastActive();
+
+        await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
+            Ct
+        );
+
+        (await GetLastActive()).ShouldBeNull();
     }
 
     [Fact]
@@ -664,6 +829,42 @@ public class LoginServiceTests : DatabaseTestBase
             )
             .Select(x => x.OrganisationId)
             .ToArrayAsync(TestContext.Current.CancellationToken);
+
+    private async Task ClearLastActive()
+    {
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastActive, (DateTime?)null), Ct);
+    }
+
+    private async Task<UserOrgMembership> AddMembershipWithStatus(UserOrgMembershipStatus status)
+    {
+        UserOrgMembership membership = new UserOrgMembershipFaker()
+            .RuleFor(x => x.Status, _ => status)
+            .Generate()
+            .Update(x =>
+            {
+                x.UserId = _user.Id;
+                x.Organisation = new OrganisationFaker()
+                    .Generate()
+                    .Update(o => o.LastActive = null);
+            });
+        return await AddEntity(membership, Ct);
+    }
+
+    private Task<UserOrgMembershipStatus> GetMembershipStatus(UserOrgMembership membership) =>
+        _harness
+            .GetClearedContext()
+            .UserOrgMemberships.Where(x => x.Id == membership.Id)
+            .Select(x => x.Status)
+            .SingleAsync(Ct);
+
+    private Task<DateTime?> GetLastActive() =>
+        _harness
+            .GetClearedContext()
+            .Users.Where(x => x.Id == _user.Id)
+            .Select(x => x.LastActive)
+            .SingleAsync(Ct);
 
     private async Task<InitiateAuthenticationError.Challenge> AttemptLoginAndGetChallenge(
         LoginRequest? overrideLogin = null
