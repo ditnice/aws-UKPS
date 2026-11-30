@@ -82,6 +82,12 @@ describe('QaWorklistPage', () => {
     expect(screen.getByText(/pending quality assurance review/)).toBeVisible()
   })
 
+  it('shows the introduction in the design system lead style', async () => {
+    await renderPage()
+
+    expect(screen.getByText(/pending quality assurance review/)).toHaveClass('lead')
+  })
+
   it('shows the filters, results summary and table to a super user', async () => {
     await renderPage()
 

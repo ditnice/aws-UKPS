@@ -2850,8 +2850,7 @@ export type GetQaWorklistData = {
     path?: never;
     query?: {
         /**
-         * Gets or initialises the multi-field search term, matched against the record title, company
-         * code and record ID.
+         * Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.
          */
         Search?: string;
         /**

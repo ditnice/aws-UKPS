@@ -2394,7 +2394,7 @@
           {
             "name": "Search",
             "in": "query",
-            "description": "Gets or initialises the multi-field search term, matched against the record title, company\ncode and record ID.",
+            "description": "Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.",
             "schema": {
               "type": "string"
             }

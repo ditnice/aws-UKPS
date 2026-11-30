@@ -36,10 +36,12 @@ const QaWorklistPage = async ({ searchParams }: QaWorklistPageProps) => {
 
   return (
     <>
-      <PageHeader
-        heading="Quality assurance worklist"
-        lead="Search and filter records pending quality assurance review. The table is automatically sorted to show new records first."
-      />
+      <PageHeader heading="Quality assurance worklist" />
+      <p className="lead">
+        Search and filter records pending quality assurance review. The table is automatically
+        sorted to show new records first.
+      </p>
+
       <TableAndFiltersGrid
         title="Search and filter records for review"
         filters={<WorklistFilters query={query} />}

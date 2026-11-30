@@ -9,8 +9,7 @@ namespace UKPS.Api.Application.Records.Dtos;
 public sealed record GetQaWorklistQueryDto
 {
     /// <summary>
-    /// Gets or initialises the multi-field search term, matched against the record title, company
-    /// code and record ID.
+    /// Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.
     /// </summary>
     public string? Search { get; init; }
 

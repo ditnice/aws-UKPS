@@ -287,13 +287,15 @@ public class QaWorklistServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task GetQaWorklist_WhenSearchingByRecordTitle_ShouldReturnOnlyMatchingRecords()
+    public async Task GetQaWorklist_WhenSearchingByOrganisation_ShouldReturnOnlyMatchingRecords()
     {
-        Record match = await AddQaRecord(title: "Nirmatrelvir for COVID-19");
-        await AddQaRecord(title: "Certolizumab for arthritis");
+        Organisation alpha = await AddOrganisation("Alpha Pharma");
+        Organisation beta = await AddOrganisation("Beta Pharma");
+        Record match = await AddQaRecord(organisation: alpha);
+        await AddQaRecord(organisation: beta);
 
         var result = await Service.GetQaWorklist(
-            new GetQaWorklistQueryDto { Search = "nirmatrelvir" },
+            new GetQaWorklistQueryDto { Search = "alpha" },
             TestContext.Current.CancellationToken
         );
 
@@ -303,13 +305,14 @@ public class QaWorklistServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task GetQaWorklist_WhenSearchingByCompanyCode_ShouldReturnOnlyMatchingRecords()
+    public async Task GetQaWorklist_WhenSearchingByAGenericName_ShouldMatchAnyOfTheRecordsNames()
     {
-        Record match = await AddQaRecord(companyCode: "ZEE-7731");
-        await AddQaRecord(companyCode: "INF-2210");
+        // The search is for the second name, which is not the one the record sorts by.
+        Record match = await AddQaRecord(genericNames: ["Nirmatrelvir", "Ritonavir"]);
+        await AddQaRecord(genericNames: ["Certolizumab"]);
 
         var result = await Service.GetQaWorklist(
-            new GetQaWorklistQueryDto { Search = "zee-77" },
+            new GetQaWorklistQueryDto { Search = "ritonavir" },
             TestContext.Current.CancellationToken
         );
 
@@ -336,7 +339,7 @@ public class QaWorklistServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetQaWorklist_WhenNothingMatchesTheSearch_ShouldReturnNoRecords()
     {
-        await AddQaRecord(title: "Nirmatrelvir for COVID-19", companyCode: "ZEE-7731");
+        await AddQaRecord(genericNames: ["Nirmatrelvir", "Ritonavir"]);
 
         var result = await Service.GetQaWorklist(
             new GetQaWorklistQueryDto { Search = "no-such-record" },
@@ -441,8 +444,6 @@ public class QaWorklistServiceTests : DatabaseTestBase
         RecordType recordType = RecordType.Medicine,
         RecordStatus recordStatus = RecordStatus.Unpublished,
         WorkflowStatus workflowStatus = WorkflowStatus.QAReview,
-        string? title = null,
-        string? companyCode = null,
         string[]? genericNames = null,
         DateTime? submittedToQaAt = null
     )
@@ -471,8 +472,6 @@ public class QaWorklistServiceTests : DatabaseTestBase
             recordType,
             revision.Id
         ).Generate();
-        details.RecordTitle = title ?? details.RecordTitle;
-        details.CompanyCode = companyCode ?? details.CompanyCode;
         details.NamesAndIdentifiers =
         [
             .. (genericNames ?? ["Generic name"]).Select(

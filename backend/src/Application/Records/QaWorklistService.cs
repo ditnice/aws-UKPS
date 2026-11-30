@@ -72,8 +72,6 @@ internal sealed class QaWorklistService(
     {
         public int Id { get; init; }
         public required string OrganisationName { get; init; }
-        public string? Title { get; init; } // search only
-        public required string CompanyCode { get; init; } // search only
         public int RecordProductDetailId { get; init; }
         public QaRecordType QaRecordType { get; init; }
         public DateTime SubmittedToQaAt { get; init; }
@@ -95,8 +93,6 @@ internal sealed class QaWorklistService(
             {
                 Id = y.x.Record.Id,
                 OrganisationName = y.x.Record.Organisation!.OrganisationName,
-                Title = y.d.RecordTitle,
-                CompanyCode = y.d.CompanyCode,
                 RecordProductDetailId = y.d.Id,
                 QaRecordType =
                     y.x.Record.RecordStatus == RecordStatus.Published
@@ -152,7 +148,7 @@ internal sealed class QaWorklistService(
         };
     }
 
-    private static IQueryable<WorklistRow> ApplyFilters(
+    private IQueryable<WorklistRow> ApplyFilters(
         IQueryable<WorklistRow> rows,
         GetQaWorklistQueryDto query
     )
@@ -169,8 +165,12 @@ internal sealed class QaWorklistService(
             string pattern = $"%{Helpers.EscapeLikePattern(search.Trim())}%";
 
             rows = rows.Where(r =>
-                (r.Title != null && EF.Functions.ILike(r.Title, pattern, "\\"))
-                || EF.Functions.ILike(r.CompanyCode, pattern, "\\")
+                EF.Functions.ILike(r.OrganisationName, pattern, "\\")
+                || dbContext.RecordNamesAndIdentifiers.Any(n =>
+                    n.RecordProductDetailId == r.RecordProductDetailId
+                    && n.NameType == NameAndIdentifierType.GenericName
+                    && EF.Functions.ILike(n.Name, pattern, "\\")
+                )
 #pragma warning disable CA1305, MA0011 // Translated to SQL, so locale does not apply
                 || EF.Functions.ILike(r.Id.ToString(), pattern, "\\")
 #pragma warning restore CA1305, MA0011

@@ -54,7 +54,7 @@ const WorklistFilters = ({ query }: WorklistFiltersProps) => {
         label="Search records"
         name="search"
         buttonLabel="Search"
-        hint="Search by record title, company code or record ID."
+        hint="Search by record ID, organisation, or generic names."
         inputProps={{
           placeholder: 'Enter record identifier',
           defaultValue: query.search ?? '',

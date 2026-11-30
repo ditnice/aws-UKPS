@@ -94,6 +94,7 @@ describe('PortalLayout', () => {
 
     const { links } = applicationLayoutSpy.mock.calls[0][0]
     expect(links.map((l: { href: string }) => l.href)).toEqual([
+      '/portal/worklist',
       `/portal/organisations/${defaultOrganisationId}/records`,
       `/portal/organisations/${defaultOrganisationId}`,
       '/portal/user/me',
