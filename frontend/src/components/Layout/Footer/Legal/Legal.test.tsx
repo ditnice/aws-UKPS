@@ -6,7 +6,7 @@ import { Legal } from './Legal'
 const legalLinks = [
   { name: 'Terms and conditions', href: 'https://www.nice.org.uk/terms-and-conditions' },
   { name: 'Accessibility', href: 'https://www.nice.org.uk/accessibility' },
-  { name: 'Contact us', href: 'https://www.nice.org.uk/get-involved/contact-us' },
+  { name: 'Contact us', href: 'https://www.nice.org.uk/contact-us' },
   { name: 'Cookies', href: 'https://www.nice.org.uk/cookies' },
 ]
 
