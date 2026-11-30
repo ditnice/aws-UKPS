@@ -153,7 +153,7 @@ internal sealed class OrganisationService : IOrganisationService
         CancellationToken cancellationToken
     )
     {
-        return await _dbContext
+        List<OrganisationListDto> organisations = await _dbContext
             .Organisations.Where(o => o.Status == UserOrgStatus.Active)
             .Select(o => new OrganisationListDto
             {
@@ -161,5 +161,9 @@ internal sealed class OrganisationService : IOrganisationService
                 OrganisationName = o.OrganisationName,
             })
             .ToListAsync(cancellationToken);
+
+        return organisations
+            .OrderBy(x => x.OrganisationName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 }
