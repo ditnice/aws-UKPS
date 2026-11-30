@@ -39,7 +39,7 @@ exports[`Footer > renders a contentinfo landmark 1`] = `
         </h2>
         <ul
           class="_logoList_9890c6"
-          style="--logo-row-width: 853.2677256461905; --logo-count: 6;"
+          style="--logo-row-width: 853.6369857529792; --logo-count: 6;"
         >
           <li>
             <img
@@ -95,10 +95,10 @@ exports[`Footer > renders a contentinfo landmark 1`] = `
             <img
               alt="Welsh Government"
               class="_logo_9890c6 _partnerLogo_9890c6"
-              height="228"
+              height="460"
               src="/assets/footer/welsh-government.png"
               style="--logo-max-height: 94;"
-              width="239"
+              width="484"
             />
           </li>
         </ul>

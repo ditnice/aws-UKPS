@@ -54,8 +54,8 @@ export const partnerLogos: PartnerLogo[] = [
   {
     src: '/assets/footer/welsh-government.png',
     alt: 'Welsh Government',
-    width: 239,
-    height: 228,
+    width: 484,
+    height: 460,
     maxHeight: 94,
   },
 ]
