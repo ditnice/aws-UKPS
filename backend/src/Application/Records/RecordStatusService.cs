@@ -103,17 +103,18 @@ internal sealed class RecordStatusService(
         }
 
         ChangeRecordStatusResult saved = await Save(latestRevision, cancellationToken);
-        if (saved.IsOk && change == RecordStatusChangeAction.Archive)
+        if (saved.IsOk && NotificationFor(change, record.Id) is { } email)
         {
-            await SendArchivedNotifications(record, currentUser, cancellationToken);
+            await SendStatusChangeNotifications(record, currentUser, email, cancellationToken);
         }
 
         return saved;
     }
 
-    private async Task SendArchivedNotifications(
+    private async Task SendStatusChangeNotifications(
         Record record,
         User archiver,
+        IEmail email,
         CancellationToken cancellationToken
     )
     {
@@ -129,7 +130,7 @@ internal sealed class RecordStatusService(
             {
                 PersonIdentifier = recipient.CognitoUsername,
                 RecipientAddress = recipient.WorkEmail,
-                Email = new RecordArchivedNotificationEmail() { RecordId = record.Id },
+                Email = email,
             })
             .ToList();
 
@@ -214,6 +215,20 @@ internal sealed class RecordStatusService(
 
         return ChangeRecordStatusResult.Ok();
     }
+
+    private static IEmail? NotificationFor(RecordStatusChangeAction change, int recordId) =>
+        change switch
+        {
+            RecordStatusChangeAction.Archive => new RecordArchivedNotificationEmail()
+            {
+                RecordId = recordId,
+            },
+            RecordStatusChangeAction.PutOnHold => new RecordOnHoldNotificationEmail()
+            {
+                RecordId = recordId,
+            },
+            _ => null,
+        };
 
     private static RecordLifecycleStateMachine.Command ToLifecycleCommand(
         RecordStatusChangeAction change
