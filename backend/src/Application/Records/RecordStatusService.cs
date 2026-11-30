@@ -113,7 +113,7 @@ internal sealed class RecordStatusService(
 
     private async Task SendStatusChangeNotifications(
         Record record,
-        User archiver,
+        User changedBy,
         IEmail email,
         CancellationToken cancellationToken
     )
@@ -124,7 +124,7 @@ internal sealed class RecordStatusService(
             .ToListAsync(cancellationToken);
 
         List<SendEmailCommand> commands = champions
-            .Append(archiver)
+            .Append(changedBy)
             .DistinctBy(u => u.Id)
             .Select(recipient => new SendEmailCommand()
             {

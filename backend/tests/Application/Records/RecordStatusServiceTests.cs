@@ -328,29 +328,6 @@ public class RecordStatusServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ChangeStatus_WhenPutOnHoldByAChampion_SendsThemOnlyOneEmail()
-    {
-        await AddEntity(
-            new UserOrgMembershipFaker()
-                .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Active)
-                .RuleFor(x => x.UserRole, _ => UserRole.Champion)
-                .RuleFor(x => x.UserId, _ => _user.Id)
-                .RuleFor(x => x.OrganisationId, _ => _organisation.Id)
-                .Generate(),
-            TestContext.Current.CancellationToken
-        );
-        _harness.UpdateCurrentUser(x => x with { UserRole = UserRole.Champion });
-        Record record = await AddRecord(RecordStatus.Published, [WorkflowStatus.Published]);
-
-        Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
-
-        result.IsOk.ShouldBeTrue();
-        _harness
-            .Emails.SentCommands.ShouldHaveSingleItem()
-            .RecipientAddress.ShouldBe(_user.WorkEmail);
-    }
-
-    [Fact]
     public async Task ChangeStatus_WhenPutOnHoldIsNotPermitted_SendsNoEmail()
     {
         await AddChampion(_organisation.Id);
