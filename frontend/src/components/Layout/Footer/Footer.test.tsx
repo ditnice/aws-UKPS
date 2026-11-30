@@ -53,6 +53,15 @@ describe('Footer', () => {
     expect(images).toHaveLength(partnerLogos.length)
   })
 
+  it('hides the logos but keeps the legal links when showLogos is false', () => {
+    render(<Footer showLogos={false} />)
+
+    expect(screen.queryByRole('region', { name: 'Provided by' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'In association with' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByTestId('legal')).toBeInTheDocument()
+  })
+
   it('renders Legal as a child', () => {
     render(<Footer />)
 

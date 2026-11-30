@@ -87,6 +87,14 @@ describe('PortalLayout', () => {
     expect(html).toContain('<p>page content</p>')
   })
 
+  it('hides the footer logos in the portal', async () => {
+    mockGetUserOrganisationContext.mockResolvedValue(buildContext())
+
+    await render()
+
+    expect(applicationLayoutSpy.mock.calls[0][0].showFooterLogos).toBe(false)
+  })
+
   it('passes links derived from the user context to ApplicationLayout', async () => {
     mockGetUserOrganisationContext.mockResolvedValue(buildContext({ userRole: 'Super' }))
 
