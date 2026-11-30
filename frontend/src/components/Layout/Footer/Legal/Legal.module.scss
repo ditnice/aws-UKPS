@@ -1,18 +1,18 @@
-@use '@/styles/typography';
-@use '@/styles/variables';
+@use '@/styles/colours';
 @use '@/styles/utils';
 @use '@/styles/spacing';
 @use '@/styles/layout';
+@use '@/styles/variables';
 @use '@/styles/visibility';
 @use '@/styles/media-queries';
 
 .wrapper {
-  @include typography.font-size(-1);
+  @include visibility.hide-print;
   background: variables.$footer-legal-background;
   padding: utils.rem(spacing.$medium 0);
 
-  a {
-    text-decoration-line: underline;
+  @include media-queries.mq($from: md) {
+    padding: utils.rem(spacing.$large - spacing.$small) 0;
   }
 }
 
@@ -21,13 +21,12 @@
 }
 
 .menu {
-  @include visibility.hide-print;
-  margin: utils.rem(0 0 spacing.$medium);
-
   ul {
+    display: flex;
+    flex-direction: column;
+    gap: utils.rem(spacing.$small);
     list-style: none;
     margin: 0;
-    max-width: 100%;
     padding: 0;
   }
 
@@ -36,46 +35,20 @@
   }
 
   a {
-    display: block;
-  }
-}
+    color: colours.$text;
+    text-decoration-line: underline;
 
-.copyright {
-  @include typography.font-size(-1);
-  margin: 0;
-  @media print {
-    float: none !important;
-    max-width: 100%;
-  }
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: repeat(12, 1fr);
-}
-
-.menuWrapper {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
-  justify-content: space-between;
-}
-
-@include media-queries.mq($from: sm) {
-  .menu {
-    li {
-      display: inline-block;
-      margin-right: utils.rem(spacing.$medium);
+    &:visited,
+    &:hover,
+    &:active {
+      color: colours.$text;
     }
   }
-}
 
-@include media-queries.mq($from: lg) {
-  .wrapper {
-    @include layout.clearfix;
-  }
-
-  .menu {
-    margin-bottom: 0;
+  @include media-queries.mq($from: sm) {
+    ul {
+      column-gap: utils.rem(spacing.$medium + spacing.$xx-small);
+      flex-flow: row wrap;
+    }
   }
 }

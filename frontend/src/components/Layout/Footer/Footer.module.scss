@@ -6,12 +6,13 @@
 @use '@/styles/layout';
 @use '@/styles/visibility';
 
+$mobile-logo-width: 185;
+
 .footer {
-  @include typography.links-inverse;
   background: variables.$footer-background;
   box-sizing: border-box;
   color: variables.$footer-text;
-  contain-intrinsic-size: 100vw utils.rem(1090); /* stylelint-disable-line */
+  contain-intrinsic-size: 100vw utils.rem(1400); /* stylelint-disable-line */
   content-visibility: auto; /* stylelint-disable-line */
   font-family: typography.get-font-family(sans);
   position: relative;
@@ -23,28 +24,124 @@
     box-sizing: inherit;
   }
 
-  a {
-    font-weight: normal; // To override Pathways global anchor style
-  }
-
   // Estimates of intrinsic height across breakpoints
-  @include media-queries.mq($from: xs) {
-    contain-intrinsic-height: utils.rem(930);
-  }
-  @include media-queries.mq($from: sm) {
-    contain-intrinsic-height: utils.rem(540);
-  }
   @include media-queries.mq($from: md) {
-    contain-intrinsic-height: utils.rem(450);
+    contain-intrinsic-height: utils.rem(250);
   }
   @include media-queries.mq($from: lg) {
-    contain-intrinsic-height: utils.rem(495);
+    contain-intrinsic-height: utils.rem(280);
   }
 }
 
 .container {
   @include layout.container;
-  @include layout.clearfix;
   @include visibility.hide-print;
-  padding: utils.rem(spacing.$medium 0);
+  display: flex;
+  flex-direction: column;
+  gap: utils.rem(spacing.$large);
+  padding: utils.rem(spacing.$large 0);
+}
+
+.heading {
+  font-family: inherit;
+  font-size: utils.rem(18);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 utils.rem(spacing.$medium);
+}
+
+.logoList {
+  display: flex;
+  flex-direction: column;
+  gap: utils.rem(spacing.$large);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    margin: 0;
+  }
+}
+
+.logo {
+  display: block;
+  height: auto;
+  max-width: utils.rem($mobile-logo-width);
+  width: 100%;
+}
+
+@include media-queries.mq($from: md) {
+  .container {
+    align-items: flex-start;
+    flex-direction: row;
+    gap: utils.rem(spacing.$medium);
+    padding: utils.rem(spacing.$medium + spacing.$small) 0;
+  }
+
+  .provider {
+    flex-shrink: 0;
+  }
+
+  .partners {
+    flex: 1;
+  }
+
+  .heading {
+    font-size: utils.rem(18);
+  }
+
+  .logoList {
+    align-items: center;
+    flex-direction: row;
+    gap: utils.rem(spacing.$medium);
+    justify-content: space-between;
+  }
+
+  .logo {
+    max-width: none;
+    width: auto;
+  }
+
+  .providerLogo {
+    height: utils.rem(68);
+  }
+
+  .small {
+    height: utils.rem(30);
+  }
+
+  .medium {
+    height: utils.rem(50);
+  }
+
+  .large {
+    height: utils.rem(72);
+  }
+}
+
+@include media-queries.mq($from: lg) {
+  .container {
+    gap: utils.rem(spacing.$xx-large + spacing.$small);
+    padding: utils.rem(spacing.$large - spacing.$small) 0 utils.rem(spacing.$large + spacing.$small);
+  }
+
+  .heading {
+    font-size: utils.rem(20);
+  }
+
+  .providerLogo {
+    height: utils.rem(88);
+  }
+
+  .small {
+    height: utils.rem(40);
+  }
+
+  .medium {
+    height: utils.rem(62);
+  }
+
+  .large {
+    height: utils.rem(94);
+  }
 }
