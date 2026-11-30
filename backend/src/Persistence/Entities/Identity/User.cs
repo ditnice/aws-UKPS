@@ -167,7 +167,7 @@ internal sealed partial class User
 
     /// <summary>
     /// Records a completed sign-in as the last active time for the user and for each
-    /// organisation they are authorised in.
+    /// organisation they are authorised in. Inactive memberships become active again.
     /// </summary>
     internal void RecordSignIn(DateTime dateTime)
     {
@@ -183,6 +183,7 @@ internal sealed partial class User
                     "Cannot record the sign-in because the membership's organisation has not been loaded."
                 );
             organisation.LastActive = dateTime;
+            membership.RecordActivity();
         }
     }
 

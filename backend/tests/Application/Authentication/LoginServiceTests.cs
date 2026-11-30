@@ -422,17 +422,9 @@ public class LoginServiceTests : DatabaseTestBase
         bool shouldRecord
     )
     {
-        UserOrgMembership membership = new UserOrgMembershipFaker()
-            .RuleFor(x => x.Status, _ => (UserOrgMembershipStatus)membershipStatus)
-            .Generate()
-            .Update(x =>
-            {
-                x.UserId = _user.Id;
-                x.Organisation = new OrganisationFaker()
-                    .Generate()
-                    .Update(o => o.LastActive = null);
-            });
-        await AddEntity(membership, Ct);
+        UserOrgMembership membership = await AddMembershipWithStatus(
+            (UserOrgMembershipStatus)membershipStatus
+        );
 
         await CompleteFullLogin();
 
@@ -442,6 +434,45 @@ public class LoginServiceTests : DatabaseTestBase
             .Select(x => x.LastActive)
             .SingleAsync(Ct);
         organisationLastActive.ShouldBe(shouldRecord ? _testTime : null);
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.Active, (int)UserOrgMembershipStatus.Active)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive, (int)UserOrgMembershipStatus.Active)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated, (int)UserOrgMembershipStatus.Deactivated)]
+    [InlineData((int)UserOrgMembershipStatus.Removed, (int)UserOrgMembershipStatus.Removed)]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldMarkInactiveMembershipsAsActive(
+        int membershipStatus,
+        int expectedStatus
+    )
+    {
+        UserOrgMembership membership = await AddMembershipWithStatus(
+            (UserOrgMembershipStatus)membershipStatus
+        );
+
+        await CompleteFullLogin();
+
+        (await GetMembershipStatus(membership)).ShouldBe((UserOrgMembershipStatus)expectedStatus);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotMarkInactiveMembershipsAsActive()
+    {
+        UserOrgMembership membership = await AddMembershipWithStatus(
+            UserOrgMembershipStatus.Inactive
+        );
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await GetMembershipStatus(membership)).ShouldBe(UserOrgMembershipStatus.Inactive);
     }
 
     [Fact]
@@ -476,9 +507,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task RefreshAuthenticationToken_ShouldNotRecordLastActive()
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
-        await Context
-            .Users.Where(x => x.Id == _user.Id)
-            .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastActive, (DateTime?)null), Ct);
+        await ClearLastActive();
 
         await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
@@ -800,6 +829,35 @@ public class LoginServiceTests : DatabaseTestBase
             )
             .Select(x => x.OrganisationId)
             .ToArrayAsync(TestContext.Current.CancellationToken);
+
+    private async Task ClearLastActive()
+    {
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastActive, (DateTime?)null), Ct);
+    }
+
+    private async Task<UserOrgMembership> AddMembershipWithStatus(UserOrgMembershipStatus status)
+    {
+        UserOrgMembership membership = new UserOrgMembershipFaker()
+            .RuleFor(x => x.Status, _ => status)
+            .Generate()
+            .Update(x =>
+            {
+                x.UserId = _user.Id;
+                x.Organisation = new OrganisationFaker()
+                    .Generate()
+                    .Update(o => o.LastActive = null);
+            });
+        return await AddEntity(membership, Ct);
+    }
+
+    private Task<UserOrgMembershipStatus> GetMembershipStatus(UserOrgMembership membership) =>
+        _harness
+            .GetClearedContext()
+            .UserOrgMemberships.Where(x => x.Id == membership.Id)
+            .Select(x => x.Status)
+            .SingleAsync(Ct);
 
     private Task<DateTime?> GetLastActive() =>
         _harness

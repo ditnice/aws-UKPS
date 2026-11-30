@@ -697,6 +697,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public async Task VerifyMultiFactorAuthentication_WhenSuppliedIncorrectCode_ShouldNotRecordLastActive()
     {
         var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
+        LastActiveSnapshot before = await GetLastActiveSnapshot(userIdentityId);
 
         await _harness.Service.VerifyMultiFactorAuthentication(
             new VerifyMultiFactorAuthenticationCommand()
@@ -708,9 +709,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             Ct
         );
 
-        User user = await GetUserWithOrganisations(userIdentityId);
-        user.LastActive.ShouldBeNull();
-        user.UserOrgMemberships!.ShouldAllBe(x => x.Organisation!.LastActive != _testTime);
+        await ShouldNotHaveRecordedSignIn(userIdentityId, before);
     }
 
     [Fact]
@@ -862,6 +861,35 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
 
         await ShouldHaveRecordedSignIn(userIdentityId);
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotRecordLastActive()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+        LastActiveSnapshot before = await GetLastActiveSnapshot(userIdentityId);
+
+        await _harness.Service.VerifySmsMultiFactorAuthentication(
+            new VerifySmsMultiFactorAuthenticationCommand
+            {
+                SetupToken = setupToken,
+                Code = "9999",
+                AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+            },
+            Ct
+        );
+
+        await ShouldNotHaveRecordedSignIn(userIdentityId, before);
     }
 
     [Fact]
@@ -1103,6 +1131,29 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         user.UserOrgMemberships.ShouldAllBe(x => x.Organisation!.LastActive == _testTime);
     }
 
+    private async Task ShouldNotHaveRecordedSignIn(
+        CognitoUsername userIdentityId,
+        LastActiveSnapshot before
+    )
+    {
+        LastActiveSnapshot after = await GetLastActiveSnapshot(userIdentityId);
+        after.User.ShouldBe(before.User);
+        after.Organisations.ShouldNotBeEmpty();
+        after.Organisations.ShouldBe(before.Organisations);
+    }
+
+    private async Task<LastActiveSnapshot> GetLastActiveSnapshot(CognitoUsername userIdentityId)
+    {
+        User user = await GetUserWithOrganisations(userIdentityId);
+        return new LastActiveSnapshot(
+            user.LastActive,
+            user.UserOrgMemberships!.ToDictionary(
+                x => x.OrganisationId,
+                x => x.Organisation!.LastActive
+            )
+        );
+    }
+
     private async Task<User> GetUserWithOrganisations(CognitoUsername userIdentityId)
     {
         return await _harness
@@ -1279,4 +1330,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 return services;
             });
     }
+
+    private sealed record LastActiveSnapshot(
+        DateTime? User,
+        Dictionary<int, DateTime?> Organisations
+    );
 }
