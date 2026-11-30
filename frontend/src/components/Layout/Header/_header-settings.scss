@@ -3,8 +3,8 @@
 // Height of the mobile menu button, copied from global-nav.
 $control-height: spacing.$large + spacing.$small;
 
-// High base copied from global-nav after cross-application stacking conflicts;
-// local header layers add small offsets for focused nav items and skip links.
-$z-index-header: 99990;
+// Above the app's highest page layers (Back to top at 99, autocomplete at 100) so the skip links
+// show over page content when focused. Nav focus and skip links are offsets within the header.
+$z-index-header: 200;
 $z-index-nav-focus: $z-index-header + 1;
 $z-index-skip-link: $z-index-header + 5;
