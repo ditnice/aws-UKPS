@@ -12,7 +12,6 @@
 
 .header {
   background: colours.$fill-white-background;
-  border-bottom: utils.rem(spacing.$xx-small) solid variables.$white;
   box-sizing: border-box;
   font-family: typography.get-font-family(sans);
   position: relative;
@@ -24,30 +23,20 @@
     box-sizing: inherit;
     font-family: inherit;
   }
-
-  @media print {
-    border-bottom: none;
-  }
 }
 
 .container {
   @include layout.container;
-  padding: utils.rem(spacing.$medium 0 0 0);
-
-  &:after {
-    clear: both;
-    content: '';
-    display: table;
-  }
+  display: flex;
+  flex-direction: column;
 }
 
 .home {
   @include visibility.remove-appended-print-link;
+  align-self: flex-start;
   color: colours.$text;
   display: inline-block;
-  float: left;
-  height: utils.rem(30);
-  margin-bottom: utils.rem(spacing.$medium);
+  padding: utils.rem(spacing.$medium 0);
 
   &:focus {
     @include focus.default-focus-style;
@@ -56,35 +45,37 @@
   &:visited {
     color: colours.$text;
   }
+}
 
-  .icon {
-    height: 100%;
-    width: auto;
-  }
+.logo {
+  display: block;
+  height: utils.rem(36);
+  width: auto;
 }
 
 .wrapper {
-  @include visibility.hide-print;
+  align-items: center;
+  border-top: 1px solid variables.$ukps-divider;
   display: flex;
-  flex-grow: 1;
-  float: right;
+  gap: utils.rem(spacing.$medium);
   justify-content: space-between;
-  margin-bottom: utils.rem(spacing.$medium);
-  width: 50%;
+  padding: utils.rem(spacing.$medium 0);
+}
 
-  &:after {
-    clear: both;
-    content: '';
-    display: table;
-  }
+.fundedBy {
+  display: block;
+  height: utils.rem(40);
+  width: auto;
 }
 
 .mobileMenuBtn {
+  @include visibility.hide-print;
   appearance: none;
-  background: none;
+  background: colours.$fill-white-background;
   border: 1px solid colours.$text;
+  color: colours.$text;
   cursor: pointer;
-  float: right;
+  flex-shrink: 0;
   font-family: inherit;
   font-size: 110%;
   height: utils.rem(header-settings.$control-height);
@@ -94,7 +85,7 @@
   &:after {
     border-left: utils.rem(spacing.$x-small) solid transparent;
     border-right: utils.rem(spacing.$x-small) solid transparent;
-    border-top: utils.rem(spacing.$small) solid colours.$form-group-hint; // This is not the default but $black-tint-1 is internal
+    border-top: utils.rem(spacing.$small) solid colours.$text;
     content: '';
     display: inline-block;
     height: 0;
@@ -107,40 +98,43 @@
     border-bottom: utils.rem(spacing.$small) solid colours.$text;
     border-top: 0;
   }
+
+  &:focus {
+    @include focus.default-focus-style;
+  }
 }
 
 .account {
+  @include visibility.hide-print;
   display: none;
 }
 
-@include media-queries.mq($until: md) {
-  .home {
-    float: none;
-  }
-
-  .wrapper {
-    float: none;
-    width: auto;
-  }
-}
-
 @include media-queries.mq($from: md) {
-  .header {
-    border-bottom: utils.rem(spacing.$x-small) solid colours.$fill-white-background;
-  }
-
   .container {
-    display: flex;
+    align-items: center;
+    flex-direction: row;
     justify-content: space-between;
   }
 
   .home {
-    height: utils.rem(header-settings.$control-height);
+    align-self: auto;
     margin-right: utils.rem(spacing.$large);
+    padding: utils.rem(spacing.$medium + spacing.$small 0);
+  }
+
+  .logo {
+    height: utils.rem(46);
   }
 
   .wrapper {
+    border-top: 0;
+    gap: utils.rem(spacing.$x-large);
     justify-content: flex-end;
+    padding: 0;
+  }
+
+  .fundedBy {
+    height: utils.rem(46);
   }
 
   .mobileMenuBtn {

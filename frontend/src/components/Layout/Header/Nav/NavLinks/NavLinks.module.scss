@@ -13,19 +13,26 @@
   max-inline-size: 13ch;
 }
 
-a.link {
+// The account action lives in the header on wider screens, so it only appears in the mobile menu.
+.accountItem {
+  @include media-queries.mq($from: md) {
+    display: none;
+  }
+}
+
+a.link,
+button.link {
   @extend %link-styling;
   column-gap: utils.rem(spacing.$small);
   padding: utils.rem(spacing.$small);
 
   &:visited {
-    color: colours.$text-inverse !important;
+    color: colours.$text-inverse;
   }
 
   &[aria-current='true'],
-  &[aria-current='page'],
-  &:hover {
-    color: colours.$text !important;
+  &[aria-current='page'] {
+    color: colours.$text;
   }
 
   // reduce chevron size on smaller viewport to prevent back-to-top floating issue when site is wider than content
@@ -34,8 +41,12 @@ a.link {
     max-width: 0.8rem;
   }
 
+  @include media-queries.mq($from: md) {
+    padding: utils.rem(spacing.$medium + spacing.$small) utils.rem(spacing.$medium + spacing.$small);
+  }
+
   @include media-queries.mq($from: lg) {
-    padding: utils.rem(spacing.$medium);
+    padding: utils.rem(spacing.$large) utils.rem(spacing.$large - spacing.$x-small);
 
     svg {
       max-height: 1rem;

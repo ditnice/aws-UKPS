@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
+import { AccountNavItem } from '../../Account/AccountNavItem'
+
 import styles from './NavLinks.module.scss'
 
 export type NavLinkItem = {
@@ -45,6 +47,9 @@ export function NavLinks({ links }: NavLinksProps) {
           </Link>
         </li>
       ))}
+      <li className={styles.accountItem}>
+        <AccountNavItem className={styles.link} />
+      </li>
     </ul>
   )
 }

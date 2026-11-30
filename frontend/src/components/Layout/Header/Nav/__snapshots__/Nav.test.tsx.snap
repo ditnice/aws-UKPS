@@ -41,6 +41,16 @@ exports[`Nav > renders collapsed 1`] = `
               </span>
             </a>
           </li>
+          <li
+            class="_accountItem_12dd76"
+          >
+            <a
+              class="_link_12dd76"
+              href="/auth/sign-in"
+            >
+              Sign in
+            </a>
+          </li>
         </ul>
       </div>
     </nav>
@@ -87,6 +97,16 @@ exports[`Nav > renders expanded 1`] = `
               >
                 Test link 2
               </span>
+            </a>
+          </li>
+          <li
+            class="_accountItem_12dd76"
+          >
+            <a
+              class="_link_12dd76"
+              href="/auth/sign-in"
+            >
+              Sign in
             </a>
           </li>
         </ul>
