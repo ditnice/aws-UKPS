@@ -19,6 +19,10 @@ internal record EmailOptions : IAppOptions
     public required string FromAddress { get; init; }
 
     [RequiredConfiguration]
+    [EmailAddress]
+    public required string HelpDeskAddress { get; init; }
+
+    [RequiredConfiguration]
     public required string QueueUrl { get; init; }
 
     [Range(1, 10)]

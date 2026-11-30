@@ -51,6 +51,7 @@ public static class WebApiTestConfigurations
             "test-client-secret"
         ),
         ($"{EmailOptions.SectionName}:{nameof(EmailOptions.FromAddress)}", "no-reply@example.com"),
+        ($"{EmailOptions.SectionName}:{nameof(EmailOptions.HelpDeskAddress)}", "help@example.com"),
         (
             $"{EmailOptions.SectionName}:{nameof(EmailOptions.QueueUrl)}",
             "https://sqs.eu-west-2.amazonaws.com/000000000000/test-queue"

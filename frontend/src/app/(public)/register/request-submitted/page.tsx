@@ -36,7 +36,7 @@ export default function RequestSubmitted() {
           </SummaryList>
         </>
       )}
-      <Button elementType={Link} href={'/portal'}>
+      <Button elementType={Link} href={'/'}>
         Return to UK PharmaScan home
       </Button>
     </>

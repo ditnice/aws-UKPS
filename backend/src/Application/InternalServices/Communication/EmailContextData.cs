@@ -8,7 +8,7 @@ public record EmailContextData
     /// <summary>
     /// Gets the email address for the UK PharmaScan helpdesk.
     /// </summary>
-    public string HelpDeskEmail { get; init; } = "**PLACEHOLDER**";
+    public required string HelpDeskEmail { get; init; }
 
     /// <summary>
     /// Gets the helpdesk email address formatted as an HTML mailto link.

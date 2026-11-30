@@ -248,6 +248,7 @@ module "ecs_backend" {
     Database__Port                     = tostring(module.aurora_backend.port)
     DevAuthentication__UserRole        = "Super"
     Email__FromAddress                 = module.ses.from_email_address
+    Email__HelpDeskAddress             = var.qa_support_email
     Email__MaxResendSignUpLinkAttempts = "3"
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
     Seeding__ReseedOnStartup           = "false"

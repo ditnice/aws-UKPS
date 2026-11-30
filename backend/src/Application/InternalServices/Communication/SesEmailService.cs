@@ -45,7 +45,14 @@ internal sealed partial class SesEmailService : IEmailService
                     {
                         Html = new Content
                         {
-                            Data = WrapHtml(command.Email.GetHtmlContent(new EmailContextData())),
+                            Data = WrapHtml(
+                                command.Email.GetHtmlContent(
+                                    new EmailContextData
+                                    {
+                                        HelpDeskEmail = _configuration.HelpDeskAddress,
+                                    }
+                                )
+                            ),
                             Charset = "UTF-8",
                         },
                     },
