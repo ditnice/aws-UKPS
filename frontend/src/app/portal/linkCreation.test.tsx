@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { UserOrganisationContext } from '@/components/Layout/Header/Header'
-
 import { createLinks } from './linkCreation'
+
+import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
 const defaultOrganisationId = 123
 

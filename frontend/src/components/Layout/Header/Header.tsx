@@ -4,20 +4,11 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useState, type ReactElement } from 'react'
 
-import { UserRole } from '@/client/generated'
-
 import { Account } from './Account/Account'
 import styles from './Header.module.scss'
 import { Nav } from './Nav/Nav'
 import { NavLinkItem } from './Nav/NavLinks/NavLinks'
 import { SkipLink } from './SkipLink/SkipLink'
-
-export type UserOrganisationContext = {
-  organisationId: number
-  organisationName: string
-  hasMultipleOrganisations: boolean
-  userRole: UserRole
-}
 
 export type HeaderProps = {
   skipLinkId: string
@@ -45,21 +36,24 @@ export function Header({ skipLinkId, links, headerExtension }: HeaderProps) {
             </li>
           </ul>
           <div className={styles.container}>
-            <Link
-              href="/"
-              aria-label="NICE: National Institute for Health and Care Excellence homepage"
-              className={styles.home}
-            >
+            <Link href="/" aria-label="UK PharmaScan homepage" className={styles.home}>
               <Image
-                src="/assets/ukps-logo.png"
+                src="/assets/ukps-logo.svg"
                 alt=""
-                className={styles.icon}
-                width={750}
-                height={82}
+                className={styles.logo}
+                width={389}
+                height={46}
                 priority
               />
             </Link>
             <div className={styles.wrapper}>
+              <Image
+                src="/assets/funded-by-uk-government.svg"
+                alt="Funded by UK Government"
+                className={styles.fundedBy}
+                width={355}
+                height={75}
+              />
               <button
                 className={styles.mobileMenuBtn}
                 id="header-menu-button"

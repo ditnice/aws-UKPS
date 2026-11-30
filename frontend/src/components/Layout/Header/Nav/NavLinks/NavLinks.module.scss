@@ -1,45 +1,105 @@
 @use '@/styles/colours';
-@use '@/styles/utils';
-@use '@/styles/spacing';
+@use '@/styles/layout';
 @use '@/styles/media-queries';
-@use '../nav-shared';
+@use '@/styles/spacing';
+@use '@/styles/utils';
+@use '@/styles/variables';
+@use '../../header-settings';
 
 .menuList {
-  @extend %menu-list;
+  list-style: none;
+  margin: 0;
+
+  > li {
+    margin: 0;
+  }
+
+  @include media-queries.mq($from: md) {
+    @include layout.container;
+    display: flex;
+    gap: utils.rem(spacing.$medium);
+  }
 }
 
-// Wraps the label with CSS only: a line break in the content makes NVDA read it as separate lines.
-.label {
-  max-inline-size: 13ch;
+// The account action lives in the header on wider screens, so it only appears in the mobile menu.
+.accountItem {
+  @include media-queries.mq($from: md) {
+    display: none;
+  }
 }
 
-a.link {
-  @extend %link-styling;
-  column-gap: utils.rem(spacing.$small);
+// Qualified with 'a' and 'button' to add specificity over application link styles (NW-1253).
+a.link,
+button.link {
+  align-items: center;
+  background: none;
+  // Navy border is invisible on the navy bar but insets the white active item on mobile.
+  border: utils.rem(spacing.$x-small) solid variables.$ukps-navy;
+  border-radius: 0;
+  color: colours.$text-inverse;
+  cursor: pointer;
+  display: flex;
+  font-size: inherit;
+  font-weight: normal;
+  height: 100%;
+  line-height: 1.25;
+  margin-bottom: 0;
   padding: utils.rem(spacing.$small);
+  position: relative;
+  text-decoration: none;
+  width: 100%;
 
   &:visited {
-    color: colours.$text-inverse !important;
+    color: colours.$text-inverse;
   }
 
-  &[aria-current='true'],
-  &[aria-current='page'],
+  &:focus {
+    color: colours.$text-inverse;
+    outline: utils.rem(spacing.$x-small) solid colours.$focus-inverse;
+    outline-offset: utils.rem(-(spacing.$small));
+    z-index: header-settings.$z-index-nav-focus;
+  }
+
+  &:active,
   &:hover {
-    color: colours.$text !important;
+    background: variables.$ukps-navy-hover;
+    color: colours.$text-inverse;
+    text-decoration-line: underline;
+    // Overrides the global NDS 3px link-hover underline to match the header design.
+    text-decoration-thickness: 1px;
   }
 
-  // reduce chevron size on smaller viewport to prevent back-to-top floating issue when site is wider than content
-  svg {
-    max-height: 0.8rem;
-    max-width: 0.8rem;
+  &[aria-current='page'] {
+    background: colours.$fill-white-background;
+    color: colours.$text;
+    text-decoration-line: none;
+
+    &:focus {
+      outline-color: colours.$focus;
+    }
+  }
+
+  @include media-queries.mq($from: md) {
+    border-width: 0;
+    padding: utils.rem(spacing.$medium + spacing.$small);
+
+    // Navy bars drawn as inset shadows rather than borders, so the item doesn't change size: across
+    // the top of the selected and focused items, and top and bottom of a hovered item so its lighter
+    // background sits inset within the nav bar.
+    &[aria-current='page'],
+    &:focus {
+      box-shadow: inset 0 4px 0 variables.$ukps-navy;
+    }
+
+    &:hover:not([aria-current='page']),
+    &:active:not([aria-current='page']) {
+      box-shadow:
+        inset 0 4px 0 variables.$ukps-navy,
+        inset 0 -4px 0 variables.$ukps-navy;
+    }
   }
 
   @include media-queries.mq($from: lg) {
-    padding: utils.rem(spacing.$medium);
-
-    svg {
-      max-height: 1rem;
-      max-width: 1rem;
-    }
+    padding: utils.rem(spacing.$large) utils.rem(spacing.$large - spacing.$x-small);
   }
 }
