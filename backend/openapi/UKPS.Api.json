@@ -8373,6 +8373,7 @@
         "enum": [
           "MultiFactorAuthenticationRequired",
           "MultiFactorAuthenticationSetupRequired",
+          "SmsMultiFactorAuthenticationRequired",
           null
         ],
         "type": "string"
