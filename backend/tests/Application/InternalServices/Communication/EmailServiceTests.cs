@@ -24,6 +24,7 @@ public class EmailServiceTests
     public MockLoggerProvider Logs { get; } = new();
 
     private readonly string _fromAddress = "examplefromaddress@email.com";
+    private readonly string _helpDeskAddress = "examplehelpdesk@email.com";
 
     private readonly SendEmailCommand _validEmailCommand = new SendEmailCommandFaker().Generate();
 
@@ -40,6 +41,7 @@ public class EmailServiceTests
                     new EmailOptions()
                     {
                         FromAddress = _fromAddress,
+                        HelpDeskAddress = _helpDeskAddress,
                         QueueUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/my-queue",
                     }
                 )
@@ -57,7 +59,9 @@ public class EmailServiceTests
     [Fact]
     public async Task SendEmail_ShouldSendAnEmailViaSes()
     {
-        var htmlContent = _validEmailCommand.Email.GetHtmlContent(new EmailContextData());
+        var htmlContent = _validEmailCommand.Email.GetHtmlContent(
+            new EmailContextData { HelpDeskEmail = _helpDeskAddress }
+        );
         await _sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
         await _processor.ProcessEmailQueue(TestContext.Current.CancellationToken);
 
