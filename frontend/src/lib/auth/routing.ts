@@ -62,7 +62,8 @@ export function getOrganisationSelectionHref(
 }
 
 // Where to go once an organisation is selected. A returnTo for another organisation would only
-// send the user back to the picker, so it falls back to the selected organisation's records.
+// send the user back to the picker, so it falls back to the portal home, which sends each user
+// to the landing page for their role.
 export function getOrganisationLandingHref(
   organisationId: number,
   returnTo: string | undefined,
@@ -78,7 +79,7 @@ export function getOrganisationLandingHref(
     isPath(safeReturnTo, switchOrganisationPath) ||
     (returnToOrganisationId !== undefined && returnToOrganisationId !== `${organisationId}`)
   ) {
-    return `/portal/organisations/${organisationId}/records`
+    return '/portal'
   }
 
   return safeReturnTo

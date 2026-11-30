@@ -67,8 +67,8 @@ describe('auth routing', () => {
     '/portal/organisations/3/records',
     '/portal/organisations/select?returnTo=%2Fportal',
     '/portal/organisations/switch?organisationId=2',
-  ])("lands on the organisation's records when returnTo is %s", (returnTo) => {
-    expect(getOrganisationLandingHref(2, returnTo)).toBe('/portal/organisations/2/records')
+  ])('lands on the portal home when returnTo is %s', (returnTo) => {
+    expect(getOrganisationLandingHref(2, returnTo)).toBe('/portal')
   })
 
   it.each(['SelectedOrganisationRequired', 'SelectedOrganisationIsNotValid'])(
