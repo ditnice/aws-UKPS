@@ -22,9 +22,7 @@ exports[`Nav > renders collapsed 1`] = `
               class="_link_12dd76"
               href="/test1"
             >
-              <span
-                class="_label_12dd76"
-              >
+              <span>
                 Test link 1
               </span>
             </a>
@@ -34,9 +32,7 @@ exports[`Nav > renders collapsed 1`] = `
               class="_link_12dd76"
               href="/test2"
             >
-              <span
-                class="_label_12dd76"
-              >
+              <span>
                 Test link 2
               </span>
             </a>
@@ -80,9 +76,7 @@ exports[`Nav > renders expanded 1`] = `
               class="_link_12dd76"
               href="/test1"
             >
-              <span
-                class="_label_12dd76"
-              >
+              <span>
                 Test link 1
               </span>
             </a>
@@ -92,9 +86,7 @@ exports[`Nav > renders expanded 1`] = `
               class="_link_12dd76"
               href="/test2"
             >
-              <span
-                class="_label_12dd76"
-              >
+              <span>
                 Test link 2
               </span>
             </a>

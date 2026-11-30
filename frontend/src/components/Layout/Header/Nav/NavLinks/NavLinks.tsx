@@ -43,7 +43,7 @@ export function NavLinks({ links }: NavLinksProps) {
             className={styles.link}
             aria-current={href === activeHref ? 'page' : undefined}
           >
-            <span className={styles.label}>{label}</span>
+            <span>{label}</span>
           </Link>
         </li>
       ))}

@@ -8,11 +8,6 @@
   @extend %menu-list;
 }
 
-// Wraps the label with CSS only: a line break in the content makes NVDA read it as separate lines.
-.label {
-  max-inline-size: 13ch;
-}
-
 // The account action lives in the header on wider screens, so it only appears in the mobile menu.
 .accountItem {
   @include media-queries.mq($from: md) {

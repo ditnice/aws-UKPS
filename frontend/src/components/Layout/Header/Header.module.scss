@@ -26,7 +26,6 @@
 }
 
 .container {
-  @include layout.container;
   display: flex;
   flex-direction: column;
 }
@@ -36,6 +35,7 @@
   align-self: flex-start;
   color: colours.$text;
   display: inline-block;
+  margin: 0 utils.rem(layout.$container-gutter);
   padding: utils.rem(spacing.$medium 0);
 
   &:focus {
@@ -59,7 +59,8 @@
   display: flex;
   gap: utils.rem(spacing.$medium);
   justify-content: space-between;
-  padding: utils.rem(spacing.$medium 0);
+  // Gutters are padding rather than container margins so the divider spans the full width on mobile.
+  padding: utils.rem(spacing.$medium layout.$container-gutter);
 }
 
 .fundedBy {
@@ -111,6 +112,7 @@
 
 @include media-queries.mq($from: md) {
   .container {
+    @include layout.container;
     align-items: center;
     flex-direction: row;
     justify-content: space-between;
@@ -118,7 +120,7 @@
 
   .home {
     align-self: auto;
-    margin-right: utils.rem(spacing.$large);
+    margin: 0 utils.rem(spacing.$large) 0 0;
     padding: utils.rem(spacing.$medium + spacing.$small 0);
   }
 
