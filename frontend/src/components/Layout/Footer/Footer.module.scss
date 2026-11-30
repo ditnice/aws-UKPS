@@ -105,10 +105,6 @@ $logo-gap: spacing.$medium;
     padding: utils.rem(spacing.$large - spacing.$small) 0 utils.rem(spacing.$large + spacing.$small);
   }
 
-  .heading {
-    font-size: utils.rem(20);
-  }
-
   .providerLogo {
     height: utils.rem(88);
   }
