@@ -22,12 +22,7 @@ export function CheckboxQuestion({
       legendSize={labelSizeFor(labelStyle)}
       name={name}
       value={value}
-      // Mark the field as blurred on every tick. Forms validate on submit only, so this does not
-      // re-check the answer.
-      onChange={(next) => {
-        onChange(next)
-        onBlur()
-      }}
+      onChange={onChange}
       onBlur={onBlur}
     >
       {question.options?.map((option) => (

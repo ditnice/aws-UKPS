@@ -58,7 +58,10 @@ const clearAllFormApiErrors = (form: AnyFormApi) => {
  * would stop a corrected form from submitting. This clears the server's errors, on the fields and
  * on the form, and re-runs the form's validation first.
  */
-export const submitForm = async (form: AnyFormApi, meta?: unknown) => {
+export const submitForm = async <TForm extends AnyFormApi>(
+  form: TForm,
+  meta?: Parameters<TForm['handleSubmit']>[0],
+) => {
   clearAllFormApiErrors(form)
   // An error set on the whole form, such as the email verification one, counts against its validity.
   form.setErrorMap({ onSubmit: undefined })

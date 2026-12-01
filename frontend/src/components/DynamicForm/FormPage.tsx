@@ -128,10 +128,6 @@ export function FormPage({
     validators: { onDynamic: schema },
   })
 
-  const submit = (returnToTaskList = false) => {
-    void submitForm(form, { returnToTaskList })
-  }
-
   const heading = singleQuestion ? questions[layout.topLevel[0]].label : page.page.title
   const preheading = page.page.commercialInConfidence ? (
     <>
@@ -183,7 +179,7 @@ export function FormPage({
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          submit()
+          void submitForm(form)
         }}
       >
         {/* Re-render only when which questions are shown changes, not on every keystroke. */}
@@ -267,7 +263,7 @@ export function FormPage({
                   <Button
                     disabled={isSubmitting}
                     buttonType="button"
-                    onClick={() => submit(true)}
+                    onClick={() => void submitForm(form, { returnToTaskList: true })}
                     variant="primary"
                   >
                     Save and return to task list

@@ -96,64 +96,54 @@ export function PrecisionDateQuestion({
     )
   }
   return (
-    // Mark the question as blurred only when focus leaves it, so moving from a newly chosen
-    // precision into its parts, or between the parts, does not count. Forms validate on submit
-    // only, so this does not re-check the date.
-    <div
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          onBlur()
-        }
+    <Radios
+      error={value.precision ? undefined : error}
+      hint={question.hint ?? undefined}
+      legend={question.label}
+      legendSize={labelSizeFor(labelStyle)}
+      name={name}
+      onBlur={onBlur}
+      onChange={(precision) => {
+        onChange({
+          precision: precision as DatePrecision,
+          day: '',
+          month: '',
+          quarter: '',
+          year: '',
+        })
+        clearError()
       }}
+      value={value.precision || null}
     >
-      <Radios
-        error={value.precision ? undefined : error}
-        hint={question.hint ?? undefined}
-        legend={question.label}
-        legendSize={labelSizeFor(labelStyle)}
-        name={name}
-        onChange={(precision) => {
-          onChange({
-            precision: precision as DatePrecision,
-            day: '',
-            month: '',
-            quarter: '',
-            year: '',
-          })
-          clearError()
-        }}
-        value={value.precision || null}
-      >
-        <Radio
-          conditional={reveal('EstimatedQuarter', (props) => (
-            <QuarterAndYear name={`${name}-quarter`} {...props} />
-          ))}
-          label="Estimated quarter"
-          value="EstimatedQuarter"
-        />
-        <Radio
-          conditional={reveal(
-            'EstimatedMonth',
-            (props) => (
-              <DateParts name={`${name}-month`} parts={['month', 'year']} {...props} />
-            ),
-            'For example, 3 2027',
-          )}
-          label="Estimated month"
-          value="EstimatedMonth"
-        />
-        <Radio
-          conditional={reveal(
-            'ActualDate',
-            (props) => (
-              <DateParts name={`${name}-actual`} parts={['day', 'month', 'year']} {...props} />
-            ),
-            'For example, 14 3 2027',
-          )}
-          label="Actual date"
-          value="ActualDate"
-        />
-      </Radios>
-    </div>
+      <Radio
+        conditional={reveal('EstimatedQuarter', (props) => (
+          <QuarterAndYear name={`${name}-quarter`} {...props} />
+        ))}
+        label="Estimated quarter"
+        value="EstimatedQuarter"
+      />
+      <Radio
+        conditional={reveal(
+          'EstimatedMonth',
+          (props) => (
+            <DateParts name={`${name}-month`} parts={['month', 'year']} {...props} />
+          ),
+          'For example, 3 2027',
+        )}
+        label="Estimated month"
+        value="EstimatedMonth"
+      />
+      <Radio
+        conditional={reveal(
+          'ActualDate',
+          (props) => (
+            <DateParts name={`${name}-actual`} parts={['day', 'month', 'year']} {...props} />
+          ),
+          'For example, 14 3 2027',
+        )}
+        label="Actual date"
+        value="ActualDate"
+      />
+    </Radios>
   )
 }
