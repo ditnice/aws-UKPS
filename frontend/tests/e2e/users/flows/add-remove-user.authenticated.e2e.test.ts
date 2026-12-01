@@ -74,9 +74,9 @@ test.describe('Adding and removing a user without saving', () => {
       await page.getByLabel('Full name').fill(testUser.fullName)
       await page.getByLabel('Work email address').fill(testUser.workEmail)
       await page.getByLabel('Contact number').fill(testUser.phoneNumber)
-      // The phone error only clears on blur, and its removal moves Cancel out from under a click.
+      // Errors stay until the next submit, so filling the fields does not clear them.
       await page.getByLabel('Contact number').blur()
-      await expect(page.getByText('Enter their contact number')).toBeHidden()
+      await expect(page.getByText('Enter their contact number')).toBeVisible()
       await usersPage.cancel()
 
       await usersPage.expectLoaded()
