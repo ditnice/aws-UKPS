@@ -52,7 +52,7 @@ function SigningAuthorityFields({ saved }: { saved: RegistrationAnswers }) {
     },
     onSubmit: ({ value }) => {
       saveRegistrationAnswers(signingAuthoritySchema.parse(value))
-      router.push('/register-organisation/check-your-answers')
+      router.push('/register-organisation/your-email-address')
     },
   })
 
