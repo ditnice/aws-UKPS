@@ -1,4 +1,5 @@
 global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto;
+global using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 global using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
 using UKPS.Api.Application.Authentication.Dtos;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
@@ -101,9 +102,28 @@ public interface IIdentityAdministrationService
     /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="phoneNumber">The new phone number to use.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    Task InitiateUpdateSmsMultiFactorAuthentication(
+    /// <returns>
+    /// A successful result when a verification code has been sent to the new phone number;
+    /// otherwise, an error describing why the code could not be sent.
+    /// </returns>
+    Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string phoneNumber,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Sends a new verification code to the phone number awaiting confirmation for the
+    /// user identified by the supplied access token.
+    /// </summary>
+    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A successful result when a verification code has been sent; otherwise, an error
+    /// describing why the code could not be sent.
+    /// </returns>
+    Task<SendSmsVerificationCodeResult> ResendSmsMultiFactorAuthenticationCode(
+        string accessToken,
         CancellationToken cancellationToken
     );
 

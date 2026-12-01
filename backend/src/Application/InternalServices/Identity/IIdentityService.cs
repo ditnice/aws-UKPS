@@ -107,9 +107,14 @@ internal interface IIdentityService
         bool softwareTokenEnabled = true
     );
 
-    Task UpdateUserPhoneNumberWithAccessToken(
+    Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
         string accessToken,
         string phoneNumber,
+        CancellationToken cancellationToken
+    );
+
+    Task<SendSmsVerificationCodeResult> SendUserPhoneNumberVerificationCode(
+        string accessToken,
         CancellationToken cancellationToken
     );
 

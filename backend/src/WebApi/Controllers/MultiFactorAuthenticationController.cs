@@ -122,6 +122,7 @@ public class MultiFactorAuthenticationController : ControllerBase
     [HttpPost("sms/update", Name = nameof(InitiateUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> InitiateUpdateSmsMultiFactorAuthentication(
         [FromBody] UpdateSmsMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
@@ -135,12 +136,49 @@ public class MultiFactorAuthenticationController : ControllerBase
         }
 
         string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
-        await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
-            accessToken,
-            e164Number!,
-            cancellationToken
+        var result =
+            await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
+                accessToken,
+                e164Number!,
+                cancellationToken
+            );
+
+        return result.Match(
+            () => (ActionResult)Ok(),
+            err =>
+                err.Match<ActionResult>(
+                    _ => BadRequest("We could not request a new security code."),
+                    _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                )
         );
-        return Ok();
+    }
+
+    /// <summary>
+    /// Sends a new verification code to the phone number awaiting confirmation.
+    /// </summary>
+    [HttpPost("sms/verify/resend", Name = nameof(ResendUpdateSmsMultiFactorAuthenticationCode))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult> ResendUpdateSmsMultiFactorAuthenticationCode(
+        CancellationToken cancellationToken
+    )
+    {
+        string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
+        var result =
+            await _authorisationAdministrationService.ResendSmsMultiFactorAuthenticationCode(
+                accessToken,
+                cancellationToken
+            );
+
+        return result.Match(
+            () => (ActionResult)Ok(),
+            err =>
+                err.Match<ActionResult>(
+                    _ => BadRequest("We could not request a new security code."),
+                    _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                )
+        );
     }
 
     /// <summary>

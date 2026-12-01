@@ -2516,11 +2516,50 @@ export type InitiateUpdateSmsMultiFactorAuthenticationErrors = {
      * Conflict
      */
     409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
 };
 
 export type InitiateUpdateSmsMultiFactorAuthenticationError = InitiateUpdateSmsMultiFactorAuthenticationErrors[keyof InitiateUpdateSmsMultiFactorAuthenticationErrors];
 
 export type InitiateUpdateSmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify/resend';
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeError = ResendUpdateSmsMultiFactorAuthenticationCodeErrors[keyof ResendUpdateSmsMultiFactorAuthenticationCodeErrors];
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeResponses = {
     /**
      * OK
      */

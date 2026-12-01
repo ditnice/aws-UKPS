@@ -341,17 +341,25 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         };
     }
 
-    public async Task InitiateUpdateSmsMultiFactorAuthentication(
+    public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string phoneNumber,
         CancellationToken cancellationToken
     )
     {
-        await _identityService.UpdateUserPhoneNumberWithAccessToken(
+        return _identityService.UpdateUserPhoneNumberWithAccessToken(
             accessToken,
             phoneNumber,
             cancellationToken
         );
+    }
+
+    public Task<SendSmsVerificationCodeResult> ResendSmsMultiFactorAuthenticationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    )
+    {
+        return _identityService.SendUserPhoneNumberVerificationCode(accessToken, cancellationToken);
     }
 
     public async Task VerifyUpdateSmsMultiFactorAuthentication(

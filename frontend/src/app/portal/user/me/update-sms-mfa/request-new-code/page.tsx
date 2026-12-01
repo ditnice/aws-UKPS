@@ -4,7 +4,10 @@ import { isValidPhoneNumber } from 'libphonenumber-js/max'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { initiateUpdateSmsMultiFactorAuthentication } from '@/client/generated/sdk.gen'
+import {
+  initiateUpdateSmsMultiFactorAuthentication,
+  resendUpdateSmsMultiFactorAuthenticationCode,
+} from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { Details } from '@/components/Details/Details'
@@ -14,7 +17,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 
 export default function RequestNewCode() {
   const router = useRouter()
-  const [phoneNumber, setPhoneNumber] = useState(() => {
+  const [storedPhoneNumber] = useState(() => {
     try {
       const stored = sessionStorage.getItem('changeSmsMfa')
       return stored ? (JSON.parse(stored).phoneNumber ?? '') : ''
@@ -22,6 +25,9 @@ export default function RequestNewCode() {
       return ''
     }
   })
+  const normalizedStoredPhoneNumber = storedPhoneNumber.trim()
+  const hasStoredPhoneNumber = normalizedStoredPhoneNumber.length > 0
+  const [phoneNumber, setPhoneNumber] = useState(normalizedStoredPhoneNumber)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -34,14 +40,18 @@ export default function RequestNewCode() {
     setError('')
     setIsSubmitting(true)
 
+    const isNumberChanged =
+      !hasStoredPhoneNumber || phoneNumber.trim() !== normalizedStoredPhoneNumber
     try {
-      const result = await initiateUpdateSmsMultiFactorAuthentication({
-        body: { phoneNumber: phoneNumber.trim() },
-        credentials: 'include',
-      })
+      const result = isNumberChanged
+        ? await initiateUpdateSmsMultiFactorAuthentication({
+            body: { phoneNumber: phoneNumber.trim() },
+            credentials: 'include',
+          })
+        : await resendUpdateSmsMultiFactorAuthenticationCode({ credentials: 'include' })
 
       if (result.error) {
-        if (result.response?.status === 400) {
+        if (isNumberChanged && result.response?.status === 400) {
           setError(errorMessages.phoneFormat)
           return
         }
