@@ -582,7 +582,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             );
             return SendSmsVerificationCodeResult.Ok();
         }
-        catch (TooManyRequestsException)
+        catch (AmazonCognitoIdentityProviderException ex)
+            when (ex is TooManyRequestsException or LimitExceededException)
         {
             return SendSmsVerificationCodeResult.Err(
                 new SendSmsVerificationCodeError.TooManyRequests()
