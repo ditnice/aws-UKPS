@@ -15,6 +15,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { buildMyDetailsHref } from '../../navigation'
+import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
 
 const codeSchema = z.object({
   securityCode: z
@@ -52,9 +53,7 @@ export default function CheckYourPhone() {
         })
 
         if (!result.error) {
-          try {
-            sessionStorage.removeItem('changeSmsMfa')
-          } catch {}
+          changeSmsMfaStorage.clear()
           router.push(buildMyDetailsHref({ mfaUpdated: 'secondary' }))
           return
         }

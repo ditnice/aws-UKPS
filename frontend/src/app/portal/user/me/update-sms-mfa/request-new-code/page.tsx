@@ -15,16 +15,12 @@ import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { errorMessages } from '@/lib/form/errorMessages'
 
+import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
+
 export default function RequestNewCode() {
   const router = useRouter()
-  const [storedPhoneNumber] = useState(() => {
-    try {
-      const stored = sessionStorage.getItem('changeSmsMfa')
-      return stored ? (JSON.parse(stored).phoneNumber ?? '') : ''
-    } catch {
-      return ''
-    }
-  })
+  const state = changeSmsMfaStorage.useStore()
+  const storedPhoneNumber = state.status === 'ready' ? (state.data.phoneNumber ?? '') : ''
   const normalizedStoredPhoneNumber = storedPhoneNumber.trim()
   const hasStoredPhoneNumber = normalizedStoredPhoneNumber.length > 0
   const [phoneNumber, setPhoneNumber] = useState(normalizedStoredPhoneNumber)
@@ -62,9 +58,7 @@ export default function RequestNewCode() {
         return
       }
 
-      try {
-        sessionStorage.setItem('changeSmsMfa', JSON.stringify({ phoneNumber: phoneNumber.trim() }))
-      } catch {}
+      changeSmsMfaStorage.set({ phoneNumber: phoneNumber.trim() })
 
       router.push('/portal/user/me/update-sms-mfa/check-your-phone')
     } catch {

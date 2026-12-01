@@ -15,6 +15,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { buildMyDetailsHref } from '../../navigation'
+import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
 
 const phoneSchema = z.object({
   phoneNumber: z
@@ -45,9 +46,7 @@ export default function EnterPhoneNumber() {
         })
 
         if (!result.error) {
-          try {
-            sessionStorage.setItem('changeSmsMfa', JSON.stringify({ phoneNumber }))
-          } catch {}
+          changeSmsMfaStorage.set({ phoneNumber })
           router.push('/portal/user/me/update-sms-mfa/check-your-phone')
           return
         }
