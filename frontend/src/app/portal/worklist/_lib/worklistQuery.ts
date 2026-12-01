@@ -51,8 +51,8 @@ export const parseQueryFromSearchParams = (searchParams: WorklistSearchParams): 
     searchParams.sortBy as GetQaWorklistSortValue,
   )
     ? (searchParams.sortBy as GetQaWorklistSortValue)
-    : 'SubmittedToQa',
-  sortDirection: parseSortDirection(searchParams.sortDirection) ?? 'Descending',
+    : 'QaRecordType',
+  sortDirection: parseSortDirection(searchParams.sortDirection) ?? 'Ascending',
 })
 
 export const convertQueryToSearchParams = (query: WorklistQuery): URLSearchParams => {

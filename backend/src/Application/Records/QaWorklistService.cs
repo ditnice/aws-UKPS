@@ -136,16 +136,24 @@ internal sealed class QaWorklistService(
             ),
         };
 
-        return sortDirection switch
+        IOrderedQueryable<WorklistRow> ordered = sortDirection switch
         {
-            SortDirection.Ascending => rows.OrderBy(sortExpression).ThenBy(r => r.Id),
-            SortDirection.Descending => rows.OrderByDescending(sortExpression)
-                .ThenByDescending(r => r.Id),
+            SortDirection.Ascending => rows.OrderBy(sortExpression),
+            SortDirection.Descending => rows.OrderByDescending(sortExpression),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sortDirection),
                 $"Unexpected value: {sortDirection}"
             ),
         };
+
+        if (sortBy == GetQaWorklistSortValue.QaRecordType)
+        {
+            ordered = ordered.ThenByDescending(r => r.SubmittedToQaAt); // newest first within each type
+        }
+
+        return sortDirection == SortDirection.Ascending
+            ? ordered.ThenBy(r => r.Id)
+            : ordered.ThenByDescending(r => r.Id);
     }
 
     private IQueryable<WorklistRow> ApplyFilters(

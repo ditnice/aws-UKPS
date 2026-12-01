@@ -34,10 +34,10 @@ public sealed record GetQaWorklistQueryDto
     /// Gets or initialises the field by which records are sorted. Defaults to the time submitted
     /// to QA.
     /// </summary>
-    public GetQaWorklistSortValue SortBy { get; init; } = GetQaWorklistSortValue.SubmittedToQa;
+    public GetQaWorklistSortValue SortBy { get; init; } = GetQaWorklistSortValue.QaRecordType;
 
     /// <summary>
     /// Gets or initialises the sort direction. Defaults to newest first.
     /// </summary>
-    public SortDirection SortDirection { get; init; } = SortDirection.Descending;
+    public SortDirection SortDirection { get; init; } = SortDirection.Ascending;
 }
