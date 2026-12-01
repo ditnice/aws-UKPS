@@ -6,45 +6,106 @@
 @use '@/styles/layout';
 @use '@/styles/visibility';
 
+$mobile-logo-width: 185;
+$logo-gap: spacing.$medium;
+
 .footer {
-  @include typography.links-inverse;
+  @include visibility.hide-print;
   background: variables.$footer-background;
-  box-sizing: border-box;
   color: variables.$footer-text;
-  contain-intrinsic-size: 100vw utils.rem(1090); /* stylelint-disable-line */
-  content-visibility: auto; /* stylelint-disable-line */
   font-family: typography.get-font-family(sans);
-  position: relative;
-  z-index: 0;
-
-  *,
-  *:before,
-  *:after {
-    box-sizing: inherit;
-  }
-
-  a {
-    font-weight: normal; // To override Pathways global anchor style
-  }
-
-  // Estimates of intrinsic height across breakpoints
-  @include media-queries.mq($from: xs) {
-    contain-intrinsic-height: utils.rem(930);
-  }
-  @include media-queries.mq($from: sm) {
-    contain-intrinsic-height: utils.rem(540);
-  }
-  @include media-queries.mq($from: md) {
-    contain-intrinsic-height: utils.rem(450);
-  }
-  @include media-queries.mq($from: lg) {
-    contain-intrinsic-height: utils.rem(495);
-  }
 }
 
 .container {
   @include layout.container;
-  @include layout.clearfix;
-  @include visibility.hide-print;
-  padding: utils.rem(spacing.$medium 0);
+  display: flex;
+  flex-direction: column;
+  gap: utils.rem(spacing.$large);
+  padding: utils.rem(spacing.$large 0);
+}
+
+.heading {
+  font-family: inherit;
+  font-size: utils.rem(18);
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0 0 utils.rem(spacing.$medium);
+}
+
+.logoList {
+  display: flex;
+  flex-direction: column;
+  gap: utils.rem(spacing.$large);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  li {
+    margin: 0;
+  }
+}
+
+.logo {
+  display: block;
+  height: auto;
+  max-width: utils.rem($mobile-logo-width);
+  width: 100%;
+}
+
+@include media-queries.mq($from: md) {
+  .container {
+    align-items: flex-start;
+    flex-direction: row;
+    gap: utils.rem(spacing.$medium);
+    padding: utils.rem(spacing.$medium + spacing.$small) 0;
+  }
+
+  .provider {
+    flex-shrink: 0;
+  }
+
+  .partners {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .logoList {
+    align-items: center;
+    flex-direction: row;
+    gap: utils.rem($logo-gap);
+    justify-content: space-between;
+  }
+
+  .logo {
+    max-width: none;
+    width: auto;
+  }
+
+  .providerLogo {
+    height: utils.rem(68);
+  }
+
+  // Each logo is its full-size height when the row has room, otherwise every logo scales down by the
+  // same factor so the row always fits the space available (--logo-row-width is the full-size width).
+  .partnerLogo {
+    height: min(
+      calc(var(--logo-max-height) * #{utils.rem(1)}),
+      calc(
+        (100cqi - #{utils.rem($logo-gap)} * (var(--logo-count) - 1)) * var(--logo-max-height) /
+          var(--logo-row-width)
+      )
+    );
+  }
+}
+
+@include media-queries.mq($from: lg) {
+  .container {
+    gap: utils.rem(spacing.$xx-large + spacing.$small);
+    padding: utils.rem(spacing.$large - spacing.$small) 0 utils.rem(spacing.$large + spacing.$small);
+  }
+
+  .providerLogo {
+    height: utils.rem(88);
+  }
 }

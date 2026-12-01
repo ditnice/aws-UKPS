@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { UserOrganisationContext } from '@/components/Layout/Header/Header'
-
 import PortalLayout, { metadata } from './layout'
+
+import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
 const { mockGetUserOrganisationContext, applicationLayoutSpy } = vi.hoisted(() => ({
   mockGetUserOrganisationContext: vi.fn(),
@@ -85,6 +85,14 @@ describe('PortalLayout', () => {
 
     expect(html).toContain('<body><div data-testid="application-layout">')
     expect(html).toContain('<p>page content</p>')
+  })
+
+  it('hides the footer logos in the portal', async () => {
+    mockGetUserOrganisationContext.mockResolvedValue(buildContext())
+
+    await render()
+
+    expect(applicationLayoutSpy.mock.calls[0][0].showFooterLogos).toBe(false)
   })
 
   it('passes links derived from the user context to ApplicationLayout', async () => {

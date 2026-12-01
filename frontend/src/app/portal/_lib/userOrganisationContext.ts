@@ -1,9 +1,15 @@
 import { unstable_rethrow } from 'next/navigation'
 import 'server-only'
 
-import { getUsersMe } from '@/client/generated'
+import { getUsersMe, type UserRole } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import type { UserOrganisationContext } from '@/components/Layout/Header/Header'
+
+export type UserOrganisationContext = {
+  organisationId: number
+  organisationName: string
+  hasMultipleOrganisations: boolean
+  userRole: UserRole
+}
 
 // Returns undefined when the user has not selected an organisation. The plain fetch replaces the
 // server client's redirecting fetch, which would otherwise loop on the organisation select page.
