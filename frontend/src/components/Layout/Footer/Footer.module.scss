@@ -12,6 +12,7 @@ $logo-gap: spacing.$medium;
 .footer {
   @include visibility.hide-print;
   background: variables.$footer-background;
+  border-top: utils.rem(spacing.$x-small) solid variables.$footer-border;
   color: variables.$footer-text;
   font-family: typography.get-font-family(sans);
 }
@@ -26,7 +27,7 @@ $logo-gap: spacing.$medium;
 
 .heading {
   font-family: inherit;
-  font-size: utils.rem(18);
+  font-size: utils.rem(typography.get-font-size(h5));
   font-weight: 600;
   line-height: 1.25;
   margin: 0 0 utils.rem(spacing.$medium);
