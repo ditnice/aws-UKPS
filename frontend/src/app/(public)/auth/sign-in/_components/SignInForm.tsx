@@ -14,7 +14,6 @@ import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
@@ -44,7 +43,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
     } satisfies SignInFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'submit',
+      modeAfterSubmission: 'blur',
     }),
     validators: {
       onDynamic: signInSchema,
@@ -134,7 +133,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
           form.setFieldValue('email', String(formData.get('email') ?? ''))
           form.setFieldValue('password', String(formData.get('password') ?? ''))
 
-          void submitForm(form)
+          form.handleSubmit()
         }}
       >
         <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>

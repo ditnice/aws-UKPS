@@ -13,7 +13,6 @@ import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
@@ -42,7 +41,7 @@ export default function EnterPhoneNumber() {
 
   const form = useForm({
     defaultValues: { phoneNumber: '', password: password ?? '' } satisfies FormValues,
-    validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' }),
+    validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'blur' }),
     validators: { onDynamic: phoneSchema },
     onSubmit: async ({ value, formApi }) => {
       if (!setupToken) return
@@ -141,7 +140,7 @@ export default function EnterPhoneNumber() {
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          void submitForm(form)
+          void form.handleSubmit()
         }}
       >
         <form.Field name="phoneNumber">
