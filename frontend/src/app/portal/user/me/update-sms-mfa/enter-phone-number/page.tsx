@@ -11,6 +11,7 @@ import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
@@ -113,7 +114,7 @@ export default function EnterPhoneNumber() {
           }}
         </form.Field>
 
-        {submitError ? <p>{submitError}</p> : null}
+        {submitError ? <ErrorState>{submitError}</ErrorState> : null}
 
         <Button type="submit" variant="cta">
           Continue
