@@ -2879,12 +2879,13 @@ export type GetQaWorklistData = {
          */
         PageSize?: number;
         /**
-         * Gets or initialises the field by which records are sorted. Defaults to the time submitted
-         * to QA.
+         * Gets or initialises the field by which records are sorted. Defaults to the record type,
+         * which lists new records before updated ones. Sorting by record type always orders
+         * records of the same type by the time submitted to QA, newest first.
          */
         SortBy?: GetQaWorklistSortValue;
         /**
-         * Gets or initialises the sort direction. Defaults to newest first.
+         * Gets or initialises the sort direction. Defaults to ascending.
          */
         SortDirection?: SortDirection;
     };

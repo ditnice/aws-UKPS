@@ -352,7 +352,7 @@ public class QaWorklistServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task GetQaWorklist_ShouldReturnTheNewestSubmissionFirstByDefault()
+    public async Task GetQaWorklist_ShouldReturnTheNewestSubmissionFirstWithinEachTypeByDefault()
     {
         // Added out of order so the result can't be in insertion order by chance.
         Record middle = await AddQaRecord(submittedToQaAt: _now.AddDays(-2));

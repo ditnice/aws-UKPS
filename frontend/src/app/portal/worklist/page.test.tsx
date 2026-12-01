@@ -125,7 +125,7 @@ describe('QaWorklistPage', () => {
     expect(WorklistFetch).not.toHaveBeenCalled()
   })
 
-  it('passes the parsed query to the fetch, defaulting to newest submission first', async () => {
+  it('passes the parsed query to the fetch, defaulting to new records first', async () => {
     await renderPage({ search: 'zee', qaRecordType: 'New', page: '2' })
 
     expect(WorklistFetch).toHaveBeenCalledWith(
@@ -134,8 +134,8 @@ describe('QaWorklistPage', () => {
           search: 'zee',
           qaRecordType: ['New'],
           page: 2,
-          sortBy: 'SubmittedToQa',
-          sortDirection: 'Descending',
+          sortBy: 'QaRecordType',
+          sortDirection: 'Ascending',
         }),
       }),
       undefined,

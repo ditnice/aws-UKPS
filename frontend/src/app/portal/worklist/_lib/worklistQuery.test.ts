@@ -19,14 +19,14 @@ const query: WorklistQuery = {
 }
 
 describe('worklist query parsing', () => {
-  it('shows the newest submission first when search params are absent', () => {
+  it('sorts by record type, new first, when search params are absent', () => {
     expect(parseQueryFromSearchParams({})).toEqual({
       search: undefined,
       qaRecordType: [],
       page: 1,
       pageSize: 10,
-      sortBy: 'SubmittedToQa',
-      sortDirection: 'Descending',
+      sortBy: 'QaRecordType',
+      sortDirection: 'Ascending',
     })
   })
 
@@ -62,8 +62,8 @@ describe('worklist query parsing', () => {
       }),
     ).toMatchObject({
       qaRecordType: ['New'],
-      sortBy: 'SubmittedToQa',
-      sortDirection: 'Descending',
+      sortBy: 'QaRecordType',
+      sortDirection: 'Ascending',
       page: 1,
       pageSize: 10,
     })

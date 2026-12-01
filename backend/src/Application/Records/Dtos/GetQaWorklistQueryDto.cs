@@ -31,13 +31,14 @@ public sealed record GetQaWorklistQueryDto
     public int PageSize { get; init; } = 20;
 
     /// <summary>
-    /// Gets or initialises the field by which records are sorted. Defaults to the time submitted
-    /// to QA.
+    /// Gets or initialises the field by which records are sorted. Defaults to the record type,
+    /// which lists new records before updated ones. Sorting by record type always orders
+    /// records of the same type by the time submitted to QA, newest first.
     /// </summary>
     public GetQaWorklistSortValue SortBy { get; init; } = GetQaWorklistSortValue.QaRecordType;
 
     /// <summary>
-    /// Gets or initialises the sort direction. Defaults to newest first.
+    /// Gets or initialises the sort direction. Defaults to ascending.
     /// </summary>
     public SortDirection SortDirection { get; init; } = SortDirection.Ascending;
 }

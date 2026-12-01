@@ -2435,7 +2435,7 @@
           {
             "name": "SortBy",
             "in": "query",
-            "description": "Gets or initialises the field by which records are sorted. Defaults to the time submitted\nto QA.",
+            "description": "Gets or initialises the field by which records are sorted. Defaults to the record type,\nwhich lists new records before updated ones. Sorting by record type always orders\nrecords of the same type by the time submitted to QA, newest first.",
             "schema": {
               "$ref": "#/components/schemas/GetQaWorklistSortValue"
             }
@@ -2443,7 +2443,7 @@
           {
             "name": "SortDirection",
             "in": "query",
-            "description": "Gets or initialises the sort direction. Defaults to newest first.",
+            "description": "Gets or initialises the sort direction. Defaults to ascending.",
             "schema": {
               "$ref": "#/components/schemas/SortDirection"
             }
