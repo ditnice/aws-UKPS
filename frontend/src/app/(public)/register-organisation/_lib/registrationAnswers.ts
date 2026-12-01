@@ -24,6 +24,8 @@ const registrationAnswersSchema = z.object({
   organisationType: z.enum(organisationTypeValues).optional(),
   organisationName: z.string().optional(),
   headOfficeAddress: z.string().optional(),
+  headOfficeEmail: z.string().optional(),
+  headOfficePhone: z.string().optional(),
 })
 
 /** The answers given so far in the organisation registration journey. */
@@ -41,9 +43,13 @@ const registrationAnswersStore = createSessionStorageStore<RegistrationAnswers>(
   },
 )
 
-/** The saved answers, empty until the page is running in the browser or when none are saved. */
-export function useRegistrationAnswers(): RegistrationAnswers {
+/**
+ * The saved answers, or `undefined` until the page is running in the browser and they have been
+ * read. Empty when none are saved.
+ */
+export function useRegistrationAnswers(): RegistrationAnswers | undefined {
   const state = registrationAnswersStore.useStore()
+  if (state.status === 'loading') return undefined
   return state.status === 'ready' ? state.data : {}
 }
 

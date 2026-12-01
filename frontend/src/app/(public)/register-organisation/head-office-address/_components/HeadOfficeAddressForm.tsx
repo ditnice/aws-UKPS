@@ -1,48 +1,82 @@
 'use client'
 
+import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { z } from 'zod'
 
 import { Button } from '@/components/Button/Button'
 import { Textarea } from '@/components/Textarea/Textarea'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
-import { saveRegistrationAnswers, useRegistrationAnswers } from '../../_lib/registrationAnswers'
+import {
+  saveRegistrationAnswers,
+  useRegistrationAnswers,
+  type RegistrationAnswers,
+} from '../../_lib/registrationAnswers'
 
-import type { ChangeEvent, SubmitEvent } from 'react'
+import type { ChangeEvent } from 'react'
+
+const headOfficeAddressSchema = z.object({
+  headOfficeAddress: z.string().trim().min(1, errorMessages.headOfficeAddressRequired),
+})
+
+type HeadOfficeAddressValues = z.input<typeof headOfficeAddressSchema>
 
 export function HeadOfficeAddressForm() {
-  const router = useRouter()
   const saved = useRegistrationAnswers()
-  // Unset until the user types, so the saved answer shows once it has been read.
-  const [enteredAddress, setEnteredAddress] = useState<string>()
-  const address = enteredAddress ?? saved.headOfficeAddress ?? ''
-  const [error, setError] = useState(false)
+  // The form takes its starting values once, so it waits until the saved answers have been read.
+  return saved ? <HeadOfficeAddressFields saved={saved} /> : null
+}
 
-  const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!address.trim()) {
-      setError(true)
-      return
-    }
-
-    saveRegistrationAnswers({ headOfficeAddress: address.trim() })
-    router.push('/register-organisation/head-office-contact-details')
-  }
+function HeadOfficeAddressFields({ saved }: { saved: RegistrationAnswers }) {
+  const router = useRouter()
+  const form = useForm({
+    defaultValues: {
+      headOfficeAddress: saved.headOfficeAddress ?? '',
+    } satisfies HeadOfficeAddressValues,
+    validationLogic: revalidateLogic({
+      mode: 'submit',
+      modeAfterSubmission: 'blur',
+    }),
+    validators: {
+      onDynamic: headOfficeAddressSchema,
+    },
+    onSubmit: ({ value }) => {
+      saveRegistrationAnswers(headOfficeAddressSchema.parse(value))
+      router.push('/register-organisation/head-office-contact-details')
+    },
+  })
 
   return (
-    <form method="post" noValidate onSubmit={handleSubmit}>
-      <Textarea
-        autoComplete="street-address"
-        error={error}
-        errorMessage={errorMessages.headOfficeAddressRequired}
-        label="Head office address"
-        name="headOfficeAddress"
-        onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
-          setEnteredAddress(event.target.value)
-        }
-        value={address}
-      />
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        void form.handleSubmit()
+      }}
+    >
+      <form.Field name="headOfficeAddress">
+        {(field) => {
+          const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+          return (
+            <Textarea
+              autoComplete="street-address"
+              error={Boolean(errorMessage)}
+              errorMessage={errorMessage}
+              label="Head office address"
+              name={field.name}
+              onBlur={field.handleBlur}
+              onChange={(event: ChangeEvent<HTMLTextAreaElement>) =>
+                field.handleChange(event.target.value)
+              }
+              value={field.state.value}
+            />
+          )
+        }}
+      </form.Field>
 
       <Button type="submit" variant="cta">
         Continue

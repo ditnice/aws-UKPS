@@ -76,6 +76,36 @@ describe('OrganisationNameForm', () => {
     expect(router.push).not.toHaveBeenCalled()
   })
 
+  it('rechecks the name when the user leaves the field after a failed continue', async () => {
+    render(<OrganisationNameForm />)
+
+    await continueWith('')
+    await user.type(getNameInput(), 'Acme Vaccines Ltd')
+
+    expect(screen.getByText(errorMessages.registeringOrganisationNameRequired)).toBeInTheDocument()
+
+    await user.tab()
+
+    expect(
+      screen.queryByText(errorMessages.registeringOrganisationNameRequired),
+    ).not.toBeInTheDocument()
+  })
+
+  it('clears the already registered error once the name is changed', async () => {
+    render(<OrganisationNameForm />)
+
+    await continueWith('Acme Pharma Ltd')
+    expect(await screen.findByText(errorMessages.organisationAlreadyRegistered)).toBeInTheDocument()
+
+    await user.type(getNameInput(), ' Vaccines')
+
+    expect(screen.queryByText(errorMessages.organisationAlreadyRegistered)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(router.push).toHaveBeenCalledWith('/register-organisation/head-office-address')
+  })
+
   it('continues to the next page for a new organisation', async () => {
     render(<OrganisationNameForm />)
 
