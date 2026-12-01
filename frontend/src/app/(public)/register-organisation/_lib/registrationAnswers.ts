@@ -26,6 +26,9 @@ const registrationAnswersSchema = z.object({
   headOfficeAddress: z.string().optional(),
   headOfficeEmail: z.string().optional(),
   headOfficePhone: z.string().optional(),
+  signingAuthorityName: z.string().optional(),
+  signingAuthorityRole: z.string().optional(),
+  signingAuthorityEmail: z.string().optional(),
 })
 
 /** The answers given so far in the organisation registration journey. */
