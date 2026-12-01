@@ -31,7 +31,7 @@ RUN --mount=type=cache,id=nuget,target=/root/.nuget/packages dotnet publish src/
 # libraries match its glibc.
 FROM --platform=${ECS_PLATFORM} ubuntu:noble-20260917@sha256:534baea6a22c03a63003dbc8dbe78fe34bc0d7e595d9a9dc9834884ff530eb55 AS native-deps
 
-RUN apt-get update \
+RUN apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=5 -o Acquire::http::Timeout=30 update \
     && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
     && rm -rf /var/lib/apt/lists/*
 
