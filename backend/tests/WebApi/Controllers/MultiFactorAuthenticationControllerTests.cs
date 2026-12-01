@@ -20,6 +20,7 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
 
 namespace UKPS.Api.Tests.WebApi.Controllers;
@@ -170,6 +171,14 @@ public class MultiFactorAuthenticationControllerTests
     [Fact]
     public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenPhoneNumberValid_ShouldPassE164NumberToService()
     {
+        _mockedAuthorisationService
+            .InitiateUpdateSmsMultiFactorAuthentication(
+                AccessToken,
+                Arg.Any<string>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(SendSmsVerificationCodeResult.Ok());
+
         var command = new UpdateSmsMultiFactorAuthenticationCommand
         {
             PhoneNumber = "07123 123123",
