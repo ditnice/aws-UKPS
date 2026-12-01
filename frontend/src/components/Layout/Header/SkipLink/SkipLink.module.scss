@@ -1,6 +1,7 @@
 @use '@/styles/colours';
 @use '@/styles/spacing';
 @use '@/styles/utils';
+@use '@/styles/variables';
 
 @use '../header-settings';
 
@@ -12,7 +13,7 @@
   width: 1px;
 
   &:focus {
-    background: #fff;
+    background: variables.$white;
     clip-path: none;
     color: colours.$link;
     display: block;
