@@ -1,20 +1,30 @@
 'use client'
 
+import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { z } from 'zod'
 
 import { getOrganisationsPublicOptions } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
-import { saveRegistrationAnswers, useRegistrationAnswers } from '../../_lib/registrationAnswers'
+import {
+  saveRegistrationAnswers,
+  useRegistrationAnswers,
+  type RegistrationAnswers,
+} from '../../_lib/registrationAnswers'
 
-import type { SubmitEvent } from 'react'
+import type { ChangeEvent } from 'react'
 
 export const organisationNameQuestion = 'What is the name of your organisation?'
 
-const fieldName = 'organisationName'
+const organisationNameSchema = z.object({
+  organisationName: z.string().trim().min(1, errorMessages.registeringOrganisationNameRequired),
+})
+
+type OrganisationNameValues = z.input<typeof organisationNameSchema>
 
 const normaliseName = (name: string) => name.trim().toLocaleLowerCase('en-GB')
 
@@ -32,53 +42,83 @@ async function isAlreadyRegistered(name: string): Promise<boolean> {
 }
 
 export function OrganisationNameForm() {
-  const router = useRouter()
   const saved = useRegistrationAnswers()
-  // Unset until the user types, so the saved answer shows once it has been read.
-  const [enteredName, setEnteredName] = useState<string>()
-  const name = enteredName ?? saved.organisationName ?? ''
-  const [error, setError] = useState<string>()
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  // The form takes its starting values once, so it waits until the saved answers have been read.
+  return saved ? <OrganisationNameFields saved={saved} /> : null
+}
 
-  const handleSubmit = async (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!name.trim()) {
-      setError(errorMessages.registeringOrganisationNameRequired)
-      return
-    }
+function OrganisationNameFields({ saved }: { saved: RegistrationAnswers }) {
+  const router = useRouter()
+  const form = useForm({
+    defaultValues: {
+      organisationName: saved.organisationName ?? '',
+    } satisfies OrganisationNameValues,
+    validationLogic: revalidateLogic({
+      mode: 'submit',
+      modeAfterSubmission: 'blur',
+    }),
+    validators: {
+      onDynamic: organisationNameSchema,
+    },
+    onSubmit: async ({ value, formApi }) => {
+      const { organisationName } = organisationNameSchema.parse(value)
 
-    setIsSubmitting(true)
-    const alreadyRegistered = await isAlreadyRegistered(name)
-    setIsSubmitting(false)
-    if (alreadyRegistered) {
-      setError(errorMessages.organisationAlreadyRegistered)
-      return
-    }
+      if (await isAlreadyRegistered(organisationName)) {
+        formApi.setErrorMap({
+          onSubmit: { fields: { organisationName: errorMessages.organisationAlreadyRegistered } },
+        })
+        return
+      }
 
-    saveRegistrationAnswers({ organisationName: name.trim() })
-    router.push('/register-organisation/head-office-address')
-  }
+      saveRegistrationAnswers({ organisationName })
+      router.push('/register-organisation/head-office-address')
+    },
+  })
 
   return (
-    <form method="post" noValidate onSubmit={handleSubmit}>
-      {/* The page heading asks the question, so the label is only read by assistive technology. */}
-      <label className="visually-hidden" htmlFor={fieldName}>
-        {organisationNameQuestion}
-      </label>
-      <Input
-        autoComplete="organization"
-        error={Boolean(error)}
-        errorMessage={error}
-        label={null}
-        name={fieldName}
-        onChange={(event) => setEnteredName(event.target.value)}
-        value={name}
-        width="two-thirds"
-      />
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        void form.handleSubmit()
+      }}
+    >
+      <form.Field name="organisationName">
+        {(field) => {
+          const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+          return (
+            <>
+              {/* The page heading asks the question, so the label is only read by assistive technology. */}
+              <label className="visually-hidden" htmlFor={field.name}>
+                {organisationNameQuestion}
+              </label>
+              <Input
+                autoComplete="organization"
+                error={Boolean(errorMessage)}
+                errorMessage={errorMessage}
+                label={null}
+                name={field.name}
+                onBlur={field.handleBlur}
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  field.handleChange(event.target.value)
+                }
+                value={field.state.value}
+                width="two-thirds"
+              />
+            </>
+          )
+        }}
+      </form.Field>
 
-      <Button disabled={isSubmitting} type="submit" variant="cta">
-        Continue
-      </Button>
+      <form.Subscribe selector={(state) => state.isSubmitting}>
+        {(isSubmitting) => (
+          <Button disabled={isSubmitting} type="submit" variant="cta">
+            Continue
+          </Button>
+        )}
+      </form.Subscribe>
     </form>
   )
 }

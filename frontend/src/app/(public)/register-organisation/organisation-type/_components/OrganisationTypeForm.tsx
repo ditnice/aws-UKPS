@@ -24,7 +24,7 @@ export function OrganisationTypeForm() {
   const saved = useRegistrationAnswers()
   // Unset until the user picks an option, so the saved answer shows once it has been read.
   const [chosenType, setChosenType] = useState<OrganisationTypeValue>()
-  const selectedType = chosenType ?? saved.organisationType
+  const selectedType = chosenType ?? saved?.organisationType
   const [radioError, setRadioError] = useState(false)
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {

@@ -47,6 +47,19 @@ describe('HeadOfficeAddressForm', () => {
     expect(sessionStorage.getItem(registrationAnswersStorageKey)).toBeNull()
   })
 
+  it('rechecks the address when the user leaves the field after a failed continue', async () => {
+    render(<HeadOfficeAddressForm />)
+
+    await continueWith('')
+    await user.type(getAddressInput(), '1 High Street')
+
+    expect(screen.getByText(errorMessages.headOfficeAddressRequired)).toBeInTheDocument()
+
+    await user.tab()
+
+    expect(screen.queryByText(errorMessages.headOfficeAddressRequired)).not.toBeInTheDocument()
+  })
+
   it('saves the address alongside earlier answers and continues', async () => {
     sessionStorage.setItem(
       registrationAnswersStorageKey,
