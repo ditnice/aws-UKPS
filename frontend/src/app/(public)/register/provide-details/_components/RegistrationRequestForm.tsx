@@ -15,7 +15,6 @@ import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { Select, SelectOption } from '@/components/Select/Select'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 const RegistrationRequest = z.object({
@@ -56,7 +55,7 @@ export function RegistrationRequestForm() {
     } satisfies RegistrationRequestValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'submit',
+      modeAfterSubmission: 'blur',
     }),
     validators: {
       onDynamic: RegistrationRequest,
@@ -90,7 +89,7 @@ export function RegistrationRequestForm() {
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          void submitForm(form)
+          form.handleSubmit()
         }}
       >
         <form.Field name="organisationId">

@@ -179,7 +179,7 @@ describe('SignUpSetMfa', () => {
     })
   })
 
-  it('keeps the validation error until the next submit, which then submits the fixed code', async () => {
+  it('revalidates fields on blur after a failed submit', async () => {
     renderPage()
 
     await submitForm()
@@ -189,13 +189,9 @@ describe('SignUpSetMfa', () => {
     await enterSecurityCode('123 456')
     await user.tab()
 
-    expect(screen.getByText('Enter your security code')).toBeInTheDocument()
-    expect(verifyMultiFactorAuthentication).not.toHaveBeenCalled()
-
-    await submitForm()
-
     await waitFor(() => {
-      expect(verifyMultiFactorAuthentication).toHaveBeenCalledOnce()
+      expect(screen.queryByText('Enter your security code')).toBeNull()
+      expect(screen.queryByText('Enter a 6-digit security code')).toBeNull()
     })
   })
 

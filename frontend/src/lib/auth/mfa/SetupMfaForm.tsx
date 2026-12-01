@@ -13,7 +13,6 @@ import {
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import styles from './SetupMfaForm.module.scss'
@@ -85,7 +84,7 @@ const SetupMfaForm = ({
     } satisfies SignUpSetMfaFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'submit',
+      modeAfterSubmission: 'blur',
     }),
     validators: {
       onDynamic: signUpSetMfaSchema,
@@ -141,7 +140,7 @@ const SetupMfaForm = ({
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          void submitForm(form)
+          void form.handleSubmit()
         }}
       >
         <form.Field name="securityCode">

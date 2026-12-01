@@ -14,7 +14,7 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { Textarea } from '@/components/Textarea/Textarea'
 import { getCompanyCodeSuggestions } from '@/lib/form/companyCodeSuggestions'
 import { errorMessages, maxRecordTextLength } from '@/lib/form/errorMessages'
-import { submitForm, updateFormApiErrors } from '@/lib/form/formErrorHandling'
+import { updateFormApiErrors } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
@@ -105,7 +105,7 @@ const CreateMedicineRecordForm = ({ organisationId }: CreateMedicineRecordFormPr
     },
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'submit',
+      modeAfterSubmission: 'blur',
     }),
     validators: {
       onDynamic: createRecordCommandSchema,
@@ -118,7 +118,7 @@ const CreateMedicineRecordForm = ({ organisationId }: CreateMedicineRecordFormPr
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        void submitForm(form)
+        void form.handleSubmit()
       }}
     >
       {error && <ErrorState>{errorMessages.creatingNewRecordError}</ErrorState>}

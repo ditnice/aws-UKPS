@@ -20,7 +20,6 @@ type EntryProps = {
   entry: HierarchicalEntry
   onChange: (entry: HierarchicalEntry) => void
   onBlur: () => void
-  clearError: () => void
   /** The message for this entry, shown above its parent select. */
   error?: string
   /**
@@ -43,7 +42,6 @@ function HierarchicalEntrySelects({
   entry,
   onChange,
   onBlur,
-  clearError,
   error,
   groupError,
   hintId,
@@ -81,9 +79,9 @@ function HierarchicalEntrySelects({
         onBlur={onBlur}
         onChange={(event) => {
           onChange({ parent: event.target.value, child: '' })
-          // Forms only validate on submit, so clear the error now: otherwise the child select would
-          // appear showing as invalid. The next save checks the new choice.
-          clearError()
+          // Revalidate straight away, so an error the new parent fixes clears before the child
+          // select appears, rather than the child showing as invalid until the next blur.
+          onBlur()
         }}
         value={entry.parent}
         width="one-third"
@@ -153,7 +151,6 @@ export function HierarchicalSelectQuestion({
   const entryLabel = (index: number) => `${question.itemLabel ?? 'Item'} ${index + 1}`
   const renderEntry = (index: number, hintId?: string) => (
     <HierarchicalEntrySelects
-      clearError={clearError}
       entry={entries[index]}
       entryLabel={question.multiple ? entryLabel(index) : undefined}
       error={question.multiple ? errorItems?.[String(index)] : error}
