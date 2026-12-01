@@ -24,6 +24,11 @@ export const errorMessages = {
   securityCodeRequired: 'Enter your security code',
   organisationRequired: 'Select an organisation',
 
+  //// Organisation registration
+  registeringOrganisationNameRequired: 'Enter your organisation name',
+  organisationAlreadyRegistered:
+    'This organisation is already registered. Contact your champion user.',
+
   //// Onboarding
   userNameRequired: 'Enter their full name',
   userEmailRequired: 'Enter an email address',
