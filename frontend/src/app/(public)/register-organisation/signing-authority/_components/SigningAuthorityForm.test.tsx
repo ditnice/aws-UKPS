@@ -92,7 +92,7 @@ describe('SigningAuthorityForm', () => {
 
     await continueWith(' Jane Smith ', ' Director ', ' jane.smith@example.com ')
 
-    expect(router.push).toHaveBeenCalledWith('/register-organisation/check-your-answers')
+    expect(router.push).toHaveBeenCalledWith('/register-organisation/your-email-address')
     expect(savedAnswers()).toEqual({
       organisationName: 'Acme Ltd',
       signingAuthorityName: 'Jane Smith',
