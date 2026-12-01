@@ -2,16 +2,18 @@ import { notFound } from 'next/navigation'
 
 import { parsePositiveInteger } from '@/lib/valueParsing'
 
-export const updatedFlag = Object.keys({ updated: 'true' } satisfies SearchParams)[0]
-export const requestedNewEmailFlag = Object.keys({
-  requestedNewEmail: 'true',
-} satisfies SearchParams)[0]
+export type SearchParams = { updated?: string; requestedNewEmail?: string }
 
-type SearchParams = { updated?: string; requestedNewEmail?: string }
+// The names of the search parameters, for code that refers to them by name (e.g. Alert's showOnce).
+// The mapped type makes each value match its key, so renaming a SearchParams key fails to compile here.
+export const searchParamNames = {
+  updated: 'updated',
+  requestedNewEmail: 'requestedNewEmail',
+} as const satisfies { [K in keyof SearchParams]-?: K }
 export type PageParams = {
   // Next.js route params arrive as strings at runtime, whatever the type says
   params: Promise<{ id: string; userId: string }>
-  searchParams: Promise<{ updated?: string; requestedNewEmail?: string }>
+  searchParams: Promise<SearchParams>
 }
 
 export type TypedParams = {

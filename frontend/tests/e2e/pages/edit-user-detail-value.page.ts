@@ -31,7 +31,9 @@ export class EditUserDetailValuePage {
 
   async expectLoaded() {
     await expect(this.page).toHaveURL(
-      new RegExp(`/portal/organisations/\\d+/users/\\d+/details/edit-details/${this.detail}\\?`),
+      new RegExp(
+        `/portal/organisations/\\d+/users/\\d+/details/edit-details/${this.detail}(\\?|$)`,
+      ),
     )
     await expect(this.heading).toBeVisible()
   }

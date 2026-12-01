@@ -18,22 +18,11 @@ const user: UserInformationDto = { ...fakeUserInformationDto(), pendingWorkEmail
 
 const expectedDetails: UserDetail[] = ['fullName', 'email', 'contactNumber']
 
-const navigation = {
-  returnLink: '/portal/user/me',
-  onSuccessFlag: {
-    fullName: 'updated',
-    email: 'requestedNewEmail',
-    contactNumber: 'updated',
-  } satisfies Record<UserDetail, string>,
-}
-
 const buildExpectedHref = (detail: UserDetail) =>
   buildUpdateUserDetailsHref({
     userId: user.userId,
     organisationId: user.organisationId,
     detail,
-    returnLink: navigation.returnLink,
-    onSuccessFlag: navigation.onSuccessFlag[detail],
   } as TypedPageProps)
 
 const expectDefinitionValue = (labelText: string, expectedValue: string) => {
@@ -44,7 +33,7 @@ const expectDefinitionValue = (labelText: string, expectedValue: string) => {
 
 describe('UserDetails', () => {
   it("renders the current user's details", () => {
-    render(<UserDetails user={user} navigation={navigation} />)
+    render(<UserDetails user={user} />)
 
     expectDefinitionValue('Organisation', user.organisationName)
     expectDefinitionValue('Full name', user.fullName)
@@ -53,17 +42,12 @@ describe('UserDetails', () => {
   })
 
   it('renders update pending if there is an email update pending', () => {
-    render(
-      <UserDetails
-        user={{ ...user, pendingWorkEmail: fakePendingWorkEmailChangeDto() }}
-        navigation={navigation}
-      />,
-    )
+    render(<UserDetails user={{ ...user, pendingWorkEmail: fakePendingWorkEmailChangeDto() }} />)
     expect(screen.findByText('Update Pending'))
   })
 
   it('renders a change link for each editable detail', () => {
-    render(<UserDetails user={user} navigation={navigation} />)
+    render(<UserDetails user={user} />)
 
     const changeLinks = screen.getAllByRole('link', { name: /change/i })
 
@@ -71,7 +55,7 @@ describe('UserDetails', () => {
   })
 
   it.each(expectedDetails)('links to the correct edit page for "%s"', (detail) => {
-    render(<UserDetails user={user} navigation={navigation} />)
+    render(<UserDetails user={user} />)
 
     const expectedHref = buildExpectedHref(detail)
     const links = screen.getAllByRole('link', { name: /change/i })
@@ -80,7 +64,7 @@ describe('UserDetails', () => {
   })
 
   it('does not render a change link for organisation', () => {
-    render(<UserDetails user={user} navigation={navigation} />)
+    render(<UserDetails user={user} />)
 
     const links = screen.getAllByRole('link', { name: /change/i })
     const hrefs = links.map((link) => link.getAttribute('href'))

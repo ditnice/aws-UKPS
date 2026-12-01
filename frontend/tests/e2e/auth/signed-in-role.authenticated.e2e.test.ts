@@ -12,7 +12,7 @@ test.describe('Signed-in role', { tag: forRoles(allRoles) }, () => {
     if (!email) throw new Error(`No signed-in email is known for the ${userRole} user`)
 
     await page.goto('/portal/user/me')
-    await page.locator('a[href*="/details/edit-details/email?"]').click()
+    await page.locator('a[href$="/details/edit-details/email"]').click()
 
     await expect(page.getByLabel('Work email address')).toHaveValue(email)
   })

@@ -29,7 +29,7 @@ export class EditUserEmailPage {
 
   async expectLoaded() {
     await expect(this.page).toHaveURL(
-      /\/portal\/organisations\/\d+\/users\/\d+\/details\/edit-details\/email\?/,
+      /\/portal\/organisations\/\d+\/users\/\d+\/details\/edit-details\/email(\?|$)/,
     )
     await expect(this.heading).toBeVisible()
   }

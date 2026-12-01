@@ -1,11 +1,18 @@
 import { notFound } from 'next/navigation'
 
+import {
+  buildMyDetailsHref,
+  SearchParams as MyDetailsSearchParams,
+} from '@/app/portal/user/me/navigation'
 import { parsePositiveInteger } from '@/lib/valueParsing'
+
+import {
+  buildViewUserDetailsHref,
+  SearchParams as ViewUserDetailsSearchParams,
+} from '../../navigation'
 
 const userDetails = ['fullName', 'contactNumber', 'email'] as const
 export type UserDetail = (typeof userDetails)[number]
-
-const DEFAULT_NAVIGATE_TO_ON_SUCCESS = '/portal'
 
 export type PageProps = {
   params: Promise<{
@@ -14,8 +21,6 @@ export type PageProps = {
     detail: string
   }>
   searchParams?: Promise<{
-    returnLink?: string
-    onSuccessFlag?: string
     verificationLinkResent?: string
     error?: string
   }>
@@ -24,8 +29,6 @@ export type PageProps = {
 type CommonPageProps = {
   userId: number
   organisationId: number
-  returnLink: string
-  onSuccessFlag: string
 }
 
 export type TypedPageProps = (
@@ -44,8 +47,6 @@ export type StaticPageProps = {
   userId: number
   organisationId: number
   detail: UserDetail
-  returnLink: string
-  onSuccessFlag: string
 }
 
 const isUserDetail = (value: string): value is UserDetail =>
@@ -54,31 +55,12 @@ const isUserDetail = (value: string): value is UserDetail =>
 const parseTrueFlag = (value: string | undefined): true | undefined =>
   value?.toLowerCase() === 'true' ? true : undefined
 
-// Only allow same-origin relative paths, to avoid an open redirect (e.g. ?returnLink=https://evil.com).
-// Resolving against a dummy origin catches tricks a prefix check misses, such as
-// "/\evil.com" or "/<tab>/evil.com", which browsers turn into "//evil.com".
-const SAFE_REDIRECT_BASE = 'http://safe-location'
-
-const parseSafeRedirect = (value: string | undefined): string => {
-  if (!value || !value.startsWith('/')) return DEFAULT_NAVIGATE_TO_ON_SUCCESS
-
-  try {
-    const url = new URL(value, SAFE_REDIRECT_BASE)
-    if (url.origin !== SAFE_REDIRECT_BASE) return DEFAULT_NAVIGATE_TO_ON_SUCCESS
-    return `${url.pathname}${url.search}${url.hash}`
-  } catch {
-    return DEFAULT_NAVIGATE_TO_ON_SUCCESS
-  }
-}
-
 export const getStaticProps = ({
   detail,
   userId,
   organisationId,
-  returnLink,
-  onSuccessFlag,
 }: TypedPageProps): StaticPageProps => {
-  return { detail, userId, organisationId, returnLink, onSuccessFlag }
+  return { detail, userId, organisationId }
 }
 
 export const findTypedPageProps = async (props: PageProps): Promise<TypedPageProps> => {
@@ -90,8 +72,6 @@ export const findTypedPageProps = async (props: PageProps): Promise<TypedPagePro
   const common: CommonPageProps = {
     organisationId: parsePositiveInteger(params.id) ?? notFound(),
     userId: parsePositiveInteger(params.userId) ?? notFound(),
-    returnLink: parseSafeRedirect(searchParams?.returnLink),
-    onSuccessFlag: searchParams?.onSuccessFlag ?? '',
   }
 
   if (detail === 'email') {
@@ -114,8 +94,36 @@ export const buildUpdateUserDetailsHref = (props: TypedPageProps): string => {
     if (props.error) query.set('error', 'true')
   }
 
-  query.set('returnLink', props.returnLink)
-  if (props.onSuccessFlag) query.set('onSuccessFlag', props.onSuccessFlag)
+  const path = `/portal/organisations/${props.organisationId}/users/${props.userId}/details/edit-details/${props.detail}`
+  const qs = query.toString()
+  return qs ? `${path}?${qs}` : path
+}
 
-  return `/portal/organisations/${props.organisationId}/users/${props.userId}/details/edit-details/${props.detail}?${query.toString()}`
+export const buildReturnLink = ({
+  organisationId,
+  userId,
+  viewingCurrentUser,
+}: {
+  organisationId: number
+  userId: number
+  viewingCurrentUser?: boolean
+}): string =>
+  viewingCurrentUser ? buildMyDetailsHref() : buildViewUserDetailsHref({ organisationId, userId })
+
+type OnSuccessFlag = keyof MyDetailsSearchParams & keyof ViewUserDetailsSearchParams
+const onSuccessFlags: Record<UserDetail, OnSuccessFlag> = {
+  fullName: 'updated',
+  contactNumber: 'updated',
+  email: 'requestedNewEmail',
+}
+
+export const buildSuccessRedirect = (props: {
+  organisationId: number
+  userId: number
+  detail: UserDetail
+  viewingCurrentUser?: boolean
+}): string => {
+  const url = new URL(buildReturnLink(props), 'http://placeholder.local')
+  url.searchParams.set(onSuccessFlags[props.detail], 'true')
+  return url.pathname + url.search + url.hash
 }

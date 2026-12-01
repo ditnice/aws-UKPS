@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 
 import {
   findTypedPageProps,
+  buildReturnLink,
+  buildSuccessRedirect,
   buildUpdateUserDetailsHref,
   type PageProps,
   type TypedPageProps,
@@ -20,7 +22,6 @@ type SearchParams = Awaited<NonNullable<PageProps['searchParams']>>
 
 const ORGANISATION_ID = 7
 const USER_ID = 42
-const RETURN_LINK = `/portal/organisations/${ORGANISATION_ID}/users/${USER_ID}/details`
 
 const buildProps = (
   detail: string,
@@ -146,46 +147,11 @@ describe('findTypedPageProps', () => {
     })
   })
 
-  describe('searchParams.returnLink', () => {
-    it('returns a same-site relative path as-is', async () => {
-      const result = await findTypedPageProps(buildProps('email', { returnLink: RETURN_LINK }))
-
-      expect(result.returnLink).toBe(RETURN_LINK)
-    })
-
-    it.each([
-      ['missing', undefined],
-      ['an absolute url', 'https://evil.com'],
-      ['a protocol-relative url', '//evil.com'],
-      ['a backslash-prefixed url', '/\\evil.com'],
-    ])('falls back to /portal when it is %s', async (_label, value) => {
-      const result = await findTypedPageProps(buildProps('email', { returnLink: value }))
-
-      expect(result.returnLink).toBe('/portal')
-    })
-  })
-
-  describe('searchParams.onSuccessFlag', () => {
-    it('returns the flag as-is', async () => {
-      const result = await findTypedPageProps(buildProps('email', { onSuccessFlag: 'updated' }))
-
-      expect(result.onSuccessFlag).toBe('updated')
-    })
-
-    it('defaults to an empty string when missing', async () => {
-      const result = await findTypedPageProps(buildProps('email'))
-
-      expect(result.onSuccessFlag).toBe('')
-    })
-  })
-
   describe('full result shape', () => {
     it('returns the ids, detail, navigation and flags', async () => {
       const result = await findTypedPageProps(
         buildProps('email', {
           verificationLinkResent: 'true',
-          returnLink: RETURN_LINK,
-          onSuccessFlag: 'requestedNewEmail',
         }),
       )
 
@@ -193,8 +159,6 @@ describe('findTypedPageProps', () => {
         organisationId: ORGANISATION_ID,
         userId: USER_ID,
         detail: 'email',
-        returnLink: RETURN_LINK,
-        onSuccessFlag: 'requestedNewEmail',
         verificationLinkResent: true,
         error: undefined,
       })
@@ -239,26 +203,17 @@ describe('buildUpdateUserDetailsHref', () => {
   const base = {
     organisationId: ORGANISATION_ID,
     userId: USER_ID,
-    returnLink: RETURN_LINK,
-    onSuccessFlag: 'updated',
   }
-  const encodedNavigation = `returnLink=${encodeURIComponent(RETURN_LINK)}&onSuccessFlag=updated`
   const basePath = `/portal/organisations/${ORGANISATION_ID}/users/${USER_ID}/details/edit-details`
 
   it.each(['fullName', 'contactNumber', 'email'] as UserDetail[])(
     'builds the correct href for "%s"',
     (detail) => {
       expect(buildUpdateUserDetailsHref({ ...base, detail } as TypedPageProps)).toBe(
-        `${basePath}/${detail}?${encodedNavigation}`,
+        `${basePath}/${detail}`,
       )
     },
   )
-
-  it('omits onSuccessFlag when it is empty', () => {
-    expect(buildUpdateUserDetailsHref({ ...base, detail: 'fullName', onSuccessFlag: '' })).toBe(
-      `${basePath}/fullName?returnLink=${encodeURIComponent(RETURN_LINK)}`,
-    )
-  })
 
   describe('when detail is "email"', () => {
     it('appends the verificationLinkResent query when verificationLinkResent is true', () => {
@@ -268,13 +223,13 @@ describe('buildUpdateUserDetailsHref', () => {
         verificationLinkResent: true,
       })
 
-      expect(href).toBe(`${basePath}/email?verificationLinkResent=true&${encodedNavigation}`)
+      expect(href).toBe(`${basePath}/email?verificationLinkResent=true`)
     })
 
     it('appends the error query when error is true', () => {
       const href = buildUpdateUserDetailsHref({ ...base, detail: 'email', error: true })
 
-      expect(href).toBe(`${basePath}/email?error=true&${encodedNavigation}`)
+      expect(href).toBe(`${basePath}/email?error=true`)
     })
   })
 
@@ -297,4 +252,51 @@ describe('buildUpdateUserDetailsHref', () => {
       })
     })
   })
+})
+
+describe('buildReturnLink', () => {
+  it("returns the current user's manage my details page when viewing the current user", () => {
+    expect(
+      buildReturnLink({
+        organisationId: ORGANISATION_ID,
+        userId: USER_ID,
+        viewingCurrentUser: true,
+      }),
+    ).toBe('/portal/user/me')
+  })
+
+  it.each([false, undefined])(
+    "returns the user's details page when viewingCurrentUser is %s",
+    (viewingCurrentUser) => {
+      expect(
+        buildReturnLink({ organisationId: ORGANISATION_ID, userId: USER_ID, viewingCurrentUser }),
+      ).toBe(`/portal/organisations/${ORGANISATION_ID}/users/${USER_ID}/details`)
+    },
+  )
+})
+
+describe('buildSuccessRedirect', () => {
+  const myDetails = '/portal/user/me'
+  const userDetails = `/portal/organisations/${ORGANISATION_ID}/users/${USER_ID}/details`
+
+  it.each([
+    ['fullName', true, `${myDetails}?updated=true`],
+    ['contactNumber', true, `${myDetails}?updated=true`],
+    ['email', true, `${myDetails}?requestedNewEmail=true`],
+    ['fullName', false, `${userDetails}?updated=true`],
+    ['contactNumber', false, `${userDetails}?updated=true`],
+    ['email', false, `${userDetails}?requestedNewEmail=true`],
+  ] as const)(
+    'redirects a "%s" change (viewingCurrentUser: %s) to %s',
+    (detail, viewingCurrentUser, expected) => {
+      expect(
+        buildSuccessRedirect({
+          organisationId: ORGANISATION_ID,
+          userId: USER_ID,
+          detail,
+          viewingCurrentUser,
+        }),
+      ).toBe(expected)
+    },
+  )
 })

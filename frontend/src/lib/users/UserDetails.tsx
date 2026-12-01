@@ -13,12 +13,8 @@ import styles from './UserDetails.module.scss'
 
 type UserDetailsProps = {
   user: UserInformationDto
-  navigation: {
-    returnLink: string
-    onSuccessFlag: Record<UserDetail, string>
-  }
 }
-export const UserDetails = ({ user, navigation }: UserDetailsProps) => {
+export const UserDetails = ({ user }: UserDetailsProps) => {
   const workEmailValue = (
     <div className={styles.workEmailValue}>
       <div>{user.workEmail}</div>
@@ -49,8 +45,6 @@ export const UserDetails = ({ user, navigation }: UserDetailsProps) => {
                     userId: user.userId,
                     organisationId: user.organisationId,
                     detail: d.changeLinkDetailValue,
-                    returnLink: navigation.returnLink,
-                    onSuccessFlag: navigation.onSuccessFlag[d.changeLinkDetailValue],
                   })}
                 >
                   Change

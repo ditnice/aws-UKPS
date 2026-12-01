@@ -12,12 +12,13 @@ import ResendVerificationEmailButton from './ResendVerificationEmail/ResendVerif
 type EmailPageProps = Extract<TypedPageProps, { detail: 'email' }>
 
 export type PendingEmailUpdateAlertProps = PendingWorkEmailChangeDto &
-  EmailPageProps & { viewingCurrentUser: boolean }
+  EmailPageProps & { viewingCurrentUser: boolean; returnLink: string }
 
 const PendingEmailUpdateAlert = async ({
   value,
   verifiedByEmail,
   viewingCurrentUser,
+  returnLink,
   ...props
 }: PendingEmailUpdateAlertProps) => {
   const { userId } = props
@@ -35,9 +36,7 @@ const PendingEmailUpdateAlert = async ({
     />
   )
 
-  const cancelButton = (
-    <CancelPendingEmailChange userId={userId} onSuccessRedirect={props.returnLink} />
-  )
+  const cancelButton = <CancelPendingEmailChange userId={userId} onSuccessRedirect={returnLink} />
 
   const buttons = verifiedByEmail ? (
     <div className={styles.buttons}>{cancelButton}</div>

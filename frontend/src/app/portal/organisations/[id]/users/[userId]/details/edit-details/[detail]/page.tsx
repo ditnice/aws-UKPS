@@ -1,4 +1,3 @@
-import { notFound } from 'next/navigation'
 import { ReactNode } from 'react'
 
 import { BackLink } from '@/components/BackLink/BackLink'
@@ -10,28 +9,28 @@ import { getUser } from '../../dataRetrieval'
 
 import EditUserDetailForm from './editUserDetailValue/EditUserDetailForm'
 import EditUserEmailForm from './editUserEmail/EditUserEmailForm'
-import { findTypedPageProps, PageProps, UserDetail } from './navigation'
+import {
+  buildReturnLink,
+  buildSuccessRedirect,
+  findTypedPageProps,
+  PageProps,
+  UserDetail,
+} from './navigation'
 import PendingEmailUpdateAlert from './PendingEmailUpdateAlert'
 
 const PageWrapper = (
-  props: React.PropsWithChildren & { label: string; returnLink: string; header?: ReactNode },
+  props: React.PropsWithChildren & { label: string; returnLink?: string; header?: ReactNode },
 ) => {
   return (
     <>
       {props.header}
       <PageHeader
-        backLink={<BackLink href={props.returnLink} />}
+        backLink={props.returnLink ? <BackLink href={props.returnLink} /> : undefined}
         heading={`Edit ${props.label.toLocaleLowerCase()}`}
       />
       {props.children}
     </>
   )
-}
-
-const setUrlFlag = (relativeLink: string, flag: string): string => {
-  const url = new URL(relativeLink, 'http://placeholder.local')
-  url.searchParams.set(flag, 'true')
-  return url.pathname + url.search + url.hash
 }
 
 const userDetailLabels: Record<UserDetail, string> = {
@@ -44,22 +43,35 @@ const Page = async (props: PageProps) => {
   const params = await findTypedPageProps(props)
   const { detail, userId, organisationId } = params
 
-  if (!detail) {
-    notFound()
-  }
-
-  const onSuccessRedirect = setUrlFlag(params.returnLink, params.onSuccessFlag)
-
   const { user, error, viewingCurrentUser } = await getUser(organisationId, userId)
   const label = userDetailLabels[detail]
 
   if (!user || error) {
+    // If the current user couldn't be loaded we don't know whether these are their own details,
+    // so there is no reliable page to go back to.
+    const errorReturnLink =
+      viewingCurrentUser === undefined
+        ? undefined
+        : buildReturnLink({ organisationId, userId, viewingCurrentUser })
+
     return (
-      <PageWrapper label={label} returnLink={params.returnLink}>
-        <ErrorState>{errorMessages.failedToRetrieveCurrentUser}</ErrorState>
+      <PageWrapper label={label} returnLink={errorReturnLink}>
+        <ErrorState>
+          {viewingCurrentUser === false
+            ? errorMessages.failedToRetrieveUser
+            : errorMessages.failedToRetrieveCurrentUser}
+        </ErrorState>
       </PageWrapper>
     )
   }
+
+  const returnLink = buildReturnLink({ organisationId, userId, viewingCurrentUser })
+  const onSuccessRedirect = buildSuccessRedirect({
+    organisationId,
+    userId,
+    detail,
+    viewingCurrentUser,
+  })
 
   const getHeader = () => {
     if (params.detail === 'email' && user.pendingWorkEmail) {
@@ -68,6 +80,7 @@ const Page = async (props: PageProps) => {
           <PendingEmailUpdateAlert
             {...params}
             {...user.pendingWorkEmail}
+            returnLink={returnLink}
             viewingCurrentUser={viewingCurrentUser}
           />
         </>
@@ -111,7 +124,7 @@ const Page = async (props: PageProps) => {
 
   return (
     <>
-      <PageWrapper label={label} header={getHeader()} returnLink={params.returnLink}>
+      <PageWrapper label={label} header={getHeader()} returnLink={returnLink}>
         {getForm()}
       </PageWrapper>
     </>

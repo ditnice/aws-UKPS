@@ -8,13 +8,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { UserDetails } from '@/lib/users/UserDetails'
 
-import {
-  buildMyDetailsHref,
-  parseTypedParamsFromSearchParams,
-  requestedNewEmailFlag,
-  SearchParams,
-  updatedFlag,
-} from './navigation'
+import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
 
 export const dynamic = 'force-dynamic'
@@ -76,17 +70,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
       ) : (
         <>
           <UserAuthenticationDetails currentUser={me} actions={authenticationActions} />
-          <UserDetails
-            user={me}
-            navigation={{
-              returnLink: buildMyDetailsHref(),
-              onSuccessFlag: {
-                contactNumber: updatedFlag,
-                fullName: updatedFlag,
-                email: requestedNewEmailFlag,
-              },
-            }}
-          />
+          <UserDetails user={me} />
         </>
       )}
     </>

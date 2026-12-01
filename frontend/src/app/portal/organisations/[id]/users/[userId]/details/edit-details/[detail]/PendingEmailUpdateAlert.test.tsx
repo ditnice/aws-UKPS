@@ -33,7 +33,6 @@ async function renderAlert(props: Partial<Props>) {
     detail: 'email',
     organisationId: 7,
     returnLink: '/portal/organisations/7/users/123/details',
-    onSuccessFlag: 'updated',
     viewingCurrentUser: true,
     verificationLinkResent: undefined,
     error: undefined,

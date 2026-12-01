@@ -26,7 +26,8 @@ vi.mock('../../dataRetrieval', () => ({
   getUser: vi.fn(),
 }))
 
-vi.mock('./navigation', () => ({
+vi.mock('./navigation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./navigation')>()),
   findTypedPageProps: vi.fn(),
 }))
 
@@ -85,16 +86,14 @@ const mockUser = {
 }
 
 const returnLink = '/portal/organisations/7/users/42/details'
-const onSuccessFlag = 'updated'
-const onSuccessRedirect = `${returnLink}?${onSuccessFlag}=true`
+const myDetailsLink = '/portal/user/me'
+const onSuccessRedirect = `${returnLink}?updated=true`
 
 const setDetail = (detail: string | undefined) => {
   vi.mocked(findTypedPageProps).mockResolvedValue({
     organisationId: 7,
     userId: 42,
     detail,
-    returnLink,
-    onSuccessFlag,
   } as unknown as Awaited<ReturnType<typeof findTypedPageProps>>)
 }
 
@@ -123,18 +122,6 @@ describe('Edit user detail page', () => {
     vi.clearAllMocks()
     setDetail('fullName')
     mockGetUser({ user: mockUser })
-  })
-
-  describe('when no detail param is provided', () => {
-    it('calls notFound and does not fetch the user', async () => {
-      const { notFound } = await import('next/navigation')
-      setDetail(undefined)
-
-      await expect(renderPage()).rejects.toThrow('NEXT_NOT_FOUND')
-
-      expect(notFound).toHaveBeenCalledTimes(1)
-      expect(getUser).not.toHaveBeenCalled()
-    })
   })
 
   describe('data fetching', () => {
@@ -176,6 +163,25 @@ describe('Edit user detail page', () => {
       await renderPage()
 
       expect(screen.getByRole('heading', { name: 'Edit work email address' })).toBeInTheDocument()
+    })
+
+    it('does not render a back link when the current user could not be loaded', async () => {
+      mockGetUser({ user: undefined, error: { message: 'boom' } })
+
+      await renderPage()
+
+      expect(screen.getByTestId('error-state')).toBeInTheDocument()
+      expect(screen.queryByTestId('back-link')).not.toBeInTheDocument()
+    })
+
+    it("renders a back link to the user's details page when only that user could not be loaded", async () => {
+      mockGetUser({ user: undefined, error: { message: 'boom' }, viewingCurrentUser: false })
+
+      await renderPage()
+
+      expect(screen.getByTestId('error-state')).toHaveTextContent(
+        errorMessages.failedToRetrieveUser,
+      )
       expect(screen.getByTestId('back-link')).toHaveAttribute('href', returnLink)
     })
   })
@@ -193,10 +199,20 @@ describe('Edit user detail page', () => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
     })
 
-    it('renders a back link to the return link', async () => {
+    it("renders a back link to the user's details page when editing another user", async () => {
+      mockGetUser({ user: mockUser, viewingCurrentUser: false })
+
       await renderPage()
 
       expect(screen.getByTestId('back-link')).toHaveAttribute('href', returnLink)
+    })
+
+    it('renders a back link to manage my details when editing your own details', async () => {
+      mockGetUser({ user: mockUser, viewingCurrentUser: true })
+
+      await renderPage()
+
+      expect(screen.getByTestId('back-link')).toHaveAttribute('href', myDetailsLink)
     })
   })
 
@@ -241,10 +257,23 @@ describe('Edit user detail page', () => {
       expect(getFormProps('edit-user-email-form')).toEqual({
         userId: mockUser.userId,
         initialValue: mockUser.workEmail,
-        onSuccessRedirect,
+        onSuccessRedirect: `${returnLink}?requestedNewEmail=true`,
       })
       expect(screen.queryByTestId('edit-user-detail-form')).not.toBeInTheDocument()
       expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('on success redirect', () => {
+    it('redirects to manage my details when editing your own details', async () => {
+      setDetail('fullName')
+      mockGetUser({ user: mockUser, viewingCurrentUser: true })
+
+      await renderPage()
+
+      expect(getFormProps('edit-user-detail-form').onSuccessRedirect).toBe(
+        `${myDetailsLink}?updated=true`,
+      )
     })
   })
 
@@ -268,8 +297,7 @@ describe('Edit user detail page', () => {
           organisationId: 7,
           userId: 42,
           detail: 'email',
-          returnLink,
-          onSuccessFlag,
+          returnLink: viewingCurrentUser ? myDetailsLink : returnLink,
           viewingCurrentUser,
         })
       },

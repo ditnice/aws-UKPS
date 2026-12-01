@@ -63,7 +63,7 @@ export class MePage {
   /** The personal details "Change" links share a name, so this picks one by where it goes.
    * Their hrefs carry the user's and organisation's ids, so tests don't need to know them. */
   changeDetailLink(detail: UserDetail): Locator {
-    return this.page.locator(`a[href*="/details/edit-details/${detail}?"]`)
+    return this.page.locator(`a[href$="/details/edit-details/${detail}"]`)
   }
 
   /** Opens the full name or contact number edit page. Saving there returns here. */
