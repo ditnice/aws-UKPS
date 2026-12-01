@@ -1,0 +1,76 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { errorMessages } from '@/lib/form/errorMessages'
+import { router } from '@/test-utils/nextNavigation'
+
+import { registrationAnswersStorageKey } from '../../_lib/registrationAnswers'
+
+import { HeadOfficeAddressForm } from './HeadOfficeAddressForm'
+
+vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+
+let user: ReturnType<typeof userEvent.setup>
+
+beforeEach(() => {
+  user = userEvent.setup()
+})
+
+afterEach(() => {
+  sessionStorage.clear()
+})
+
+const savedAnswers = () => JSON.parse(sessionStorage.getItem(registrationAnswersStorageKey) ?? '{}')
+
+const getAddressInput = () => screen.getByRole('textbox', { name: 'Head office address' })
+
+const continueWith = async (address: string) => {
+  if (address) await user.type(getAddressInput(), address)
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+}
+
+describe('HeadOfficeAddressForm', () => {
+  it('shows an empty text area', () => {
+    render(<HeadOfficeAddressForm />)
+
+    expect(getAddressInput()).toHaveValue('')
+  })
+
+  it.each(['', '   '])('shows an error when continuing with %j', async (address) => {
+    render(<HeadOfficeAddressForm />)
+
+    await continueWith(address)
+
+    expect(screen.getByText(errorMessages.headOfficeAddressRequired)).toBeInTheDocument()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(registrationAnswersStorageKey)).toBeNull()
+  })
+
+  it('saves the address alongside earlier answers and continues', async () => {
+    sessionStorage.setItem(
+      registrationAnswersStorageKey,
+      JSON.stringify({ organisationType: 'horizon-scanning', organisationName: 'Acme Ltd' }),
+    )
+    render(<HeadOfficeAddressForm />)
+
+    await continueWith('1 High Street{Enter}London{Enter}SW1A 1AA')
+
+    expect(router.push).toHaveBeenCalledWith('/register-organisation/head-office-contact-details')
+    expect(savedAnswers()).toEqual({
+      organisationType: 'horizon-scanning',
+      organisationName: 'Acme Ltd',
+      headOfficeAddress: '1 High Street\nLondon\nSW1A 1AA',
+    })
+  })
+
+  it('shows the saved answer', () => {
+    sessionStorage.setItem(
+      registrationAnswersStorageKey,
+      JSON.stringify({ headOfficeAddress: '1 High Street\nLondon' }),
+    )
+    render(<HeadOfficeAddressForm />)
+
+    expect(getAddressInput()).toHaveValue('1 High Street\nLondon')
+  })
+})

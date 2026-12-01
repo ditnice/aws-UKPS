@@ -25,6 +25,7 @@ export const errorMessages = {
   registeringOrganisationNameRequired: 'Enter your organisation name',
   organisationAlreadyRegistered:
     'This organisation is already registered. Contact your champion user.',
+  headOfficeAddressRequired: 'Enter your organisation’s address',
 
   //// Onboarding
   userNameRequired: 'Enter their full name',
