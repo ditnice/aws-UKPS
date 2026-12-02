@@ -3795,6 +3795,24 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldRevokeAccessTokensAlreadyIssued()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness.UpdateCurrentTime(_currentDateTime.AddMilliseconds(750));
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
+        // Truncated to whole seconds to match the precision of a JWT's iat claim.
+        databaseUser.TokensValidAfter.ShouldBe(_currentDateTime);
+    }
+
+    [Fact]
     public async Task ResetUserMfa_WhenUserUsesSms_ShouldRemoveTheirMfaPhoneNumber()
     {
         await AddCallerUser();
@@ -3866,6 +3884,10 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.CannotResetSelf>();
         _harness.Cognito.GetUser(caller.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == caller.Id, TestContext.Current.CancellationToken);
+        databaseUser.TokensValidAfter.ShouldBeNull();
     }
 
     [Theory]
@@ -3885,6 +3907,10 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.NotAllowed>();
         _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
+        databaseUser.TokensValidAfter.ShouldBeNull();
     }
 
     private void AddCognitoAccount(User user, bool mfaSetup)

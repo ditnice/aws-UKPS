@@ -814,7 +814,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 cancellationToken
             );
 
-            // The old device may be lost or compromised, so end the user's existing sessions.
+            // The old device may be lost or compromised, so revoke the user's refresh tokens.
+            // Access tokens already issued are rejected by the caller setting TokensValidAfter.
             await _cognito.AdminUserGlobalSignOutAsync(
                 new AdminUserGlobalSignOutRequest
                 {

@@ -1056,6 +1056,13 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(userId));
         }
 
+        // The old device may be lost or compromised, so every existing session must end. Cognito's
+        // global sign-out revokes the refresh tokens, but access tokens it has already issued stay
+        // valid until they expire, so record a cutoff that token validation enforces. This is done
+        // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
+        user.RevokeIssuedTokens(timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
         bool cognitoUserExists = await identityService.ResetUserMfa(
             user.CognitoUsername,
             cancellationToken
