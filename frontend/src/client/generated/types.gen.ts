@@ -14,7 +14,8 @@ export const AuthenticationFailCode = {
     ORGANISATION_NOT_ACTIVE: 'OrganisationNotActive',
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
-    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired'
+    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
+    TOKEN_REVOKED: 'TokenRevoked'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -39,6 +40,20 @@ export type AuthenticationProblemDetails = {
      * Gets the session identifier associated with the authentication challenge.
      */
     authenticationSession?: null | string;
+};
+
+/**
+ * Represents a command for an authenticated user to change their password.
+ */
+export type ChangePasswordCommand = {
+    /**
+     * Gets the user's current password.
+     */
+    currentPassword: string;
+    /**
+     * Gets the new password.
+     */
+    newPassword: string;
 };
 
 /**
@@ -279,6 +294,22 @@ export const FormInputWidth = {
 } as const;
 
 export type FormInputWidth = typeof FormInputWidth[keyof typeof FormInputWidth];
+
+/**
+ * Specifies the fields by which the QA worklist can be sorted.
+ */
+export const GetQaWorklistSortValue = {
+    ID: 'Id',
+    ORGANISATION: 'Organisation',
+    GENERIC_NAMES: 'GenericNames',
+    SUBMITTED_TO_QA: 'SubmittedToQa',
+    QA_RECORD_TYPE: 'QaRecordType'
+} as const;
+
+/**
+ * Specifies the fields by which the QA worklist can be sorted.
+ */
+export type GetQaWorklistSortValue = typeof GetQaWorklistSortValue[keyof typeof GetQaWorklistSortValue];
 
 /**
  * Specifies the fields by which records can be sorted.
@@ -531,6 +562,28 @@ export type OrganisationType = typeof OrganisationType[keyof typeof Organisation
 /**
  * Represents a paginated response containing a collection of items and pagination metadata.
  */
+export type PaginatedResponseDtoOfQaWorklistItemDto = {
+    /**
+     * Gets the collection of items in the current page.
+     */
+    items: Array<QaWorklistItemDto>;
+    /**
+     * Gets the total number of items across all pages.
+     */
+    totalCount: number;
+    /**
+     * Gets the current page number (1-based index).
+     */
+    page: number;
+    /**
+     * Gets the number of items per page.
+     */
+    pageSize: number;
+};
+
+/**
+ * Represents a paginated response containing a collection of items and pagination metadata.
+ */
 export type PaginatedResponseDtoOfRecordListItemDto = {
     /**
      * Gets the collection of items in the current page.
@@ -610,6 +663,42 @@ export type ProblemDetails = {
     status?: null | number;
     detail?: null | string;
     instance?: null | string;
+};
+
+/**
+ * Whether a record waiting in the QA worklist is being reviewed for the first time.
+ */
+export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
+
+/**
+ * Whether a record waiting in the QA worklist is being reviewed for the first time.
+ */
+export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
+
+/**
+ * A record waiting for QA review, as shown in a row of the QA worklist.
+ */
+export type QaWorklistItemDto = {
+    /**
+     * Gets the record identifier.
+     */
+    id: number;
+    /**
+     * Gets the name of the organisation that owns the record.
+     */
+    organisationName: string;
+    /**
+     * Gets the generic names of the medicine.
+     */
+    genericNames: Array<string>;
+    /**
+     * Gets when the latest revision was submitted to QA.
+     */
+    submittedToQaAt: string;
+    /**
+     * Gets whether this is a first submission or a change to a published record.
+     */
+    qaRecordType: QaRecordType;
 };
 
 /**
@@ -2964,6 +3053,112 @@ export type GetOrganisationsPublicOptionsResponses = {
 };
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
+
+export type ChangePasswordData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: ChangePasswordCommand;
+    path?: never;
+    query?: never;
+    url: '/password/change';
+};
+
+export type ChangePasswordErrors = {
+    /**
+     * The request failed validation. This occurs when the current password is incorrect,
+     * or when the new password does not meet the password requirements.
+     * The response body is a ValidationProblemDetails identifying the invalid field.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too many requests were made. The response body is a ProblemDetails.
+     * The client should wait before retrying.
+     */
+    429: ProblemDetails;
+};
+
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
+
+export type ChangePasswordResponses = {
+    /**
+     * The password was changed, every session was ended and the authentication cookies were
+     * cleared.
+     */
+    200: unknown;
+};
+
+export type GetQaWorklistData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.
+         */
+        Search?: string;
+        /**
+         * Gets or initialises the record types to include. When empty, all types are returned.
+         */
+        QaRecordType?: Array<QaRecordType>;
+        /**
+         * Gets or initialises the 1-based page number.
+         */
+        Page?: number;
+        /**
+         * Gets or initialises the number of records per page.
+         */
+        PageSize?: number;
+        /**
+         * Gets or initialises the field by which records are sorted. Defaults to the record type,
+         * which lists new records before updated ones. Sorting by record type always orders
+         * records of the same type by the time submitted to QA, newest first.
+         */
+        SortBy?: GetQaWorklistSortValue;
+        /**
+         * Gets or initialises the sort direction. Defaults to ascending.
+         */
+        SortDirection?: SortDirection;
+    };
+    url: '/records/qa-worklist';
+};
+
+export type GetQaWorklistErrors = {
+    /**
+     * The query parameters are invalid.
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller is not a super user.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetQaWorklistError = GetQaWorklistErrors[keyof GetQaWorklistErrors];
+
+export type GetQaWorklistResponses = {
+    /**
+     * Returns the matching records.
+     */
+    200: PaginatedResponseDtoOfQaWorklistItemDto;
+};
+
+export type GetQaWorklistResponse = GetQaWorklistResponses[keyof GetQaWorklistResponses];
 
 export type GetOrganisationRecordsData = {
     body?: never;

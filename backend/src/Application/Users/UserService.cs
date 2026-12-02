@@ -1010,15 +1010,16 @@ internal partial class UserService(
                     await dbContext.SaveChangesAsync(cancellationToken);
                     return Result<CancelPendingEmailChangeError>.Ok();
                 },
-                async err =>
+                err =>
                 {
                     // An expired change is no longer pending, so there is nothing to cancel.
-                    return Result<CancelPendingEmailChangeError>.Err(
+                    var r = Result<CancelPendingEmailChangeError>.Err(
                         err.Match<CancelPendingEmailChangeError>(
                             noPendingEmailToCancel: _ => new CancelPendingEmailChangeError.NoPendingEmailToCancel(),
                             pendingEmailTimedOut: _ => new CancelPendingEmailChangeError.NoPendingEmailToCancel()
                         )
                     );
+                    return Task.FromResult(r);
                 }
             );
         }
@@ -1367,7 +1368,11 @@ internal partial class UserService(
             {
                 RecipientAddress = newEmailAddress,
                 PersonIdentifier = cognitoUsername,
-                Email = new EmailChangeVerificationRequestEmail() { EmailVerificationLink = link },
+                Email = new EmailChangeVerificationRequestEmail()
+                {
+                    EmailVerificationLink = link,
+                    ExpiryTimespan = PendingEmailChangeTimeout,
+                },
             },
             cancellationToken
         );

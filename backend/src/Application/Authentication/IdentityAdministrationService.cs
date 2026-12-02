@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
@@ -374,6 +375,55 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+    }
+
+    public async Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        ChangePasswordCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        ChangePasswordResult result = await _identityService.ChangePassword(
+            accessToken,
+            command.CurrentPassword,
+            command.NewPassword,
+            cancellationToken
+        );
+
+        if (result.IsErr)
+        {
+            return result;
+        }
+
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+
+        // A password change must end every existing session. Recording the cutoff makes token
+        // validation reject access tokens already issued, which Cognito cannot recall, and the
+        // global sign-out revokes the refresh tokens so no new access tokens can be issued.
+        // The password has already changed, so these steps ignore cancellation: a dropped
+        // request must not leave the old sessions alive.
+        User user = await _appDbContext.Users.SingleAsync(
+            x => x.CognitoUsername == currentUser.CognitoUsername,
+            CancellationToken.None
+        );
+        user.RevokeIssuedTokens(_dateTimeProvider.GetUtcNow());
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+
+        await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
+
+        await _emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                RecipientAddress = currentUser.Email,
+                PersonIdentifier = currentUser.CognitoUsername,
+                Email = new SecurityNotificationEmail() { ChangedValue = ChangedUserData.Password },
+            },
+            cancellationToken
+        );
+
+        return result;
     }
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
