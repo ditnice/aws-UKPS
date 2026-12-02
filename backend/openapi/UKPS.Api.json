@@ -2690,7 +2690,7 @@
         "tags": [
           "OrganisationRegistration"
         ],
-        "summary": "Registers an organisation. It is created awaiting review, with a pending user agreement for\nits signing authority.",
+        "summary": "Registers an organisation. It is created awaiting review, with a pending user agreement for\nits signing authority. A rejected organisation with the same name requests access again.",
         "operationId": "RegisterOrganisation",
         "requestBody": {
           "description": "A token used to cancel the operation.",
@@ -2738,7 +2738,7 @@
             }
           },
           "409": {
-            "description": "An organisation with the same name already exists.",
+            "description": "An organisation with the same name exists and has not been rejected.",
             "content": {
               "text/plain": {
                 "schema": {

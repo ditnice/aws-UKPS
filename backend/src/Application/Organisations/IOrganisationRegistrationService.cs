@@ -10,7 +10,8 @@ namespace UKPS.Api.Application.Organisations;
 public interface IOrganisationRegistrationService
 {
     /// <summary>
-    /// Creates the organisation, awaiting review, with its pending user agreement.
+    /// Creates the organisation, awaiting review, with its pending user agreement. A rejected
+    /// organisation with the same name requests access again instead.
     /// </summary>
     Task<Result<RegisterOrganisationError>> RegisterOrganisation(
         RegisterOrganisationCommandDto command,

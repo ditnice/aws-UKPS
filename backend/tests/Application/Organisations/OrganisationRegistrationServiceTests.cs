@@ -120,12 +120,12 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     [InlineData(
         OrganisationRegistrationType.HorizonScanning,
         OrganisationType.HorizonScanning,
-        PharmaceuticalEntity.Both
+        PharmaceuticalEntity.Medicines
     )]
     [InlineData(
         OrganisationRegistrationType.StrategicReporting,
         OrganisationType.Strategic,
-        PharmaceuticalEntity.Both
+        PharmaceuticalEntity.Medicines
     )]
     public async Task RegisterOrganisation_SetsOrganisationTypeAndPharmaceuticalEntity(
         OrganisationRegistrationType registrationType,
@@ -150,8 +150,12 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData(UserOrgStatus.Active)]
     [InlineData(UserOrgStatus.RequestedAccess)]
+    [InlineData(UserOrgStatus.AwaitingSetup)]
+    [InlineData(UserOrgStatus.Active)]
+    [InlineData(UserOrgStatus.Inactive)]
+    [InlineData(UserOrgStatus.Deactivated)]
+    [InlineData(UserOrgStatus.Removed)]
     public async Task RegisterOrganisation_NameAlreadyRegistered_ReturnsConflict(
         UserOrgStatus status
     )
@@ -168,6 +172,76 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         (await context.TermsAcceptances.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(
             0
         );
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_RejectedOrganisation_RequestsAccessAgain()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        Organisation rejected = await Context.Organisations.SingleAsync(
+            TestContext.Current.CancellationToken
+        );
+        rejected.TermsAcceptances.Add(
+            new TermsAcceptance
+            {
+                RelevantPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
+                SignatoryName = "Previous Signatory",
+                SignatoryJobTitle = "Director",
+                SignatoryEmail = "previous@acme.example",
+                Status = TermsAcceptanceStatus.Expired,
+                CreatedAt = _currentTime.AddDays(-30),
+            }
+        );
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(
+                organisationName: " ACME pharma ltd ",
+                organisationType: OrganisationRegistrationType.PreventativeVaccines
+            )
+        );
+
+        result.ShouldBeSuccess();
+        Organisation organisation = await _harness
+            .GetClearedContext()
+            .Organisations.Include(o => o.TermsAcceptances)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        organisation.OrganisationName.ShouldBe("ACME pharma ltd");
+        organisation.Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        organisation.OrganisationType.ShouldBe(OrganisationType.PharmaCompany);
+        organisation.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Vaccines);
+        organisation.HeadOfficeAddress.ShouldBe("1 High Street\nLondon\nSW1A 1AA");
+        organisation.HeadOfficeEmail.ShouldBe("office@acme.example");
+        organisation.HeadOfficeTelephone.ShouldBe("01632 960 001");
+        // The earlier agreement is kept, with a new one for this request.
+        organisation.TermsAcceptances.Count.ShouldBe(2);
+        TermsAcceptance agreement = organisation.TermsAcceptances.Single(t =>
+            t.CreatedAt == _currentTime
+        );
+        agreement.Status.ShouldBe(TermsAcceptanceStatus.Pending);
+        agreement.RelevantPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Vaccines);
+        agreement.SignatoryName.ShouldBe("Jane Smith");
+        agreement.RequestedChampionEmail.ShouldBe("jo.bloggs@acme.example");
+        agreement.CreatedAt.ShouldBe(_currentTime);
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_RejectedAndActiveWithSameName_ReturnsConflict()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        await SeedOrganisation("acme pharma ltd", UserOrgStatus.Active);
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
+        (
+            await _harness
+                .GetClearedContext()
+                .Organisations.CountAsync(
+                    o => o.Status == UserOrgStatus.RequestedAccess,
+                    TestContext.Current.CancellationToken
+                )
+        ).ShouldBe(0);
     }
 
     [Theory]

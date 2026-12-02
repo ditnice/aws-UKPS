@@ -605,8 +605,8 @@ export type PendingWorkEmailChangeDto = {
 };
 
 /**
- * Flags enum stored as integer. Only Organisation uses Both;
- * UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+ * UserOrgMembership uses Medicines or Vaccines only.
  * Represents the types of pharmaceutical entities.
  */
 export const PharmaceuticalEntity = {
@@ -616,8 +616,8 @@ export const PharmaceuticalEntity = {
 } as const;
 
 /**
- * Flags enum stored as integer. Only Organisation uses Both;
- * UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+ * UserOrgMembership uses Medicines or Vaccines only.
  * Represents the types of pharmaceutical entities.
  */
 export type PharmaceuticalEntity = typeof PharmaceuticalEntity[keyof typeof PharmaceuticalEntity];
@@ -2981,7 +2981,7 @@ export type RegisterOrganisationErrors = {
      */
     400: ValidationProblemDetails;
     /**
-     * An organisation with the same name already exists.
+     * An organisation with the same name exists and has not been rejected.
      */
     409: ProblemDetails;
 };
