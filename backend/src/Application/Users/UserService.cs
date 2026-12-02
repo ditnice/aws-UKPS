@@ -1031,6 +1031,41 @@ internal partial class UserService(
         }
     }
 
+    public async Task<Result<ResetUserMfaError>> ResetUserMfa(
+        int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        CurrentUser currentUser = currentUserInfoService.GetCurrentUserInfo();
+
+        if (currentUser.UserRole is not UserRole.Super)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.NotAllowed(userId));
+        }
+
+        User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+        if (user is null)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        }
+
+        // Compare the stable Cognito identity so email changes cannot bypass the self-reset guard.
+        if (user.CognitoUsername == currentUser.CognitoUsername)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(userId));
+        }
+
+        bool cognitoUserExists = await identityService.ResetUserMfa(
+            user.CognitoUsername,
+            cancellationToken
+        );
+
+        return cognitoUserExists
+            ? Result<ResetUserMfaError>.Ok()
+            : Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+    }
+
     private static UpdateUserDetailsError.ValidationError? ValidateUserDetails(
         UpdateUserDetailsCommand command
     )

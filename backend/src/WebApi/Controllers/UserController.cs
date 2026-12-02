@@ -486,6 +486,47 @@ public class UserController(IUserService userService) : ControllerBase
         );
     }
 
+    /// <summary>
+    /// Resets the specified user's multi-factor authentication devices and signs them out
+    /// everywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,
+    /// and not for themselves.
+    /// </summary>
+    /// <param name="userId">The unique identifier of the user whose MFA devices are to be reset.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <response code="200">The user's MFA devices were reset.</response>
+    /// <response code="403">The caller attempted to reset their own MFA devices.</response>
+    /// <response code="404">The specified user does not exist or is not accessible to the caller.</response>
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [HttpPost("{userId:int}/mfa/reset", Name = nameof(ResetUserMfa))]
+    public async Task<ActionResult> ResetUserMfa(
+        [FromRoute] int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<ResetUserMfaError> result = await userService.ResetUserMfa(
+            userId,
+            cancellationToken
+        );
+
+        return result.Match(
+            Ok,
+            err =>
+                err.Match<ActionResult>(
+                    // Conceal inaccessible users using the same response as missing users (ADR-004).
+                    notAllowed: () => UserNotFound(),
+                    userNotFound: () => UserNotFound(),
+                    cannotResetSelf: () =>
+                        Problem(
+                            statusCode: StatusCodes.Status403Forbidden,
+                            title: "Forbidden",
+                            detail: "You cannot reset your own MFA devices."
+                        )
+                )
+        );
+    }
+
     private ObjectResult UserNotFound() =>
         this.NotFoundProblem("The specified user could not be found.");
 }

@@ -726,6 +726,52 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
+    public async Task<bool> ResetUserMfa(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            // Disable the factors first, so SMS MFA is not still enabled once the phone is removed.
+            await SetUserMfaPreference(
+                cognitoUsername,
+                smsEnabled: false,
+                smsPreferred: false,
+                cancellationToken,
+                softwareTokenEnabled: false
+            );
+
+            // The pool requires MFA and phone numbers are auto-verified. If a verified number
+            // stayed on the user, Cognito would issue SMS_MFA instead of MFA_SETUP.
+            await _cognito.AdminDeleteUserAttributesAsync(
+                new AdminDeleteUserAttributesRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
+                    UserAttributeNames = ["phone_number"],
+                },
+                cancellationToken
+            );
+
+            // The old device may be lost or compromised, so end the user's existing sessions.
+            await _cognito.AdminUserGlobalSignOutAsync(
+                new AdminUserGlobalSignOutRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
+                },
+                cancellationToken
+            );
+
+            return true;
+        }
+        catch (UserNotFoundException)
+        {
+            return false;
+        }
+    }
+
     private static string ObfuscatePhoneNumber(string phoneNumber)
     {
         if (string.IsNullOrWhiteSpace(phoneNumber) || phoneNumber.Length < 4)
