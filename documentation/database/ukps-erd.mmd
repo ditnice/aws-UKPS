@@ -88,6 +88,7 @@ erDiagram
         user_onboarding_records:::identity {
             uuid setup_token PK
             timestamptz consumed_at "nullable"
+            integer consumption_state
             uuid correlation_id UK "nullable"
             timestamptz created_at
             integer created_by_user_id FK

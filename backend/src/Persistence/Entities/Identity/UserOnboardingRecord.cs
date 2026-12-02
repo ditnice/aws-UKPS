@@ -11,9 +11,14 @@ internal class UserOnboardingRecord
     public required int CreatedByUserId { get; init; }
     public DateTime? ConsumedAt { get; private set; }
     public int ResendCount { get; init; }
-
     public int SmsSetupAttemptCount { get; private set; }
     public DateTime? LastSmsSetupAttemptAt { get; private set; }
+    public SetupTokenConsumptionState ConsumptionState { get; private set; } =
+        SetupTokenConsumptionState.Unused;
+
+    public User? CreatedByUser { get; init; }
+    public User? ResultingUser { get; init; }
+    public int ResultingUserId { get; init; }
 
     internal void RecordSmsSetupAttempt(DateTime dateTime)
     {
@@ -21,13 +26,15 @@ internal class UserOnboardingRecord
         LastSmsSetupAttemptAt = dateTime;
     }
 
-    public User? CreatedByUser { get; init; }
-    public User? ResultingUser { get; init; }
-    public int ResultingUserId { get; init; }
-
     internal void MarkAsConsumed(DateTime dateTime)
     {
+        if (ConsumptionState == SetupTokenConsumptionState.Consumed)
+        {
+            throw new InvalidOperationException("Setup token has already been consumed.");
+        }
+
         ConsumedAt = dateTime;
+        ConsumptionState = SetupTokenConsumptionState.Consumed;
     }
 
     internal SetupTokenState GetCurrentState(DateTime currentTime, TimeSpan expiryTime)
@@ -41,7 +48,9 @@ internal class UserOnboardingRecord
             );
         }
 
-        if (ConsumedAt is not null)
+        // A token claimed by an in-flight setup request is treated as consumed so that
+        // concurrent requests cannot use it.
+        if (ConsumedAt is not null || ConsumptionState != SetupTokenConsumptionState.Unused)
         {
             return SetupTokenState.Consumed;
         }
@@ -52,5 +61,12 @@ internal class UserOnboardingRecord
         }
 
         return SetupTokenState.Valid;
+    }
+
+    public enum SetupTokenConsumptionState
+    {
+        Unused = 0,
+        InProgress = 1,
+        Consumed = 2,
     }
 }

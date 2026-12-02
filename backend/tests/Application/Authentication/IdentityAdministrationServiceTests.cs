@@ -326,6 +326,43 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResendSetupToken_WhenSetupIsInProgress_ShouldReturnConsumedErrorAndKeepTheToken()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        int emailsSentDuringOnboarding = _harness.Emails.Sent.Count;
+
+        await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.Where(x => x.SetupToken == entity.SetupToken)
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                    ),
+                Ct
+            );
+
+        ResendSetupTokenResult result = await _harness.Service.ResendSetupToken(
+            new ResendSetupTokenCommand() { SetupToken = entity.SetupToken },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendSetupTokenError.Consumed>();
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentDuringOnboarding);
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(
+                x => x.ResultingUserId == entity.ResultingUserId,
+                Ct
+            );
+        record.SetupToken.ShouldBe(entity.SetupToken);
+        record.ConsumptionState.ShouldBe(
+            UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+        );
+    }
+
+    [Fact]
     public async Task ResendSetupToken_WhenNoUserOnboardingRecordExistsInTheDatabase_ReturnsDoesNotExistError()
     {
         Guid noneExistentToken = Guid.CreateVersion7();
@@ -570,6 +607,59 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         validationResult.ShouldBeError().ShouldBeOfType<UserSetupError.InvalidPassword>();
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenProvidingInvalidPassword_ShouldReleaseSetupTokenClaim()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+                NewPassword = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UserSetupError.InvalidPassword>();
+        await AssertSetupTokenIsUnused(entity.SetupToken);
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenUpdatingPasswordThrows_ShouldReleaseSetupTokenClaimAndRethrow()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        _harness
+            .Cognito.Mock.AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Throws(new InternalErrorException("Cognito unavailable"));
+
+        Func<Task<UserSetupResult>> act = () =>
+            _harness.Service.SetupUser(
+                _validSetupUserCommand with
+                {
+                    SetupToken = entity.SetupToken,
+                },
+                Ct
+            );
+
+        await act.ShouldThrowAsync<InternalErrorException>();
+        await AssertSetupTokenIsUnused(entity.SetupToken);
+    }
+
+    private async Task AssertSetupTokenIsUnused(Guid setupToken)
+    {
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == setupToken, Ct);
+
+        record.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Unused);
+        record.ConsumedAt.ShouldBeNull();
     }
 
     [Fact]
