@@ -1,5 +1,8 @@
 import { render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { router } from '@/test-utils/nextNavigation'
 
 import {
   registrationAnswersStorageKey,
@@ -7,6 +10,8 @@ import {
 } from '../../_lib/registrationAnswers'
 
 import { RegistrationAnswersSummary } from './RegistrationAnswersSummary'
+
+vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 afterEach(() => {
   sessionStorage.clear()
@@ -93,5 +98,15 @@ describe('RegistrationAnswersSummary', () => {
       ),
     ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Agree and send' })).toBeInTheDocument()
+  })
+
+  it('continues to the registration submitted page on agree and send', async () => {
+    renderWith(answers)
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Agree and send' }))
+
+    expect(router.push).toHaveBeenCalledWith(
+      '/register-organisation/registration-submitted?action=submitted',
+    )
   })
 })

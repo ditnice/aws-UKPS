@@ -1,5 +1,7 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
+
 import { Button } from '@/components/Button/Button'
 import {
   SummaryList,
@@ -12,7 +14,11 @@ import {
   useRegistrationAnswers,
   type RegistrationAnswers,
 } from '../../_lib/registrationAnswers'
-import { changeAnswerHref, registrationPaths } from '../../_lib/registrationLinks'
+import {
+  changeAnswerHref,
+  registrationPaths,
+  registrationSubmittedHref,
+} from '../../_lib/registrationLinks'
 
 import type { SubmitEvent } from 'react'
 
@@ -98,6 +104,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
 ]
 
 export function RegistrationAnswersSummary() {
+  const router = useRouter()
   const answers = useRegistrationAnswers()
 
   if (!answers) {
@@ -106,7 +113,9 @@ export function RegistrationAnswersSummary() {
 
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
-    // TODO: send the application once the backend has a public organisation registration endpoint.
+    // TODO: send the application once the backend has a public organisation registration endpoint,
+    // continue only on success, and clear the saved answers then.
+    router.push(registrationSubmittedHref)
   }
 
   return (
