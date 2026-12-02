@@ -1377,6 +1377,23 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task UpdateUserEmail_WhenValidRequest_ShouldSendVerificationEmailWithConfiguredExpiry()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = "testupdateuserdetails@email.com" },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        var email = _harness
+            .Emails.Sent.OfType<EmailChangeVerificationRequestEmail>()
+            .ShouldHaveSingleItem();
+        email.ExpiryTimespan.ShouldBe(_pendingEmailTimeout);
+    }
+
+    [Fact]
     public async Task UpdateUserEmail_ShouldNotUpdateEmailAttributeInCognito()
     {
         User currentUser = await CreateExistingCurrentUser();

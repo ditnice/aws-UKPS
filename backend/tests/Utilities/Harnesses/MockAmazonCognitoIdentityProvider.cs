@@ -345,6 +345,35 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 return Task.FromResult(new VerifyUserAttributeResponse());
             });
 
+        Mock.ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<ChangePasswordRequest>();
+                if (
+                    !string.Equals(
+                        request.PreviousPassword,
+                        TestUser.Password,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    throw new NotAuthorizedException("Incorrect username or password.");
+                }
+
+                if (
+                    string.Equals(
+                        request.ProposedPassword,
+                        InvalidPassword,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    throw new InvalidPasswordException("Password does not conform to policy.");
+                }
+
+                return Task.FromResult(new ChangePasswordResponse());
+            });
+
         Mock.AdminGetUserAsync(Arg.Any<AdminGetUserRequest>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {

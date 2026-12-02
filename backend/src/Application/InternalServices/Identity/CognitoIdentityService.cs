@@ -658,6 +658,48 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
+    public async Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.ChangePasswordAsync(
+                new ChangePasswordRequest
+                {
+                    AccessToken = accessToken,
+                    PreviousPassword = currentPassword,
+                    ProposedPassword = newPassword,
+                },
+                cancellationToken
+            );
+        }
+        catch (NotAuthorizedException ex)
+        {
+            // Cognito also raises this for a revoked or expired access token, so log the
+            // message to tell that apart from an incorrect current password.
+            LogCognitoChangePasswordNotAuthorized(ex.Message, ex);
+            return ChangePasswordResult.Err(new ChangePasswordError.IncorrectCurrentPassword());
+        }
+        catch (Exception ex) when (ex is InvalidPasswordException or InvalidParameterException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.InvalidPassword());
+        }
+        catch (PasswordHistoryPolicyViolationException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.HistoryPolicyViolation());
+        }
+        catch (Exception ex) when (ex is LimitExceededException or TooManyRequestsException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.TooManyRequests());
+        }
+
+        return ChangePasswordResult.Ok();
+    }
+
     public async Task<UserMfaDetails?> GetUserMfaDetails(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
@@ -875,6 +917,12 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito authentication failed: {Message}")]
     private partial void LogCognitoAuthenticationFailed(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Cognito rejected password change as not authorised: {Message}"
+    )]
+    private partial void LogCognitoChangePasswordNotAuthorized(string message, Exception exception);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
