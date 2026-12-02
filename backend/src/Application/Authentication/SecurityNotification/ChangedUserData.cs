@@ -14,4 +14,9 @@ public enum ChangedUserData
     /// The user's email was changed.
     /// </summary>
     Email = 1,
+
+    /// <summary>
+    /// The user's authenticator app (TOTP) was changed.
+    /// </summary>
+    AuthenticatorApp = 2,
 }

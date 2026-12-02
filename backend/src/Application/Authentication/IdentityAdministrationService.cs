@@ -126,7 +126,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            return VerifyMultiFactorAuthenticationUpdateResult.Ok();
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -140,6 +139,22 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationUpdateError.InvalidCode()
             );
         }
+
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await _emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                RecipientAddress = currentUser.Email,
+                PersonIdentifier = currentUser.CognitoUsername,
+                Email = new SecurityNotificationEmail()
+                {
+                    ChangedValue = ChangedUserData.AuthenticatorApp,
+                },
+            },
+            cancellationToken
+        );
+
+        return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
 
     public async Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(

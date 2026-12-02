@@ -1054,6 +1054,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     {
         var accessToken = "access_token";
         var code = "123456";
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         _harness
             .Cognito.Mock.VerifySoftwareTokenAsync(
@@ -1080,6 +1081,13 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 ),
                 Ct
             );
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar + 1);
+        SendEmailCommand sent = _harness.Emails.SentCommands.Last();
+        sent.RecipientAddress.ShouldBe(_currentUser);
+        sent.PersonIdentifier.ShouldBe(_creator.CognitoUsername);
+        sent.Email.ShouldBeOfType<SecurityNotificationEmail>()
+            .ChangedValue.ShouldBe(ChangedUserData.AuthenticatorApp);
     }
 
     [Fact]
@@ -1087,6 +1095,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     {
         var accessToken = "access_token";
         var code = "123456";
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         _harness
             .Cognito.Mock.VerifySoftwareTokenAsync(
@@ -1106,6 +1115,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         result
             .ShouldBeError()
             .ShouldBeOfType<VerifyMultiFactorAuthenticationUpdateError.InvalidCode>();
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
     }
 
     [Fact]
