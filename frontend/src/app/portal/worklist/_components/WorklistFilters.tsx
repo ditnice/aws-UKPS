@@ -1,15 +1,14 @@
 'use client'
 
-import { usePathname, useRouter } from 'next/navigation'
-
 import { FilterPanel } from '@nice-digital/nds-filters'
 
 import { FilterOptionsGroup } from '@/app/portal/organisations/[id]/_components/OrganisationFilters'
 import { QaRecordType } from '@/client/generated'
 import { FilterByInput } from '@/components/FilterByInput/FilterByInput'
+import { useUpdateSearchParams } from '@/lib/search-and-filter/useUpdateSearchParams'
 
 import { qaRecordTypeLabels } from '../_lib/labels'
-import { convertQueryToSearchParams, getActiveFilters, WorklistQuery } from '../_lib/worklistQuery'
+import { getActiveFilters, WorklistQuery } from '../_lib/worklistQuery'
 
 import type { SubmitEvent } from 'react'
 
@@ -18,30 +17,31 @@ type WorklistFiltersProps = {
 }
 
 const WorklistFilters = ({ query }: WorklistFiltersProps) => {
-  const router = useRouter()
-  const pathname = usePathname()
   const activeFilterCount = getActiveFilters(query).length
-
-  const handleUpdatedQuery = (updatedQuery: WorklistQuery) => {
-    const queryParams = convertQueryToSearchParams({ ...updatedQuery, page: 1 })
-    router.push(`${pathname}?${queryParams.toString()}`, { scroll: false })
-  }
+  const updateParams = useUpdateSearchParams()
 
   const handleFilterSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     const searchValue = new FormData(event.currentTarget).get('search')
     const trimmedSearchValue = typeof searchValue === 'string' ? searchValue.trim() : undefined
-    handleUpdatedQuery({ ...query, search: trimmedSearchValue })
+    updateParams((params) => {
+      if (trimmedSearchValue) {
+        params.set('search', trimmedSearchValue)
+      } else {
+        params.delete('search')
+      }
+    })
   }
 
   const handleRecordTypeChanged = (recordType: QaRecordType, isSelected: boolean) => {
-    const selected = query.qaRecordType ?? []
-    handleUpdatedQuery({
-      ...query,
-      qaRecordType: isSelected
+    updateParams((params) => {
+      const selected = params.getAll('qaRecordType')
+      const next = isSelected
         ? [...new Set([...selected, recordType])]
-        : selected.filter((existing) => existing !== recordType),
+        : selected.filter((existing) => existing !== recordType)
+      params.delete('qaRecordType')
+      next.forEach((type) => params.append('qaRecordType', type))
     })
   }
 
@@ -51,6 +51,7 @@ const WorklistFilters = ({ query }: WorklistFiltersProps) => {
       onSubmit={handleFilterSubmit}
     >
       <FilterByInput
+        key={query.search ?? ''}
         label="Search records"
         name="search"
         buttonLabel="Search"
