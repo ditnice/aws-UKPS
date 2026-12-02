@@ -60,7 +60,7 @@ resource "aws_cognito_user_pool" "users" {
   user_pool_tier      = "PLUS"
 
   alias_attributes         = ["email"]
-  auto_verified_attributes = ["email"]
+  auto_verified_attributes = ["email", "phone_number"]
 
   schema {
     name                = "email"
@@ -95,7 +95,7 @@ resource "aws_cognito_user_pool" "users" {
 
   password_policy {
     minimum_length                   = 8
-    password_history_size            = 5
+    password_history_size            = 1
     require_lowercase                = false
     require_numbers                  = false
     require_symbols                  = false
@@ -118,7 +118,7 @@ resource "aws_cognito_user_pool" "users" {
   sms_authentication_message = "Your security code is {####}."
 
   user_attribute_update_settings {
-    attributes_require_verification_before_update = ["email"]
+    attributes_require_verification_before_update = ["email", "phone_number"]
   }
 
   user_pool_add_ons {

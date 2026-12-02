@@ -469,6 +469,13 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 cancellationToken
             );
         }
+        catch (Exception ex) when (ex is NotAuthorizedException or InvalidParameterException)
+        {
+            // A disabled user, or one with no verified email: carry on as if a code was sent, so
+            // the response does not reveal who has an account. Logged, as these exceptions can
+            // also mean a configuration problem.
+            LogForgotPasswordCodeNotSent(username.Value, ex.Message, ex);
+        }
         catch (LimitExceededException)
         {
             return false;
@@ -507,6 +514,12 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
         catch (CodeMismatchException)
         {
+            return ConfirmNewPasswordResult.Err(new ConfirmNewPasswordError.CodeMismatch());
+        }
+        catch (NotAuthorizedException)
+        {
+            // A disabled user: answer as for a wrong code, so the response does not reveal who
+            // has an account.
             return ConfirmNewPasswordResult.Err(new ConfirmNewPasswordError.CodeMismatch());
         }
         catch (InvalidPasswordException)
@@ -556,6 +569,90 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                     new AttributeType { Name = "phone_number", Value = phoneNumber },
                     new AttributeType { Name = "phone_number_verified", Value = "true" },
                 ],
+            },
+            cancellationToken
+        );
+    }
+
+    public async Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.UpdateUserAttributesAsync(
+                new UpdateUserAttributesRequest
+                {
+                    AccessToken = accessToken,
+                    UserAttributes =
+                    [
+                        new AttributeType { Name = "phone_number", Value = phoneNumber },
+                    ],
+                },
+                cancellationToken
+            );
+            return SendSmsVerificationCodeResult.Ok();
+        }
+        catch (AmazonCognitoIdentityProviderException ex)
+            when (ex is TooManyRequestsException or LimitExceededException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.TooManyRequests()
+            );
+        }
+        catch (AmazonCognitoIdentityProviderException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.CodeDeliveryFailed()
+            );
+        }
+    }
+
+    public async Task<SendSmsVerificationCodeResult> SendUserPhoneNumberVerificationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.GetUserAttributeVerificationCodeAsync(
+                new GetUserAttributeVerificationCodeRequest
+                {
+                    AccessToken = accessToken,
+                    AttributeName = "phone_number",
+                },
+                cancellationToken
+            );
+            return SendSmsVerificationCodeResult.Ok();
+        }
+        catch (TooManyRequestsException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.TooManyRequests()
+            );
+        }
+        catch (AmazonCognitoIdentityProviderException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.CodeDeliveryFailed()
+            );
+        }
+    }
+
+    public async Task VerifyUserPhoneNumber(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    )
+    {
+        await _cognito.VerifyUserAttributeAsync(
+            new VerifyUserAttributeRequest
+            {
+                AccessToken = accessToken,
+                AttributeName = "phone_number",
+                Code = code,
             },
             cancellationToken
         );
@@ -738,6 +835,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito user {CognitoUsername} was not found when deleting; treating as already deleted."
     )]
     private partial void LogCognitoUserAlreadyDeleted(string cognitoUsername);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Cognito did not send a password reset code to {CognitoUsername}: {Message}"
+    )]
+    private partial void LogForgotPasswordCodeNotSent(
+        string cognitoUsername,
+        string message,
+        Exception exception
+    );
 
     [LoggerMessage(
         Level = LogLevel.Information,
