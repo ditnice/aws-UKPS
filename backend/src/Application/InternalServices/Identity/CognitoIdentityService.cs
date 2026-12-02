@@ -574,6 +574,90 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
+    public async Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.UpdateUserAttributesAsync(
+                new UpdateUserAttributesRequest
+                {
+                    AccessToken = accessToken,
+                    UserAttributes =
+                    [
+                        new AttributeType { Name = "phone_number", Value = phoneNumber },
+                    ],
+                },
+                cancellationToken
+            );
+            return SendSmsVerificationCodeResult.Ok();
+        }
+        catch (AmazonCognitoIdentityProviderException ex)
+            when (ex is TooManyRequestsException or LimitExceededException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.TooManyRequests()
+            );
+        }
+        catch (AmazonCognitoIdentityProviderException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.CodeDeliveryFailed()
+            );
+        }
+    }
+
+    public async Task<SendSmsVerificationCodeResult> SendUserPhoneNumberVerificationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.GetUserAttributeVerificationCodeAsync(
+                new GetUserAttributeVerificationCodeRequest
+                {
+                    AccessToken = accessToken,
+                    AttributeName = "phone_number",
+                },
+                cancellationToken
+            );
+            return SendSmsVerificationCodeResult.Ok();
+        }
+        catch (TooManyRequestsException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.TooManyRequests()
+            );
+        }
+        catch (AmazonCognitoIdentityProviderException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.CodeDeliveryFailed()
+            );
+        }
+    }
+
+    public async Task VerifyUserPhoneNumber(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    )
+    {
+        await _cognito.VerifyUserAttributeAsync(
+            new VerifyUserAttributeRequest
+            {
+                AccessToken = accessToken,
+                AttributeName = "phone_number",
+                Code = code,
+            },
+            cancellationToken
+        );
+    }
+
     public async Task<UserMfaDetails?> GetUserMfaDetails(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
