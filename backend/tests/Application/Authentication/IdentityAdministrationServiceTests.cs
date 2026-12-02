@@ -326,6 +326,43 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResendSetupToken_WhenSetupIsInProgress_ShouldReturnConsumedErrorAndKeepTheToken()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        int emailsSentDuringOnboarding = _harness.Emails.Sent.Count;
+
+        await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.Where(x => x.SetupToken == entity.SetupToken)
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                    ),
+                Ct
+            );
+
+        ResendSetupTokenResult result = await _harness.Service.ResendSetupToken(
+            new ResendSetupTokenCommand() { SetupToken = entity.SetupToken },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendSetupTokenError.Consumed>();
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentDuringOnboarding);
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(
+                x => x.ResultingUserId == entity.ResultingUserId,
+                Ct
+            );
+        record.SetupToken.ShouldBe(entity.SetupToken);
+        record.ConsumptionState.ShouldBe(
+            UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+        );
+    }
+
+    [Fact]
     public async Task ResendSetupToken_WhenNoUserOnboardingRecordExistsInTheDatabase_ReturnsDoesNotExistError()
     {
         Guid noneExistentToken = Guid.CreateVersion7();
