@@ -123,4 +123,11 @@ internal interface IIdentityService
         string code,
         CancellationToken cancellationToken
     );
+
+    Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken
+    );
 }
