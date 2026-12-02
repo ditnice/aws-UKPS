@@ -13,6 +13,7 @@ internal sealed record SecurityNotificationEmail : IEmail
             ChangedUserData.Password => "password",
             ChangedUserData.Email => "email",
             ChangedUserData.AuthenticatorApp => "authenticator app",
+            ChangedUserData.PhoneNumber => "phone number",
             _ => throw new InvalidOperationException(
                 $"No display text is defined for {nameof(ChangedUserData)}.{ChangedValue}."
             ),

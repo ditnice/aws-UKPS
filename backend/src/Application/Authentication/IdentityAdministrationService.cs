@@ -390,6 +390,20 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await _emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                RecipientAddress = currentUser.Email,
+                PersonIdentifier = currentUser.CognitoUsername,
+                Email = new SecurityNotificationEmail()
+                {
+                    ChangedValue = ChangedUserData.PhoneNumber,
+                },
+            },
+            cancellationToken
+        );
     }
 
     public async Task<ChangePasswordResult> ChangePassword(

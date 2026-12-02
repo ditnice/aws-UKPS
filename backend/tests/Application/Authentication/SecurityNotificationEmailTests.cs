@@ -78,6 +78,7 @@ public sealed class SecurityNotificationEmailTests
     [InlineData(ChangedUserData.Password, "password")]
     [InlineData(ChangedUserData.Email, "email")]
     [InlineData(ChangedUserData.AuthenticatorApp, "authenticator app")]
+    [InlineData(ChangedUserData.PhoneNumber, "phone number")]
     public void SubjectAndHtml_ForUserDataValue_UseReadableName(
         ChangedUserData changedValue,
         string expected

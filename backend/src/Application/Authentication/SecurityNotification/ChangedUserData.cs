@@ -19,4 +19,9 @@ public enum ChangedUserData
     /// The user's authenticator app (TOTP) was changed.
     /// </summary>
     AuthenticatorApp = 2,
+
+    /// <summary>
+    /// The user's SMS multi-factor authentication phone number was changed.
+    /// </summary>
+    PhoneNumber = 3,
 }

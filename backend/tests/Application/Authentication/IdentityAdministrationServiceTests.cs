@@ -1143,10 +1143,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldCallVerifyUserAttributeAsync()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldCallVerifyUserAttributeAsyncAndSendSecurityNotification()
     {
         const string accessToken = "access_token";
         string code = _harness.Cognito.ValidMfaCode;
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(accessToken, code, Ct);
 
@@ -1160,11 +1161,20 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 ),
                 Ct
             );
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar + 1);
+        SendEmailCommand sent = _harness.Emails.SentCommands.Last();
+        sent.RecipientAddress.ShouldBe(_currentUser);
+        sent.PersonIdentifier.ShouldBe(_creator.CognitoUsername);
+        sent.Email.ShouldBeOfType<SecurityNotificationEmail>()
+            .ChangedValue.ShouldBe(ChangedUserData.PhoneNumber);
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldThrowCodeMismatchException()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldThrowCodeMismatchExceptionAndNotSendEmail()
     {
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
+
         await Should.ThrowAsync<CodeMismatchException>(async () =>
             await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
                 "access_token",
@@ -1172,6 +1182,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Ct
             )
         );
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
     }
 
     [Fact]
