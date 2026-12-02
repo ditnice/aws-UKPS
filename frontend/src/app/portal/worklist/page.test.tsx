@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getUsersMe } from '@/client/generated'
 import type { UserRole } from '@/client/generated/types.gen'
+import { navigationState } from '@/test-utils/nextNavigation'
 
 import { WorklistFetch } from './_components/WorklistFetch'
 import QaWorklistPage from './page'
@@ -123,6 +124,43 @@ describe('QaWorklistPage', () => {
       'There was a problem retrieving the current user.',
     )
     expect(WorklistFetch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['approved', 'Record approved'],
+    ['approved-with-changes', 'Record approved with requested changes'],
+    ['rejected', 'Record rejected'],
+  ])('shows the %s banner when the page is reached after a decision', async (action, heading) => {
+    navigationState.searchParams = new URLSearchParams({ action })
+
+    await renderPage({ action })
+
+    expect(screen.getByRole('heading', { level: 3, name: heading })).toBeVisible()
+  })
+
+  it.each([
+    ['no action', {}],
+    ['an unknown action', { action: 'banana' }],
+    ['an action from another page', { action: 'discarded' }],
+  ])('shows no banner with %s', async (_, searchParams) => {
+    navigationState.searchParams = new URLSearchParams(searchParams)
+
+    await renderPage(searchParams)
+
+    expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+  })
+
+  it('does not let the action change the worklist query', async () => {
+    await renderPage({ action: 'approved', search: 'zee' })
+
+    expect(WorklistFetch).toHaveBeenCalledWith(
+      expect.objectContaining({ query: expect.objectContaining({ search: 'zee' }) }),
+      undefined,
+    )
+    expect(WorklistFetch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ query: expect.objectContaining({ action: 'approved' }) }),
+      undefined,
+    )
   })
 
   it('passes the parsed query to the fetch, defaulting to new records first', async () => {
