@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
-using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
@@ -27,10 +26,7 @@ internal sealed class QaReviewService(
     IEmailService emailService
 ) : IQaReviewService
 {
-    public async Task<GetReviewResult> GetReview(
-        int recordId,
-        CancellationToken cancellationToken
-    )
+    public async Task<GetReviewResult> GetReview(int recordId, CancellationToken cancellationToken)
     {
         if (!IsSuperUser())
         {
@@ -121,10 +117,7 @@ internal sealed class QaReviewService(
 
         // A revision in QA review always has its submission event, so a missing one only
         // guards against bad data.
-        if (
-            submission is null
-            || !TryApplyDecision(loaded, kind, details, submission.At, reviewer)
-        )
+        if (submission is null || !TryApplyDecision(loaded, kind, details, submission.At, reviewer))
         {
             return DecideResult.Err(new QaReviewError.NotInQaReview());
         }
@@ -135,7 +128,7 @@ internal sealed class QaReviewService(
             await SendNotifications(
                 loaded.Record,
                 BuildEmail(kind, recordId, details),
-                [reviewer.Id == submission.SubmittedBy?.Id ? reviewer : submission.SubmittedBy],
+                [submission.SubmittedBy],
                 cancellationToken
             );
         }
@@ -189,10 +182,7 @@ internal sealed class QaReviewService(
     /// <summary>
     /// Loads the medicine record, its latest revision and that revision's reviews for tracking.
     /// </summary>
-    private async Task<LoadedRecord?> LoadRecord(
-        int recordId,
-        CancellationToken cancellationToken
-    )
+    private async Task<LoadedRecord?> LoadRecord(int recordId, CancellationToken cancellationToken)
     {
         // One query, so the record and its latest revision are read at the same moment.
         var loaded = await dbContext
