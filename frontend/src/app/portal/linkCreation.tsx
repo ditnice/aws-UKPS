@@ -1,4 +1,4 @@
-import { UserOrganisationContext } from '@/components/Layout/Header/Header'
+import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
 export const createLinks = (me: UserOrganisationContext | undefined) => {
   if (!me) return []

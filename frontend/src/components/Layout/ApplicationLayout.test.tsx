@@ -34,4 +34,24 @@ describe('ApplicationLayout', () => {
       '#content-start',
     )
   })
+
+  it('shows the footer logos by default', () => {
+    render(<ApplicationLayout links={[]}>Page content</ApplicationLayout>)
+
+    expect(
+      within(screen.getByRole('contentinfo')).getByRole('region', { name: 'Provided by' }),
+    ).toBeInTheDocument()
+  })
+
+  it('hides the footer logos when showFooterLogos is false', () => {
+    render(
+      <ApplicationLayout links={[]} showFooterLogos={false}>
+        Page content
+      </ApplicationLayout>,
+    )
+
+    const footer = screen.getByRole('contentinfo')
+    expect(within(footer).queryByRole('img')).not.toBeInTheDocument()
+    expect(within(footer).getByRole('navigation', { name: 'Legal menu' })).toBeInTheDocument()
+  })
 })

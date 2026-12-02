@@ -248,10 +248,10 @@ module "ecs_backend" {
     Database__Port                     = tostring(module.aurora_backend.port)
     DevAuthentication__UserRole        = "Super"
     Email__FromAddress                 = module.ses.from_email_address
+    Email__HelpDeskAddress             = var.qa_support_email
     Email__MaxResendSignUpLinkAttempts = "3"
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
     Seeding__ReseedOnStartup           = "false"
-    UserOnboarding__SetupLink          = "https://${module.alb.frontend_host_name}" # TODO 824: Remove this in favour of using the HostUri variable
     Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
   }
   container_secrets = {

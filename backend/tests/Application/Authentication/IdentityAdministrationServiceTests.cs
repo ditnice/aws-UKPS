@@ -675,6 +675,44 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifyMultiFactorAuthentication_ShouldRecordLastActiveForUserAndOrganisation()
+    {
+        var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        var result = await _harness.Service.VerifyMultiFactorAuthentication(
+            new VerifyMultiFactorAuthenticationCommand()
+            {
+                SetupToken = setupToken,
+                Code = _harness.Cognito.ValidMfaCode,
+                AuthenticationSession = session,
+            },
+            Ct
+        );
+        result.ShouldBeSuccess();
+
+        await ShouldHaveRecordedSignIn(userIdentityId);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthentication_WhenSuppliedIncorrectCode_ShouldNotRecordLastActive()
+    {
+        var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
+        LastActiveSnapshot before = await GetLastActiveSnapshot(userIdentityId);
+
+        await _harness.Service.VerifyMultiFactorAuthentication(
+            new VerifyMultiFactorAuthenticationCommand()
+            {
+                SetupToken = setupToken,
+                Code = "9999",
+                AuthenticationSession = session,
+            },
+            Ct
+        );
+
+        await ShouldNotHaveRecordedSignIn(userIdentityId, before);
+    }
+
+    [Fact]
     public async Task VerifyMultiFactorAuthentication_WhenSuppliedIncorrectCode_ShouldNotSetupMfaAndReturnInvalidCodeError()
     {
         var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
@@ -793,6 +831,65 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             );
 
         result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenValidCode_ShouldRecordLastActiveForUserAndOrganisation()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommand
+                {
+                    SetupToken = setupToken,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+                },
+                Ct
+            );
+        result.ShouldBeSuccess();
+
+        await ShouldHaveRecordedSignIn(userIdentityId);
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotRecordLastActive()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+        LastActiveSnapshot before = await GetLastActiveSnapshot(userIdentityId);
+
+        await _harness.Service.VerifySmsMultiFactorAuthentication(
+            new VerifySmsMultiFactorAuthenticationCommand
+            {
+                SetupToken = setupToken,
+                Code = "9999",
+                AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+            },
+            Ct
+        );
+
+        await ShouldNotHaveRecordedSignIn(userIdentityId, before);
     }
 
     [Fact]
@@ -1006,6 +1103,61 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             .ShouldBeOfType<VerifyMultiFactorAuthenticationUpdateError.InvalidCode>();
     }
 
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallUpdateUserAttributesAsync()
+    {
+        const string accessToken = "access_token";
+        const string phoneNumber = "+447123123123";
+
+        await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            accessToken,
+            phoneNumber,
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .UpdateUserAttributesAsync(
+                Arg.Is<UpdateUserAttributesRequest>(r =>
+                    r.AccessToken == accessToken
+                    && r.UserAttributes.Any(a => a.Name == "phone_number" && a.Value == phoneNumber)
+                ),
+                Ct
+            );
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldCallVerifyUserAttributeAsync()
+    {
+        const string accessToken = "access_token";
+        string code = _harness.Cognito.ValidMfaCode;
+
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(accessToken, code, Ct);
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .VerifyUserAttributeAsync(
+                Arg.Is<VerifyUserAttributeRequest>(r =>
+                    r.AccessToken == accessToken
+                    && r.AttributeName == "phone_number"
+                    && r.Code == code
+                ),
+                Ct
+            );
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldThrowCodeMismatchException()
+    {
+        await Should.ThrowAsync<CodeMismatchException>(async () =>
+            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                "1234",
+                Ct
+            )
+        );
+    }
+
     private async Task<(
         Guid SetupToken,
         string Session,
@@ -1024,6 +1176,46 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             setupResult.AuthenticationSession,
             onboardingRecord.ResultingUser!.CognitoUsername
         );
+    }
+
+    private async Task ShouldHaveRecordedSignIn(CognitoUsername userIdentityId)
+    {
+        User user = await GetUserWithOrganisations(userIdentityId);
+        user.LastActive.ShouldBe(_testTime);
+        user.UserOrgMemberships.ShouldNotBeEmpty();
+        user.UserOrgMemberships.ShouldAllBe(x => x.Organisation!.LastActive == _testTime);
+    }
+
+    private async Task ShouldNotHaveRecordedSignIn(
+        CognitoUsername userIdentityId,
+        LastActiveSnapshot before
+    )
+    {
+        LastActiveSnapshot after = await GetLastActiveSnapshot(userIdentityId);
+        after.User.ShouldBe(before.User);
+        after.Organisations.ShouldNotBeEmpty();
+        after.Organisations.ShouldBe(before.Organisations);
+    }
+
+    private async Task<LastActiveSnapshot> GetLastActiveSnapshot(CognitoUsername userIdentityId)
+    {
+        User user = await GetUserWithOrganisations(userIdentityId);
+        return new LastActiveSnapshot(
+            user.LastActive,
+            user.UserOrgMemberships!.ToDictionary(
+                x => x.OrganisationId,
+                x => x.Organisation!.LastActive
+            )
+        );
+    }
+
+    private async Task<User> GetUserWithOrganisations(CognitoUsername userIdentityId)
+    {
+        return await _harness
+            .GetClearedContext()
+            .Users.Include(x => x.UserOrgMemberships)!
+                .ThenInclude(x => x.Organisation)
+            .SingleAsync(x => x.CognitoUsername == userIdentityId, Ct);
     }
 
     private async Task<UserOnboardingRecord> OnboardUserViaSelfSignUpFlow()
@@ -1193,4 +1385,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 return services;
             });
     }
+
+    private sealed record LastActiveSnapshot(
+        DateTime? User,
+        Dictionary<int, DateTime?> Organisations
+    );
 }

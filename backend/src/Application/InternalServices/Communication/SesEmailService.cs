@@ -45,7 +45,14 @@ internal sealed partial class SesEmailService : IEmailService
                     {
                         Html = new Content
                         {
-                            Data = WrapHtml(command.Email.GetHtmlContent(new EmailContextData())),
+                            Data = WrapHtml(
+                                command.Email.GetHtmlContent(
+                                    new EmailContextData
+                                    {
+                                        HelpDeskEmail = _configuration.HelpDeskAddress,
+                                    }
+                                )
+                            ),
                             Charset = "UTF-8",
                         },
                     },
@@ -62,6 +69,19 @@ internal sealed partial class SesEmailService : IEmailService
         {
             LogEmailSendError(command.PersonIdentifier, command.Email.Subject, ex);
             throw;
+        }
+    }
+
+    // Required by IEmailService. Emails are only batched when queued; the queue processir
+    // send them through SES one at a time.
+    public async Task SendEmails(
+        IReadOnlyCollection<SendEmailCommand> commands,
+        CancellationToken cancellationToken
+    )
+    {
+        foreach (SendEmailCommand command in commands)
+        {
+            await SendEmail(command, cancellationToken);
         }
     }
 

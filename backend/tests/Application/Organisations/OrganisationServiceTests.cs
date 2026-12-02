@@ -9,6 +9,7 @@ using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
+using UKPS.Api.Tests.Utilities.Data;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.Harnesses;
 using CreateOrganisationResult = UKPS.Api.Application.Common.Result<
@@ -319,6 +320,32 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
 
         var organisation2 = result.Single(x => x.Id == 3);
         organisation2.OrganisationName.ShouldBe("Organisation2");
+    }
+
+    [Fact]
+    public async Task GetAllOrganisations_ShouldReturnOrganisationsInAlphabeticalOrderIgnoringCase()
+    {
+        string[] names = ["Zeta Pharma", "alpha Vaccines", "Beta Biotech", "Alpha Pharma"];
+        Context.Organisations.AddRange(
+            names.Select(name =>
+                new OrganisationFaker()
+                    .Generate()
+                    .Update(o =>
+                    {
+                        o.OrganisationName = name;
+                        o.Status = UserOrgStatus.Active;
+                    })
+            )
+        );
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        IReadOnlyCollection<OrganisationListDto> result = await Service.GetAllOrganisations(
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .Select(x => x.OrganisationName)
+            .ShouldBe(["Alpha Pharma", "alpha Vaccines", "Beta Biotech", "Zeta Pharma"]);
     }
 
     private static Organisation CreateOrganisation() =>

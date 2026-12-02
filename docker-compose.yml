@@ -86,6 +86,7 @@ services:
       Cognito__ClientId: e2e
       Cognito__ClientSecret: e2e
       Email__FromAddress: no-reply@ukps.invalid
+      Email__HelpDeskAddress: helpdesk@ukps.invalid
       # Created by scripts/floci/init-aws.sh. 000000000000 is Floci's default account ID.
       Email__QueueUrl: http://floci:4566/000000000000/ukps-e2e-email
       # Off, so queued emails stay on the queue rather than going to SES.

@@ -13,10 +13,12 @@ import type { ReactElement, ReactNode } from 'react'
 export function ApplicationLayout({
   links,
   headerExtension,
+  showFooterLogos = true,
   children,
 }: {
   links: NavLinkItem[]
   headerExtension?: ReactElement
+  showFooterLogos?: boolean
   children: ReactNode
 }) {
   return (
@@ -26,7 +28,7 @@ export function ApplicationLayout({
         <Main className={styles.mainContent} id="content-start">
           <Container>{children}</Container>
         </Main>
-        <Footer />
+        <Footer showLogos={showFooterLogos} />
       </div>
     </>
   )

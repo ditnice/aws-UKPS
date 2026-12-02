@@ -13,7 +13,8 @@ export const AuthenticationFailCode = {
     MEMBERSHIP_NOT_IN_VALID_STATE: 'MembershipNotInValidState',
     ORGANISATION_NOT_ACTIVE: 'OrganisationNotActive',
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
-    PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification'
+    PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
+    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -1226,6 +1227,15 @@ export type RecordTaskListDto = {
      */
     recordTitle: null | string;
     /**
+     * The record's type; needed to link to the record's discard page.
+     */
+    recordType: RecordType;
+    /**
+     * Whether the caller may discard the record: it has never been submitted and their role
+     * allows it.
+     */
+    canDiscard: boolean;
+    /**
      * Sections and their ordered tasks.
      */
     sections: Array<RecordTaskListSectionDto>;
@@ -1601,7 +1611,11 @@ export type SubmitRecordCommand = {
     revisionHash: string;
 };
 
-export const UkpsChallengeType = { MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'MultiFactorAuthenticationRequired', MULTI_FACTOR_AUTHENTICATION_SETUP_REQUIRED: 'MultiFactorAuthenticationSetupRequired' } as const;
+export const UkpsChallengeType = {
+    MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'MultiFactorAuthenticationRequired',
+    MULTI_FACTOR_AUTHENTICATION_SETUP_REQUIRED: 'MultiFactorAuthenticationSetupRequired',
+    SMS_MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'SmsMultiFactorAuthenticationRequired'
+} as const;
 
 export type UkpsChallengeType = typeof UkpsChallengeType[keyof typeof UkpsChallengeType];
 
@@ -1647,6 +1661,16 @@ export type UpdateOrgMembershipUserRoleCommandDto = {
      * The new UserRole UpdateOrgMembershipUserRoleCommandDto.UserRole to assign to the user.
      */
     userRole: UserRole;
+};
+
+/**
+ * Represents a command to update the phone number used for SMS multi-factor authentication.
+ */
+export type UpdateSmsMultiFactorAuthenticationCommand = {
+    /**
+     * Gets the new phone number to use for SMS multi-factor authentication.
+     */
+    phoneNumber: string;
 };
 
 /**
@@ -1928,6 +1952,16 @@ export type VerifySmsMultiFactorAuthenticationCommand = {
      * multi-factor authentication verification flow.
      */
     authenticationSession: string;
+};
+
+/**
+ * Represents a command to verify an SMS multi-factor authentication phone number update.
+ */
+export type VerifySmsMultiFactorAuthenticationUpdateCommand = {
+    /**
+     * Gets the verification code sent to the new phone number.
+     */
+    code: string;
 };
 
 export type LoginData = {
@@ -2470,6 +2504,107 @@ export type VerifyMultiFactorAuthenticationUpdateErrors = {
 export type VerifyMultiFactorAuthenticationUpdateError = VerifyMultiFactorAuthenticationUpdateErrors[keyof VerifyMultiFactorAuthenticationUpdateErrors];
 
 export type VerifyMultiFactorAuthenticationUpdateResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationData = {
+    body: UpdateSmsMultiFactorAuthenticationCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/update';
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationError = InitiateUpdateSmsMultiFactorAuthenticationErrors[keyof InitiateUpdateSmsMultiFactorAuthenticationErrors];
+
+export type InitiateUpdateSmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify/resend';
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeError = ResendUpdateSmsMultiFactorAuthenticationCodeErrors[keyof ResendUpdateSmsMultiFactorAuthenticationCodeErrors];
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationData = {
+    body: VerifySmsMultiFactorAuthenticationUpdateCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify';
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationError = VerifyUpdateSmsMultiFactorAuthenticationErrors[keyof VerifyUpdateSmsMultiFactorAuthenticationErrors];
+
+export type VerifyUpdateSmsMultiFactorAuthenticationResponses = {
     /**
      * OK
      */
@@ -3466,6 +3601,10 @@ export type GetRecordTaskListErrors = {
      */
     401: AuthenticationProblemDetails;
     /**
+     * The caller can read the record but not edit it.
+     */
+    403: ProblemDetails;
+    /**
      * The record is not found or is not accessible to the caller.
      */
     404: ProblemDetails;
@@ -3849,6 +3988,10 @@ export type VerifyPendingEmailAddressErrors = {
      * The user has no pending email address, or the pending email address has already been verified.
      */
     409: AuthenticationProblemDetails;
+    /**
+     * The pending email address has expired and can no longer be verified.
+     */
+    410: ProblemDetails;
 };
 
 export type VerifyPendingEmailAddressError = VerifyPendingEmailAddressErrors[keyof VerifyPendingEmailAddressErrors];

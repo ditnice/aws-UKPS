@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Records.Dtos;
@@ -19,6 +20,7 @@ internal sealed class RecordStatusService(
     IDateTimeProvider timeProvider,
     IOrganisationAuthoriser organisationAuthoriser,
     ICurrentUserInfoService currentUserInfoService,
+    IEmailService emailService,
     CurrentDbUserEntityService currentDbUserEntityService
 ) : IRecordStatusService
 {
@@ -100,7 +102,39 @@ internal sealed class RecordStatusService(
             );
         }
 
-        return await Save(latestRevision, cancellationToken);
+        ChangeRecordStatusResult saved = await Save(latestRevision, cancellationToken);
+        if (saved.IsOk && NotificationFor(change, record.Id) is { } email)
+        {
+            await SendStatusChangeNotifications(record, currentUser, email, cancellationToken);
+        }
+
+        return saved;
+    }
+
+    private async Task SendStatusChangeNotifications(
+        Record record,
+        User changedBy,
+        IEmail email,
+        CancellationToken cancellationToken
+    )
+    {
+        List<User> champions = await dbContext
+            .UserOrgMemberships.EnabledChampions(record.OrganisationId)
+            .Select(m => m.User!)
+            .ToListAsync(cancellationToken);
+
+        List<SendEmailCommand> commands = champions
+            .Append(changedBy)
+            .DistinctBy(u => u.Id)
+            .Select(recipient => new SendEmailCommand()
+            {
+                PersonIdentifier = recipient.CognitoUsername,
+                RecipientAddress = recipient.WorkEmail,
+                Email = email,
+            })
+            .ToList();
+
+        await emailService.SendEmails(commands, cancellationToken);
     }
 
     /// <summary>
@@ -181,6 +215,20 @@ internal sealed class RecordStatusService(
 
         return ChangeRecordStatusResult.Ok();
     }
+
+    private static IEmail? NotificationFor(RecordStatusChangeAction change, int recordId) =>
+        change switch
+        {
+            RecordStatusChangeAction.Archive => new RecordArchivedNotificationEmail()
+            {
+                RecordId = recordId,
+            },
+            RecordStatusChangeAction.PutOnHold => new RecordOnHoldNotificationEmail()
+            {
+                RecordId = recordId,
+            },
+            _ => null,
+        };
 
     private static RecordLifecycleStateMachine.Command ToLifecycleCommand(
         RecordStatusChangeAction change
