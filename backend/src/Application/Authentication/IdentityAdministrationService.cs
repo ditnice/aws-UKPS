@@ -167,10 +167,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     command.Code,
                     cancellationToken
                 );
-            await _identityService.MarkEmailAsVerified(
-                userRecord.ResultingUser.CognitoUsername,
-                cancellationToken
-            );
             userRecord.ResultingUser.FinaliseSetup();
             userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
             await _appDbContext.SaveChangesAsync(cancellationToken);
@@ -686,6 +682,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupUserResult.Err(error);
         }
 
+        // Redeeming the setup link proves ownership of the email address.
+        await _identityService.MarkEmailAsVerified(
+            userRecord.ResultingUser.CognitoUsername,
+            cancellationToken
+        );
+
         return await InitiateAuthenticationAndGetOtp(
             userRecord.ResultingUser.CognitoUsername,
             userRecord.ResultingUser.WorkEmail,
@@ -769,8 +771,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationError.RateLimited()
             );
         }
-
-        await _identityService.MarkEmailAsVerified(cognitoUsername, cancellationToken);
 
         userRecord.ResultingUser!.FinaliseSetup();
         userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
