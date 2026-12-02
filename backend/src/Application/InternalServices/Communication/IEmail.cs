@@ -15,6 +15,7 @@ namespace UKPS.Api.Application.InternalServices.Communication;
 [JsonDerivedType(typeof(DeactivatedUserNotificationEmail), "DeactivatedUserNotification")]
 [JsonDerivedType(typeof(UserAddedToOrganisationEmail), "UserAddedToOrganisation")]
 [JsonDerivedType(typeof(RecordArchivedNotificationEmail), "RecordArchivedNotification")]
+[JsonDerivedType(typeof(RecordOnHoldNotificationEmail), "RecordOnHoldNotification")]
 [JsonDerivedType(
     typeof(UserMembershipRequestApprovedExistingUserEmail),
     "UserMembershipRequestApprovedExistingUser"

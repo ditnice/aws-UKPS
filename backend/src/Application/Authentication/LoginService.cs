@@ -197,6 +197,9 @@ internal class LoginService : ILoginService
             }
         }
 
+        // Saved along with the organisation reset below.
+        userLookupResult.User.RecordSignIn(_dateTimeProvider.GetUtcNow());
+
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
         return result;

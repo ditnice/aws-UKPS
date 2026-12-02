@@ -297,12 +297,61 @@ public class RecordStatusServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ChangeStatus_WhenPutOnHold_SendsNoEmail()
+    public async Task ChangeStatus_WhenPutOnHold_SendsTheOnHoldEmailToTheCurrentUser()
     {
-        await AddChampion(_organisation.Id);
         Record record = await AddRecord(RecordStatus.Published, [WorkflowStatus.Published]);
 
         Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
+
+        result.IsOk.ShouldBeTrue();
+        SendEmailCommand command = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        command.RecipientAddress.ShouldBe(_user.WorkEmail);
+        command.Email.ShouldBeOfType<RecordOnHoldNotificationEmail>().RecordId.ShouldBe(record.Id);
+    }
+
+    [Fact]
+    public async Task ChangeStatus_WhenPutOnHold_SendsTheOnHoldEmailToEachEnabledChampion()
+    {
+        User firstChampion = await AddChampion(_organisation.Id);
+        User secondChampion = await AddChampion(_organisation.Id);
+        Record record = await AddRecord(RecordStatus.Published, [WorkflowStatus.Published]);
+
+        Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
+
+        result.IsOk.ShouldBeTrue();
+        _harness
+            .Emails.SentCommands.Select(c => c.RecipientAddress)
+            .ShouldBe(
+                [_user.WorkEmail, firstChampion.WorkEmail, secondChampion.WorkEmail],
+                ignoreOrder: true
+            );
+    }
+
+    [Fact]
+    public async Task ChangeStatus_WhenPutOnHoldIsNotPermitted_SendsNoEmail()
+    {
+        await AddChampion(_organisation.Id);
+        Record record = await AddRecord(RecordStatus.Archived, [WorkflowStatus.Published]);
+
+        Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
+
+        result.ShouldBeError().ShouldBeOfType<ChangeRecordStatusError.TransitionNotPermitted>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ChangeStatus_WhenResumed_SendsNoEmail()
+    {
+        await AddChampion(_organisation.Id);
+        Record record = await AddRecord(RecordStatus.OnHold, [WorkflowStatus.Published]);
+
+        Result<ChangeRecordStatusError> result = await Service.ChangeStatus(
+            record.Id,
+            _organisation.Id,
+            RecordStatusChangeAction.Resume,
+            new ChangeRecordStatusCommand { Reason = RecordStatusChangeReason.TrialResumed },
+            TestContext.Current.CancellationToken
+        );
 
         result.IsOk.ShouldBeTrue();
         _harness.Emails.Sent.ShouldBeEmpty();
