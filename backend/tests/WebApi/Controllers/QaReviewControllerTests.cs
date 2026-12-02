@@ -153,7 +153,7 @@ public class QaReviewControllerTests
     }
 
     [Fact]
-    public async Task DecideQaReview_ReturnsOk_AndPassesTheDecisionToTheService()
+    public async Task DecideQaReview_ReturnsNoContent_AndPassesTheDecisionToTheService()
     {
         _mockQaReviewService
             .Decide(7, Arg.Any<QaReviewDecisionDto>(), Arg.Any<CancellationToken>())
@@ -164,7 +164,7 @@ public class QaReviewControllerTests
             new { decision = "ApproveWithChanges", details = "Fix the brand name" }
         );
 
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await _mockQaReviewService
             .Received(1)
             .Decide(

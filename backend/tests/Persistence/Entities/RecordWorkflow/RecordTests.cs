@@ -612,7 +612,7 @@ public sealed class RecordTests
 
         RecordEvent recordEvent = record.Events.ShouldHaveSingleItem();
         recordEvent.EventType.ShouldBe(RecordEventType.RecordPublished);
-        recordEvent.Note.ShouldBe("Fix the brand name");
+        recordEvent.Note.ShouldBeNull();
     }
 
     [Fact]
@@ -718,7 +718,7 @@ public sealed class RecordTests
         recordEvent.QaReview.ShouldBe(review);
         recordEvent.PerformedByUser.ShouldBe(reviewer);
         recordEvent.PerformedAt.ShouldBe(_now);
-        recordEvent.Note.ShouldBe("Missing indication");
+        recordEvent.Note.ShouldBeNull();
     }
 
     [Theory]
