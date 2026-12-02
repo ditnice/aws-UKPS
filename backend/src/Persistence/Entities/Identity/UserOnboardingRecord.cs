@@ -16,15 +16,15 @@ internal class UserOnboardingRecord
     public SetupTokenConsumptionState ConsumptionState { get; private set; } =
         SetupTokenConsumptionState.Unused;
 
+    public User? CreatedByUser { get; init; }
+    public User? ResultingUser { get; init; }
+    public int ResultingUserId { get; init; }
+
     internal void RecordSmsSetupAttempt(DateTime dateTime)
     {
         SmsSetupAttemptCount++;
         LastSmsSetupAttemptAt = dateTime;
     }
-
-    public User? CreatedByUser { get; init; }
-    public User? ResultingUser { get; init; }
-    public int ResultingUserId { get; init; }
 
     internal void MarkAsConsumed(DateTime dateTime)
     {
