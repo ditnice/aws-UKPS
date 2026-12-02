@@ -43,8 +43,6 @@ export const ConfirmQaDecisionControls = ({
   const reviewHref = buildQaReviewHref(recordId)
   const hasSaved = saved?.decision === decision
 
-  console.log({ isClient, saved, decision, hasSaved, recordId })
-
   const { confirmLabel, decidedAction } = qaDecisions[decision]
 
   useEffect(() => {
