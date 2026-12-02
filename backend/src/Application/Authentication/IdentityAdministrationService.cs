@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
@@ -374,6 +375,40 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+    }
+
+    public async Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        ChangePasswordCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        ChangePasswordResult result = await _identityService.ChangePassword(
+            accessToken,
+            command.CurrentPassword,
+            command.NewPassword,
+            cancellationToken
+        );
+
+        if (result.IsErr)
+        {
+            return result;
+        }
+
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await _emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                RecipientAddress = currentUser.Email,
+                PersonIdentifier = currentUser.CognitoUsername,
+                Email = new SecurityNotificationEmail() { ChangedValue = ChangedUserData.Password },
+            },
+            cancellationToken
+        );
+
+        return result;
     }
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(

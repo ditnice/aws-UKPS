@@ -1,0 +1,184 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NSubstitute;
+using Shouldly;
+using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.Authentication.Dtos;
+using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.WebApi.InternalServices.Authentication;
+using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
+
+namespace UKPS.Api.Tests.WebApi.Controllers;
+
+public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private const string ChangePasswordPath = "/password/change";
+    private const string AccessToken = "access-token";
+
+    private readonly WebApplicationFactory<Program> _factory;
+    private readonly IIdentityAdministrationService _mockedIdentityAdministrationService =
+        Substitute.For<IIdentityAdministrationService>();
+    private readonly HttpClient _client;
+
+    private readonly ChangePasswordCommand _validCommand = new()
+    {
+        CurrentPassword = "current-password",
+        NewPassword = "9U26=e6p9g[R",
+    };
+
+    public PasswordControllerTests(WebApplicationFactory<Program> factory)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        _factory = factory;
+        _client = CreateClient(devAuthenticationEnabled: true);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenSuccess_ShouldReturn200AndPassAccessTokenAndCommandToService()
+    {
+        MockChangePassword(ChangePasswordResult.Ok());
+
+        var response = await SendChangePasswordRequest(_validCommand);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await _mockedIdentityAdministrationService
+            .Received(1)
+            .ChangePassword(AccessToken, _validCommand, Arg.Any<CancellationToken>());
+    }
+
+    public static TheoryData<ChangePasswordError, string> ValidationErrors =>
+        new()
+        {
+            {
+                new ChangePasswordError.IncorrectCurrentPassword(),
+                nameof(ChangePasswordCommand.CurrentPassword)
+            },
+            {
+                new ChangePasswordError.InvalidPassword(),
+                nameof(ChangePasswordCommand.NewPassword)
+            },
+            {
+                new ChangePasswordError.HistoryPolicyViolation(),
+                nameof(ChangePasswordCommand.NewPassword)
+            },
+        };
+
+    [Theory]
+    [MemberData(nameof(ValidationErrors))]
+    public async Task ChangePassword_WhenServiceReturnsValidationError_ShouldReturn400ForField(
+        ChangePasswordError error,
+        string expectedField
+    )
+    {
+        MockChangePassword(ChangePasswordResult.Err(error));
+
+        var response = await SendChangePasswordRequest(_validCommand);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem.ShouldNotBeNull();
+        problem.Errors.Keys.ShouldContain(expectedField);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenTooManyRequests_ShouldReturn429()
+    {
+        MockChangePassword(ChangePasswordResult.Err(new ChangePasswordError.TooManyRequests()));
+
+        var response = await SendChangePasswordRequest(_validCommand);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenNewPasswordTooShort_ShouldReturn400AndNotCallService()
+    {
+        var response = await SendChangePasswordRequest(
+            _validCommand with
+            {
+                NewPassword = "short",
+            }
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await _mockedIdentityAdministrationService
+            .DidNotReceive()
+            .ChangePassword(
+                Arg.Any<string>(),
+                Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenNotAuthenticated_ShouldReturn401AndNotCallService()
+    {
+        HttpClient client = CreateClient(devAuthenticationEnabled: false);
+
+        var response = await client.PostAsJsonAsync(
+            new Uri(ChangePasswordPath, UriKind.Relative),
+            _validCommand,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await _mockedIdentityAdministrationService
+            .DidNotReceive()
+            .ChangePassword(
+                Arg.Any<string>(),
+                Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    private HttpClient CreateClient(bool devAuthenticationEnabled)
+    {
+        var accessTokenProviderMock = Substitute.For<IAccessTokenProvider>();
+        accessTokenProviderMock.GetAccessTokenAsync().Returns(AccessToken);
+
+        return _factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<IIdentityAdministrationService>();
+                    services.AddSingleton(_mockedIdentityAdministrationService);
+                    services.AddSingleton(_ => accessTokenProviderMock);
+                });
+                builder.ConfigureNoDatabase();
+                builder.UseSetting("AWS:LoadSecrets", $"{false}");
+                builder.UseSetting(
+                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
+                    $"{devAuthenticationEnabled}"
+                );
+            })
+            .CreateClient();
+    }
+
+    private void MockChangePassword(ChangePasswordResult result)
+    {
+        _mockedIdentityAdministrationService
+            .ChangePassword(
+                Arg.Any<string>(),
+                Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(result);
+    }
+
+    private Task<HttpResponseMessage> SendChangePasswordRequest(ChangePasswordCommand command)
+    {
+        return _client.PostAsJsonAsync(
+            new Uri(ChangePasswordPath, UriKind.Relative),
+            command,
+            TestContext.Current.CancellationToken
+        );
+    }
+}
