@@ -64,9 +64,10 @@ erDiagram
             integer id PK
             timestamptz created_at
             text ip_address "nullable"
-            timestamptz link_expires_at
+            timestamptz link_expires_at "nullable"
             integer organisation_id FK
             integer relevant_pharmaceutical_entity
+            text requested_champion_email "nullable"
             text signatory_email
             text signatory_job_title "nullable"
             text signatory_name
