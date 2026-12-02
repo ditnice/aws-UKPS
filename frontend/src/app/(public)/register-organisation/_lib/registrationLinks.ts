@@ -10,7 +10,14 @@ export const registrationPaths = {
   signingAuthority: '/register-organisation/signing-authority',
   yourEmailAddress: '/register-organisation/your-email-address',
   checkYourAnswers: '/register-organisation/check-your-answers',
+  registrationSubmitted: '/register-organisation/registration-submitted',
 } as const
+
+/** The value of the `action` parameter that shows the submitted banner, once, on arrival. */
+export const registrationSubmittedAction = 'submitted'
+
+/** Where the user goes once their registration is sent, with the submitted banner showing. */
+export const registrationSubmittedHref = `${registrationPaths.registrationSubmitted}?${new URLSearchParams({ action: registrationSubmittedAction })}`
 
 /** A link from check your answers to a question page, so continuing returns the user there. */
 export const changeAnswerHref = (path: string) =>
