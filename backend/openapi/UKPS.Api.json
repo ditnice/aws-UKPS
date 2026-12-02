@@ -2691,6 +2691,7 @@
           "Password"
         ],
         "summary": "Changes the authenticated user's password.",
+        "description": "A successful change signs the user out everywhere, including this browser: the\nauthentication cookies are cleared and the user must sign in with the new password.",
         "operationId": "ChangePassword",
         "requestBody": {
           "description": "A token to monitor for cancellation requests.",
@@ -2715,7 +2716,7 @@
         },
         "responses": {
           "200": {
-            "description": "The password was changed successfully."
+            "description": "The password was changed, every session was ended and the authentication cookies were\ncleared."
           },
           "400": {
             "description": "The request failed validation. This occurs when the current password is incorrect,\nor when the new password does not meet the password requirements.\nThe response body is a ValidationProblemDetails identifying the invalid field.",
@@ -6571,6 +6572,7 @@
           "SelectedOrganisationMismatch",
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
+          "TokenRevoked",
           null
         ],
         "type": "string"

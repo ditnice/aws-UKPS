@@ -14,7 +14,8 @@ export const AuthenticationFailCode = {
     ORGANISATION_NOT_ACTIVE: 'OrganisationNotActive',
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
-    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired'
+    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
+    TOKEN_REVOKED: 'TokenRevoked'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -2955,7 +2956,8 @@ export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordError
 
 export type ChangePasswordResponses = {
     /**
-     * The password was changed successfully.
+     * The password was changed, every session was ended and the authentication cookies were
+     * cleared.
      */
     200: unknown;
 };

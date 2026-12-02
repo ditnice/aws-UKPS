@@ -51,6 +51,36 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
             .ChangePassword(AccessToken, _validCommand, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ChangePassword_WhenSuccess_ShouldClearAuthenticationCookies()
+    {
+        MockChangePassword(ChangePasswordResult.Ok());
+
+        var response = await SendChangePasswordRequest(_validCommand);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string[] cookies = response.Headers.GetValues("Set-Cookie").ToArray();
+        cookies.ShouldContain(c => c.StartsWith("access_token=;", StringComparison.Ordinal));
+        cookies.ShouldContain(c =>
+            c.StartsWith("refresh_token=;", StringComparison.Ordinal)
+            && c.Contains("path=/auth", StringComparison.OrdinalIgnoreCase)
+        );
+        cookies.ShouldContain(c => c.StartsWith("csrf_token=;", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenServiceReturnsError_ShouldNotClearAuthenticationCookies()
+    {
+        MockChangePassword(
+            ChangePasswordResult.Err(new ChangePasswordError.IncorrectCurrentPassword())
+        );
+
+        var response = await SendChangePasswordRequest(_validCommand);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Headers.Contains("Set-Cookie").ShouldBeFalse();
+    }
+
     public static TheoryData<ChangePasswordError, string> ValidationErrors =>
         new()
         {
