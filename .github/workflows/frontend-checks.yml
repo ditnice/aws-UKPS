@@ -47,25 +47,31 @@ jobs:
         id: install
         run: pnpm install --frozen-lockfile
 
+      # The hey-api client isn't committed. `pnpm build` regenerates it too, but generating it here
+      # lets lint and tests run even when the build fails.
+      - name: Generate API client
+        id: generate
+        run: pnpm generate:api
+
       - name: Build frontend
         run: pnpm build
 
       # Report independent failures together without masking any failed check.
       - name: Check ESLint
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: pnpm lint
 
       - name: Check Stylelint
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: pnpm lint:style
 
       - name: Check Prettier formatting
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: pnpm format:check
 
       - name: Run unit and component tests with coverage
         id: tests
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
         run: pnpm test:coverage
 
       - name: Verify coverage was produced

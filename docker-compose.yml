@@ -105,6 +105,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       target: runtime
+      # openapi-ts.config.ts reads ../backend/openapi/UKPS.Api.json, outside the build context.
+      additional_contexts:
+        openapi: ./backend/openapi
     depends_on:
       postgres:
         condition: service_healthy
@@ -130,6 +133,9 @@ services:
     build:
       context: ./frontend
       dockerfile: e2e.Dockerfile
+      # openapi-ts.config.ts reads ../backend/openapi/UKPS.Api.json, outside the build context.
+      additional_contexts:
+        openapi: ./backend/openapi
     # Shares the frontend's network namespace so the browser reaches the app on
     # http://localhost:3000, which browsers treat as a secure context for Secure cookies.
     network_mode: service:frontend
