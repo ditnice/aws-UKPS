@@ -17,16 +17,18 @@ type EditUserDetailFormProps = {
   initialValue: string
   property: EditableUserDetail
   label: string
-  onSuccessRedirect: string
+  organisationId: number
+  viewingCurrentUser: boolean
 }
 const EditUserDetailForm = ({
   initialValue,
   userId,
   property,
   label,
-  onSuccessRedirect,
+  organisationId,
+  viewingCurrentUser,
 }: EditUserDetailFormProps) => {
-  const boundAction = updateUserDetailsAction.bind(null, onSuccessRedirect).bind(null, userId)
+  const boundAction = updateUserDetailsAction.bind(null, organisationId, userId, viewingCurrentUser)
   const [state, action, isPending] = useActionState(boundAction, initialFormState)
   const defaultValues = {
     ...updateUserDetailOptions.defaultValues,

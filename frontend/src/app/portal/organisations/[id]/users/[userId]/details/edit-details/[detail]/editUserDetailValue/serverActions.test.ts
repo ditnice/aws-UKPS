@@ -36,10 +36,10 @@ vi.mock('./shared', () => ({
 }))
 
 describe('updateUserDetailsAction', () => {
-  const onSuccessRedirect = '/portal/organisations/7/users/42/details?updated=true'
+  const organisationId = 7
   const userId = 42
   const formData = new FormData()
-  const values = { firstName: 'Jane', lastName: 'Doe' }
+  const values = { property: 'FullName', value: 'Jane Doe' }
   const fakeClient = { id: 'fake-client' }
 
   beforeEach(() => {
@@ -62,7 +62,7 @@ describe('updateUserDetailsAction', () => {
       } as never)
 
       await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
+        updateUserDetailsAction(organisationId, userId, false, undefined, formData),
       ).rejects.toThrow('NEXT_REDIRECT')
 
       expect(serverValidate).toHaveBeenCalledWith(formData)
@@ -72,7 +72,13 @@ describe('updateUserDetailsAction', () => {
       const formState = { ...initialFormState, errors: ['Invalid'] }
       vi.mocked(serverValidate).mockRejectedValue(new ServerValidateError({ formState } as never))
 
-      const result = await updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData)
+      const result = await updateUserDetailsAction(
+        organisationId,
+        userId,
+        false,
+        undefined,
+        formData,
+      )
 
       expect(result).toBe(formState)
       expect(updateUserDetails).not.toHaveBeenCalled()
@@ -84,7 +90,7 @@ describe('updateUserDetailsAction', () => {
       vi.mocked(serverValidate).mockRejectedValue(error)
 
       await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
+        updateUserDetailsAction(organisationId, userId, false, undefined, formData),
       ).rejects.toBe(error)
 
       expect(updateUserDetails).not.toHaveBeenCalled()
@@ -99,7 +105,7 @@ describe('updateUserDetailsAction', () => {
       } as never)
 
       await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
+        updateUserDetailsAction(organisationId, userId, false, undefined, formData),
       ).rejects.toThrow('NEXT_REDIRECT')
 
       expect(createServerApiClient).toHaveBeenCalledTimes(1)
@@ -112,18 +118,27 @@ describe('updateUserDetailsAction', () => {
   })
 
   describe('success', () => {
-    it('redirects to the provided success redirect', async () => {
-      vi.mocked(updateUserDetails).mockResolvedValue({
-        error: undefined,
-        response: { ok: true },
-      } as never)
+    it.each([
+      ['FullName', false, '/portal/organisations/7/users/42/details?updated=true'],
+      ['WorkPhone', false, '/portal/organisations/7/users/42/details?updated=true'],
+      ['FullName', true, '/portal/user/me?updated=true'],
+      ['WorkPhone', true, '/portal/user/me?updated=true'],
+    ] as const)(
+      'redirects a %s change (editing own details: %s) to %s',
+      async (property, currentUser, expected) => {
+        vi.mocked(serverValidate).mockResolvedValue({ property, value: 'x' } as never)
+        vi.mocked(updateUserDetails).mockResolvedValue({
+          error: undefined,
+          response: { ok: true },
+        } as never)
 
-      await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
-      ).rejects.toThrow('NEXT_REDIRECT')
+        await expect(
+          updateUserDetailsAction(organisationId, userId, currentUser, undefined, formData),
+        ).rejects.toThrow('NEXT_REDIRECT')
 
-      expect(redirect).toHaveBeenCalledWith(onSuccessRedirect)
-    })
+        expect(redirect).toHaveBeenCalledWith(expected)
+      },
+    )
 
     it('does not treat a redirect as an error response', async () => {
       vi.mocked(updateUserDetails).mockResolvedValue({
@@ -132,7 +147,7 @@ describe('updateUserDetailsAction', () => {
       } as never)
 
       await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
+        updateUserDetailsAction(organisationId, userId, false, undefined, formData),
       ).rejects.toThrow('NEXT_REDIRECT')
 
       expect(isValidationProblemDetails).not.toHaveBeenCalled()
@@ -154,7 +169,13 @@ describe('updateUserDetailsAction', () => {
       vi.mocked(isValidationProblemDetails).mockReturnValue(true)
       vi.mocked(getFormStateServerErrors).mockReturnValue(mappedErrors as never)
 
-      const result = await updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData)
+      const result = await updateUserDetailsAction(
+        organisationId,
+        userId,
+        false,
+        undefined,
+        formData,
+      )
 
       expect(getFormStateServerErrors).toHaveBeenCalledWith(apiErrors)
       expect(result).toEqual({ ...initialFormState, values, ...mappedErrors })
@@ -169,7 +190,13 @@ describe('updateUserDetailsAction', () => {
         response: { ok: false },
       } as never)
 
-      const result = await updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData)
+      const result = await updateUserDetailsAction(
+        organisationId,
+        userId,
+        false,
+        undefined,
+        formData,
+      )
 
       expect(result).toEqual({
         ...initialFormState,
@@ -186,7 +213,13 @@ describe('updateUserDetailsAction', () => {
         response: { ok: false },
       } as never)
 
-      const result = await updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData)
+      const result = await updateUserDetailsAction(
+        organisationId,
+        userId,
+        false,
+        undefined,
+        formData,
+      )
 
       expect(result).toEqual({
         ...initialFormState,
@@ -201,7 +234,13 @@ describe('updateUserDetailsAction', () => {
         response: undefined,
       } as never)
 
-      const result = await updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData)
+      const result = await updateUserDetailsAction(
+        organisationId,
+        userId,
+        false,
+        undefined,
+        formData,
+      )
 
       expect(result).toEqual({
         ...initialFormState,
@@ -215,7 +254,7 @@ describe('updateUserDetailsAction', () => {
       vi.mocked(updateUserDetails).mockRejectedValue(error)
 
       await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
+        updateUserDetailsAction(organisationId, userId, false, undefined, formData),
       ).rejects.toBe(error)
     })
 
@@ -224,7 +263,7 @@ describe('updateUserDetailsAction', () => {
       vi.mocked(createServerApiClient).mockRejectedValue(error)
 
       await expect(
-        updateUserDetailsAction(onSuccessRedirect, userId, undefined, formData),
+        updateUserDetailsAction(organisationId, userId, false, undefined, formData),
       ).rejects.toBe(error)
       expect(updateUserDetails).not.toHaveBeenCalled()
     })

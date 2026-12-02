@@ -13,7 +13,7 @@ vi.mock('./actions', () => ({
 
 const mockAction = vi.mocked(resendWorkEmailVerification)
 
-const navigation = { onSuccess: '/success', onError: '/error' }
+const ORGANISATION_ID = 7
 
 const getButton = () => screen.getByRole('button', { name: /resend email/i })
 
@@ -24,7 +24,7 @@ describe('ResendVerificationEmailButton', () => {
   })
 
   it('renders an enabled submit button and no feedback initially', () => {
-    render(<ResendVerificationEmailButton userId={1} navigation={navigation} />)
+    render(<ResendVerificationEmailButton userId={1} organisationId={ORGANISATION_ID} />)
 
     const button = getButton()
     expect(button).toBeInTheDocument()
@@ -35,15 +35,15 @@ describe('ResendVerificationEmailButton', () => {
     expect(screen.queryByText(/verification email sent/i)).not.toBeInTheDocument()
   })
 
-  it('calls the action with the bound navigation and userId, the initial state and form data', async () => {
+  it('calls the action with the bound organisation id and userId, the initial state and form data', async () => {
     const user = userEvent.setup()
-    render(<ResendVerificationEmailButton userId={42} navigation={navigation} />)
+    render(<ResendVerificationEmailButton userId={42} organisationId={ORGANISATION_ID} />)
 
     await user.click(getButton())
 
     await waitFor(() => expect(mockAction).toHaveBeenCalledTimes(1))
     expect(mockAction).toHaveBeenCalledWith(
-      navigation,
+      ORGANISATION_ID,
       42,
       { status: 'idle' },
       expect.any(FormData),
@@ -53,24 +53,24 @@ describe('ResendVerificationEmailButton', () => {
   it('uses the userId passed in props', async () => {
     const user = userEvent.setup()
     const { rerender } = render(
-      <ResendVerificationEmailButton userId={1} navigation={navigation} />,
+      <ResendVerificationEmailButton userId={1} organisationId={ORGANISATION_ID} />,
     )
 
     await user.click(getButton())
     await waitFor(() =>
       expect(mockAction).toHaveBeenLastCalledWith(
-        navigation,
+        ORGANISATION_ID,
         1,
         expect.anything(),
         expect.anything(),
       ),
     )
 
-    rerender(<ResendVerificationEmailButton userId={2} navigation={navigation} />)
+    rerender(<ResendVerificationEmailButton userId={2} organisationId={ORGANISATION_ID} />)
     await user.click(getButton())
     await waitFor(() =>
       expect(mockAction).toHaveBeenLastCalledWith(
-        navigation,
+        ORGANISATION_ID,
         2,
         expect.anything(),
         expect.anything(),

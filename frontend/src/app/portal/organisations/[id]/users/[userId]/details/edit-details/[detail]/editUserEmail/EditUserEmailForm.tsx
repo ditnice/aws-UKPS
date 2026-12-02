@@ -14,14 +14,16 @@ import { updateUserEmailOptions } from './shared'
 type EditUserDetailFormProps = {
   userId: number
   initialValue: string
-  onSuccessRedirect: string
+  organisationId: number
+  viewingCurrentUser: boolean
 }
 const EditUserEmailForm = ({
   initialValue,
   userId,
-  onSuccessRedirect,
+  organisationId,
+  viewingCurrentUser,
 }: EditUserDetailFormProps) => {
-  const boundAction = updateUserEmailAction.bind(null, onSuccessRedirect).bind(null, userId)
+  const boundAction = updateUserEmailAction.bind(null, organisationId, userId, viewingCurrentUser)
   const [state, action] = useActionState(boundAction, initialFormState)
   const defaultValues = {
     ...updateUserEmailOptions.defaultValues,

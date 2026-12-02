@@ -17,14 +17,15 @@ const mockedAction = vi.mocked(updateUserEmailAction)
 
 const USER_ID = 42
 const INITIAL_EMAIL = 'jane@example.com'
-const ON_SUCCESS_REDIRECT = '/portal/organisations/7/users/42/details?requestedNewEmail=true'
+const ORGANISATION_ID = 7
 
 const renderForm = (props: Partial<{ userId: number; initialValue: string }> = {}) =>
   render(
     <EditUserEmailForm
       userId={USER_ID}
       initialValue={INITIAL_EMAIL}
-      onSuccessRedirect={ON_SUCCESS_REDIRECT}
+      organisationId={ORGANISATION_ID}
+      viewingCurrentUser={true}
       {...props}
     />,
   )
@@ -68,7 +69,7 @@ describe('EditUserDetailForm', () => {
     expect(input).toHaveValue('new@example.com')
   })
 
-  it('calls the server action with the user id and the submitted email', async () => {
+  it('calls the server action with the organisation id, user id and the submitted email', async () => {
     const user = userEvent.setup()
     renderForm()
 
@@ -79,15 +80,12 @@ describe('EditUserDetailForm', () => {
 
     await waitFor(() => expect(mockedAction).toHaveBeenCalledTimes(1))
 
-    // bound args: (onSuccessRedirect, userId, previousState, formData)
-    const [onSuccessRedirect, userId, , formData] = mockedAction.mock.calls[0] as unknown as [
-      string,
-      number,
-      unknown,
-      FormData,
-    ]
-    expect(onSuccessRedirect).toBe(ON_SUCCESS_REDIRECT)
+    // bound args: (organisationId, userId, viewingCurrentUser, previousState, formData)
+    const [organisationId, userId, viewingCurrentUser, , formData] = mockedAction.mock
+      .calls[0] as unknown as [number, number, boolean, unknown, FormData]
+    expect(organisationId).toBe(ORGANISATION_ID)
     expect(userId).toBe(USER_ID)
+    expect(viewingCurrentUser).toBe(true)
     expect(formData.get('value')).toBe('new@example.com')
   })
 
@@ -99,7 +97,7 @@ describe('EditUserDetailForm', () => {
 
     await waitFor(() => expect(mockedAction).toHaveBeenCalledTimes(1))
 
-    const formData = mockedAction.mock.calls[0][3] as unknown as FormData
+    const formData = mockedAction.mock.calls[0][4] as unknown as FormData
     expect(formData.get('value')).toBe(INITIAL_EMAIL)
   })
 

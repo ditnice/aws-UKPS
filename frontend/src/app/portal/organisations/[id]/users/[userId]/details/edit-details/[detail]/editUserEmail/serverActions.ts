@@ -9,11 +9,14 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { buildReturnLink, buildSuccessRedirect } from '../navigation'
+
 import { serverValidate } from './shared'
 
 export const updateUserEmailAction = async (
-  onSuccessRedirect: string,
+  organisationId: number,
   userId: number,
+  viewingCurrentUser: boolean,
   prev: unknown,
   formData: FormData,
 ) => {
@@ -26,7 +29,14 @@ export const updateUserEmailAction = async (
     })
 
     if (response?.ok) {
-      redirect(onSuccessRedirect)
+      redirect(
+        buildSuccessRedirect({
+          organisationId,
+          userId,
+          detail: 'email',
+          viewingCurrentUser,
+        }),
+      )
     }
 
     if (response?.status == 409) {
@@ -60,14 +70,24 @@ export const updateUserEmailAction = async (
   }
 }
 
-export const cancelPendingEmailChangeAction = async (onCancel: string, userId: number) => {
+export const cancelPendingEmailChangeAction = async (
+  organisationId: number,
+  userId: number,
+  viewingCurrentUser: boolean,
+) => {
   const { error, response } = await cancelPendingEmailChange({
     client: await createServerApiClient(),
     path: { userId },
   })
 
   if (response?.ok) {
-    redirect(onCancel)
+    redirect(
+      buildReturnLink({
+        organisationId,
+        userId,
+        viewingCurrentUser,
+      }),
+    )
   }
 
   if (error || !response?.ok) {

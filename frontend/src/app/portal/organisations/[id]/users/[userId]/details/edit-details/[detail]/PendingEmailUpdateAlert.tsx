@@ -5,38 +5,34 @@ import { Alert } from '@/components/Alert/Alert'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
 import CancelPendingEmailChange from './editUserEmail/CancelPendingEmailChange'
-import { buildUpdateUserDetailsHref, getStaticProps, TypedPageProps } from './navigation'
+import { TypedPageProps } from './navigation'
 import styles from './PendingEmailUpdateAlert.module.scss'
 import ResendVerificationEmailButton from './ResendVerificationEmail/ResendVerificationEmailButton'
 
 type EmailPageProps = Extract<TypedPageProps, { detail: 'email' }>
 
 export type PendingEmailUpdateAlertProps = PendingWorkEmailChangeDto &
-  EmailPageProps & { viewingCurrentUser: boolean; returnLink: string }
+  EmailPageProps & { viewingCurrentUser: boolean }
 
 const PendingEmailUpdateAlert = async ({
   value,
   verifiedByEmail,
   viewingCurrentUser,
-  returnLink,
   ...props
 }: PendingEmailUpdateAlertProps) => {
-  const { userId } = props
+  const { organisationId, userId } = props
 
   const resendButton = (
-    <ResendVerificationEmailButton
-      userId={userId}
-      navigation={{
-        onSuccess: buildUpdateUserDetailsHref({
-          ...getStaticProps(props),
-          verificationLinkResent: true,
-        }),
-        onError: buildUpdateUserDetailsHref({ ...getStaticProps(props), error: true }),
-      }}
-    />
+    <ResendVerificationEmailButton organisationId={organisationId} userId={userId} />
   )
 
-  const cancelButton = <CancelPendingEmailChange userId={userId} onSuccessRedirect={returnLink} />
+  const cancelButton = (
+    <CancelPendingEmailChange
+      organisationId={organisationId}
+      userId={userId}
+      viewingCurrentUser={viewingCurrentUser}
+    />
+  )
 
   const buttons = verifiedByEmail ? (
     <div className={styles.buttons}>{cancelButton}</div>

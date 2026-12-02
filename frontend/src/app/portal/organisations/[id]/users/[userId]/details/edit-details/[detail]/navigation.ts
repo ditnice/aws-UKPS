@@ -43,25 +43,11 @@ export type TypedPageProps = (
 ) &
   CommonPageProps
 
-export type StaticPageProps = {
-  userId: number
-  organisationId: number
-  detail: UserDetail
-}
-
 const isUserDetail = (value: string): value is UserDetail =>
   (userDetails as readonly string[]).includes(value)
 
 const parseTrueFlag = (value: string | undefined): true | undefined =>
   value?.toLowerCase() === 'true' ? true : undefined
-
-export const getStaticProps = ({
-  detail,
-  userId,
-  organisationId,
-}: TypedPageProps): StaticPageProps => {
-  return { detail, userId, organisationId }
-}
 
 export const findTypedPageProps = async (props: PageProps): Promise<TypedPageProps> => {
   const params = await props.params

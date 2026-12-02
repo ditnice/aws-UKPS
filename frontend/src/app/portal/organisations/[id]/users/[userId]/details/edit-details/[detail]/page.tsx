@@ -9,13 +9,7 @@ import { getUser } from '../../dataRetrieval'
 
 import EditUserDetailForm from './editUserDetailValue/EditUserDetailForm'
 import EditUserEmailForm from './editUserEmail/EditUserEmailForm'
-import {
-  buildReturnLink,
-  buildSuccessRedirect,
-  findTypedPageProps,
-  PageProps,
-  UserDetail,
-} from './navigation'
+import { buildReturnLink, findTypedPageProps, PageProps, UserDetail } from './navigation'
 import PendingEmailUpdateAlert from './PendingEmailUpdateAlert'
 
 const PageWrapper = (
@@ -66,12 +60,6 @@ const Page = async (props: PageProps) => {
   }
 
   const returnLink = buildReturnLink({ organisationId, userId, viewingCurrentUser })
-  const onSuccessRedirect = buildSuccessRedirect({
-    organisationId,
-    userId,
-    detail,
-    viewingCurrentUser,
-  })
 
   const getHeader = () => {
     if (params.detail === 'email' && user.pendingWorkEmail) {
@@ -80,7 +68,6 @@ const Page = async (props: PageProps) => {
           <PendingEmailUpdateAlert
             {...params}
             {...user.pendingWorkEmail}
-            returnLink={returnLink}
             viewingCurrentUser={viewingCurrentUser}
           />
         </>
@@ -98,7 +85,8 @@ const Page = async (props: PageProps) => {
             userId={user.userId}
             property="FullName"
             initialValue={user.fullName}
-            onSuccessRedirect={onSuccessRedirect}
+            organisationId={organisationId}
+            viewingCurrentUser={viewingCurrentUser}
           />
         )
       case 'email':
@@ -106,7 +94,8 @@ const Page = async (props: PageProps) => {
           <EditUserEmailForm
             userId={user.userId}
             initialValue={user.workEmail}
-            onSuccessRedirect={onSuccessRedirect}
+            organisationId={organisationId}
+            viewingCurrentUser={viewingCurrentUser}
           />
         )
       case 'contactNumber':
@@ -116,7 +105,8 @@ const Page = async (props: PageProps) => {
             userId={user.userId}
             property="WorkPhone"
             initialValue={user.workTelephone}
-            onSuccessRedirect={onSuccessRedirect}
+            organisationId={organisationId}
+            viewingCurrentUser={viewingCurrentUser}
           />
         )
     }

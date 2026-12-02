@@ -25,9 +25,11 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/client/generated', () => ({ resendVerificationEmail: vi.fn() }))
 vi.mock('@/client/server-api', () => ({ createServerApiClient: vi.fn() }))
-const navigation = { onSuccess: '/resend-success', onError: '/resend-error' }
+const editEmailPath = '/portal/organisations/7/users/42/details/edit-details/email'
+const onSuccess = `${editEmailPath}?verificationLinkResent=true`
+const onError = `${editEmailPath}?error=true`
 
-const run = () => resendWorkEmailVerification(navigation, 42, undefined, new FormData())
+const run = () => resendWorkEmailVerification(7, 42, undefined, new FormData())
 
 describe('resendWorkEmailVerification', () => {
   const client = { name: 'api-client' }
@@ -45,25 +47,25 @@ describe('resendWorkEmailVerification', () => {
     expect(resendVerificationEmail).toHaveBeenCalledWith({ path: { userId: 42 }, client })
   })
 
-  it('redirects to the success navigation when the request succeeds', async () => {
+  it('redirects back to the edit email page with verificationLinkResent when the request succeeds', async () => {
     vi.mocked(resendVerificationEmail).mockResolvedValue({ response: { ok: true } } as never)
 
-    await expect(run()).rejects.toMatchObject({ url: navigation.onSuccess })
+    await expect(run()).rejects.toMatchObject({ url: onSuccess })
   })
 
-  it('redirects to the error navigation when the response is not ok', async () => {
+  it('redirects back to the edit email page with an error when the response is not ok', async () => {
     vi.mocked(resendVerificationEmail).mockResolvedValue({
       response: { ok: false },
       error: { message: 'nope' },
     } as never)
 
-    await expect(run()).rejects.toMatchObject({ url: navigation.onError })
+    await expect(run()).rejects.toMatchObject({ url: onError })
   })
 
-  it('redirects to the error navigation when the API call throws', async () => {
+  it('redirects back to the edit email page with an error when the API call throws', async () => {
     vi.mocked(resendVerificationEmail).mockRejectedValue(new Error('network down'))
 
-    await expect(run()).rejects.toMatchObject({ url: navigation.onError })
+    await expect(run()).rejects.toMatchObject({ url: onError })
   })
 
   it('rethrows framework errors instead of redirecting to the error page', async () => {

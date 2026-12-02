@@ -8,16 +8,20 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { cancelPendingEmailChangeAction } from './serverActions'
 
 type Props = {
+  organisationId: number
   userId: number
-  onSuccessRedirect: string
+  viewingCurrentUser: boolean
 }
 
 type State = { errors: string[] } | undefined
 
-const CancelPendingEmailChange = ({ userId, onSuccessRedirect: redirectOnSuccess }: Props) => {
-  const boundAction = cancelPendingEmailChangeAction
-    .bind(null, redirectOnSuccess)
-    .bind(null, userId)
+const CancelPendingEmailChange = ({ organisationId, userId, viewingCurrentUser }: Props) => {
+  const boundAction = cancelPendingEmailChangeAction.bind(
+    null,
+    organisationId,
+    userId,
+    viewingCurrentUser,
+  )
   const [state, action, isPending] = useActionState<State, FormData>(
     async () => boundAction(),
     undefined,

@@ -3,13 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { errorMessages } from '@/lib/form/errorMessages'
 
-import { updateUserEmailAction } from './serverActions'
+import { cancelPendingEmailChangeAction, updateUserEmailAction } from './serverActions'
 
 // ---- Mocks -----------------------------------------------------------------
 
 const {
   redirectMock,
   updateUserEmailMock,
+  cancelPendingEmailChangeMock,
   createServerApiClientMock,
   serverValidateMock,
   getFormStateServerErrorsMock,
@@ -17,6 +18,7 @@ const {
 } = vi.hoisted(() => ({
   redirectMock: vi.fn(),
   updateUserEmailMock: vi.fn(),
+  cancelPendingEmailChangeMock: vi.fn(),
   createServerApiClientMock: vi.fn(),
   serverValidateMock: vi.fn(),
   getFormStateServerErrorsMock: vi.fn(),
@@ -29,6 +31,7 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/client/generated', () => ({
   updateUserEmail: updateUserEmailMock,
+  cancelPendingEmailChange: cancelPendingEmailChangeMock,
 }))
 
 vi.mock('@/client/server-api', () => ({
@@ -50,7 +53,7 @@ vi.mock('./shared', () => ({
 // ---- Tests -----------------------------------------------------------------
 
 describe('updateUserEmailAction', () => {
-  const onSuccessRedirect = '/portal/organisations/7/users/123/details?requestedNewEmail=true'
+  const organisationId = 7
   const userId = 123
 
   const values = {
@@ -73,7 +76,7 @@ describe('updateUserEmailAction', () => {
   })
 
   it('updates the email and redirects on success', async () => {
-    await updateUserEmailAction(onSuccessRedirect, userId, undefined, formData)
+    await updateUserEmailAction(organisationId, userId, false, undefined, formData)
 
     expect(serverValidateMock).toHaveBeenCalledWith(formData)
 
@@ -85,7 +88,15 @@ describe('updateUserEmailAction', () => {
       body: values,
     })
 
-    expect(redirectMock).toHaveBeenCalledWith(onSuccessRedirect)
+    expect(redirectMock).toHaveBeenCalledWith(
+      '/portal/organisations/7/users/123/details?requestedNewEmail=true',
+    )
+  })
+
+  it('redirects to manage my details when the user is editing their own email', async () => {
+    await updateUserEmailAction(organisationId, userId, true, undefined, formData)
+
+    expect(redirectMock).toHaveBeenCalledWith('/portal/user/me?requestedNewEmail=true')
   })
 
   it('returns an email conflict error when the API responds with 409', async () => {
@@ -96,7 +107,7 @@ describe('updateUserEmailAction', () => {
       },
     })
 
-    const result = await updateUserEmailAction(onSuccessRedirect, userId, undefined, formData)
+    const result = await updateUserEmailAction(organisationId, userId, false, undefined, formData)
 
     expect(result).toEqual({
       ...initialFormState,
@@ -141,7 +152,7 @@ describe('updateUserEmailAction', () => {
     isValidationProblemDetailsMock.mockReturnValue(true)
     getFormStateServerErrorsMock.mockReturnValue(formErrors)
 
-    const result = await updateUserEmailAction(onSuccessRedirect, userId, undefined, formData)
+    const result = await updateUserEmailAction(organisationId, userId, false, undefined, formData)
 
     expect(isValidationProblemDetailsMock).toHaveBeenCalledWith(error)
 
@@ -167,7 +178,7 @@ describe('updateUserEmailAction', () => {
       },
     })
 
-    const result = await updateUserEmailAction(onSuccessRedirect, userId, undefined, formData)
+    const result = await updateUserEmailAction(organisationId, userId, false, undefined, formData)
 
     expect(result).toEqual({
       ...initialFormState,
@@ -186,7 +197,7 @@ describe('updateUserEmailAction', () => {
       },
     })
 
-    const result = await updateUserEmailAction(onSuccessRedirect, userId, undefined, formData)
+    const result = await updateUserEmailAction(organisationId, userId, false, undefined, formData)
 
     expect(result).toEqual({
       ...initialFormState,
@@ -203,7 +214,7 @@ describe('updateUserEmailAction', () => {
 
     serverValidateMock.mockRejectedValue(new ServerValidateError({ formState } as never))
 
-    const result = await updateUserEmailAction(onSuccessRedirect, userId, undefined, formData)
+    const result = await updateUserEmailAction(organisationId, userId, false, undefined, formData)
 
     expect(result).toEqual(formState)
 
@@ -217,10 +228,48 @@ describe('updateUserEmailAction', () => {
     serverValidateMock.mockRejectedValue(error)
 
     await expect(
-      updateUserEmailAction(onSuccessRedirect, userId, undefined, formData),
+      updateUserEmailAction(organisationId, userId, false, undefined, formData),
     ).rejects.toThrow(error)
 
     expect(createServerApiClientMock).not.toHaveBeenCalled()
     expect(updateUserEmailMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('cancelPendingEmailChangeAction', () => {
+  const organisationId = 7
+  const userId = 123
+  const apiClient = {}
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+
+    createServerApiClientMock.mockResolvedValue(apiClient)
+    cancelPendingEmailChangeMock.mockResolvedValue({ response: { ok: true } })
+  })
+
+  it("cancels the change and redirects to the user's details page", async () => {
+    await cancelPendingEmailChangeAction(organisationId, userId, false)
+
+    expect(cancelPendingEmailChangeMock).toHaveBeenCalledWith({
+      client: apiClient,
+      path: { userId },
+    })
+    expect(redirectMock).toHaveBeenCalledWith('/portal/organisations/7/users/123/details')
+  })
+
+  it('redirects to manage my details when cancelling your own email change', async () => {
+    await cancelPendingEmailChangeAction(organisationId, userId, true)
+
+    expect(redirectMock).toHaveBeenCalledWith('/portal/user/me')
+  })
+
+  it('returns a generic error and does not redirect when the API call fails', async () => {
+    cancelPendingEmailChangeMock.mockResolvedValue({ response: { ok: false }, error: {} })
+
+    const result = await cancelPendingEmailChangeAction(organisationId, userId, false)
+
+    expect(result).toEqual({ errors: [errorMessages.genericWithRetry] })
+    expect(redirectMock).not.toHaveBeenCalled()
   })
 })

@@ -3,17 +3,25 @@
 import { initialFormState, ServerValidateError } from '@tanstack/react-form-nextjs'
 import { redirect } from 'next/navigation'
 
-import { updateUserDetails } from '@/client/generated'
+import { EditableUserDetail, updateUserDetails } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { buildSuccessRedirect, UserDetail } from '../navigation'
+
 import { serverValidate } from './shared'
 
+const detailsByProperty: Record<EditableUserDetail, UserDetail> = {
+  FullName: 'fullName',
+  WorkPhone: 'contactNumber',
+}
+
 export const updateUserDetailsAction = async (
-  onSuccessRedirect: string,
+  organisationId: number,
   userId: number,
+  viewingCurrentUser: boolean,
   prev: unknown,
   formData: FormData,
 ) => {
@@ -26,7 +34,14 @@ export const updateUserDetailsAction = async (
     })
 
     if (response?.ok) {
-      redirect(onSuccessRedirect)
+      redirect(
+        buildSuccessRedirect({
+          organisationId,
+          userId,
+          detail: detailsByProperty[values.property],
+          viewingCurrentUser,
+        }),
+      )
     }
 
     if (isValidationProblemDetails(error)) {

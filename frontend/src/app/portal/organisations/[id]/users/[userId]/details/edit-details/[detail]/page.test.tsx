@@ -87,7 +87,6 @@ const mockUser = {
 
 const returnLink = '/portal/organisations/7/users/42/details'
 const myDetailsLink = '/portal/user/me'
-const onSuccessRedirect = `${returnLink}?updated=true`
 
 const setDetail = (detail: string | undefined) => {
   vi.mocked(findTypedPageProps).mockResolvedValue({
@@ -227,7 +226,7 @@ describe('Edit user detail page', () => {
         userId: mockUser.userId,
         property: 'FullName',
         initialValue: mockUser.fullName,
-        onSuccessRedirect,
+        organisationId: 7,
       })
       expect(screen.queryByTestId('edit-user-email-form')).not.toBeInTheDocument()
       expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
@@ -243,7 +242,7 @@ describe('Edit user detail page', () => {
         userId: mockUser.userId,
         property: 'WorkPhone',
         initialValue: mockUser.workTelephone,
-        onSuccessRedirect,
+        organisationId: 7,
       })
       expect(screen.queryByTestId('edit-user-email-form')).not.toBeInTheDocument()
       expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
@@ -257,23 +256,10 @@ describe('Edit user detail page', () => {
       expect(getFormProps('edit-user-email-form')).toEqual({
         userId: mockUser.userId,
         initialValue: mockUser.workEmail,
-        onSuccessRedirect: `${returnLink}?requestedNewEmail=true`,
+        organisationId: 7,
       })
       expect(screen.queryByTestId('edit-user-detail-form')).not.toBeInTheDocument()
       expect(screen.queryByTestId('error-state')).not.toBeInTheDocument()
-    })
-  })
-
-  describe('on success redirect', () => {
-    it('redirects to manage my details when editing your own details', async () => {
-      setDetail('fullName')
-      mockGetUser({ user: mockUser, viewingCurrentUser: true })
-
-      await renderPage()
-
-      expect(getFormProps('edit-user-detail-form').onSuccessRedirect).toBe(
-        `${myDetailsLink}?updated=true`,
-      )
     })
   })
 
@@ -297,7 +283,6 @@ describe('Edit user detail page', () => {
           organisationId: 7,
           userId: 42,
           detail: 'email',
-          returnLink: viewingCurrentUser ? myDetailsLink : returnLink,
           viewingCurrentUser,
         })
       },
