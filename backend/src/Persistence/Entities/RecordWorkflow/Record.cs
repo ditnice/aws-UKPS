@@ -267,7 +267,6 @@ internal sealed class Record
                 EventType = eventType,
                 PerformedAt = time,
                 PerformedByUser = reviewer,
-                Note = note,
             }
         );
         return true;

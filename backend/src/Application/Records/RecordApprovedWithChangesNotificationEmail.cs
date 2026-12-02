@@ -19,7 +19,7 @@ internal class RecordApprovedWithChangesNotificationEmail : IEmail
 
             <p>
             The Quality Assurance team has requested the following updates to make sure horizon scanning organisations have the information they need:<br>
-            {WebUtility.HtmlEncode(RequestedChanges)}
+            {WebUtility.HtmlEncode(RequestedChanges).ReplaceLineEndings("<br>")}
             </p>
 
             <p>

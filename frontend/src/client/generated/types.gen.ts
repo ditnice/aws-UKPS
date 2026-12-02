@@ -3104,8 +3104,10 @@ export type DecideQaReviewResponses = {
     /**
      * The decision was recorded.
      */
-    200: unknown;
+    204: void;
 };
+
+export type DecideQaReviewResponse = DecideQaReviewResponses[keyof DecideQaReviewResponses];
 
 export type GetQaWorklistData = {
     body?: never;

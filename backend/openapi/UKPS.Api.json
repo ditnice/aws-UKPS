@@ -2827,7 +2827,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "204": {
             "description": "The decision was recorded."
           },
           "400": {

@@ -50,7 +50,7 @@ public class QaReviewController(IQaReviewService qaReviewService) : ControllerBa
     /// <param name="decision">QA's decision and the changes requested.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>An <see cref="ActionResult"/> indicating whether the decision was recorded.</returns>
-    /// <response code="200">The decision was recorded.</response>
+    /// <response code="204">The decision was recorded.</response>
     /// <response code="400">
     /// No decision was given, or the decision needs the requested changes and none were given.
     /// </response>
@@ -62,7 +62,7 @@ public class QaReviewController(IQaReviewService qaReviewService) : ControllerBa
     /// <c>code</c> member says which.
     /// </response>
     [HttpPatch("{recordId:int}/qa-review", Name = nameof(DecideQaReview))]
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -78,7 +78,7 @@ public class QaReviewController(IQaReviewService qaReviewService) : ControllerBa
             cancellationToken
         );
 
-        return result.IsOk ? Ok() : MapError(result.Error!);
+        return result.IsOk ? NoContent() : MapError(result.Error!);
     }
 
     private ActionResult MapError(QaReviewError error) =>

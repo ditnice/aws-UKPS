@@ -15,7 +15,7 @@ internal class RecordRejectedNotificationEmail : IEmail
             <p>
             Hello,<br>
             This email confirms that record {RecordId} has been rejected by the Quality Assurance team for the following reason:<br>
-            {WebUtility.HtmlEncode(RequestedChanges)}
+            {WebUtility.HtmlEncode(RequestedChanges).ReplaceLineEndings("<br>")}
             </p>
 
             <p>
