@@ -1,27 +1,36 @@
 import { z } from 'zod'
 
+import { OrganisationRegistrationType } from '@/client/generated'
 import { createSessionStorageStore } from '@/lib/sessionStorageStore'
 
+/** The registration types in the order offered, with the values the API takes. */
 export const organisationTypes = [
-  { value: 'treatment-medicines', label: 'Treatment medicines organisation' },
-  { value: 'preventative-vaccines', label: 'Preventative vaccines organisation' },
   {
-    value: 'treatment-medicines-and-preventative-vaccines',
+    value: OrganisationRegistrationType.TREATMENT_MEDICINES,
+    label: 'Treatment medicines organisation',
+  },
+  {
+    value: OrganisationRegistrationType.PREVENTATIVE_VACCINES,
+    label: 'Preventative vaccines organisation',
+  },
+  {
+    value: OrganisationRegistrationType.TREATMENT_MEDICINES_AND_PREVENTATIVE_VACCINES,
     label: 'Treatment medicines and preventative vaccines organisation',
   },
-  { value: 'horizon-scanning', label: 'Horizon scanning organisation' },
-  { value: 'strategic-reporting', label: 'Strategic reporting organisation' },
+  {
+    value: OrganisationRegistrationType.HORIZON_SCANNING,
+    label: 'Horizon scanning organisation',
+  },
+  {
+    value: OrganisationRegistrationType.STRATEGIC_REPORTING,
+    label: 'Strategic reporting organisation',
+  },
 ] as const
 
-export type OrganisationTypeValue = (typeof organisationTypes)[number]['value']
-
-const organisationTypeValues = organisationTypes.map((type) => type.value) as [
-  OrganisationTypeValue,
-  ...OrganisationTypeValue[],
-]
+export type OrganisationTypeValue = OrganisationRegistrationType
 
 const registrationAnswersSchema = z.object({
-  organisationType: z.enum(organisationTypeValues).optional(),
+  organisationType: z.enum(OrganisationRegistrationType).optional(),
   organisationName: z.string().optional(),
   headOfficeAddress: z.string().optional(),
   headOfficeEmail: z.string().optional(),
@@ -55,6 +64,11 @@ export function useRegistrationAnswers(): RegistrationAnswers | undefined {
   const state = registrationAnswersStore.useStore()
   if (state.status === 'loading') return undefined
   return state.status === 'ready' ? state.data : {}
+}
+
+/** Forgets every answer, once the registration has been sent. */
+export function clearRegistrationAnswers(): void {
+  registrationAnswersStore.clear()
 }
 
 /** Adds these answers to those already saved. Returns false when the browser blocks storage. */

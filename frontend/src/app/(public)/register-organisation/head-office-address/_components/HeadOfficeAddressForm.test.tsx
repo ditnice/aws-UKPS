@@ -65,7 +65,7 @@ describe('HeadOfficeAddressForm', () => {
   it('saves the address alongside earlier answers and continues', async () => {
     sessionStorage.setItem(
       registrationAnswersStorageKey,
-      JSON.stringify({ organisationType: 'horizon-scanning', organisationName: 'Acme Ltd' }),
+      JSON.stringify({ organisationType: 'HorizonScanning', organisationName: 'Acme Ltd' }),
     )
     render(<HeadOfficeAddressForm continueHref={continueHref} />)
 
@@ -73,7 +73,7 @@ describe('HeadOfficeAddressForm', () => {
 
     expect(router.push).toHaveBeenCalledWith('/register-organisation/head-office-contact-details')
     expect(savedAnswers()).toEqual({
-      organisationType: 'horizon-scanning',
+      organisationType: 'HorizonScanning',
       organisationName: 'Acme Ltd',
       headOfficeAddress: '1 High Street\nLondon\nSW1A 1AA',
     })

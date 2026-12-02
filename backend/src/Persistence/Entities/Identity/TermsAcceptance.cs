@@ -10,10 +10,15 @@ internal sealed class TermsAcceptance
     public required string SignatoryName { get; set; }
     public required string SignatoryEmail { get; set; }
     public string? SignatoryJobTitle { get; set; }
-    public DateTime LinkExpiresAt { get; set; }
+
+    // Set when the agreement is sent for signing, which happens once the registration is reviewed.
+    public DateTime? LinkExpiresAt { get; set; }
     public TermsAcceptanceStatus Status { get; set; }
     public DateTime? SignedAt { get; set; }
     public string? IpAddress { get; set; }
+
+    // Who registered the organisation; they are invited as its champion once the agreement is signed.
+    public string? RequestedChampionEmail { get; set; }
     public DateTime CreatedAt { get; set; }
 
     // Navigation

@@ -236,7 +236,7 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ip_address");
 
-                    b.Property<DateTime>("LinkExpiresAt")
+                    b.Property<DateTime?>("LinkExpiresAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("link_expires_at");
 
@@ -247,6 +247,10 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Property<int>("RelevantPharmaceuticalEntity")
                         .HasColumnType("integer")
                         .HasColumnName("relevant_pharmaceutical_entity");
+
+                    b.Property<string>("RequestedChampionEmail")
+                        .HasColumnType("text")
+                        .HasColumnName("requested_champion_email");
 
                     b.Property<string>("SignatoryEmail")
                         .IsRequired()

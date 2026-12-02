@@ -514,6 +514,24 @@ export type OrganisationMembershipDto = {
 };
 
 /**
+ * The type of organisation chosen when registering. Each maps to an organisation type and the
+ * pharmaceutical entities it can record.
+ */
+export const OrganisationRegistrationType = {
+    TREATMENT_MEDICINES: 'TreatmentMedicines',
+    PREVENTATIVE_VACCINES: 'PreventativeVaccines',
+    TREATMENT_MEDICINES_AND_PREVENTATIVE_VACCINES: 'TreatmentMedicinesAndPreventativeVaccines',
+    HORIZON_SCANNING: 'HorizonScanning',
+    STRATEGIC_REPORTING: 'StrategicReporting'
+} as const;
+
+/**
+ * The type of organisation chosen when registering. Each maps to an organisation type and the
+ * pharmaceutical entities it can record.
+ */
+export type OrganisationRegistrationType = typeof OrganisationRegistrationType[keyof typeof OrganisationRegistrationType];
+
+/**
  * Represents the different types of organisations within the system.
  */
 export const OrganisationType = {
@@ -587,8 +605,8 @@ export type PendingWorkEmailChangeDto = {
 };
 
 /**
- * Flags enum stored as integer. Only Organisation uses Both;
- * UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+ * UserOrgMembership uses Medicines or Vaccines only.
  * Represents the types of pharmaceutical entities.
  */
 export const PharmaceuticalEntity = {
@@ -598,8 +616,8 @@ export const PharmaceuticalEntity = {
 } as const;
 
 /**
- * Flags enum stored as integer. Only Organisation uses Both;
- * UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+ * UserOrgMembership uses Medicines or Vaccines only.
  * Represents the types of pharmaceutical entities.
  */
 export type PharmaceuticalEntity = typeof PharmaceuticalEntity[keyof typeof PharmaceuticalEntity];
@@ -1322,6 +1340,48 @@ export const RecordType = { MEDICINE: 'Medicine', VACCINE: 'Vaccine' } as const;
  * Represents the type of a record, such as Medicine or Vaccine.
  */
 export type RecordType = typeof RecordType[keyof typeof RecordType];
+
+/**
+ * The details given when an organisation registers to use UK PharmaScan.
+ */
+export type RegisterOrganisationCommandDto = {
+    /**
+     * Gets the type of organisation being registered.
+     */
+    organisationType: OrganisationRegistrationType;
+    /**
+     * Gets the organisation's full registered name.
+     */
+    organisationName: string;
+    /**
+     * Gets the head office address.
+     */
+    headOfficeAddress: string;
+    /**
+     * Gets the head office email address.
+     */
+    headOfficeEmail: string;
+    /**
+     * Gets the head office phone number.
+     */
+    headOfficeTelephone: string;
+    /**
+     * Gets the full name of the person who will sign the user agreement.
+     */
+    signingAuthorityName: string;
+    /**
+     * Gets the signing authority's role within the organisation.
+     */
+    signingAuthorityRole: string;
+    /**
+     * Gets the email address the user agreement is sent to for signing.
+     */
+    signingAuthorityEmail: string;
+    /**
+     * Gets the email address of the person registering, who becomes the champion user.
+     */
+    championEmail: string;
+};
 
 /**
  * Represents the information required to register a new user.
@@ -2904,6 +2964,38 @@ export type GetOrganisationsPublicOptionsResponses = {
 };
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
+
+export type RegisterOrganisationData = {
+    /**
+     * A token used to cancel the operation.
+     */
+    body: RegisterOrganisationCommandDto;
+    path?: never;
+    query?: never;
+    url: '/organisations/registrations';
+};
+
+export type RegisterOrganisationErrors = {
+    /**
+     * Some of the details are missing or invalid.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * An organisation with the same name exists and has not been rejected.
+     */
+    409: ProblemDetails;
+};
+
+export type RegisterOrganisationError = RegisterOrganisationErrors[keyof RegisterOrganisationErrors];
+
+export type RegisterOrganisationResponses = {
+    /**
+     * The registration was received.
+     */
+    204: void;
+};
+
+export type RegisterOrganisationResponse = RegisterOrganisationResponses[keyof RegisterOrganisationResponses];
 
 export type GetOrganisationRecordsData = {
     body?: never;

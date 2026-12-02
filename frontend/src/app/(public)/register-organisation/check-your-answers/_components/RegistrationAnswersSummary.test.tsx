@@ -1,7 +1,9 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { registerOrganisation } from '@/client/generated'
+import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 
 import {
@@ -13,12 +15,26 @@ import { RegistrationAnswersSummary } from './RegistrationAnswersSummary'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
+  registerOrganisation: vi.fn(),
+}))
+
+const respondWith = (status: number) =>
+  vi.mocked(registerOrganisation).mockResolvedValue({
+    response: new Response(null, { status }),
+  } as Awaited<ReturnType<typeof registerOrganisation>>)
+
+beforeEach(() => {
+  respondWith(204)
+})
+
 afterEach(() => {
   sessionStorage.clear()
 })
 
 const answers: RegistrationAnswers = {
-  organisationType: 'horizon-scanning',
+  organisationType: 'HorizonScanning',
   organisationName: 'Acme Ltd',
   headOfficeAddress: '1 High Street\nLondon\nSW1A 1AA',
   headOfficeEmail: 'office@example.com',
@@ -100,13 +116,84 @@ describe('RegistrationAnswersSummary', () => {
     expect(screen.getByRole('button', { name: 'Agree and send' })).toBeInTheDocument()
   })
 
-  it('continues to the registration submitted page on agree and send', async () => {
+  const agreeAndSend = () =>
+    userEvent.setup().click(screen.getByRole('button', { name: 'Agree and send' }))
+
+  const problemLinks = () =>
+    within(screen.getByRole('heading', { level: 3, name: 'There is a problem' }).parentElement!)
+      .queryAllByRole('link')
+      .map((link) => [link.textContent, link.getAttribute('href')])
+
+  it('sends the answers, forgets them and continues to the submitted page', async () => {
     renderWith(answers)
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Agree and send' }))
+    await agreeAndSend()
 
+    expect(registerOrganisation).toHaveBeenCalledWith({
+      body: {
+        organisationType: 'HorizonScanning',
+        organisationName: 'Acme Ltd',
+        headOfficeAddress: '1 High Street\nLondon\nSW1A 1AA',
+        headOfficeEmail: 'office@example.com',
+        headOfficeTelephone: '01632 960 001',
+        signingAuthorityName: 'Jane Smith',
+        signingAuthorityRole: 'Director',
+        signingAuthorityEmail: 'jane.smith@example.com',
+        championEmail: 'jo.bloggs@example.com',
+      },
+    })
     expect(router.push).toHaveBeenCalledWith(
       '/register-organisation/registration-submitted?action=submitted',
     )
+    expect(sessionStorage.getItem(registrationAnswersStorageKey)).toBeNull()
+    expect(rowsOf(getSection('Your details'))).toEqual([['Email address', 'jo.bloggs@example.com']])
+  })
+
+  it('lists missing answers instead of sending', async () => {
+    const { championEmail: _champion, headOfficePhone: _phone, ...partial } = answers
+    renderWith(partial)
+
+    await agreeAndSend()
+
+    expect(problemLinks()).toEqual([
+      [
+        'Enter the head office phone number',
+        '/register-organisation/head-office-contact-details?returnTo=check-your-answers',
+      ],
+      [
+        'Enter your email address',
+        '/register-organisation/your-email-address?returnTo=check-your-answers',
+      ],
+    ])
+    expect(registerOrganisation).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('links to change the name when the organisation is already registered', async () => {
+    respondWith(409)
+    renderWith(answers)
+
+    await agreeAndSend()
+
+    expect(problemLinks()).toEqual([
+      [
+        errorMessages.organisationAlreadyRegistered,
+        '/register-organisation/organisation-name?returnTo=check-your-answers',
+      ],
+    ])
+    expect(router.push).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem(registrationAnswersStorageKey)).not.toBeNull()
+  })
+
+  it('asks the user to try again when sending fails', async () => {
+    vi.mocked(registerOrganisation).mockRejectedValue(new Error('Network error'))
+    renderWith(answers)
+
+    await agreeAndSend()
+
+    expect(screen.getByText(errorMessages.genericWithRetry)).toBeInTheDocument()
+    expect(problemLinks()).toEqual([])
+    expect(router.push).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Agree and send' })).toBeEnabled()
   })
 })
