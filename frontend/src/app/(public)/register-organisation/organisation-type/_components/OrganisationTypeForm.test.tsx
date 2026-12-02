@@ -10,6 +10,8 @@ import { OrganisationTypeForm } from './OrganisationTypeForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+const continueHref = '/register-organisation/organisation-name'
+
 let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
@@ -24,7 +26,7 @@ const savedAnswers = () => JSON.parse(sessionStorage.getItem(registrationAnswers
 
 describe('OrganisationTypeForm', () => {
   it('offers the five organisation types, none selected', () => {
-    render(<OrganisationTypeForm />)
+    render(<OrganisationTypeForm continueHref={continueHref} />)
 
     expect(
       screen.getByRole('group', { name: 'What type of organisation are you registering?' }),
@@ -44,7 +46,7 @@ describe('OrganisationTypeForm', () => {
   })
 
   it('shows an error when continuing without a selection', async () => {
-    render(<OrganisationTypeForm />)
+    render(<OrganisationTypeForm continueHref={continueHref} />)
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -53,7 +55,7 @@ describe('OrganisationTypeForm', () => {
   })
 
   it('clears the error once an option is selected', async () => {
-    render(<OrganisationTypeForm />)
+    render(<OrganisationTypeForm continueHref={continueHref} />)
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
     await user.click(screen.getByRole('radio', { name: 'Horizon scanning organisation' }))
@@ -62,7 +64,7 @@ describe('OrganisationTypeForm', () => {
   })
 
   it('continues to the next page once an option is selected', async () => {
-    render(<OrganisationTypeForm />)
+    render(<OrganisationTypeForm continueHref={continueHref} />)
 
     await user.click(screen.getByRole('radio', { name: 'Strategic reporting organisation' }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))
@@ -76,7 +78,7 @@ describe('OrganisationTypeForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ organisationType: 'horizon-scanning', organisationName: 'Acme Ltd' }),
     )
-    render(<OrganisationTypeForm />)
+    render(<OrganisationTypeForm continueHref={continueHref} />)
 
     expect(screen.getByRole('radio', { name: 'Horizon scanning organisation' })).toBeChecked()
 

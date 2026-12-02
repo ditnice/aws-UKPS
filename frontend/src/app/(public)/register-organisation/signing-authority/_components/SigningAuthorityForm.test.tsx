@@ -12,6 +12,8 @@ import { SigningAuthorityForm } from './SigningAuthorityForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+const continueHref = '/register-organisation/your-email-address'
+
 let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
@@ -39,7 +41,7 @@ const continueWith = async (name: string, role: string, email: string) => {
 
 describe('SigningAuthorityForm', () => {
   it('shows the three empty fields, with a hint only on the email address', () => {
-    render(<SigningAuthorityForm />)
+    render(<SigningAuthorityForm continueHref={continueHref} />)
 
     expect(getNameInput()).toHaveValue('')
     expect(getNameInput()).not.toHaveAccessibleDescription()
@@ -52,7 +54,7 @@ describe('SigningAuthorityForm', () => {
   })
 
   it('shows an error for each empty field', async () => {
-    render(<SigningAuthorityForm />)
+    render(<SigningAuthorityForm continueHref={continueHref} />)
 
     await continueWith(' ', ' ', ' ')
 
@@ -64,7 +66,7 @@ describe('SigningAuthorityForm', () => {
   })
 
   it('shows an error for an email address in the wrong format', async () => {
-    render(<SigningAuthorityForm />)
+    render(<SigningAuthorityForm continueHref={continueHref} />)
 
     await continueWith('Jane Smith', 'Director', 'jane@')
 
@@ -73,7 +75,7 @@ describe('SigningAuthorityForm', () => {
   })
 
   it('rechecks each field when the user leaves it after a failed continue', async () => {
-    render(<SigningAuthorityForm />)
+    render(<SigningAuthorityForm continueHref={continueHref} />)
 
     await continueWith('', '', '')
     await user.type(getNameInput(), 'Jane Smith')
@@ -88,7 +90,7 @@ describe('SigningAuthorityForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ organisationName: 'Acme Ltd' }),
     )
-    render(<SigningAuthorityForm />)
+    render(<SigningAuthorityForm continueHref={continueHref} />)
 
     await continueWith(' Jane Smith ', ' Director ', ' jane.smith@example.com ')
 
@@ -110,7 +112,7 @@ describe('SigningAuthorityForm', () => {
         signingAuthorityEmail: 'jane.smith@example.com',
       }),
     )
-    render(<SigningAuthorityForm />)
+    render(<SigningAuthorityForm continueHref={continueHref} />)
 
     expect(getNameInput()).toHaveValue('Jane Smith')
     expect(getRoleInput()).toHaveValue('Director')

@@ -12,6 +12,8 @@ import { HeadOfficeContactDetailsForm } from './HeadOfficeContactDetailsForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+const continueHref = '/register-organisation/signing-authority'
+
 let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
@@ -35,7 +37,7 @@ const continueWith = async (email: string, phone: string) => {
 
 describe('HeadOfficeContactDetailsForm', () => {
   it('shows the email and phone fields, with a hint only on the phone number', () => {
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     expect(getEmailInput()).toHaveValue('')
     expect(getEmailInput()).not.toHaveAccessibleDescription()
@@ -46,7 +48,7 @@ describe('HeadOfficeContactDetailsForm', () => {
   })
 
   it('shows an error for each empty field', async () => {
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     await continueWith(' ', ' ')
 
@@ -61,7 +63,7 @@ describe('HeadOfficeContactDetailsForm', () => {
   })
 
   it('shows an error for each field in the wrong format', async () => {
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     await continueWith('name@', '0123')
 
@@ -71,7 +73,7 @@ describe('HeadOfficeContactDetailsForm', () => {
   })
 
   it('does not check the fields before the first continue', async () => {
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     await user.type(getEmailInput(), 'name@')
     await user.tab()
@@ -80,7 +82,7 @@ describe('HeadOfficeContactDetailsForm', () => {
   })
 
   it('rechecks each field when the user leaves it after a failed continue', async () => {
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     await continueWith('name@', '0123')
     await fillInput(user, getEmailInput(), 'office@example.com')
@@ -95,7 +97,7 @@ describe('HeadOfficeContactDetailsForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ organisationName: 'Acme Ltd' }),
     )
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     await continueWith(' office@example.com ', '+44 808 157 0192')
 
@@ -112,7 +114,7 @@ describe('HeadOfficeContactDetailsForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ headOfficeEmail: 'office@example.com', headOfficePhone: '01632 960 001' }),
     )
-    render(<HeadOfficeContactDetailsForm />)
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
 
     expect(getEmailInput()).toHaveValue('office@example.com')
     expect(getPhoneInput()).toHaveValue('01632 960 001')

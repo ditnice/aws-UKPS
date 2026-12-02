@@ -33,13 +33,19 @@ const contactDetailsSchema = z.object({
 
 type ContactDetailsValues = z.input<typeof contactDetailsSchema>
 
-export function HeadOfficeContactDetailsForm() {
+export function HeadOfficeContactDetailsForm({ continueHref }: { continueHref: string }) {
   const saved = useRegistrationAnswers()
   // The form takes its starting values once, so it waits until the saved answers have been read.
-  return saved ? <HeadOfficeContactDetailsFields saved={saved} /> : null
+  return saved ? <HeadOfficeContactDetailsFields continueHref={continueHref} saved={saved} /> : null
 }
 
-function HeadOfficeContactDetailsFields({ saved }: { saved: RegistrationAnswers }) {
+function HeadOfficeContactDetailsFields({
+  continueHref,
+  saved,
+}: {
+  continueHref: string
+  saved: RegistrationAnswers
+}) {
   const router = useRouter()
   const form = useForm({
     defaultValues: {
@@ -55,7 +61,7 @@ function HeadOfficeContactDetailsFields({ saved }: { saved: RegistrationAnswers 
     },
     onSubmit: ({ value }) => {
       saveRegistrationAnswers(contactDetailsSchema.parse(value))
-      router.push('/register-organisation/signing-authority')
+      router.push(continueHref)
     },
   })
 

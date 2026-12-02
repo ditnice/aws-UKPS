@@ -12,6 +12,8 @@ import { YourEmailAddressForm } from './YourEmailAddressForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+const continueHref = '/register-organisation/check-your-answers'
+
 let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
@@ -33,7 +35,7 @@ const continueWith = async (email: string) => {
 
 describe('YourEmailAddressForm', () => {
   it('shows the empty email field with its hint', () => {
-    render(<YourEmailAddressForm />)
+    render(<YourEmailAddressForm continueHref={continueHref} />)
 
     expect(getEmailInput()).toHaveValue('')
     expect(getEmailInput()).toHaveAttribute('name', 'email')
@@ -46,7 +48,7 @@ describe('YourEmailAddressForm', () => {
     [' ', errorMessages.organisationEmailRequired],
     ['name@', errorMessages.emailFormat],
   ])('shows an error when continuing with %j', async (email, message) => {
-    render(<YourEmailAddressForm />)
+    render(<YourEmailAddressForm continueHref={continueHref} />)
 
     await continueWith(email)
 
@@ -56,7 +58,7 @@ describe('YourEmailAddressForm', () => {
   })
 
   it('rechecks the email when the user leaves the field after a failed continue', async () => {
-    render(<YourEmailAddressForm />)
+    render(<YourEmailAddressForm continueHref={continueHref} />)
 
     await continueWith('name@')
     await fillInput(user, getEmailInput(), 'name@example.com')
@@ -70,7 +72,7 @@ describe('YourEmailAddressForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ organisationName: 'Acme Ltd' }),
     )
-    render(<YourEmailAddressForm />)
+    render(<YourEmailAddressForm continueHref={continueHref} />)
 
     await continueWith(' jo.bloggs@example.com ')
 
@@ -86,7 +88,7 @@ describe('YourEmailAddressForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ championEmail: 'jo.bloggs@example.com' }),
     )
-    render(<YourEmailAddressForm />)
+    render(<YourEmailAddressForm continueHref={continueHref} />)
 
     expect(getEmailInput()).toHaveValue('jo.bloggs@example.com')
   })

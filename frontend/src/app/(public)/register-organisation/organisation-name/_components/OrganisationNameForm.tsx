@@ -41,13 +41,19 @@ async function isAlreadyRegistered(name: string): Promise<boolean> {
   }
 }
 
-export function OrganisationNameForm() {
+export function OrganisationNameForm({ continueHref }: { continueHref: string }) {
   const saved = useRegistrationAnswers()
   // The form takes its starting values once, so it waits until the saved answers have been read.
-  return saved ? <OrganisationNameFields saved={saved} /> : null
+  return saved ? <OrganisationNameFields continueHref={continueHref} saved={saved} /> : null
 }
 
-function OrganisationNameFields({ saved }: { saved: RegistrationAnswers }) {
+function OrganisationNameFields({
+  continueHref,
+  saved,
+}: {
+  continueHref: string
+  saved: RegistrationAnswers
+}) {
   const router = useRouter()
   const form = useForm({
     defaultValues: {
@@ -71,7 +77,7 @@ function OrganisationNameFields({ saved }: { saved: RegistrationAnswers }) {
       }
 
       saveRegistrationAnswers({ organisationName })
-      router.push('/register-organisation/head-office-address')
+      router.push(continueHref)
     },
   })
 

@@ -27,13 +27,19 @@ const yourEmailAddressSchema = z.object({
 
 type YourEmailAddressValues = z.input<typeof yourEmailAddressSchema>
 
-export function YourEmailAddressForm() {
+export function YourEmailAddressForm({ continueHref }: { continueHref: string }) {
   const saved = useRegistrationAnswers()
   // The form takes its starting values once, so it waits until the saved answers have been read.
-  return saved ? <YourEmailAddressFields saved={saved} /> : null
+  return saved ? <YourEmailAddressFields continueHref={continueHref} saved={saved} /> : null
 }
 
-function YourEmailAddressFields({ saved }: { saved: RegistrationAnswers }) {
+function YourEmailAddressFields({
+  continueHref,
+  saved,
+}: {
+  continueHref: string
+  saved: RegistrationAnswers
+}) {
   const router = useRouter()
   const form = useForm({
     defaultValues: {
@@ -48,7 +54,7 @@ function YourEmailAddressFields({ saved }: { saved: RegistrationAnswers }) {
     },
     onSubmit: ({ value }) => {
       saveRegistrationAnswers(yourEmailAddressSchema.parse(value))
-      router.push('/register-organisation/check-your-answers')
+      router.push(continueHref)
     },
   })
 

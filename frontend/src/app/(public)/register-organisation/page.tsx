@@ -3,6 +3,8 @@ import Link from 'next/link'
 import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 
+import { registrationPaths } from './_lib/registrationLinks'
+
 export default function OrganisationRegistrationInfo() {
   return (
     <>
@@ -115,7 +117,7 @@ export default function OrganisationRegistrationInfo() {
       <h2>How long it takes</h2>
       <p>Completing the registration form takes around 10 minutes.</p>
       <p>Reviews are completed once all required information has been provided.</p>
-      <Button elementType={Link} href="/register-organisation/organisation-type" variant="cta">
+      <Button elementType={Link} href={registrationPaths.organisationType} variant="cta">
         Start now
       </Button>
     </>
