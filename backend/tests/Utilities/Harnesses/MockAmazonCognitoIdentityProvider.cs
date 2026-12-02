@@ -371,6 +371,9 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 return Task.FromResult(new ChangePasswordResponse());
             });
 
+        Mock.GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GlobalSignOutResponse()));
+
         Mock.AdminGetUserAsync(Arg.Any<AdminGetUserRequest>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
