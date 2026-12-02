@@ -111,16 +111,17 @@ internal class LoginService : ILoginService
                 cancellationToken
             );
         }
-        catch (Exception ex)
-            when (ex
-                    is CodeMismatchException
-                        or EnableSoftwareTokenMFAException
-                        or NotAuthorizedException
-            )
+        catch (Exception ex) when (ex is CodeMismatchException or EnableSoftwareTokenMFAException)
         {
-            // Matches the sign-in MFA challenge: a wrong code and an expired session are both
-            // reported as unauthorised.
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+        catch (NotAuthorizedException)
+        {
+            // The session lasts only a few minutes, and retrying with it cannot succeed, so the
+            // user is told to sign in again rather than that their code was wrong.
+            return InitiateAuthenticationResult.Err(
+                new InitiateAuthenticationError.SessionExpired()
+            );
         }
 
         // A user who left sign-up before setting up MFA still has memberships awaiting setup.

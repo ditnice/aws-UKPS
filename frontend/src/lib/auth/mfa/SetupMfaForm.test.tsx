@@ -264,6 +264,27 @@ describe('SetupMfaForm', () => {
       expect(onSuccess).not.toHaveBeenCalled()
     })
 
+    it('asks the user to sign in again when the session has expired', async () => {
+      const onSuccess = vi.fn()
+      mockedSignInSetup.mockResolvedValue(
+        asClientResult({
+          error: { code: 'AuthenticationSessionExpired', detail: 'Session expired' },
+          response: { status: 401 },
+        }),
+      )
+      render(<SetupMfaForm setup={signInSetup} onSuccess={onSuccess} />)
+
+      await enterCodeAndSubmit('123456')
+
+      expect(await screen.findByText(/your session has timed out/i)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /sign in again/i })).toHaveAttribute(
+        'href',
+        '/auth/sign-in',
+      )
+      expect(screen.queryByText(errorMessages.incorrectMfaCode)).not.toBeInTheDocument()
+      expect(onSuccess).not.toHaveBeenCalled()
+    })
+
     it('shows the server-provided detail on a 400 response', async () => {
       mockedSignInSetup.mockResolvedValue(
         asClientResult({

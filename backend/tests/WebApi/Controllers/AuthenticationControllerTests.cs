@@ -318,6 +318,35 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionHasExpired_ShouldReturnUnauthorisedWithSessionExpiredCode()
+    {
+        _mockedLoginService
+            .RespondToMultiFactorAuthenticationSetupChallenge(
+                Arg.Any<RespondToMultiFactorAuthenticationSetupChallengeCommand>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                InitiatedAuthenticationResult.Err(new InitiateAuthenticationError.SessionExpired())
+            );
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(RespondToMultiFactorAuthenticationSetupChallengeUrl, UriKind.Relative),
+            CreateSetupChallengeCommand(),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using JsonDocument body = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        body.RootElement.GetProperty("code")
+            .GetString()
+            .ShouldBe(nameof(AuthenticationFailCode.AuthenticationSessionExpired));
+        AssertCookiesDoNotExist(response.Headers);
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenAFieldIsNotSet_ShouldReturnABadRequest()
     {
         Func<

@@ -420,7 +420,7 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionIsIncorrect_ShouldReturnUnauthorised()
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionIsInvalid_ShouldReturnSessionExpired()
     {
         LoginResult result =
             await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
@@ -433,7 +433,7 @@ public class LoginServiceTests : DatabaseTestBase
                 Ct
             );
 
-        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.SessionExpired>();
     }
 
     [Fact]

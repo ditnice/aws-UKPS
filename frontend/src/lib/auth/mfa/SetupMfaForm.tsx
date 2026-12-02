@@ -13,6 +13,7 @@ import {
 } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
+import { signInPath } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
@@ -64,6 +65,7 @@ const SetupMfaForm = ({
   onSuccess,
 }: Setup2FAFormProps) => {
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const sendRequest = async (securityCode: string) => {
     const normalisedSecurityToken = normaliseSecurityCode(securityCode)
     if (setup.type === 'signIn') {
@@ -105,12 +107,22 @@ const SetupMfaForm = ({
     onSubmit: async ({ value, formApi }) => {
       const { securityCode } = signUpSetMfaSchema.parse(value)
       setSubmitError(null)
+      setSessionExpired(false)
 
       try {
         const result = await sendRequest(securityCode)
 
         if (!result.error) {
           if (onSuccess) onSuccess()
+          return
+        }
+
+        if (
+          setup.type === 'signIn' &&
+          'code' in result.error &&
+          result.error.code === 'AuthenticationSessionExpired'
+        ) {
+          setSessionExpired(true)
           return
         }
 
@@ -190,6 +202,12 @@ const SetupMfaForm = ({
         )}
 
         {submitError ? <p>{submitError}</p> : null}
+        {sessionExpired ? (
+          <p>
+            Your session has timed out. <Link href={signInPath}>Sign in again</Link> to set up
+            two-factor authentication.
+          </p>
+        ) : null}
 
         <div className={styles.actions}>
           <Button type="submit" variant="cta">

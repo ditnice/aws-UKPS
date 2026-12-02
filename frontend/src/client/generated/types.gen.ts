@@ -14,7 +14,8 @@ export const AuthenticationFailCode = {
     ORGANISATION_NOT_ACTIVE: 'OrganisationNotActive',
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
-    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired'
+    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
+    AUTHENTICATION_SESSION_EXPIRED: 'AuthenticationSessionExpired'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -2095,7 +2096,8 @@ export type RespondToMultiFactorAuthenticationSetupChallengeErrors = {
      */
     400: AuthenticationProblemDetails;
     /**
-     * The authentication session or code was invalid.
+     * The code was invalid, or the authentication session has expired, in which case the
+     * response code is AuthenticationFailCode.AuthenticationSessionExpired.
      */
     401: AuthenticationProblemDetails;
 };

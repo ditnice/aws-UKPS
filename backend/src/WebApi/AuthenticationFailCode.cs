@@ -55,4 +55,10 @@ public enum AuthenticationFailCode
     /// The pending email address used to sign in has expired and can no longer be used.
     /// </summary>
     PendingEmailExpired = 9,
+
+    /// <summary>
+    /// The authentication session used to respond to a challenge has expired, so the user must
+    /// sign in again.
+    /// </summary>
+    AuthenticationSessionExpired = 10,
 }
