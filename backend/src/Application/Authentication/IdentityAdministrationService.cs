@@ -501,6 +501,36 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         };
     }
 
+    public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    )
+    {
+        return _identityService.UpdateUserPhoneNumberWithAccessToken(
+            accessToken,
+            phoneNumber,
+            cancellationToken
+        );
+    }
+
+    public Task<SendSmsVerificationCodeResult> ResendSmsMultiFactorAuthenticationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    )
+    {
+        return _identityService.SendUserPhoneNumberVerificationCode(accessToken, cancellationToken);
+    }
+
+    public async Task VerifyUpdateSmsMultiFactorAuthentication(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    )
+    {
+        await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+    }
+
     // Returns null if the existing record was claimed by a setup request before it could be
     // removed. The delete only matches an Unused record, so it cannot race with a claim.
     private async Task<UserOnboardingRecord?> ReplaceUnusedOnboardingRecord(
