@@ -9,9 +9,100 @@ exports[`Footer > renders a contentinfo landmark 1`] = `
     <div
       class="_container_9890c6"
     >
-      <p>
-        Footer placeholder content
-      </p>
+      <section
+        aria-labelledby="footer-provided-by"
+        class="_provider_9890c6"
+      >
+        <h2
+          class="_heading_9890c6"
+          id="footer-provided-by"
+        >
+          Provided by
+        </h2>
+        <img
+          alt="National Institute for Health and Care Excellence"
+          class="_logo_9890c6 _providerLogo_9890c6"
+          height="73"
+          src="/assets/footer/nice.svg"
+          width="90"
+        />
+      </section>
+      <section
+        aria-labelledby="footer-partners"
+        class="_partners_9890c6"
+      >
+        <h2
+          class="_heading_9890c6"
+          id="footer-partners"
+        >
+          In association with
+        </h2>
+        <ul
+          class="_logoList_9890c6"
+          style="--logo-row-width: 853.6369857529792; --logo-count: 6;"
+        >
+          <li>
+            <img
+              alt="Association of the British Pharmaceutical Industry"
+              class="_logo_9890c6 _partnerLogo_9890c6"
+              height="362"
+              src="/assets/footer/abpi.png"
+              style="--logo-max-height: 62;"
+              width="600"
+            />
+          </li>
+          <li>
+            <img
+              alt="Department of Health and Social Care"
+              class="_logo_9890c6 _partnerLogo_9890c6"
+              height="101"
+              src="/assets/footer/dhsc.svg"
+              style="--logo-max-height: 94;"
+              width="119"
+            />
+          </li>
+          <li>
+            <img
+              alt="Department of Health Northern Ireland"
+              class="_logo_9890c6 _partnerLogo_9890c6"
+              height="226"
+              src="/assets/footer/doh-ni.png"
+              style="--logo-max-height: 40;"
+              width="600"
+            />
+          </li>
+          <li>
+            <img
+              alt="Medicines UK"
+              class="_logo_9890c6 _partnerLogo_9890c6"
+              height="140"
+              src="/assets/footer/medicines-uk.png"
+              style="--logo-max-height: 40;"
+              width="800"
+            />
+          </li>
+          <li>
+            <img
+              alt="Scottish Government"
+              class="_logo_9890c6 _partnerLogo_9890c6"
+              height="155"
+              src="/assets/footer/scottish-government.png"
+              style="--logo-max-height: 40;"
+              width="800"
+            />
+          </li>
+          <li>
+            <img
+              alt="Welsh Government"
+              class="_logo_9890c6 _partnerLogo_9890c6"
+              height="460"
+              src="/assets/footer/welsh-government.png"
+              style="--logo-max-height: 94;"
+              width="484"
+            />
+          </li>
+        </ul>
+      </section>
     </div>
     <div
       data-testid="legal"

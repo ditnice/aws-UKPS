@@ -91,15 +91,15 @@ const ChangeRecordStatus = async ({
       />
 
       <p>
-        If development has ended and will not restart or you no longer own the rights to the{' '}
-        {recordType === 'Vaccine' ? 'vaccine' : 'medicine'} then you should archive the record. The
-        record cannot be updated once it has been archived.
-      </p>
-
-      <p>
         {record.recordStatus === 'OnHold'
           ? 'Removing a record from hold means development has restarted and the information in this record may now need updating.'
           : 'If development has paused and may restart in the future, you should place the record on hold. Update requests for records on hold will be reduced to every 6 months.'}
+      </p>
+
+      <p>
+        If development has ended and will not restart or you no longer own the rights to the{' '}
+        {recordType === 'Vaccine' ? 'vaccine' : 'medicine'} then you should archive the record. The
+        record cannot be updated once it has been archived.
       </p>
 
       <StatusChangeActionForm

@@ -10,6 +10,7 @@ import { UserDetails } from '@/lib/users/UserDetails'
 
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ const authenticationActions = {
   },
   changeMfa: {
     primary: buildUpdateUserMfaLink(),
-    secondary: '#update-backup-authentication-method',
+    secondary: buildUpdateUserSmsMfaLink(),
   },
 }
 

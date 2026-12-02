@@ -550,8 +550,20 @@ internal partial class UserService(
             GetUsersQuerySortValue.LastActive => m =>
                 m.LastActive == null ? DateTime.MinValue : m.LastActive.Value,
             GetUsersQuerySortValue.Email => m => m.WorkEmail,
-            GetUsersQuerySortValue.Role => m => m.UserRole,
-            GetUsersQuerySortValue.Status => m => m.Status,
+            // Role and Status are ranked by the alphabetical order of the labels the frontend
+            // shows for them (userLabels.ts), not by their enum values.
+            GetUsersQuerySortValue.Role => m =>
+                m.UserRole == UserRole.Champion ? 0 // Champion user
+                : m.UserRole == UserRole.Standard ? 1 // Standard user
+                : 2, // Super user
+            GetUsersQuerySortValue.Status => m =>
+                m.Status == UserOrgStatus.Active ? 0 // Active
+                : m.Status == UserOrgStatus.Deactivated ? 1 // Deactivated
+                : m.Status == UserOrgStatus.Inactive ? 2 // Inactive
+                : m.Status == UserOrgStatus.AwaitingSetup ? 3 // Pending
+                : m.Status == UserOrgStatus.Rejected ? 4 // Rejected
+                : m.Status == UserOrgStatus.Removed ? 5 // Removed
+                : 6, // Requested
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sortBy),
                 $"Unexpected value: {sortBy}"

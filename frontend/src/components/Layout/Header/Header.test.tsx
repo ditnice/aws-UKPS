@@ -87,9 +87,15 @@ describe('Header', () => {
 
     expect(
       screen.getByRole('link', {
-        name: 'NICE: National Institute for Health and Care Excellence homepage',
+        name: 'UK PharmaScan homepage',
       }),
     ).toHaveAttribute('href', '/')
+  })
+
+  it('renders the Funded by UK Government mark', () => {
+    renderHeader()
+
+    expect(screen.getByRole('img', { name: 'Funded by UK Government' })).toBeInTheDocument()
   })
 
   it('renders the account component', () => {
