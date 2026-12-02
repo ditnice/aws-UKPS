@@ -40,7 +40,7 @@ const submitForm = async () => {
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 const updateForm = async (formValues: FormValues) => {
-  await fillInput(user, screen.getByLabelText('Security code'), formValues.securityCode)
+  await fillInput(user, screen.getByLabelText('Enter the security code'), formValues.securityCode)
 }
 
 let user: ReturnType<typeof userEvent.setup>
@@ -57,8 +57,7 @@ beforeEach(() => {
 describe('SignInMfaForm', () => {
   it('renders the MFA controls', () => {
     renderValidForm()
-    expect(screen.getByLabelText('Security code')).toBeInTheDocument()
-    expect(screen.getByText(`Enter the 6-digit authentication code.`)).toBeInTheDocument()
+    expect(screen.getByLabelText('Enter the security code')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
@@ -66,6 +65,10 @@ describe('SignInMfaForm', () => {
   })
   it('refers to the phone in the help link for SMS', () => {
     render(<SignInMfaForm username={exampleUserEmail} session={exampleSession} method="sms" />)
+    expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
+      'href',
+      '/auth/placeholder',
+    )
     expect(screen.getByRole('link', { name: 'I do not have access to my phone' })).toHaveAttribute(
       'href',
       '/auth/account-recovery',

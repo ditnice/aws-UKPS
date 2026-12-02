@@ -133,9 +133,8 @@ export function SignInMfaForm({
               autoComplete="one-time-code"
               error={Boolean(errorMessage)}
               errorMessage={errorMessage}
-              hint={`Enter the 6-digit authentication code.`}
               inputMode="numeric"
-              label="Security code"
+              label="Enter the security code"
               name={field.name}
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -154,12 +153,16 @@ export function SignInMfaForm({
       </Button>
 
       <p className={styles.helpLink}>
+        {method === 'sms' && <Link href="/auth/placeholder">Not received a text message?</Link>}
+      </p>
+      <p>
         <Link href="/auth/account-recovery">
           {method === 'sms'
             ? 'I do not have access to my phone'
             : 'I do not have access to my authenticator'}
-        </Link>
+        </Link>{' '}
       </p>
     </form>
   )
 }
+// TODO: The link for 'Not recieved a text message?' need to be implemented by URP-761
