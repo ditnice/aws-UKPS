@@ -36,7 +36,10 @@ type AnswerRow = {
   path: string
   /** Read after "Change" by assistive technology, so each link is unique on the page. */
   changeText: string
-  /** Shown in the problem list when the answer has not been given. */
+  /**
+   * Shown in the problem list when the answer has not been given. The page's own error where it
+   * names the answer; generic ones like "Enter an email address" would be ambiguous here.
+   */
   missingMessage: string
 }
 
@@ -58,14 +61,14 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         value: answers.organisationName,
         path: registrationPaths.organisationName,
         changeText: 'organisation name',
-        missingMessage: 'Enter your organisation name',
+        missingMessage: errorMessages.registeringOrganisationNameRequired,
       },
       {
         label: 'Head office address',
         value: answers.headOfficeAddress,
         path: registrationPaths.headOfficeAddress,
         changeText: 'head office address',
-        missingMessage: 'Enter the head office address',
+        missingMessage: errorMessages.headOfficeAddressRequired,
       },
       {
         label: 'Head office email address',
@@ -91,14 +94,14 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         value: answers.signingAuthorityName,
         path: registrationPaths.signingAuthority,
         changeText: 'signing authority full name',
-        missingMessage: 'Enter the full name of the signing authority',
+        missingMessage: errorMessages.signingAuthorityNameRequired,
       },
       {
         label: 'Role',
         value: answers.signingAuthorityRole,
         path: registrationPaths.signingAuthority,
         changeText: 'signing authority role',
-        missingMessage: 'Enter the role of the signing authority',
+        missingMessage: errorMessages.signingAuthorityRoleRequired,
       },
       {
         label: 'Email address',
