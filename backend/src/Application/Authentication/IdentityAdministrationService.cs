@@ -51,6 +51,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     private readonly IEmailService _emailService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly EmailOptions _configuration;
+    private readonly ILogger<IdentityAdministrationService> _logger;
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
@@ -60,9 +61,11 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         ISetupLinkCreator setupLinkCreator,
         IEmailService emailService,
         ICurrentUserInfoService currentUserInfoService,
-        IOptions<EmailOptions> configuration
+        IOptions<EmailOptions> configuration,
+        ILogger<IdentityAdministrationService> logger
     )
     {
+        _logger = logger;
         _appDbContext = appDbContext;
         _identityService = identityService;
         _options = options;
@@ -88,11 +91,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupUserResult.Err(new UserSetupError.DoesNotExist());
         }
 
+        DateTime now = _dateTimeProvider.GetUtcNow();
         TimeSpan timeSpan = TimeSpan.FromSeconds(_options.Value.SetupTokenExpiryTimeSeconds);
-        SetupTokenState? state = userRecord.GetCurrentState(
-            _dateTimeProvider.GetUtcNow(),
-            timeSpan
-        );
+        SetupTokenState? state = userRecord.GetCurrentState(now, timeSpan);
 
         if (state != SetupTokenState.Valid)
         {
@@ -106,11 +107,139 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             };
         }
 
-        DateTime now = _dateTimeProvider.GetUtcNow();
-        await PersistConsumedSetupAsync(userRecord, now, cancellationToken);
+        bool claimed = await TryClaimSetupTokenAsync(
+            command.SetupToken,
+            now - timeSpan,
+            cancellationToken
+        );
 
-        return await CompletePasswordSetupAsync(userRecord, command.NewPassword, cancellationToken);
+        if (!claimed)
+        {
+            return SetupUserResult.Err(new UserSetupError.Consumed());
+        }
+
+        UserSetupError? passwordError = await UpdatePasswordForClaimedTokenAsync(
+            command.SetupToken,
+            userRecord.ResultingUser!.CognitoUsername,
+            command.NewPassword,
+            cancellationToken
+        );
+
+        if (passwordError is not null)
+        {
+            return SetupUserResult.Err(passwordError);
+        }
+
+        await MarkSetupTokenConsumedAsync(command.SetupToken, now);
+
+        return await InitiateAuthenticationAndGetOtp(
+            userRecord.ResultingUser.CognitoUsername,
+            userRecord.ResultingUser.WorkEmail,
+            command.NewPassword,
+            cancellationToken
+        );
     }
+
+    // Releases the token claim if the password could not be set, so the user can retry.
+    private async Task<UserSetupError?> UpdatePasswordForClaimedTokenAsync(
+        Guid setupToken,
+        CognitoUsername cognitoUsername,
+        string newPassword,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<UpdatePasswordError> updatePasswordResult;
+        try
+        {
+            updatePasswordResult = await _identityService.UpdatePassword(
+                cognitoUsername,
+                newPassword,
+                cancellationToken
+            );
+        }
+        catch (Exception ex)
+        {
+            LogPasswordSetupFailed(ex, setupToken);
+            await ReleaseSetupTokenClaimAsync(setupToken);
+            throw;
+        }
+
+        if (!updatePasswordResult.IsErr)
+        {
+            return null;
+        }
+
+        await ReleaseSetupTokenClaimAsync(setupToken);
+        return updatePasswordResult.Error.Match(
+            invalidPassword: _ => new UserSetupError.InvalidPassword()
+        );
+    }
+
+    private async Task<bool> TryClaimSetupTokenAsync(
+        Guid setupToken,
+        DateTime earliestValidCreatedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        int claimedCount = await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == setupToken
+                && x.ConsumedAt == null
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused
+                && x.CreatedAt >= earliestValidCreatedAt
+            )
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                    ),
+                cancellationToken
+            );
+
+        return claimedCount == 1;
+    }
+
+    private async Task ReleaseSetupTokenClaimAsync(Guid setupToken)
+    {
+        await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == setupToken
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+            )
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.Unused
+                    ),
+                CancellationToken.None
+            );
+    }
+
+    private async Task MarkSetupTokenConsumedAsync(Guid setupToken, DateTime consumedAt)
+    {
+        await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == setupToken
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+            )
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                            r => r.ConsumptionState,
+                            UserOnboardingRecord.SetupTokenConsumptionState.Consumed
+                        )
+                        .SetProperty(r => r.ConsumedAt, consumedAt),
+                CancellationToken.None
+            );
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Password setup failed for setup token '{SetupToken}'; releasing token claim."
+    )]
+    private partial void LogPasswordSetupFailed(Exception exception, Guid setupToken);
 
     public async Task<VerifyMultiFactorAuthenticationUpdateResult> VerifyMultiFactorAuthenticationUpdate(
         string accessToken,
@@ -624,44 +753,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 x => x.SetupToken == setupToken,
                 cancellationToken: cancellationToken
             );
-    }
-
-    private async Task PersistConsumedSetupAsync(
-        UserOnboardingRecord userRecord,
-        DateTime now,
-        CancellationToken cancellationToken
-    )
-    {
-        userRecord.MarkAsConsumed(now);
-        await _appDbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task<SetupUserResult> CompletePasswordSetupAsync(
-        UserOnboardingRecord userRecord,
-        string newPassword,
-        CancellationToken cancellationToken
-    )
-    {
-        Result<UpdatePasswordError> updatePasswordResult = await _identityService.UpdatePassword(
-            userRecord.ResultingUser!.CognitoUsername,
-            newPassword,
-            cancellationToken
-        );
-
-        if (updatePasswordResult.IsErr)
-        {
-            UserSetupError error = updatePasswordResult.Error.Match(
-                invalidPassword: _ => new UserSetupError.InvalidPassword()
-            );
-            return SetupUserResult.Err(error);
-        }
-
-        return await InitiateAuthenticationAndGetOtp(
-            userRecord.ResultingUser.CognitoUsername,
-            userRecord.ResultingUser.WorkEmail,
-            newPassword,
-            cancellationToken
-        );
     }
 
     private async Task<SetupSmsMfaResult?> ValidateAndRecordSmsSetupAttemptAsync(

@@ -573,6 +573,59 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SetupUser_WhenProvidingInvalidPassword_ShouldReleaseSetupTokenClaim()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+                NewPassword = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UserSetupError.InvalidPassword>();
+        await AssertSetupTokenIsUnused(entity.SetupToken);
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenUpdatingPasswordThrows_ShouldReleaseSetupTokenClaimAndRethrow()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        _harness
+            .Cognito.Mock.AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Throws(new InternalErrorException("Cognito unavailable"));
+
+        Func<Task<UserSetupResult>> act = () =>
+            _harness.Service.SetupUser(
+                _validSetupUserCommand with
+                {
+                    SetupToken = entity.SetupToken,
+                },
+                Ct
+            );
+
+        await act.ShouldThrowAsync<InternalErrorException>();
+        await AssertSetupTokenIsUnused(entity.SetupToken);
+    }
+
+    private async Task AssertSetupTokenIsUnused(Guid setupToken)
+    {
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == setupToken, Ct);
+
+        record.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Unused);
+        record.ConsumedAt.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task SetupUser_WhenNoUserOnboardingRecordExistsInTheDatabase_ReturnsDoesNotExistError()
     {
         Guid noneExistentToken = Guid.CreateVersion7();
