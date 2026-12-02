@@ -42,6 +42,20 @@ export type AuthenticationProblemDetails = {
 };
 
 /**
+ * Represents a command for an authenticated user to change their password.
+ */
+export type ChangePasswordCommand = {
+    /**
+     * Gets the user's current password.
+     */
+    currentPassword: string;
+    /**
+     * Gets the new password.
+     */
+    newPassword: string;
+};
+
+/**
  * Contains why a record is being put on hold, resumed or archived.
  */
 export type ChangeRecordStatusCommand = {
@@ -2978,6 +2992,47 @@ export type GetOrganisationsPublicOptionsResponses = {
 };
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
+
+export type ChangePasswordData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: ChangePasswordCommand;
+    path?: never;
+    query?: never;
+    url: '/password/change';
+};
+
+export type ChangePasswordErrors = {
+    /**
+     * The request failed validation. This occurs when the current password is incorrect,
+     * or when the new password does not meet the password requirements.
+     * The response body is a ValidationProblemDetails identifying the invalid field.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too many requests were made. The response body is a ProblemDetails.
+     * The client should wait before retrying.
+     */
+    429: ProblemDetails;
+};
+
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
+
+export type ChangePasswordResponses = {
+    /**
+     * The password was changed successfully.
+     */
+    200: unknown;
+};
 
 export type GetQaWorklistData = {
     body?: never;
