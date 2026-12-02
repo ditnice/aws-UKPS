@@ -11,6 +11,7 @@ public record ChangePasswordCommand
     /// Gets the user's current password.
     /// </summary>
     [Required]
+    [MaxLength(256, ErrorMessage = "Password can be no longer than 256 characters")]
     public required string CurrentPassword { get; init; }
 
     /// <summary>

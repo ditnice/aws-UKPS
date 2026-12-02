@@ -118,6 +118,31 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
     }
 
     [Fact]
+    public async Task ChangePassword_WhenCurrentPasswordTooLong_ShouldReturn400AndNotCallService()
+    {
+        var response = await SendChangePasswordRequest(
+            _validCommand with
+            {
+                CurrentPassword = new string('a', 257),
+            }
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem.ShouldNotBeNull();
+        problem.Errors.Keys.ShouldContain(nameof(ChangePasswordCommand.CurrentPassword));
+        await _mockedIdentityAdministrationService
+            .DidNotReceive()
+            .ChangePassword(
+                Arg.Any<string>(),
+                Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
     public async Task ChangePassword_WhenNotAuthenticated_ShouldReturn401AndNotCallService()
     {
         HttpClient client = CreateClient(devAuthenticationEnabled: false);

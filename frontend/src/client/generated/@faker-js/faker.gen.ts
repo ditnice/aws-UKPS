@@ -44,7 +44,7 @@ export const fakeAuthenticationFailCode = (options?: Options): AuthenticationFai
 export const fakeChangePasswordCommand = (options?: Options): ChangePasswordCommand => {
     const f = options?.faker ?? faker;
     return {
-        currentPassword: f.string.sample(),
+        currentPassword: f.string.alpha({ length: { min: 0, max: 256 } }),
         newPassword: f.string.alpha({ length: { min: 8, max: 256 } })
     };
 };
@@ -612,7 +612,7 @@ export const fakeSetupUserCommand = (options?: Options): SetupUserCommand => {
     const f = options?.faker ?? faker;
     return {
         setupToken: f.string.uuid(),
-        newPassword: f.string.sample()
+        newPassword: f.string.alpha({ length: { min: 8, max: 256 } })
     };
 };
 

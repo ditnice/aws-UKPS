@@ -6657,6 +6657,7 @@
         "type": "object",
         "properties": {
           "currentPassword": {
+            "maxLength": 256,
             "type": "string",
             "description": "Gets the user's current password."
           },
@@ -8681,6 +8682,8 @@
             "format": "uuid"
           },
           "newPassword": {
+            "maxLength": 256,
+            "minLength": 8,
             "type": "string",
             "description": "Gets the new password to assign to the user account."
           }
