@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { navigationState, router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
-import WorklistFilters from './WorklistFilters'
+import { convertQueryToSearchParams, WorklistQuery } from '../_lib/worklistQuery'
 
-import type { WorklistQuery } from '../_lib/worklistQuery'
+import WorklistFilters from './WorklistFilters'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
@@ -25,6 +25,12 @@ const query: WorklistQuery = {
   pageSize: 25,
   sortBy: 'Organisation',
   sortDirection: 'Ascending',
+}
+
+// The filters read the current URL, so it must match the query the page would have parsed from it.
+function renderFilters(filtersQuery: WorklistQuery) {
+  navigationState.searchParams = convertQueryToSearchParams(filtersQuery)
+  return render(<WorklistFilters query={filtersQuery} />)
 }
 
 function expectNavigation(expected: WorklistQuery) {
@@ -45,7 +51,7 @@ function expectNavigation(expected: WorklistQuery) {
 
 describe('WorklistFilters', () => {
   it('renders no selections or search text for an empty query', () => {
-    render(<WorklistFilters query={{}} />)
+    renderFilters({})
 
     expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveValue('')
     for (const checkbox of screen.getAllByRole('checkbox')) {
@@ -54,7 +60,7 @@ describe('WorklistFilters', () => {
   })
 
   it('reflects the selected record type and initial search text', () => {
-    render(<WorklistFilters query={query} />)
+    renderFilters(query)
 
     expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveValue('zee')
     expect(screen.getByRole('checkbox', { name: 'New' })).toBeChecked()
@@ -62,14 +68,14 @@ describe('WorklistFilters', () => {
   })
 
   it('shows the number of active filters in the heading', () => {
-    render(<WorklistFilters query={query} />)
+    renderFilters(query)
 
     expect(screen.getByText('Filter (2 active)')).toBeVisible()
   })
 
   it('adds a record type, retaining the search and sorting and resetting the page', async () => {
     const original = structuredClone(query)
-    render(<WorklistFilters query={query} />)
+    renderFilters(query)
 
     await user.click(screen.getByRole('checkbox', { name: 'Updated' }))
 
@@ -78,7 +84,7 @@ describe('WorklistFilters', () => {
   })
 
   it('removes only the unchecked record type', async () => {
-    render(<WorklistFilters query={{ ...query, qaRecordType: ['New', 'Updated'] }} />)
+    renderFilters({ ...query, qaRecordType: ['New', 'Updated'] })
 
     await user.click(screen.getByRole('checkbox', { name: 'New' }))
 
@@ -86,7 +92,7 @@ describe('WorklistFilters', () => {
   })
 
   it('starts a new record type selection when none exists', async () => {
-    render(<WorklistFilters query={{}} />)
+    renderFilters({})
 
     await user.click(screen.getByRole('checkbox', { name: 'Updated' }))
 
@@ -94,15 +100,36 @@ describe('WorklistFilters', () => {
   })
 
   it('removes the last record type from the URL when it is unchecked', async () => {
-    render(<WorklistFilters query={{ qaRecordType: ['New'] }} />)
+    renderFilters({ qaRecordType: ['New'] })
 
     await user.click(screen.getByRole('checkbox', { name: 'New' }))
 
     expectNavigation({ page: 1 })
   })
 
+  it('keeps an earlier record type change that has not landed yet when another is made', async () => {
+    renderFilters({})
+
+    // The mocked router never updates searchParams, as if both clicks beat the first navigation.
+    await user.click(screen.getByRole('checkbox', { name: 'Updated' }))
+    await user.click(screen.getByRole('checkbox', { name: 'New' }))
+
+    expect(router.push).toHaveBeenCalledTimes(2)
+    const url = new URL(router.push.mock.calls[1][0], 'https://example.test')
+    expect(url.searchParams.getAll('qaRecordType')).toEqual(['Updated', 'New'])
+  })
+
+  it('clears the search box when the search is removed from the query', () => {
+    const { rerender } = renderFilters(query)
+    expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveValue('zee')
+
+    rerender(<WorklistFilters query={{ ...query, search: undefined }} />)
+
+    expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveValue('')
+  })
+
   it('trims and encodes search text without losing the other query settings', async () => {
-    render(<WorklistFilters query={query} />)
+    renderFilters(query)
 
     await fillInput(user, screen.getByRole('textbox', { name: 'Search records' }), '  zee & co  ')
     await user.click(screen.getByRole('button', { name: 'Search' }))
