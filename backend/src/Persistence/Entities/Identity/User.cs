@@ -86,6 +86,27 @@ internal sealed partial class User
         }
     }
 
+    /// <summary>
+    /// Finalises setup for any memberships still awaiting setup, for a user who finishes
+    /// setting up multi-factor authentication when signing in rather than during sign-up.
+    /// </summary>
+    /// <returns><see langword="true"/> if any membership was awaiting setup.</returns>
+    internal bool FinaliseOutstandingSetup()
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+
+        var awaitingSetup = UserOrgMemberships
+            .Where(x => x.Status == UserOrgMembershipStatus.AwaitingSetup)
+            .ToList();
+
+        foreach (var membership in awaitingSetup)
+        {
+            membership.FinaliseSetup();
+        }
+
+        return awaitingSetup.Count > 0;
+    }
+
     internal bool TryUpdateCurrentOrganisation(int organisationId)
     {
         GuardAgainstUserMembershipsNotLoaded();

@@ -7,6 +7,8 @@ import { login } from '@/client/generated'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
+import { signInMfaSetupStorageKey } from '../mfa/setup/_lib/signInMfaSetupStorage'
+
 import { SignInForm } from './SignInForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
@@ -265,6 +267,40 @@ describe('SignInForm', () => {
         '/auth/sign-in/mfa/sms?username=name%40example.com&session=test-authentication-session',
       )
     })
+  })
+
+  it('stores the setup details and redirects to the MFA setup page if MFA must be set up', async () => {
+    const otpAuthUri =
+      'otpauth://totp/UK%20PharmaScan:name@example.com?secret=JBSWY3DPEHPK3PXP&issuer=UK%20PharmaScan'
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'MultiFactorAuthenticationSetupRequired',
+        authenticationSession: 'test-authentication-session',
+        otpAuthUri,
+      },
+      data: undefined,
+    })
+
+    render(<SignInForm returnTo="/portal/organisations/1" />)
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/setup')
+    })
+    expect(JSON.parse(sessionStorage.getItem(signInMfaSetupStorageKey) ?? 'null')).toEqual({
+      username: 'name@example.com',
+      authenticationSession: 'test-authentication-session',
+      otpAuthUri,
+      returnTo: '/portal/organisations/1',
+    })
+    expect(
+      screen.queryByText('The email address or password you entered is incorrect'),
+    ).not.toBeInTheDocument()
+    sessionStorage.clear()
   })
 
   it('passes returnTo to the MFA page if there is an MFA challenge', async () => {

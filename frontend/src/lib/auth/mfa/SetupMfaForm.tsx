@@ -7,6 +7,7 @@ import { ChangeEvent, useState } from 'react'
 import z from 'zod'
 
 import {
+  respondToMultiFactorAuthenticationSetupChallenge,
   verifyMultiFactorAuthentication,
   verifyMultiFactorAuthenticationUpdate,
 } from '@/client/generated'
@@ -42,7 +43,9 @@ type CommonMfaSetupParameters = {
   otpAuthUri: string
 }
 type MfaSetupParameters = (
-  { type: 'update' } | { type: 'initialise'; setupToken: string; authenticationSession: string }
+  | { type: 'update' }
+  | { type: 'initialise'; setupToken: string; authenticationSession: string }
+  | { type: 'signIn'; username: string; authenticationSession: string }
 ) &
   CommonMfaSetupParameters
 
@@ -63,6 +66,16 @@ const SetupMfaForm = ({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const sendRequest = async (securityCode: string) => {
     const normalisedSecurityToken = normaliseSecurityCode(securityCode)
+    if (setup.type === 'signIn') {
+      return await respondToMultiFactorAuthenticationSetupChallenge({
+        body: {
+          username: setup.username,
+          authenticationSession: setup.authenticationSession,
+          code: normalisedSecurityToken,
+        },
+        credentials: 'include',
+      })
+    }
     if (setup.type === 'initialise') {
       return await verifyMultiFactorAuthentication({
         body: {
@@ -101,7 +114,9 @@ const SetupMfaForm = ({
           return
         }
 
-        if (result.response?.status === 400) {
+        // Sign-in setup follows the sign-in MFA challenge, which reports a wrong code as 401.
+        const incorrectCodeStatus = setup.type === 'signIn' ? 401 : 400
+        if (result.response?.status === incorrectCodeStatus) {
           formApi.setErrorMap({
             onSubmit: {
               fields: {

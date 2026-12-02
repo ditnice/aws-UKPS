@@ -19,6 +19,7 @@ import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldEr
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
+import { useSignInMfaSetupStore } from '../mfa/setup/_lib/signInMfaSetupStorage'
 
 const signInSchema = z.object({
   email: z
@@ -36,6 +37,7 @@ type SignInFormProps = {
 
 export function SignInForm({ returnTo }: SignInFormProps) {
   const router = useRouter()
+  const mfaSetupStorage = useSignInMfaSetupStore()
   const form = useForm({
     defaultValues: {
       email: '',
@@ -78,6 +80,35 @@ export function SignInForm({ returnTo }: SignInFormProps) {
       }
 
       const { challengeType } = result.error
+      if (challengeType === 'MultiFactorAuthenticationSetupRequired') {
+        const { authenticationSession, otpAuthUri } = result.error
+
+        if (!authenticationSession || !otpAuthUri) {
+          throw new Error('Expected multi-factor authentication setup data.')
+        }
+
+        // Kept in session storage rather than the URL, as the setup URI contains the secret.
+        const saved = mfaSetupStorage.set({
+          username: value.email,
+          authenticationSession,
+          otpAuthUri,
+          returnTo,
+        })
+
+        if (!saved) {
+          formApi.setErrorMap({
+            onSubmit: {
+              form: 'We could not continue to two-factor authentication setup. Try signing in again.',
+              fields: {},
+            },
+          })
+          return
+        }
+
+        router.push('/auth/sign-in/mfa/setup')
+        return
+      }
+
       if (
         challengeType === 'MultiFactorAuthenticationRequired' ||
         challengeType === 'SmsMultiFactorAuthenticationRequired'

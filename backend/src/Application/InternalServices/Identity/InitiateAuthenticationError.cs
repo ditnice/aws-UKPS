@@ -44,6 +44,12 @@ public abstract record InitiateAuthenticationError
         public required string AuthenticationSession { get; init; }
 
         /// <summary>
+        /// Gets the OTP auth URI to configure an authenticator app with, when the challenge
+        /// requires multi-factor authentication to be set up.
+        /// </summary>
+        public Uri? OtpAuthUri { get; init; }
+
+        /// <summary>
         /// Initialises a new instance of the <see cref="Challenge"/> record.
         /// </summary>
         /// <param name="challengeType">
