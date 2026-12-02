@@ -14,6 +14,7 @@ import { Badge } from '@/components/Badge/Badge'
 import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { SessionProblemMessage } from '@/components/SessionProblemMessage/SessionProblemMessage'
 import { buildPayload, fieldName, toFormValues } from '@/lib/dynamic-form/answers'
 import { applyServerErrors } from '@/lib/dynamic-form/applyServerErrors'
 import { buildZodSchema } from '@/lib/dynamic-form/buildZodSchema'
@@ -30,6 +31,7 @@ import {
   getFieldErrorMessage,
   getFieldErrorParts,
 } from '@/lib/form/getFieldErrorMessage'
+import { trackSaveSession, type SessionProblem } from '@/lib/form/sessionSaveOutcome'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
 import styles from './DynamicForm.module.scss'
@@ -46,7 +48,11 @@ export const conflictCodes = [
   'page_answers_changed',
 ]
 
-type SaveState = { kind: 'idle' } | { kind: 'conflict'; detail: string } | { kind: 'failed' }
+type SaveState =
+  | { kind: 'idle' }
+  | { kind: 'conflict'; detail: string }
+  | { kind: 'failed' }
+  | { kind: 'session'; problem: SessionProblem }
 
 export type FormPageProps = {
   page: RecordPageDto
@@ -90,7 +96,10 @@ export function FormPage({
       setSaveState({ kind: 'idle' })
       setOtherErrors([])
       const submittedValues = JSON.stringify(value)
+      // Never navigates on a session problem, so the answers stay on the page to save again.
+      const session = trackSaveSession()
       const { data, error, response } = await saveRecordFormPage({
+        fetch: session.fetch,
         path: { recordId: page.recordId, pageId: page.page.id },
         body: {
           formVersion: page.formVersion,
@@ -98,6 +107,12 @@ export function FormPage({
           answers: buildPayload(questions, value, shownQuestionIds(questions, value)),
         },
       })
+
+      const sessionProblem = session.problem()
+      if (sessionProblem) {
+        setSaveState({ kind: 'session', problem: sessionProblem })
+        return
+      }
 
       if (response?.ok && data) {
         // The task list is the root of the journey: each task ends back on it.
@@ -168,6 +183,7 @@ export function FormPage({
       {otherErrors.map((message) => (
         <ErrorState key={message}>{message}</ErrorState>
       ))}
+      {saveState.kind === 'session' && <SessionProblemMessage problem={saveState.problem} />}
       {saveState.kind === 'failed' && (
         <ErrorState>There was a problem saving your answers. Please try again later.</ErrorState>
       )}

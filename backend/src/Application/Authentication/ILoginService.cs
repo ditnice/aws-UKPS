@@ -5,6 +5,10 @@ using InitiateAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 
 namespace UKPS.Api.Application.Authentication;
 
@@ -67,10 +71,10 @@ public interface ILoginService
     /// </param>
     /// <returns>
     /// A result containing the refreshed authentication credentials if the
-    /// refresh succeeds; otherwise, an error describing why the refresh
-    /// operation failed.
+    /// refresh succeeds; otherwise, an error saying whether the refresh token was
+    /// rejected or the refresh could not be completed.
     /// </returns>
-    Task<InitiateAuthenticationResult> RefreshAuthenticationToken(
+    Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         RefreshAuthenticationTokenCommand command,
         CancellationToken cancellationToken
     );

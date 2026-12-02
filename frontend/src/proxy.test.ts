@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const issuer = 'https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_test'
 const clientId = 'test-client-id'
@@ -284,5 +284,186 @@ describe('proxy', () => {
     expect(response.headers.get('location')).toBe(
       'https://frontend.example/auth/sign-in?returnTo=%2Fportal',
     )
+  })
+
+  describe('session renewal', () => {
+    const csrf = 'csrf_token=test-csrf'
+
+    beforeEach(() => {
+      vi.spyOn(console, 'info').mockImplementation(() => undefined)
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    })
+
+    it('logs each renewal redirect, as a warning once renewal was already attempted', async () => {
+      const { proxy } = await loadProxy()
+      await proxy(createRequest('https://frontend.example/portal/records', csrf))
+      await proxy(createRequest('https://frontend.example/portal/records?_session_renewed=1', csrf))
+
+      expect(console.info).toHaveBeenCalledWith('Sending portal request to session renewal', {
+        attempted: false,
+        path: '/portal/records',
+        tokenState: 'missing',
+      })
+      expect(console.warn).toHaveBeenCalledWith('Sending portal request to session renewal', {
+        attempted: true,
+        path: '/portal/records',
+        tokenState: 'missing',
+      })
+    })
+    const validPayload = { token_use: 'access', client_id: clientId }
+
+    function joseError(code: string) {
+      return Object.assign(new Error(code), { code })
+    }
+
+    function renewHref(returnTo: string, attempted = false) {
+      const params = new URLSearchParams({ returnTo })
+      if (attempted) params.set('attempted', '1')
+      return `https://frontend.example/auth/renew-session?${params.toString()}`
+    }
+
+    it('sends a page load without an access token to the recovery page when a session exists', async () => {
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest('https://frontend.example/portal/records/5/indication?tab=1', csrf),
+      )
+
+      expect(response.status).toBe(307)
+      expect(response.headers.get('location')).toBe(renewHref('/portal/records/5/indication?tab=1'))
+    })
+
+    it('sends a page load with an expired access token to the recovery page', async () => {
+      jwtVerify.mockRejectedValue(joseError('ERR_JWT_EXPIRED'))
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest('https://frontend.example/portal', `access_token=expired; ${csrf}`),
+      )
+
+      expect(response.headers.get('location')).toBe(renewHref('/portal'))
+    })
+
+    it('renews a HEAD request', async () => {
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        new NextRequest('https://frontend.example/portal', {
+          method: 'HEAD',
+          headers: { cookie: csrf },
+        }),
+      )
+
+      expect(response.headers.get('location')).toBe(renewHref('/portal'))
+    })
+
+    it.each([
+      ['a missing token', undefined],
+      ['an expired token', 'access_token=expired'],
+    ])('sends %s without a CSRF cookie to sign-in', async (_, cookie) => {
+      jwtVerify.mockRejectedValue(joseError('ERR_JWT_EXPIRED'))
+      const { proxy } = await loadProxy()
+      const response = await proxy(createRequest('https://frontend.example/portal', cookie))
+
+      expect(response.headers.get('location')).toBe(
+        'https://frontend.example/auth/sign-in?returnTo=%2Fportal',
+      )
+    })
+
+    it('sends a non-GET request to sign-in rather than the recovery page', async () => {
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        new NextRequest('https://frontend.example/portal', {
+          method: 'POST',
+          headers: { cookie: csrf },
+        }),
+      )
+
+      expect(response.headers.get('location')).toBe(
+        'https://frontend.example/auth/sign-in?returnTo=%2Fportal',
+      )
+    })
+
+    it.each([
+      [
+        'a bad signature',
+        () => jwtVerify.mockRejectedValue(joseError('ERR_JWS_SIGNATURE_VERIFICATION_FAILED')),
+      ],
+      [
+        'the wrong issuer',
+        () => jwtVerify.mockRejectedValue(joseError('ERR_JWT_CLAIM_VALIDATION_FAILED')),
+      ],
+      ['a malformed token', () => jwtVerify.mockRejectedValue(joseError('ERR_JWS_INVALID'))],
+      ['an untyped error', () => jwtVerify.mockRejectedValue(new Error('JWT expired'))],
+      [
+        'the wrong client ID',
+        () => jwtVerify.mockResolvedValue({ payload: { token_use: 'access', client_id: 'other' } }),
+      ],
+    ])('never tries renewal for %s', async (_, arrange) => {
+      arrange()
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest('https://frontend.example/portal', `access_token=token; ${csrf}`),
+      )
+
+      expect(response.headers.get('location')).toBe(
+        'https://frontend.example/auth/sign-in?returnTo=%2Fportal',
+      )
+    })
+
+    it('never tries renewal when the issuer is not configured', async () => {
+      const { proxy } = await loadProxy({ issuer: '' })
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const response = await proxy(
+        createRequest('https://frontend.example/portal', `access_token=token; ${csrf}`),
+      )
+
+      expect(response.headers.get('location')).toContain('/auth/sign-in')
+    })
+
+    it('strips the marker when the token is usable on return', async () => {
+      jwtVerify.mockResolvedValue({ payload: validPayload })
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest(
+          'https://frontend.example/portal/records/5?tab=1&_session_renewed=1',
+          `access_token=fresh; ${csrf}`,
+        ),
+      )
+
+      expect(response.status).toBe(307)
+      expect(response.headers.get('location')).toBe(
+        'https://frontend.example/portal/records/5?tab=1',
+      )
+    })
+
+    // Elapsed time plays no part: however slow the return, a marked return never starts another
+    // automatic attempt.
+    it('sends a marked return without a usable token to the recovery page as attempted', async () => {
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest('https://frontend.example/portal/records/5?tab=1&_session_renewed=1', csrf),
+      )
+
+      expect(response.headers.get('location')).toBe(renewHref('/portal/records/5?tab=1', true))
+    })
+
+    it('lets an unmarked visit to the same page renew again', async () => {
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest('https://frontend.example/portal/records/5?tab=1', csrf),
+      )
+
+      expect(response.headers.get('location')).toBe(renewHref('/portal/records/5?tab=1'))
+    })
+
+    it('strips the marker from the sign-in returnTo', async () => {
+      const { proxy } = await loadProxy()
+      const response = await proxy(
+        createRequest('https://frontend.example/portal?_session_renewed=1'),
+      )
+
+      expect(response.headers.get('location')).toBe(
+        'https://frontend.example/auth/sign-in?returnTo=%2Fportal',
+      )
+    })
   })
 })
