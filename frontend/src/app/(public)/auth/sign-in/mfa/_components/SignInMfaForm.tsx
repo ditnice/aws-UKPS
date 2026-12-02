@@ -158,8 +158,12 @@ export function SignInMfaForm({
           {method === 'sms'
             ? 'I do not have access to my phone'
             : 'I do not have access to my authenticator'}
-        </Link>
+        </Link>{' '}
+      </p>
+      <p>
+        {method === 'sms' && <Link href="/auth/placeholder">Not received a text message?</Link>}
       </p>
     </form>
   )
 }
+// TODO: The link for 'Not recieved a next message' need to be implemented by URP-761
