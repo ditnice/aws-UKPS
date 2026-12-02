@@ -29,13 +29,19 @@ const signingAuthoritySchema = z.object({
 
 type SigningAuthorityValues = z.input<typeof signingAuthoritySchema>
 
-export function SigningAuthorityForm() {
+export function SigningAuthorityForm({ continueHref }: { continueHref: string }) {
   const saved = useRegistrationAnswers()
   // The form takes its starting values once, so it waits until the saved answers have been read.
-  return saved ? <SigningAuthorityFields saved={saved} /> : null
+  return saved ? <SigningAuthorityFields continueHref={continueHref} saved={saved} /> : null
 }
 
-function SigningAuthorityFields({ saved }: { saved: RegistrationAnswers }) {
+function SigningAuthorityFields({
+  continueHref,
+  saved,
+}: {
+  continueHref: string
+  saved: RegistrationAnswers
+}) {
   const router = useRouter()
   const form = useForm({
     defaultValues: {
@@ -52,7 +58,7 @@ function SigningAuthorityFields({ saved }: { saved: RegistrationAnswers }) {
     },
     onSubmit: ({ value }) => {
       saveRegistrationAnswers(signingAuthoritySchema.parse(value))
-      router.push('/register-organisation/your-email-address')
+      router.push(continueHref)
     },
   })
 

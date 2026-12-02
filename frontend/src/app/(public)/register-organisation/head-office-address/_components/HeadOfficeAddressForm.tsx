@@ -23,13 +23,19 @@ const headOfficeAddressSchema = z.object({
 
 type HeadOfficeAddressValues = z.input<typeof headOfficeAddressSchema>
 
-export function HeadOfficeAddressForm() {
+export function HeadOfficeAddressForm({ continueHref }: { continueHref: string }) {
   const saved = useRegistrationAnswers()
   // The form takes its starting values once, so it waits until the saved answers have been read.
-  return saved ? <HeadOfficeAddressFields saved={saved} /> : null
+  return saved ? <HeadOfficeAddressFields continueHref={continueHref} saved={saved} /> : null
 }
 
-function HeadOfficeAddressFields({ saved }: { saved: RegistrationAnswers }) {
+function HeadOfficeAddressFields({
+  continueHref,
+  saved,
+}: {
+  continueHref: string
+  saved: RegistrationAnswers
+}) {
   const router = useRouter()
   const form = useForm({
     defaultValues: {
@@ -44,7 +50,7 @@ function HeadOfficeAddressFields({ saved }: { saved: RegistrationAnswers }) {
     },
     onSubmit: ({ value }) => {
       saveRegistrationAnswers(headOfficeAddressSchema.parse(value))
-      router.push('/register-organisation/head-office-contact-details')
+      router.push(continueHref)
     },
   })
 

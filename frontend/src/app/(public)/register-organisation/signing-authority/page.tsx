@@ -2,9 +2,24 @@ import { Alert } from '@/components/Alert/Alert'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 
+import {
+  registrationPaths,
+  registrationStepLinks,
+  type RegistrationPageSearchParams,
+} from '../_lib/registrationLinks'
+
 import { SigningAuthorityForm } from './_components/SigningAuthorityForm'
 
-export default function SigningAuthority() {
+export default async function SigningAuthority({
+  searchParams,
+}: {
+  searchParams: RegistrationPageSearchParams
+}) {
+  const { backHref, continueHref } = await registrationStepLinks(searchParams, {
+    previous: registrationPaths.headOfficeContactDetails,
+    next: registrationPaths.yourEmailAddress,
+  })
+
   return (
     <>
       <Alert type="info">
@@ -16,9 +31,7 @@ export default function SigningAuthority() {
       </Alert>
 
       <PageHeader
-        backLink={
-          <BackLink href="/register-organisation/head-office-contact-details">Back</BackLink>
-        }
+        backLink={<BackLink href={backHref}>Back</BackLink>}
         heading="Signing authority details"
       />
       <p>
@@ -26,7 +39,7 @@ export default function SigningAuthority() {
         digitally sign it.
       </p>
 
-      <SigningAuthorityForm />
+      <SigningAuthorityForm continueHref={continueHref} />
     </>
   )
 }

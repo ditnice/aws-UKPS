@@ -12,6 +12,8 @@ import { OrganisationNameForm } from './OrganisationNameForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+const continueHref = '/register-organisation/head-office-address'
+
 vi.mock('@/client/generated', () => ({
   getOrganisationsPublicOptions: vi.fn(),
 }))
@@ -42,13 +44,13 @@ const continueWith = async (name: string) => {
 
 describe('OrganisationNameForm', () => {
   it('labels the empty text box with the question', () => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     expect(getNameInput()).toHaveValue('')
   })
 
   it.each(['', '   '])('shows an error when continuing with %j', async (name) => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith(name)
 
@@ -59,7 +61,7 @@ describe('OrganisationNameForm', () => {
   })
 
   it('does not save a name that is already registered', async () => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith('Acme Pharma Ltd')
 
@@ -68,7 +70,7 @@ describe('OrganisationNameForm', () => {
   })
 
   it('shows an error when the organisation is already registered, ignoring case and spaces', async () => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith('  acme PHARMA ltd ')
 
@@ -77,7 +79,7 @@ describe('OrganisationNameForm', () => {
   })
 
   it('rechecks the name when the user leaves the field after a failed continue', async () => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith('')
     await user.type(getNameInput(), 'Acme Vaccines Ltd')
@@ -92,7 +94,7 @@ describe('OrganisationNameForm', () => {
   })
 
   it('clears the already registered error once the name is changed', async () => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith('Acme Pharma Ltd')
     expect(await screen.findByText(errorMessages.organisationAlreadyRegistered)).toBeInTheDocument()
@@ -107,7 +109,7 @@ describe('OrganisationNameForm', () => {
   })
 
   it('continues to the next page for a new organisation', async () => {
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith(' Acme Vaccines Ltd ')
 
@@ -120,14 +122,14 @@ describe('OrganisationNameForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ organisationName: 'Acme Vaccines Ltd' }),
     )
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     expect(getNameInput()).toHaveValue('Acme Vaccines Ltd')
   })
 
   it('continues when the registered organisations cannot be fetched', async () => {
     vi.mocked(getOrganisationsPublicOptions).mockRejectedValue(new Error('Network error'))
-    render(<OrganisationNameForm />)
+    render(<OrganisationNameForm continueHref={continueHref} />)
 
     await continueWith('Acme Pharma Ltd')
 

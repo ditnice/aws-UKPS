@@ -11,6 +11,8 @@ import { HeadOfficeAddressForm } from './HeadOfficeAddressForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+const continueHref = '/register-organisation/head-office-contact-details'
+
 let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
@@ -32,13 +34,13 @@ const continueWith = async (address: string) => {
 
 describe('HeadOfficeAddressForm', () => {
   it('shows an empty text area', () => {
-    render(<HeadOfficeAddressForm />)
+    render(<HeadOfficeAddressForm continueHref={continueHref} />)
 
     expect(getAddressInput()).toHaveValue('')
   })
 
   it.each(['', '   '])('shows an error when continuing with %j', async (address) => {
-    render(<HeadOfficeAddressForm />)
+    render(<HeadOfficeAddressForm continueHref={continueHref} />)
 
     await continueWith(address)
 
@@ -48,7 +50,7 @@ describe('HeadOfficeAddressForm', () => {
   })
 
   it('rechecks the address when the user leaves the field after a failed continue', async () => {
-    render(<HeadOfficeAddressForm />)
+    render(<HeadOfficeAddressForm continueHref={continueHref} />)
 
     await continueWith('')
     await user.type(getAddressInput(), '1 High Street')
@@ -65,7 +67,7 @@ describe('HeadOfficeAddressForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ organisationType: 'horizon-scanning', organisationName: 'Acme Ltd' }),
     )
-    render(<HeadOfficeAddressForm />)
+    render(<HeadOfficeAddressForm continueHref={continueHref} />)
 
     await continueWith('1 High Street{Enter}London{Enter}SW1A 1AA')
 
@@ -82,7 +84,7 @@ describe('HeadOfficeAddressForm', () => {
       registrationAnswersStorageKey,
       JSON.stringify({ headOfficeAddress: '1 High Street\nLondon' }),
     )
-    render(<HeadOfficeAddressForm />)
+    render(<HeadOfficeAddressForm continueHref={continueHref} />)
 
     expect(getAddressInput()).toHaveValue('1 High Street\nLondon')
   })

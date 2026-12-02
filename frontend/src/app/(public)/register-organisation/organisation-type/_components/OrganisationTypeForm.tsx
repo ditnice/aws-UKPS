@@ -19,7 +19,7 @@ import type { SubmitEvent } from 'react'
 
 export const organisationTypeQuestion = 'What type of organisation are you registering?'
 
-export function OrganisationTypeForm() {
+export function OrganisationTypeForm({ continueHref }: { continueHref: string }) {
   const router = useRouter()
   const saved = useRegistrationAnswers()
   // Unset until the user picks an option, so the saved answer shows once it has been read.
@@ -35,7 +35,7 @@ export function OrganisationTypeForm() {
     }
 
     saveRegistrationAnswers({ organisationType: selectedType })
-    router.push('/register-organisation/organisation-name')
+    router.push(continueHref)
   }
 
   return (
