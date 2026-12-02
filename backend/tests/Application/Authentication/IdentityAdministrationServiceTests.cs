@@ -1200,6 +1200,66 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldSignOutEverywhereAndRevokeIssuedTokens()
+    {
+        const string accessToken = "access_token";
+        DateTime changedAt = _testTime.AddMilliseconds(750);
+        var harness = _harness.UpdateCurrentTime(changedAt);
+
+        ChangePasswordResult result = await harness.Service.ChangePassword(
+            accessToken,
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        await harness
+            .Cognito.Mock.Received(1)
+            .GlobalSignOutAsync(
+                Arg.Is<GlobalSignOutRequest>(r => r.AccessToken == accessToken),
+                Arg.Any<CancellationToken>()
+            );
+        User user = await harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        // Truncated to whole seconds to match the precision of a JWT's iat claim.
+        user.TokensValidAfter.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenGlobalSignOutFails_ShouldStillSucceedAndRevokeIssuedTokens()
+    {
+        _harness
+            .Cognito.Mock.GlobalSignOutAsync(
+                Arg.Any<GlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("throttled"));
+        int emailsSentSoFar = _harness.Emails.Sent.Count;
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldNotBeNull();
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
+    }
+
+    [Fact]
     public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldReturnIncorrectCurrentPasswordAndNotSendEmail()
     {
         int emailsSentSoFar = _harness.Emails.Sent.Count;
@@ -1216,6 +1276,13 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeError().ShouldBeOfType<ChangePasswordError.IncorrectCurrentPassword>();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldBeNull();
     }
 
     [Fact]

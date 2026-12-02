@@ -398,6 +398,21 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+
+        // A password change must end every existing session. Recording the cutoff makes token
+        // validation reject access tokens already issued, which Cognito cannot recall, and the
+        // global sign-out revokes the refresh tokens so no new access tokens can be issued.
+        // The password has already changed, so these steps ignore cancellation: a dropped
+        // request must not leave the old sessions alive.
+        User user = await _appDbContext.Users.SingleAsync(
+            x => x.CognitoUsername == currentUser.CognitoUsername,
+            CancellationToken.None
+        );
+        user.RevokeIssuedTokens(_dateTimeProvider.GetUtcNow());
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+
+        await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
+
         await _emailService.SendEmail(
             new SendEmailCommand()
             {

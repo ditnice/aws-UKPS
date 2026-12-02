@@ -700,6 +700,24 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         return ChangePasswordResult.Ok();
     }
 
+    public async Task GlobalSignOut(string accessToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _cognito.GlobalSignOutAsync(
+                new GlobalSignOutRequest { AccessToken = accessToken },
+                cancellationToken
+            );
+        }
+        // Callers use this after a change that has already happened, such as a password change,
+        // so a failure here must not undo or hide that change. Token validation still rejects
+        // older access tokens because the user's TokensValidAfter time has been set.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoGlobalSignOutFailed(ex.Message, ex);
+        }
+    }
+
     public async Task<UserMfaDetails?> GetUserMfaDetails(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
@@ -951,6 +969,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito token revocation failed: {Message}"
     )]
     private partial void LogCognitoTokenRevocationFailed(string message, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cognito global sign-out failed: {Message}")]
+    private partial void LogCognitoGlobalSignOutFailed(string message, Exception exception);
 
     private record AuthResponse
     {

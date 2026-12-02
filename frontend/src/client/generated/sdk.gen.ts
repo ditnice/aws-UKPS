@@ -278,6 +278,9 @@ export const getOrganisationsPublicOptions = <ThrowOnError extends boolean = fal
 
 /**
  * Changes the authenticated user's password.
+ *
+ * A successful change signs the user out everywhere, including this browser: the
+ * authentication cookies are cleared and the user must sign in with the new password.
  */
 export const changePassword = <ThrowOnError extends boolean = false>(options: Options<ChangePasswordData, ThrowOnError>): RequestResult<ChangePasswordResponses, ChangePasswordErrors, ThrowOnError> => (options.client ?? client).post<ChangePasswordResponses, ChangePasswordErrors, ThrowOnError>({
     url: '/password/change',
