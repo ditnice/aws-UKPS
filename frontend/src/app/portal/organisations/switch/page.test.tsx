@@ -103,7 +103,7 @@ describe('SwitchOrganisationPage (direct invocation)', () => {
 
   it.each([
     ['/portal/organisations/2/records/5', '/portal/organisations/2/records/5'],
-    ['https://example.com', '/portal/organisations/2/records'],
+    ['https://example.com', '/portal'],
   ])(
     "confirms to returnTo %s and cancels to the current organisation's records",
     async (returnTo, confirmHref) => {
