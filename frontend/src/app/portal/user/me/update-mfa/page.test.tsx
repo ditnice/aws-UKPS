@@ -125,12 +125,12 @@ describe('Setup MFA page', () => {
       expect(container.querySelector('form')).toContainElement(button)
     })
 
-    it('renders a cancel link back to My Details, outside the form', async () => {
-      const { container } = await renderPage()
+    it('renders a cancel link back to My Details alongside the submit button', async () => {
+      await renderPage()
 
       const cancel = screen.getByRole('link', { name: 'Cancel' })
       expect(cancel).toHaveAttribute('href', '/my-details')
-      expect(container.querySelector('form')).not.toContainElement(cancel)
+      expect(cancel.parentElement).toContainElement(screen.getByRole('button', { name: 'Confirm' }))
     })
 
     it('does not render the MFA setup form or look up the OTP cookie', async () => {
