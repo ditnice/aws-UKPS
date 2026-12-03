@@ -90,9 +90,9 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 
 | Action | Table | Event and field | `updated_by` | Code | Audit |
 | --- | --- | --- | --- | --- | --- |
-| Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Changing | Proposed |
+| Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Built | Proposed |
 | Reviewer rejects | Organisation | `status_changed` `Status`, `registration_request_id` | Reviewer | Proposed | Proposed |
-| Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Changing | Proposed (TODO in code) |
+| Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Built | Proposed (TODO in code) |
 | Reviewer approves; agreement sent | Organisation | `status_changed` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Proposed | Proposed |
 | Agreement resent | Organisation | `terms_requested`, the new `terms_acceptance_id` | Who resent it | Proposed | Proposed |
 | Agreement link expires | Organisation | `terms_expired`, `terms_acceptance_id` | NULL | Deferred | Deferred |
@@ -117,7 +117,7 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 
 `organisation_registration_requests` and `user_registration_requests` both record who decided, when, and (for organisations) why. The audit tables don't repeat that. The two kinds of request link to the audit history differently, because they relate to different things:
 
-| | Request to join (built) | Organisation registration (proposed) |
+| | Request to join | Organisation registration |
 | --- | --- | --- |
 | Requests per subject | One per person asking; a new attempt is a new request | Several per organisation, one per attempt |
 | What it leads to | A new user, linked from the request by `resulting_user_id` | A change to an existing organisation's status |

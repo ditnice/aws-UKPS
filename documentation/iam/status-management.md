@@ -1,6 +1,6 @@
 # Onboarding status management
 
-Where an organisation is in onboarding is read from three things: `organisations.status`, the state of its latest `organisation_registration_requests` row, and the status of its latest `terms_acceptances` row. Each user's access to an organisation is a fourth: `user_org_memberships.status`. This document covers which combinations can exist, what each means, and the transitions. Each stage is marked **Built**, **Changing** or **Proposed**, as in the [lifecycle](lifecycle.md).
+Where an organisation is in onboarding is read from three things: `organisations.status`, the state of its latest `organisation_registration_requests` row, and the status of its latest `terms_acceptances` row. Each user's access to an organisation is a fourth: `user_org_memberships.status`. This document covers which combinations can exist, what each means, and the transitions. Each stage is marked **Built** or **Proposed**, as in the [lifecycle](lifecycle.md).
 
 **Contents**
 
@@ -45,7 +45,7 @@ An earlier agreement only appears on a `requested_access` organisation if onboar
 
 ## Registration request state
 
-**Changing.** `organisation_registration_requests` follows `user_registration_requests`: the state is worked out from two timestamps rather than stored, and a decided request can't be decided again.
+**Built**, decisions proposed. `organisation_registration_requests` follows `user_registration_requests`: the state is worked out from two timestamps rather than stored, and a check constraint stops both being set. Once the approval and rejection endpoints are built, a decided request can't be decided again.
 
 | `approved_at` | `rejected_at` | State |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ stateDiagram-v2
 
 ## Agreement status
 
-**Proposed.** An agreement row is only created when a request is approved, so it needs no "awaiting approval" or "rejected" values. Those are the request's states.
+**Built** values, transitions proposed: nothing creates an agreement yet. An agreement row is only created when a request is approved, so it needs no "awaiting approval" or "rejected" values. Those are the request's states.
 
 | Value | Meaning |
 | --- | --- |
@@ -86,7 +86,7 @@ stateDiagram-v2
     Expired --> [*]: a resend adds a new row
 ```
 
-**Migration:** `TermsAcceptanceStatus` today is `Pending` = 0, `Signed` = 1, `Expired` = 2. `Pending` becomes `Sent`, keeping 0. The only rows written as `Pending` are from the registration endpoint, which moves to the request table before it ships. So no data needs updating, and `link_expires_at` can be required again.
+`TermsAcceptanceStatus` is `Sent` = 0, `Signed` = 1, `Expired` = 2.
 
 <br>
 
@@ -126,7 +126,7 @@ The lifecycle after `active` (`inactive`, `deactivated`, `removed`) isn't design
 ## Decisions
 
 - **`awaiting_setup` follows approval**, and the organisation becomes `active` when the agreement is signed, because the champion can't select an organisation that isn't active.
-- **Registration requests and agreements are separate tables.** The request holds who asked and the decision; the agreement holds who it was sent to and the signature. This replaces the `requested_champion_email` column and the nullable `link_expires_at` added for registration.
+- **Registration requests and agreements are separate tables.** The request holds who asked and the decision; the agreement holds who it was sent to and the signature.
 - **Agreement statuses are `sent`, `signed` and `expired`.** Awaiting approval and rejected are request states.
 - **Resending has no limit.**
 - **Expiry is deferred**: whether a job sets `expired`, or it's worked out from `link_expires_at` when the link is used.
