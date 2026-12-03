@@ -64,26 +64,25 @@ internal sealed class OrganisationRegistrationService(
         organisation.OrganisationType = organisationType;
         organisation.AllowedPharmaceuticalEntity = pharmaceuticalEntity;
         organisation.Status = UserOrgStatus.RequestedAccess;
-        // The agreement is sent to the signing authority once the registration is reviewed.
-        organisation.TermsAcceptances.Add(PendingAgreement(command, pharmaceuticalEntity, now));
+        // The agreement is created from this request, and sent, once it is approved.
+        organisation.RegistrationRequests.Add(NewRequest(command, now));
         await dbContext.SaveChangesAsync(cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();
     }
 
-    private static TermsAcceptance PendingAgreement(
+    private static OrganisationRegistrationRequest NewRequest(
         RegisterOrganisationCommandDto command,
-        PharmaceuticalEntity pharmaceuticalEntity,
         DateTime now
     ) =>
         new()
         {
-            RelevantPharmaceuticalEntity = pharmaceuticalEntity,
+            ChampionFullName = command.ChampionFullName.Trim(),
+            ChampionEmail = command.ChampionEmail.Trim(),
+            ChampionTelephone = command.ChampionTelephone.Trim(),
             SignatoryName = command.SigningAuthorityName.Trim(),
-            SignatoryJobTitle = command.SigningAuthorityRole.Trim(),
             SignatoryEmail = command.SigningAuthorityEmail.Trim(),
-            RequestedChampionEmail = command.ChampionEmail.Trim(),
-            Status = TermsAcceptanceStatus.Pending,
+            SignatoryJobTitle = command.SigningAuthorityRole.Trim(),
             CreatedAt = now,
         };
 

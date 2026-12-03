@@ -15,6 +15,7 @@ groups:
     tables:
       - app_user
       - organisation_audits
+      - organisation_registration_requests
       - organisations
       - terms_acceptances
       - user_audits

@@ -13,8 +13,8 @@ using UKPS.Api.Persistence;
 namespace UKPS.Api.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202122206_AllowRegistrationTermsAcceptances")]
-    partial class AllowRegistrationTermsAcceptances
+    [Migration("20261203122106_AddOrganisationRegistrationRequests")]
+    partial class AddOrganisationRegistrationRequests
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -222,6 +222,98 @@ namespace UKPS.Api.Persistence.Migrations
                     b.ToTable("organisation_audits", "ukps");
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.OrganisationRegistrationRequest", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("approved_at");
+
+                    b.Property<int?>("ApprovedByUserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("approved_by_user_id");
+
+                    b.Property<string>("ChampionEmail")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("champion_email");
+
+                    b.Property<string>("ChampionFullName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("champion_full_name");
+
+                    b.Property<string>("ChampionTelephone")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("champion_telephone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("OrganisationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organisation_id");
+
+                    b.Property<DateTime?>("RejectedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("rejected_at");
+
+                    b.Property<int?>("RejectedByUserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("rejected_by_user_id");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<int?>("ResultingChampionUserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("resulting_champion_user_id");
+
+                    b.Property<string>("SignatoryEmail")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("signatory_email");
+
+                    b.Property<string>("SignatoryJobTitle")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("signatory_job_title");
+
+                    b.Property<string>("SignatoryName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("signatory_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_organisation_registration_requests");
+
+                    b.HasIndex("ApprovedByUserId")
+                        .HasDatabaseName("ix_organisation_registration_requests_approved_by_user_id");
+
+                    b.HasIndex("OrganisationId")
+                        .HasDatabaseName("ix_organisation_registration_requests_organisation_id");
+
+                    b.HasIndex("RejectedByUserId")
+                        .HasDatabaseName("ix_organisation_registration_requests_rejected_by_user_id");
+
+                    b.HasIndex("ResultingChampionUserId")
+                        .HasDatabaseName("ix_organisation_registration_requests_resulting_champion_user_");
+
+                    b.ToTable("organisation_registration_requests", "ukps", t =>
+                        {
+                            t.HasCheckConstraint("ck_organisation_registration_request_approved_at_rejected_at", "approved_at IS NULL OR rejected_at IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.TermsAcceptance", b =>
                 {
                     b.Property<int>("Id")
@@ -239,7 +331,7 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ip_address");
 
-                    b.Property<DateTime?>("LinkExpiresAt")
+                    b.Property<DateTime>("LinkExpiresAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("link_expires_at");
 
@@ -247,13 +339,13 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("organisation_id");
 
+                    b.Property<int?>("RegistrationRequestId")
+                        .HasColumnType("integer")
+                        .HasColumnName("registration_request_id");
+
                     b.Property<int>("RelevantPharmaceuticalEntity")
                         .HasColumnType("integer")
                         .HasColumnName("relevant_pharmaceutical_entity");
-
-                    b.Property<string>("RequestedChampionEmail")
-                        .HasColumnType("text")
-                        .HasColumnName("requested_champion_email");
 
                     b.Property<string>("SignatoryEmail")
                         .IsRequired()
@@ -273,6 +365,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("signed_at");
 
+                    b.Property<string>("SignedName")
+                        .HasColumnType("text")
+                        .HasColumnName("signed_name");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
@@ -282,6 +378,9 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasIndex("OrganisationId")
                         .HasDatabaseName("ix_terms_acceptances_organisation_id");
+
+                    b.HasIndex("RegistrationRequestId")
+                        .HasDatabaseName("ix_terms_acceptances_registration_request_id");
 
                     b.ToTable("terms_acceptances", "ukps");
                 });
@@ -2743,6 +2842,42 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("UpdatedByUser");
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.OrganisationRegistrationRequest", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "ApprovedByUser")
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organisation_registration_requests_users_approved_by_user_id");
+
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.Organisation", "Organisation")
+                        .WithMany("RegistrationRequests")
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_organisation_registration_requests_organisations_organisati");
+
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "RejectedByUser")
+                        .WithMany()
+                        .HasForeignKey("RejectedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organisation_registration_requests_users_rejected_by_user_id");
+
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "ResultingChampionUser")
+                        .WithMany()
+                        .HasForeignKey("ResultingChampionUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organisation_registration_requests_users_resulting_champion");
+
+                    b.Navigation("ApprovedByUser");
+
+                    b.Navigation("Organisation");
+
+                    b.Navigation("RejectedByUser");
+
+                    b.Navigation("ResultingChampionUser");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.TermsAcceptance", b =>
                 {
                     b.HasOne("UKPS.Api.Persistence.Entities.Identity.Organisation", "Organisation")
@@ -2752,7 +2887,15 @@ namespace UKPS.Api.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_terms_acceptances_organisations_organisation_id");
 
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.OrganisationRegistrationRequest", "RegistrationRequest")
+                        .WithMany()
+                        .HasForeignKey("RegistrationRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_terms_acceptances_organisation_registration_requests_regist");
+
                     b.Navigation("Organisation");
+
+                    b.Navigation("RegistrationRequest");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserAudit", b =>
@@ -3639,6 +3782,8 @@ namespace UKPS.Api.Persistence.Migrations
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.Organisation", b =>
                 {
                     b.Navigation("OrganisationAudits");
+
+                    b.Navigation("RegistrationRequests");
 
                     b.Navigation("TermsAcceptances");
 

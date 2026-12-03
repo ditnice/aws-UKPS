@@ -30,7 +30,9 @@ public class OrganisationRegistrationControllerTests
         SigningAuthorityName = "Jane Smith",
         SigningAuthorityRole = "Director",
         SigningAuthorityEmail = "jane.smith@acme.example",
+        ChampionFullName = "Jo Bloggs",
         ChampionEmail = "jo.bloggs@acme.example",
+        ChampionTelephone = "07845796824",
     };
 
     private static readonly Dictionary<
@@ -67,7 +69,15 @@ public class OrganisationRegistrationControllerTests
             x => x with { SigningAuthorityEmail = "jane@" },
             "SigningAuthorityEmail"
         ),
+        ["ChampionFullName whitespace"] = (
+            x => x with { ChampionFullName = " " },
+            "ChampionFullName"
+        ),
         ["ChampionEmail empty"] = (x => x with { ChampionEmail = "" }, "ChampionEmail"),
+        ["ChampionTelephone invalid"] = (
+            x => x with { ChampionTelephone = "0123" },
+            "ChampionTelephone"
+        ),
     };
 
     public static TheoryData<string> InvalidCommandCases => new(_invalidCommands.Keys);

@@ -8403,7 +8403,9 @@
           "signingAuthorityName",
           "signingAuthorityRole",
           "signingAuthorityEmail",
-          "championEmail"
+          "championFullName",
+          "championEmail",
+          "championTelephone"
         ],
         "type": "object",
         "properties": {
@@ -8439,9 +8441,17 @@
             "type": "string",
             "description": "Gets the email address the user agreement is sent to for signing."
           },
+          "championFullName": {
+            "type": "string",
+            "description": "Gets the full name of the person registering, who becomes the champion user."
+          },
           "championEmail": {
             "type": "string",
-            "description": "Gets the email address of the person registering, who becomes the champion user."
+            "description": "Gets the champion's email address, where their account setup link is sent."
+          },
+          "championTelephone": {
+            "type": "string",
+            "description": "Gets the champion's phone number."
           }
         },
         "description": "The details given when an organisation registers to use UK PharmaScan."
