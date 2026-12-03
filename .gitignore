@@ -100,6 +100,10 @@ next-env.d.ts
 
 /media
 
+# hey-api client, generated from backend/openapi/UKPS.Api.json by `pnpm generate:api`
+# (runs automatically before `pnpm dev` and `pnpm build`)
+frontend/src/client/generated/
+
 # Playwright
 test-results/
 playwright-report/

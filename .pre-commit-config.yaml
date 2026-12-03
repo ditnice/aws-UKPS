@@ -76,6 +76,7 @@ repos:
       # frontend/). A change to their config or dependencies re-checks the whole frontend via the
       # *-all hooks. Staged-only ESLint can't see breakage in unstaged files (e.g. an import of a
       # renamed or deleted module), so run `pnpm lint:check` after moving files around.
+      # ESLint needs the hey-api client, which isn't committed, so both ESLint hooks generate it first.
       - id: frontend-prettier
         name: Prettier (frontend)
         language: system
@@ -85,7 +86,7 @@ repos:
       - id: frontend-eslint
         name: ESLint (frontend)
         language: system
-        entry: bash -c 'cd frontend && NODE_OPTIONS=--no-deprecation pnpm exec eslint --no-warn-ignored "${@#frontend/}"' --
+        entry: bash -c 'cd frontend && pnpm --silent generate:api >/dev/null && NODE_OPTIONS=--no-deprecation pnpm exec eslint --no-warn-ignored "${@#frontend/}"' --
         files: ^frontend/.*\.(js|jsx|ts|tsx|mjs)$
 
       - id: frontend-prettier-all

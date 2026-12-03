@@ -27,7 +27,11 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 RUN pnpm exec playwright install --with-deps chromium firefox webkit \
     && chmod -R a+rX /ms-playwright
 
-COPY playwright.config.ts tsconfig.json ./
+COPY playwright.config.ts tsconfig.json openapi-ts.config.ts ./
+# The tests import types from the generated API client, which isn't committed: generate it from
+# the backend's OpenAPI document (the `openapi` build context, see docker-compose.yml).
+COPY --from=openapi UKPS.Api.json /backend/openapi/UKPS.Api.json
+RUN pnpm generate:api
 COPY tests/e2e ./tests/e2e
 # invite-user.authenticated.e2e.test.ts imports this helper from the app source.
 COPY src/app/portal/organisations/[[]id]/_lib/userActionAlert.ts ./src/app/portal/organisations/[id]/_lib/userActionAlert.ts
