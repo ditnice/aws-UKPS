@@ -23,6 +23,7 @@ public class MultiFactorAuthenticationController : ControllerBase
 {
     private readonly IIdentityAdministrationService _authorisationAdministrationService;
     private readonly IAccessTokenProvider _accessTokenProvider;
+    private readonly IReauthenticationService _reauthenticationService;
 
     private readonly ProblemDetails _invalidMfaSetupCode = new ProblemDetails
     {
@@ -42,18 +43,26 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// The provider responsible for generating and issuing access tokens
     /// for authenticated users.
     /// </param>
+    /// <param name="reauthenticationService">
+    /// The service that checks the step-up token sent with a change of MFA method.
+    /// </param>
     public MultiFactorAuthenticationController(
         IIdentityAdministrationService authorisationAdministrationService,
-        IAccessTokenProvider accessTokenProvider
+        IAccessTokenProvider accessTokenProvider,
+        IReauthenticationService reauthenticationService
     )
     {
         _authorisationAdministrationService = authorisationAdministrationService;
         _accessTokenProvider = accessTokenProvider;
+        _reauthenticationService = reauthenticationService;
     }
 
     /// <summary>
     /// Initiates the process of updating the authenticated user's multi-factor authentication settings.
+    /// The user must have just re-authenticated: send the step-up token from
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header.
     /// </summary>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">
     /// A token to monitor for cancellation requests.
     /// </param>
@@ -61,18 +70,41 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// An <see cref="ActionResult"/> containing a <see cref="MultiFactorAuthenticationUpdateDto"/>
     /// with the details required to configure multi-factor authentication.
     /// </returns>
+    /// <response code="200">The details required to configure the authenticator app.</response>
+    /// <response code="403">The step-up token is missing, wrong, expired or already used.</response>
+    /// <response code="500">Cognito failed. The step-up token is not used up.</response>
     [HttpPost("update", Name = nameof(InitiateUpdateMultiFactorAuthentication))]
     [ProducesResponseType<MultiFactorAuthenticationUpdateDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult> InitiateUpdateMultiFactorAuthentication(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
+        if (
+            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is not { } consumed
+        )
+        {
+            return ReauthenticationRequired();
+        }
+
         string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
-        InitiateUpdateMultiFactorAuthenticationResult result =
-            await _authorisationAdministrationService.InitiateUpdateMultiFactorAuthentication(
-                accessToken,
-                cancellationToken
-            );
+        InitiateUpdateMultiFactorAuthenticationResult result;
+        try
+        {
+            result =
+                await _authorisationAdministrationService.InitiateUpdateMultiFactorAuthentication(
+                    accessToken,
+                    cancellationToken
+                );
+        }
+        catch
+        {
+            // Nothing was changed, so the user may retry without re-authenticating.
+            await _reauthenticationService.RestoreStepUpToken(consumed);
+            throw;
+        }
 
         return Ok(result);
     }
@@ -118,30 +150,62 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Initiates an update of the phone number used for SMS multi-factor authentication.
+    /// The user must have just re-authenticated: send the step-up token from
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header.
     /// </summary>
+    /// <remarks>
+    /// The new number only replaces the old one once it is verified through
+    /// <c>POST /mfa/sms/verify</c>, so the step-up token stays usable until then: the user can
+    /// correct a mistyped number without re-authenticating.
+    /// </remarks>
+    /// <response code="200">A verification code was sent to the new phone number.</response>
+    /// <response code="400">The phone number is invalid, or Cognito refused it.</response>
+    /// <response code="403">The step-up token is missing, wrong, expired or already used.</response>
+    /// <response code="429">Too many requests were made.</response>
     [HttpPost("sms/update", Name = nameof(InitiateUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> InitiateUpdateSmsMultiFactorAuthentication(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         [FromBody] UpdateSmsMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        // Checked before the step-up token, so a mistyped number does not use it up.
         if (!PhoneNumberValidator.IsValidSmsNumber(command.PhoneNumber, out string? e164Number))
         {
             return BadRequest("The supplied phone number is invalid.");
         }
 
-        string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
-        var result =
-            await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
-                accessToken,
-                e164Number!,
-                cancellationToken
-            );
+        if (
+            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is not { } consumed
+        )
+        {
+            return ReauthenticationRequired();
+        }
+
+        SendSmsVerificationCodeResult result;
+        try
+        {
+            string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
+            result =
+                await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
+                    accessToken,
+                    e164Number!,
+                    cancellationToken
+                );
+        }
+        finally
+        {
+            // Restored whatever the outcome: the pool keeps the old number until the new one is
+            // verified, so this only leaves a change pending. Verifying uses the token up.
+            await _reauthenticationService.RestoreStepUpToken(consumed);
+        }
 
         return result.Match(
             () => (ActionResult)Ok(),
@@ -183,6 +247,7 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Verifies an update of the phone number used for SMS multi-factor authentication.
+    /// On success the step-up token that authorised the change is used up.
     /// </summary>
     [HttpPost("sms/verify", Name = nameof(VerifyUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -202,11 +267,21 @@ public class MultiFactorAuthenticationController : ControllerBase
                 command.Code,
                 cancellationToken
             );
-            return Ok();
         }
         catch (AmazonCognitoIdentityProviderException)
         {
             return BadRequest(_invalidMfaSetupCode);
         }
+
+        await _reauthenticationService.ClearStepUpToken();
+        return Ok();
     }
+
+    private ObjectResult ReauthenticationRequired() =>
+        Problem(
+            type: ReauthenticationController.ReauthenticationRequiredProblemType,
+            title: "Re-authentication required.",
+            detail: "Confirm your password and authentication code, then try again.",
+            statusCode: StatusCodes.Status403Forbidden
+        );
 }

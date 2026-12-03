@@ -46,7 +46,8 @@ What the token guarantees:
 - **Single use.** The stored token is cleared on every consumption attempt, whatever the
   result. A wrong guess also burns the real token, so the token cannot be brute-forced.
   The only way back is `RestoreStepUpToken`, which the request that consumed a valid token
-  calls if its action then fails without changing anything.
+  calls if its action then fails without changing anything, or if the action only leaves a
+  change pending (see `POST /mfa/sms/update` below).
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
   user's sessions (`User.RevokeIssuedTokens`) clears it too.
 - **Not a sign-in.** Re-authenticating does not record a login, change the current
@@ -130,11 +131,12 @@ public class ExampleController : ControllerBase
    touches the token. If a check is cheap and has no side effects (for example, "this email
    is already in use"), do it before consuming the token. For a failure after the check,
    such as Cognito refusing the request, pass the `ConsumedStepUpToken` to
-   `RestoreStepUpToken` and answer with a status other than `2xx` or `403`, so the user can
-   retry without re-authenticating. Restore on an unexpected exception too (in a `catch`
-   that rethrows). Never restore once the change has been made. Restoring keeps the token's
-   original expiry, and does nothing if the user has re-authenticated or had their sessions
-   revoked since.
+   `RestoreStepUpToken` and answer with a status other than `2xx` or `403`: the frontend
+   keeps its cookie for those, so the user can retry without re-authenticating. Restore on
+   an unexpected exception too (in a `catch` that rethrows). Never restore once the change
+   has been made, unless it is only pending and a later step calls `ClearStepUpToken` when
+   it completes. Restoring keeps the token's original expiry, and does nothing if the user
+   has re-authenticated or had their sessions revoked since.
 6. **Document the header** in the action's XML comments and declare the `403` with
    `ProducesResponseType`, so it appears in `backend/openapi/UKPS.Api.json`.
 7. **Keep the check in the controller.** The service decides what the action does. The
@@ -145,8 +147,9 @@ public class ExampleController : ControllerBase
 
 Return `403 Forbidden` with a `ProblemDetails` whose `type` is
 `ReauthenticationController.ReauthenticationRequiredProblemType`
-(`urn:ukps:problem:reauthentication-required`), titled `Re-authentication required.`, so
-the frontend can tell it apart from any other `403`. Use
+(`urn:ukps:problem:reauthentication-required`), titled `Re-authentication required.`. The
+frontend only re-runs the flow for a `403` with that `type`, so any other `403` (for example
+the proxy's origin check) is shown as an error instead of looping. Use
 the same response for a missing, wrong, expired or reused token. The frontend handles
 all four the same way: it runs the re-authentication flow again. Separate responses would
 only tell an attacker which case occurred.
@@ -179,20 +182,60 @@ At minimum, cover these cases:
 Token behaviour (expiry, single use, cross-user use, replacement) is already covered by
 `ReauthenticationServiceTests`, so endpoint tests do not need to repeat it.
 
+## Protected endpoints
+
+| Endpoint               | Why                                                   |
+| ---------------------- | ----------------------------------------------------- |
+| `POST /mfa/update`     | Starts replacing the authenticator app.               |
+| `POST /mfa/sms/update` | Changes the phone number used for text message codes. |
+
+Only the start of each change is protected. The matching verify (and resend) endpoints are
+not: the change was already authorised, and a mistyped code would otherwise use up the token.
+
+`POST /mfa/sms/update` keeps the token. The user pool keeps the old number until the new one
+is verified (`attributes_require_verification_before_update`), so the update only leaves a
+change pending. Keeping the token lets the user correct a mistyped number without
+re-authenticating. `POST /mfa/sms/verify` calls `ClearStepUpToken` on success, and the
+`/backend-api` proxy drops the cookie then. One re-authentication therefore still allows one
+completed change.
+
 ## Frontend
 
-1. Before sending the protected request, ask for the password and call
-   `POST /reauthenticate`.
-   - `400`: wrong password.
-   - `403`: the user has no MFA method.
-   - `429`: rate limited.
-2. Show the code prompt for the returned `challengeType`, then call
-   `POST /reauthenticate/verify` with `authenticationSession` and the code. A `400` here
-   means a wrong or expired code. After repeated failures, start again from the password.
-3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. Hold the token in
-   memory only, never in storage, and drop it after one use.
-4. If the protected request returns `403 Re-authentication required.`, for example because
-   the token expired while the user was on the page, go back to step 1.
+The flow works without JavaScript, so the token is kept in a cookie rather than in memory.
+
+1. **Guard.** A page that starts a protected change calls
+   `requireStepUp(<this page>)` (`frontend/src/app/portal/user/me/confirm-identity/requireStepUp.ts`). With no
+   step-up token, it redirects to `/portal/user/me/confirm-identity?returnTo=<this page>`.
+   Only entry pages are guarded, so later steps (scanning a QR code, waiting for a text)
+   are not cut short when the token expires. A client page is guarded by a `layout.tsx`
+   next to it, as `update-sms-mfa/enter-phone-number` is.
+2. **Confirm identity.** The page asks for the password (`POST /reauthenticate`), then the
+   code for the returned `challengeType` (`POST /reauthenticate/verify`). Both are plain
+   forms posting to server actions. The authentication session is kept between the two in
+   the httpOnly `step_up_challenge` cookie, scoped to the page's path.
+   - Password `400`: field error. `403`: no MFA method. `429`: rate limited.
+   - Code `400`: wrong or expired code. After repeated failures the user picks
+     **Start again**, which goes back to the password.
+3. **Keep the token.** On success the token goes in the `step_up_token` cookie (`httpOnly`,
+   `Secure`, `SameSite=Strict`, `Path=/`, expiring with the token) and the user returns to
+   `returnTo`, which must be a path on this site.
+4. **Send it.** The cookie is never forwarded to the backend as a cookie. It is sent as the
+   `X-Step-Up-Token` header, and the cookie is deleted once the backend has answered `2xx` or
+   `403`, because the token is single use. Any other answer (a `400` for a mistyped phone
+   number, a `5xx`, a timeout) leaves it in place, so the user can retry without
+   re-authenticating; the backend still refuses a token that was in fact used.
+   - from a server action, with `getStepUpToken()`, then `clearStepUpTokenIfSpent({ response })`;
+   - from the browser, by the `/backend-api` proxy, which does this only for the paths in
+     its `stepUpTokenPaths` allowlist. It drops any `X-Step-Up-Token` header the browser
+     sends itself. The exception is `mfa/sms/update`: the proxy keeps the cookie after a `2xx`
+     and deletes it after a `2xx` from `mfa/sms/verify` instead.
+5. **Fallback.** If a protected request still returns the re-authentication `403` (check
+   with `isReauthenticationRequired` from `frontend/src/lib/auth/step-up/`), for example
+   because the token expired while the user was on the page, send the user to the
+   confirm-identity page with the same `returnTo`.
+
+To protect another endpoint, add the backend check as above, then add its path to
+`stepUpTokenPaths` (if the browser calls it) and guard the page that starts the change.
 
 Both re-authentication endpoints have the same cross-site protection as any other endpoint
 that changes data. The Next.js `/backend-api` proxy rejects them when the `Origin` doesn't

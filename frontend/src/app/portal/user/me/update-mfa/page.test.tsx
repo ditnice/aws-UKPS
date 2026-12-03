@@ -7,14 +7,23 @@ vi.mock('server-only', () => ({}))
 
 // ---- Mocks -----------------------------------------------------------------
 
-const { redirectMock, getOtpCookieDataMock, generateOtpMock, buildMyDetailsHrefMock } = vi.hoisted(
-  () => ({
-    redirectMock: vi.fn(),
-    getOtpCookieDataMock: vi.fn(),
-    generateOtpMock: vi.fn(),
-    buildMyDetailsHrefMock: vi.fn(),
-  }),
-)
+const {
+  redirectMock,
+  getOtpCookieDataMock,
+  generateOtpMock,
+  buildMyDetailsHrefMock,
+  requireStepUpMock,
+} = vi.hoisted(() => ({
+  redirectMock: vi.fn(),
+  getOtpCookieDataMock: vi.fn(),
+  generateOtpMock: vi.fn(),
+  buildMyDetailsHrefMock: vi.fn(),
+  requireStepUpMock: vi.fn(),
+}))
+
+vi.mock('../confirm-identity/requireStepUp', () => ({
+  requireStepUp: requireStepUpMock,
+}))
 
 // Real `redirect` throws a NEXT_REDIRECT error to halt rendering, so we mimic that.
 vi.mock('next/navigation', () => ({
@@ -137,6 +146,34 @@ describe('Setup MFA page', () => {
       await renderPage()
 
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('requires the user to have confirmed their identity, returning here afterwards', async () => {
+      await renderPage()
+
+      expect(requireStepUpMock).toHaveBeenCalledWith('/portal/user/me/update-mfa')
+    })
+
+    it('does not render the page when the step-up guard redirects', async () => {
+      requireStepUpMock.mockRejectedValueOnce(new Error('NEXT_REDIRECT'))
+
+      await expect(renderPage()).rejects.toThrow('NEXT_REDIRECT')
+    })
+  })
+
+  describe('step-up guard', () => {
+    it('is skipped after a failure, so the error message is shown', async () => {
+      await renderPage({ error: 'generate-failed' })
+
+      expect(requireStepUpMock).not.toHaveBeenCalled()
+    })
+
+    it('is skipped on the verify step, where the token has already been used', async () => {
+      getOtpCookieDataMock.mockResolvedValue({ otpAuthUri: 'otpauth://x' })
+
+      await renderPage({ verify: '1' })
+
+      expect(requireStepUpMock).not.toHaveBeenCalled()
     })
   })
 

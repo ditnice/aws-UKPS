@@ -1287,11 +1287,20 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.",
+        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.\nThe user must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header.",
         "operationId": "InitiateUpdateMultiFactorAuthentication",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "The details required to configure the authenticator app.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1306,6 +1315,26 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MultiFactorAuthenticationUpdateDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1473,8 +1502,18 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.",
+        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.\nThe user must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header.",
+        "description": "The new number only replaces the old one once it is verified through\n`POST /mfa/sms/verify`, so the step-up token stays usable until then: the user can\ncorrect a mistyped number without re-authenticating.",
         "operationId": "InitiateUpdateSmsMultiFactorAuthentication",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1497,10 +1536,30 @@
         },
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "A verification code was sent to the new phone number."
           },
           "400": {
-            "description": "Bad Request",
+            "description": "The phone number is invalid, or Cognito refused it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1520,7 +1579,7 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "Too many requests were made.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1681,7 +1740,7 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.",
+        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.\nOn success the step-up token that authorised the change is used up.",
         "operationId": "VerifyUpdateSmsMultiFactorAuthentication",
         "requestBody": {
           "content": {

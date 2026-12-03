@@ -308,4 +308,135 @@ describe('backend API route', () => {
     expect(upstreamSignal?.aborted).toBe(true)
     expect(response.body).not.toBeNull()
   })
+
+  describe('step-up token', () => {
+    const stepUpRequest = (cookie: string) =>
+      request('POST', { cookie, origin: 'https://frontend.example' }, '{}')
+
+    const setCookies = (appendSpy: { mock: { calls: unknown[][] } }) =>
+      appendSpy.mock.calls
+        .filter(([name]) => String(name).toLowerCase() === 'set-cookie')
+        .map(([, value]) => value)
+
+    it.each([
+      ['mfa', 'update'],
+      ['mfa', 'sms', 'update'],
+    ])('sends the step_up_token cookie to /%s/%s as a header', async (...path) => {
+      await POST(stepUpRequest('access_token=a; step_up_token=t0k3n') as never, context(...path))
+
+      const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers)
+      expect(headers.get('x-step-up-token')).toBe('t0k3n')
+      expect(headers.get('cookie')).toBe('access_token=a')
+    })
+
+    it('clears the step_up_token cookie once /mfa/update succeeds', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'update'))
+
+      expect(setCookies(appendSpy)).toContain(
+        'step_up_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict',
+      )
+    })
+
+    it('keeps the step_up_token cookie after /mfa/sms/update succeeds, so the number can be corrected', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'sms', 'update'))
+
+      expect(setCookies(appendSpy).join()).not.toContain('step_up_token')
+    })
+
+    it('clears the step_up_token cookie when /mfa/sms/update answers 403', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+      vi.mocked(fetch).mockResolvedValueOnce(new Response('{}', { status: 403 }))
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'sms', 'update'))
+
+      expect(setCookies(appendSpy)).toContain(
+        'step_up_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict',
+      )
+    })
+
+    it('clears the step_up_token cookie, without sending it, once /mfa/sms/verify succeeds', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'sms', 'verify'))
+
+      const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers)
+      expect(headers.has('x-step-up-token')).toBe(false)
+      expect(setCookies(appendSpy)).toContain(
+        'step_up_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict',
+      )
+    })
+
+    it('keeps the step_up_token cookie when /mfa/sms/verify fails', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+      vi.mocked(fetch).mockResolvedValueOnce(new Response('{}', { status: 400 }))
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'sms', 'verify'))
+
+      expect(setCookies(appendSpy).join()).not.toContain('step_up_token')
+    })
+
+    it.each([400, 429, 500])(
+      'keeps the step_up_token cookie when the backend answers %s, as the token may be unused',
+      async (status) => {
+        const appendSpy = vi.spyOn(Headers.prototype, 'append')
+        vi.mocked(fetch).mockResolvedValueOnce(new Response('{}', { status }))
+
+        await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'sms', 'update'))
+
+        expect(setCookies(appendSpy).join()).not.toContain('step_up_token')
+      },
+    )
+
+    it('clears the step_up_token cookie when the backend rejects it with 403', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+      vi.mocked(fetch).mockResolvedValueOnce(new Response('{}', { status: 403 }))
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'update'))
+
+      expect(setCookies(appendSpy)).toContain(
+        'step_up_token=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict',
+      )
+    })
+
+    it('keeps the step_up_token cookie when the backend cannot be reached', async () => {
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError('fetch failed'))
+
+      const response = await POST(
+        stepUpRequest('step_up_token=t0k3n') as never,
+        context('mfa', 'update'),
+      )
+
+      expect(response.status).toBe(502)
+      expect(response.headers.get('set-cookie')).toBeNull()
+    })
+
+    it('never sends the step-up token to other endpoints', async () => {
+      const appendSpy = vi.spyOn(Headers.prototype, 'append')
+
+      await POST(stepUpRequest('step_up_token=t0k3n') as never, context('mfa', 'verify'))
+
+      const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers)
+      expect(headers.has('x-step-up-token')).toBe(false)
+      expect(headers.has('cookie')).toBe(false)
+      expect(setCookies(appendSpy).join()).not.toContain('step_up_token')
+    })
+
+    it('ignores a step-up token header sent by the browser', async () => {
+      await POST(
+        request(
+          'POST',
+          { origin: 'https://frontend.example', 'x-step-up-token': 'forged' },
+          '{}',
+        ) as never,
+        context('mfa', 'update'),
+      )
+
+      const headers = new Headers(vi.mocked(fetch).mock.calls[0][1]?.headers)
+      expect(headers.has('x-step-up-token')).toBe(false)
+    })
+  })
 })

@@ -1,5 +1,7 @@
 import { getServerEnv } from '@/env/server'
 import { devRoleCookieName } from '@/lib/auth/cookies'
+import { stepUpTokenCookieName, stepUpTokenHeader } from '@/lib/auth/step-up/constants'
+import { isStepUpTokenSpent } from '@/lib/auth/step-up/reauthenticationRequired'
 
 import type { NextRequest } from 'next/server'
 
@@ -48,6 +50,11 @@ const responseHeaderAllowlist = [
 ] as const
 
 const allowedCookies = new Set(['access_token', 'refresh_token', 'csrf_token'])
+const stepUpTokenPaths = new Set(['mfa/update', 'mfa/sms/update'])
+// The backend keeps the token through a phone number change, so the user can correct the
+// number, and uses it up once the new number is verified.
+const stepUpTokenKeptOnSuccessPath = 'mfa/sms/update'
+const stepUpTokenUsedUpOnSuccessPath = 'mfa/sms/verify'
 const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const privateNoStore = 'private, no-store'
 
@@ -78,6 +85,12 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     env.AUTHENTICATION_MODE === 'DEV',
   )
   if (cookie) requestHeaders.set('cookie', cookie)
+
+  const joinedPath = path.join('/')
+  const stepUpToken = stepUpTokenPaths.has(joinedPath)
+    ? getRequestCookie({ cookieHeader: request.headers.get('cookie'), name: stepUpTokenCookieName })
+    : undefined
+  if (stepUpToken) requestHeaders.set(stepUpTokenHeader, stepUpToken)
 
   const timeoutSignal = AbortSignal.timeout(env.BACKEND_API_TIMEOUT_MS)
   const init: RequestInit = {
@@ -120,11 +133,35 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     if (cookie) responseHeaders.append('set-cookie', cookie)
   }
 
+  if (shouldClearStepUpToken({ path: joinedPath, stepUpToken, status: backendResponse.status })) {
+    responseHeaders.append(
+      'set-cookie',
+      `${stepUpTokenCookieName}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`,
+    )
+  }
+
   return new Response(backendResponse.body, {
     headers: responseHeaders,
     status: backendResponse.status,
     statusText: backendResponse.statusText,
   })
+}
+
+// The token is single use, so drop it once the backend has used it up. Keep it after, say, a
+// 400 for a mistyped phone number, which the backend checks before using the token.
+const shouldClearStepUpToken = ({
+  path,
+  stepUpToken,
+  status,
+}: {
+  path: string
+  stepUpToken: string | undefined
+  status: number
+}): boolean => {
+  if (path === stepUpTokenUsedUpOnSuccessPath) return status >= 200 && status < 300
+  if (!stepUpToken) return false
+  if (path === stepUpTokenKeptOnSuccessPath) return status === 403
+  return isStepUpTokenSpent({ status })
 }
 
 function buildTargetUrl(baseUrl: string, path: string[], search: string): URL {
@@ -178,6 +215,22 @@ function filterRequestCookies(cookieHeader: string | null, devAuth: boolean): st
       isAllowedRequestCookie(cookie.slice(0, cookie.indexOf('=')).trim(), devAuth),
     )
     .join('; ')
+}
+
+const getRequestCookie = ({
+  cookieHeader,
+  name,
+}: {
+  cookieHeader: string | null
+  name: string
+}): string | undefined => {
+  for (const cookie of cookieHeader?.split(';') ?? []) {
+    const separator = cookie.indexOf('=')
+    if (separator !== -1 && cookie.slice(0, separator).trim() === name) {
+      return cookie.slice(separator + 1).trim() || undefined
+    }
+  }
+  return undefined
 }
 
 // The dev role cookie is only sent on to the backend, never set by it.

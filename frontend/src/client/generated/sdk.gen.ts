@@ -175,6 +175,8 @@ export const updateCurrentOrganisation = <ThrowOnError extends boolean = false>(
 
 /**
  * Initiates the process of updating the authenticated user's multi-factor authentication settings.
+ * The user must have just re-authenticated: send the step-up token from
+ * `POST /reauthenticate/verify` in the `X-Step-Up-Token` header.
  */
 export const initiateUpdateMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options?: Options<InitiateUpdateMultiFactorAuthenticationData, ThrowOnError>): RequestResult<InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateMultiFactorAuthenticationErrors, ThrowOnError> => (options?.client ?? client).post<InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateMultiFactorAuthenticationErrors, ThrowOnError>({ url: '/mfa/update', ...options });
 
@@ -193,6 +195,12 @@ export const verifyMultiFactorAuthenticationUpdate = <ThrowOnError extends boole
 
 /**
  * Initiates an update of the phone number used for SMS multi-factor authentication.
+ * The user must have just re-authenticated: send the step-up token from
+ * `POST /reauthenticate/verify` in the `X-Step-Up-Token` header.
+ *
+ * The new number only replaces the old one once it is verified through
+ * `POST /mfa/sms/verify`, so the step-up token stays usable until then: the user can
+ * correct a mistyped number without re-authenticating.
  */
 export const initiateUpdateSmsMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options: Options<InitiateUpdateSmsMultiFactorAuthenticationData, ThrowOnError>): RequestResult<InitiateUpdateSmsMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<InitiateUpdateSmsMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError>({
     url: '/mfa/sms/update',
@@ -210,6 +218,7 @@ export const resendUpdateSmsMultiFactorAuthenticationCode = <ThrowOnError extend
 
 /**
  * Verifies an update of the phone number used for SMS multi-factor authentication.
+ * On success the step-up token that authorised the change is used up.
  */
 export const verifyUpdateSmsMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options: Options<VerifyUpdateSmsMultiFactorAuthenticationData, ThrowOnError>): RequestResult<VerifyUpdateSmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<VerifyUpdateSmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError>({
     url: '/mfa/sms/verify',

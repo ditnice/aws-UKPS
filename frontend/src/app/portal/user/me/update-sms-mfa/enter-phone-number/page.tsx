@@ -12,11 +12,14 @@ import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { isReauthenticationRequired } from '@/lib/auth/step-up/reauthenticationRequired'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { buildConfirmIdentityHref } from '../../confirm-identity/navigation'
 import { buildMyDetailsHref } from '../../navigation'
 import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
+import { buildUpdateUserSmsMfaLink } from '../navigate'
 
 const phoneSchema = z.object({
   phoneNumber: z
@@ -49,6 +52,11 @@ export default function EnterPhoneNumber() {
         if (!result.error) {
           changeSmsMfaStorage.set({ phoneNumber })
           router.push('/portal/user/me/update-sms-mfa/check-your-phone')
+          return
+        }
+
+        if (isReauthenticationRequired({ status: result.response?.status, error: result.error })) {
+          router.push(buildConfirmIdentityHref({ returnTo: buildUpdateUserSmsMfaLink() }))
           return
         }
 

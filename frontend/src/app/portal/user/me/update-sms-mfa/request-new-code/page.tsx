@@ -13,9 +13,12 @@ import { Button } from '@/components/Button/Button'
 import { Details } from '@/components/Details/Details'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { isReauthenticationRequired } from '@/lib/auth/step-up/reauthenticationRequired'
 import { errorMessages } from '@/lib/form/errorMessages'
 
+import { buildConfirmIdentityHref } from '../../confirm-identity/navigation'
 import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
+import { buildRequestNewSmsMfaCodeLink } from '../navigate'
 
 export default function RequestNewCode() {
   const router = useRouter()
@@ -47,6 +50,15 @@ export default function RequestNewCode() {
         : await resendUpdateSmsMultiFactorAuthenticationCode({ credentials: 'include' })
 
       if (result.error) {
+        // The step-up token has expired since the first number was entered.
+        if (
+          isNumberChanged &&
+          isReauthenticationRequired({ status: result.response?.status, error: result.error })
+        ) {
+          router.push(buildConfirmIdentityHref({ returnTo: buildRequestNewSmsMfaCodeLink() }))
+          return
+        }
+
         if (isNumberChanged && result.response?.status === 400) {
           setError(errorMessages.phoneFormat)
           return

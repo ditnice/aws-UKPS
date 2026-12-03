@@ -2587,6 +2587,9 @@ export type UpdateCurrentOrganisationResponses = {
 
 export type InitiateUpdateMultiFactorAuthenticationData = {
     body?: never;
+    headers?: {
+        'X-Step-Up-Token'?: string;
+    };
     path?: never;
     query?: never;
     url: '/mfa/update';
@@ -2598,6 +2601,10 @@ export type InitiateUpdateMultiFactorAuthenticationErrors = {
      */
     401: AuthenticationProblemDetails;
     /**
+     * The step-up token is missing, wrong, expired or already used.
+     */
+    403: ProblemDetails;
+    /**
      * Conflict
      */
     409: AuthenticationProblemDetails;
@@ -2607,7 +2614,7 @@ export type InitiateUpdateMultiFactorAuthenticationError = InitiateUpdateMultiFa
 
 export type InitiateUpdateMultiFactorAuthenticationResponses = {
     /**
-     * OK
+     * The details required to configure the authenticator app.
      */
     200: MultiFactorAuthenticationUpdateDto;
 };
@@ -2654,6 +2661,9 @@ export type VerifyMultiFactorAuthenticationUpdateResponses = {
 
 export type InitiateUpdateSmsMultiFactorAuthenticationData = {
     body: UpdateSmsMultiFactorAuthenticationCommand;
+    headers?: {
+        'X-Step-Up-Token'?: string;
+    };
     path?: never;
     query?: never;
     url: '/mfa/sms/update';
@@ -2661,7 +2671,7 @@ export type InitiateUpdateSmsMultiFactorAuthenticationData = {
 
 export type InitiateUpdateSmsMultiFactorAuthenticationErrors = {
     /**
-     * Bad Request
+     * The phone number is invalid, or Cognito refused it.
      */
     400: ProblemDetails;
     /**
@@ -2669,11 +2679,15 @@ export type InitiateUpdateSmsMultiFactorAuthenticationErrors = {
      */
     401: AuthenticationProblemDetails;
     /**
+     * The step-up token is missing, wrong, expired or already used.
+     */
+    403: ProblemDetails;
+    /**
      * Conflict
      */
     409: AuthenticationProblemDetails;
     /**
-     * Too Many Requests
+     * Too many requests were made.
      */
     429: ProblemDetails;
 };
@@ -2682,7 +2696,7 @@ export type InitiateUpdateSmsMultiFactorAuthenticationError = InitiateUpdateSmsM
 
 export type InitiateUpdateSmsMultiFactorAuthenticationResponses = {
     /**
-     * OK
+     * A verification code was sent to the new phone number.
      */
     200: unknown;
 };

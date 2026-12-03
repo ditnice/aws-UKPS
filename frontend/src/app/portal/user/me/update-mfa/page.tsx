@@ -4,10 +4,12 @@ import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
+import { requireStepUp } from '../confirm-identity/requireStepUp'
 import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
 import { getOtpCookieData } from './mfaHelpers'
+import { buildUpdateUserMfaLink } from './navigate'
 import { generateOtp } from './serverActions'
 import SetupMfaFormWrapper from './SetupMfaFormWrapper'
 
@@ -51,6 +53,9 @@ const Page = async ({ searchParams }: PageProps) => {
       </PageWrapper>
     )
   }
+
+  // Skipped after a failure so its message is shown.
+  if (!error) await requireStepUp(buildUpdateUserMfaLink())
 
   return (
     <PageWrapper>
