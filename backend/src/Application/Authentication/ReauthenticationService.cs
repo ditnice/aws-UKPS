@@ -57,18 +57,13 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         // Always the signed-in user: the username is never taken from the request.
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
+        // Cognito's challenge, not AdminGetUser's UserMFASettingList, decides whether the user
+        // has an MFA method. A TOTP device enrolled through the sign-in MFA_SETUP challenge never
+        // appears in UserMFASettingList, yet Cognito still challenges for it. The pool requires
+        // MFA, so a user with no method gets MFA_SETUP (refused below) rather than being signed in.
         InitiatedAuthenticationResult result;
         try
         {
-            // Check for an MFA method first: without one, Cognito would sign the user in
-            // outright, creating a session that then has to be revoked.
-            if (await _identityService.GetUserMfaDetails(username, cancellationToken) is null)
-            {
-                return StartReauthenticationResult.Err(
-                    new StartReauthenticationError.MultiFactorAuthenticationNotConfigured()
-                );
-            }
-
             result = await _identityService.InitiateAuthentication(
                 username,
                 command.Password,
@@ -153,14 +148,14 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         );
     }
 
-    public async Task<bool> TryConsumeStepUpToken(
+    public async Task<ConsumedStepUpToken?> TryConsumeStepUpToken(
         string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
         if (string.IsNullOrWhiteSpace(stepUpToken))
         {
-            return false;
+            return null;
         }
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
@@ -170,9 +165,12 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             .Users.AsNoTracking()
             .SingleAsync(x => x.CognitoUsername == username, cancellationToken);
 
-        if (user.StepUpTokenHash is not { } storedHash)
+        if (
+            user.StepUpTokenHash is not { } storedHash
+            || user.StepUpTokenExpiresAt is not { } storedExpiresAt
+        )
         {
-            return false;
+            return null;
         }
 
         bool isValid = user.IsStepUpTokenValid(Hash(stepUpToken), _dateTimeProvider.GetUtcNow());
@@ -193,10 +191,38 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         if (cleared == 0)
         {
             LogStepUpTokenConsumptionConflict();
-            return false;
+            return null;
         }
 
-        return isValid;
+        return isValid
+            ? new ConsumedStepUpToken(user.Id, storedHash, storedExpiresAt, user.TokensValidAfter)
+            : null;
+    }
+
+    public async Task RestoreStepUpToken(ConsumedStepUpToken consumed)
+    {
+        ArgumentNullException.ThrowIfNull(consumed);
+
+        // Only into an empty slot, so a token issued since (the user re-authenticated) stands.
+        // And only if the user's sessions have not been revoked since (RevokeIssuedTokens moves
+        // TokensValidAfter and clears the token), so a revocation is never undone.
+        int restored = await _appDbContext
+            .Users.Where(x =>
+                x.Id == consumed.UserId
+                && x.StepUpTokenHash == null
+                && x.TokensValidAfter == consumed.TokensValidAfter
+            )
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.StepUpTokenHash, consumed.TokenHash)
+                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)consumed.ExpiresAt),
+                CancellationToken.None
+            );
+
+        if (restored == 0)
+        {
+            LogStepUpTokenRestoreSkipped();
+        }
     }
 
     private async Task<StepUpTokenDto> IssueStepUpToken(
@@ -234,8 +260,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         };
     }
 
-    // Backstop for MFA being removed between the check in Start and the sign-in: Cognito signed
-    // the user in without a challenge, so the second factor was never proven. Fail closed, and
+    // Backstop in case Cognito ever signs the user in without an MFA challenge (for example if
+    // the pool stopped requiring MFA): the second factor was never proven. Fail closed, and
     // end the session Cognito just created even if the request has been cancelled.
     private async Task<StartReauthenticationResult> FailClosedOnUnchallengedSignIn(
         AuthenticationCredentialsDto credentials
@@ -281,6 +307,12 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         Message = "Refused a step-up token because another request consumed or replaced it first."
     )]
     private partial void LogStepUpTokenConsumptionConflict();
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Did not restore a step-up token because another was issued or the user's sessions were revoked first."
+    )]
+    private partial void LogStepUpTokenRestoreSkipped();
 
     // An error, not a warning: if the revocation that follows also fails (it only logs), a
     // session the user never asked for stays live until its refresh token expires.

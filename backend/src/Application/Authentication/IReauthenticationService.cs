@@ -44,6 +44,23 @@ public interface IReauthenticationService
     /// loading the user for the protected change, or a tracked copy loaded earlier will fail
     /// its own save with a concurrency conflict.
     /// </remarks>
-    /// <returns><see langword="true"/> if the token matched and had not expired.</returns>
-    Task<bool> TryConsumeStepUpToken(string? stepUpToken, CancellationToken cancellationToken);
+    /// <returns>
+    /// Proof of consumption if the token matched and had not expired; otherwise
+    /// <see langword="null"/>.
+    /// </returns>
+    Task<ConsumedStepUpToken?> TryConsumeStepUpToken(
+        string? stepUpToken,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Puts back a step-up token this request consumed, for when the protected action failed
+    /// without making its change (for example, Cognito refused the request). The token keeps
+    /// its original expiry. Nothing is restored if another token has been issued since.
+    /// </summary>
+    /// <remarks>
+    /// This always runs to completion, even if the request has been cancelled: otherwise a
+    /// failed action would still cost the user their token.
+    /// </remarks>
+    Task RestoreStepUpToken(ConsumedStepUpToken consumed);
 }

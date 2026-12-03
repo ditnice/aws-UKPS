@@ -138,10 +138,13 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<StartReauthenticationError.TooManyRequests>();
     }
 
+    // Regression: a TOTP device enrolled through the sign-in MFA_SETUP challenge leaves
+    // AdminGetUser's UserMFASettingList empty, but Cognito still challenges for the code.
     [Fact]
-    public async Task Start_WhenNoMfaMethod_ShouldReturnMfaNotConfiguredWithoutSigningIn()
+    public async Task Start_WhenMfaSettingListEmptyButCognitoChallengesTotp_ShouldReturnChallenge()
     {
         Cognito.SetSoftwareTokenMfa(Cognito.TestUser.Username, enabled: false);
+        ReturnChallengeOnInitiateAuth(ChallengeNameType.SOFTWARE_TOKEN_MFA, "session-1");
 
         StartReauthenticationResult result = await _harness.Service.Start(
             new StartReauthenticationCommand { Password = TestUserPassword },
@@ -149,14 +152,8 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         );
 
         result
-            .ShouldBeError()
-            .ShouldBeOfType<StartReauthenticationError.MultiFactorAuthenticationNotConfigured>();
-        await Cognito
-            .Mock.DidNotReceive()
-            .AdminInitiateAuthAsync(
-                Arg.Any<AdminInitiateAuthRequest>(),
-                Arg.Any<CancellationToken>()
-            );
+            .ShouldBeSuccess()
+            .ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationRequired);
     }
 
     [Fact]
@@ -277,8 +274,8 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
 
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeTrue();
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
         (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
     }
 
@@ -287,8 +284,8 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
 
-        (await _harness.Service.TryConsumeStepUpToken("not-the-token", Ct)).ShouldBeFalse();
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken("not-the-token", Ct)).ShouldBeNull();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -297,7 +294,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
         _harness.UpdateCurrentTime(_testTime.AddMinutes(5));
 
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
     [Theory]
@@ -305,7 +302,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     [InlineData("")]
     public async Task TryConsumeStepUpToken_WhenMissing_ShouldFail(string? token)
     {
-        (await _harness.Service.TryConsumeStepUpToken(token, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(token, Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -315,7 +312,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
         _harness.UpdateCurrentUser(x => x with { CognitoUsername = otherUser.CognitoUsername });
 
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -324,9 +321,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         StepUpTokenDto first = (await CompleteWithValidCode()).ShouldBeSuccess();
         StepUpTokenDto second = (await CompleteWithValidCode()).ShouldBeSuccess();
 
-        (await _harness.Service.TryConsumeStepUpToken(first.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(first.StepUpToken, Ct)).ShouldBeNull();
         // The failed attempt burns the live token too.
-        (await _harness.Service.TryConsumeStepUpToken(second.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(second.StepUpToken, Ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -337,7 +334,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         user.RevokeIssuedTokens(_testTime);
         await Context.SaveChangesAsync(Ct);
 
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
     [Theory]
@@ -412,7 +409,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             )
         ).ShouldBeSuccess();
 
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeTrue();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
     }
 
     [Fact]
@@ -422,7 +419,51 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         IReauthenticationService service = _harness.Service;
         await TrackStaleCopyOfUser();
 
-        (await service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeTrue();
+        (await service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+        (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RestoreStepUpToken_ShouldLetTheTokenBeUsedAgainWithItsOriginalExpiry()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        ConsumedStepUpToken consumed = (
+            await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)
+        ).ShouldNotBeNull();
+
+        await _harness.Service.RestoreStepUpToken(consumed);
+
+        (await ReloadUser()).StepUpTokenExpiresAt.ShouldBe(dto.ExpiresAt.UtcDateTime);
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task RestoreStepUpToken_WhenAnotherTokenIssuedSince_ShouldKeepTheNewerToken()
+    {
+        StepUpTokenDto first = (await CompleteWithValidCode()).ShouldBeSuccess();
+        ConsumedStepUpToken consumed = (
+            await _harness.Service.TryConsumeStepUpToken(first.StepUpToken, Ct)
+        ).ShouldNotBeNull();
+        StepUpTokenDto second = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        await _harness.Service.RestoreStepUpToken(consumed);
+
+        (await _harness.Service.TryConsumeStepUpToken(second.StepUpToken, Ct)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task RestoreStepUpToken_WhenSessionsRevokedSince_ShouldNotRestore()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        ConsumedStepUpToken consumed = (
+            await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)
+        ).ShouldNotBeNull();
+        User user = await ReloadUser(tracked: true);
+        user.RevokeIssuedTokens(_testTime);
+        await Context.SaveChangesAsync(Ct);
+
+        await _harness.Service.RestoreStepUpToken(consumed);
+
         (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
     }
 
