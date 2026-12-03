@@ -65,12 +65,12 @@ internal sealed partial class User
         && UserOrgMemberships.Count > 0
         && UserOrgMemberships.All(m => m.Status != UserOrgMembershipStatus.AwaitingSetup);
 
-    // Navigation
-    public ICollection<UserOrgMembership>? UserOrgMemberships { get; private set; }
-    public ICollection<UserAudit> UserAudits { get; private set; } = [];
-
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
     public uint Version { get; private set; }
+
+    // Navigation
+    public ICollection<UserOrgMembership>? UserOrgMemberships { get; private init; }
+    public ICollection<UserAudit> UserAudits { get; private init; } = [];
 
     private readonly List<IUserDomainEvent> _events = new List<IUserDomainEvent>();
     private string _fullName = null!;
