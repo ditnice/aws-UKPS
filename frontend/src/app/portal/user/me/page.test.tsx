@@ -100,7 +100,7 @@ describe('Me (direct invocation)', () => {
           },
           changeMfa: {
             primary: buildUpdateUserMfaLink(),
-            secondary: '#update-backup-authentication-method',
+            secondary: '/portal/user/me/update-sms-mfa/enter-phone-number',
           },
         },
       },
