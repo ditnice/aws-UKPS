@@ -5,7 +5,6 @@ Follows one organisation from registering, through review and signing its user a
 Each stage is marked:
 
 - **Built**: the rows are what the code writes today.
-- **Changing**: built, but being reworked to write the rows shown here.
 - **Proposed**: the intended design, agreed but not yet built.
 
 Audit rows are almost all proposed, even in built stages, because only user removal writes one today. [Auditing](auditing.md) covers the conventions and lists every event in one place.
@@ -128,7 +127,7 @@ Each table shows one row per database row written, with every column.
 
 Enum columns store integers, but the tables show the member name in snake_case (for example `status` `requested_access` = 0). Audit values are text, so audit rows show them exactly as stored (see [Auditing](auditing.md#column-conventions)).
 
-`organisation_registration_requests`, `terms_acceptances.registration_request_id`, `terms_acceptances.signed_name`, `organisation_audits.registration_request_id`, `organisation_audits.terms_acceptance_id` and `user_audits.organisation_id` are proposed columns.
+`organisation_audits.registration_request_id`, `organisation_audits.terms_acceptance_id` and `user_audits.organisation_id` are proposed columns.
 
 Email sends are listed under each stage. Only Cognito and the application log record them today: `email_audits` exists, but nothing writes to it.
 
@@ -140,9 +139,9 @@ Email sends are listed under each stage. Only Cognito and the application log re
 
 ## Stage 1: Organisation registers
 
-**Changing.** `POST /organisations/registrations`, `OrganisationRegistrationService.RegisterOrganisation`. Today the endpoint writes the champion and signatory details to a pending `terms_acceptances` row, and doesn't ask for the champion's name or phone. It is being changed to write the rows below.
+**Built**, audit proposed. `POST /organisations/registrations`, `OrganisationRegistrationService.RegisterOrganisation`.
 
-Jo, without signing in, works through the registration journey and selects **Agree and send** on check your answers (4 January, 10:15). The "Your details" page asks for Jo's full name, email address and phone number. The organisation is created awaiting review, with a registration request holding Jo's and Jane's details.
+Jo, without signing in, works through the registration journey and selects **Agree and send** on check your answers (4 January, 10:15). The your details page asks for Jo's full name, email address and phone number. The organisation is created awaiting review, with a registration request holding Jo's and Jane's details.
 
 The request is refused with a 409 if any organisation with the same name (ignoring case and surrounding spaces) exists, unless it is rejected (see [stage 3](#stage-3-rejected-organisation-requests-access-again)).
 
@@ -204,7 +203,7 @@ The reason lives on the request, which the audit row links to through `registrat
 
 ## Stage 3: Rejected organisation requests access again
 
-**Changing**, audit proposed. Same endpoint as stage 1. The reopening is built; the request row replaces today's new pending agreement.
+**Built**, audit proposed. Same endpoint as stage 1.
 
 Jo registers again under the same name (11 January, 09:30), this time typed as `Acme Pharma Ltd`, with a corrected address. Because the existing organisation is rejected, the same row is reopened rather than a new one created:
 

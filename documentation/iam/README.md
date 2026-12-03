@@ -1,6 +1,6 @@
 # Organisation and user onboarding
 
-How organisations register and get approved, how their users join, and what each step audits. Each stage is marked **Built**, **Changing** (built, being reworked to match) or **Proposed** (the agreed design, not yet built).
+How organisations register and get approved, how their users join, and what each step audits. Each stage is marked **Built** or **Proposed** (the agreed design, not yet built).
 
 | Document | Covers |
 | --- | --- |
