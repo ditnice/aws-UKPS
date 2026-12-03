@@ -539,6 +539,24 @@ internal sealed class MockAmazonCognitoIdentityProvider
         _users.Add(mockUser);
     }
 
+    /// <summary>
+    /// Turns authenticator-app MFA on or off for <paramref name="username"/>, as
+    /// <c>AdminGetUser</c> reports it.
+    /// </summary>
+    internal void SetSoftwareTokenMfa(string username, bool enabled)
+    {
+        _users = _users
+            .Select(x =>
+                string.Equals(x.Username, username, StringComparison.Ordinal)
+                    ? x with
+                    {
+                        MfaSetup = enabled,
+                    }
+                    : x
+            )
+            .ToList();
+    }
+
     internal MockUser? GetUser(CognitoUsername targetUser)
     {
         return _users.FirstOrDefault(x =>

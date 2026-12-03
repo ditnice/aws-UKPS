@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Security.Cryptography;
+using System.Text;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Persistence.Enums;
 
@@ -55,6 +57,18 @@ internal sealed partial class User
     /// <c>iat</c> claim.
     /// </summary>
     public DateTime? TokensValidAfter { get; private set; }
+
+    /// <summary>
+    /// SHA-256 hash (lower-case hex) of the single-use step-up token issued after the user
+    /// last re-authenticated with their password and current MFA method. Only one token is live
+    /// at a time; it is cleared when consumed, when it fails to match, or when sessions are revoked.
+    /// </summary>
+    public string? StepUpTokenHash { get; private set; }
+
+    /// <summary>
+    /// When the step-up token identified by <see cref="StepUpTokenHash"/> stops being accepted.
+    /// </summary>
+    public DateTime? StepUpTokenExpiresAt { get; private set; }
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =
@@ -219,7 +233,33 @@ internal sealed partial class User
             dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
             DateTimeKind.Utc
         );
+        ClearStepUpToken();
         UpdatedAt = dateTime;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="tokenHash"/> matches the live step-up token. This does not consume
+    /// the token: issuing and consuming are done with single-row updates in
+    /// <c>ReauthenticationService</c>, so that they never conflict with other changes to the user.
+    /// </summary>
+    /// <param name="tokenHash">The SHA-256 hash of the presented token.</param>
+    /// <param name="now">The current UTC time.</param>
+    /// <returns>
+    /// <see langword="true"/> if the hash matched the live token and it had not expired.
+    /// </returns>
+    internal bool IsStepUpTokenValid(string tokenHash, DateTime now) =>
+        StepUpTokenHash is { } storedHash
+        && StepUpTokenExpiresAt is { } expiresAt
+        && now < expiresAt
+        && CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(storedHash),
+            Encoding.UTF8.GetBytes(tokenHash ?? string.Empty)
+        );
+
+    private void ClearStepUpToken()
+    {
+        StepUpTokenHash = null;
+        StepUpTokenExpiresAt = null;
     }
 
     /// <summary>

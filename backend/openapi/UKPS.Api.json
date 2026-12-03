@@ -2971,6 +2971,288 @@
         }
       }
     },
+    "/reauthenticate": {
+      "post": {
+        "tags": [
+          "Reauthentication"
+        ],
+        "summary": "Checks the signed-in user's password and starts a challenge against their current MFA\nmethod. For SMS users, this sends the code.",
+        "operationId": "StartReauthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReauthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReauthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReauthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password was correct. The body names the MFA challenge and the session to answer it with.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationChallengeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationChallengeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationChallengeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The password is incorrect.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The user has no MFA method, so cannot re-authenticate.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reauthenticate/verify": {
+      "post": {
+        "tags": [
+          "Reauthentication"
+        ],
+        "summary": "Answers the MFA challenge started by Task&lt;ActionResult&gt; ReauthenticationController.StartReauthentication(StartReauthenticationCommand command, CancellationToken cancellationToken).",
+        "operationId": "CompleteReauthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReauthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReauthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReauthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The code was right. The body holds the step-up token.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpTokenDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpTokenDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpTokenDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The code is wrong, or the session has expired or run out of attempts. After repeated\nfailures, start again from the password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/records/organisations/{organisationId}": {
       "get": {
         "tags": [
@@ -6885,6 +7167,24 @@
         },
         "description": "The company codes already used on an organisation's records, offered as suggestions while a\nuser types a company code."
       },
+      "CompleteReauthenticationCommand": {
+        "required": [
+          "authenticationSession",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the authentication session returned by the start of re-authentication."
+          },
+          "code": {
+            "type": "string",
+            "description": "Gets the code from the user's current authenticator app or text message."
+          }
+        },
+        "description": "Completes re-authentication by answering the MFA challenge returned when it was started."
+      },
       "ConditionKind": {
         "enum": [
           "AnswerIn",
@@ -7719,6 +8019,24 @@
           }
         },
         "description": "A record waiting for QA review, as shown in a row of the QA worklist."
+      },
+      "ReauthenticationChallengeDto": {
+        "required": [
+          "challengeType",
+          "authenticationSession"
+        ],
+        "type": "object",
+        "properties": {
+          "challengeType": {
+            "description": "Gets which MFA method the code must come from: the authenticator app or a text message.",
+            "$ref": "#/components/schemas/UkpsChallengeType"
+          },
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the session to send back with the code."
+          }
+        },
+        "description": "The MFA challenge the user must answer to finish re-authenticating."
       },
       "RecordAction": {
         "enum": [
@@ -8974,6 +9292,38 @@
         "type": "string",
         "description": "Specifies the direction in which query results are sorted."
       },
+      "StartReauthenticationCommand": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "Gets the signed-in user's current password."
+          }
+        },
+        "description": "Starts re-authentication of the signed-in user before a sensitive change."
+      },
+      "StepUpTokenDto": {
+        "required": [
+          "stepUpToken",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "stepUpToken": {
+            "type": "string",
+            "description": "Gets the step-up token."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Gets when the token stops being accepted.",
+            "format": "date-time"
+          }
+        },
+        "description": "A short-lived, single-use token proving the user has just re-authenticated.\nSend it in the `X-Step-Up-Token` header of the protected request."
+      },
       "SubmissionConflictProblemDetails": {
         "required": [
           "code"
@@ -9573,6 +9923,9 @@
     },
     {
       "name": "QaWorklist"
+    },
+    {
+      "name": "Reauthentication"
     },
     {
       "name": "Record"

@@ -1,0 +1,149 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.Authentication.Dtos;
+
+namespace UKPS.Api.WebApi.Controllers;
+
+/// <summary>
+/// Lets the signed-in user prove both factors again (password, then a code from their current
+/// MFA method) before a sensitive change. Success returns a short-lived, single-use step-up token
+/// to send in the <c>X-Step-Up-Token</c> header of the protected request.
+/// </summary>
+/// <remarks>
+/// All actions on this controller require the caller to be authenticated. Re-authenticating does
+/// not change the caller's session.
+/// </remarks>
+[ApiController]
+[Route("reauthenticate")]
+[Authorize]
+public class ReauthenticationController : ControllerBase
+{
+    /// <summary>
+    /// The request header in which protected endpoints expect the step-up token.
+    /// </summary>
+    public const string StepUpTokenHeader = "X-Step-Up-Token";
+
+    private readonly IReauthenticationService _reauthenticationService;
+
+    /// <summary>
+    /// Initialises a new instance of the <see cref="ReauthenticationController"/> class.
+    /// </summary>
+    /// <param name="reauthenticationService">The service that performs re-authentication.</param>
+    public ReauthenticationController(IReauthenticationService reauthenticationService)
+    {
+        _reauthenticationService = reauthenticationService;
+    }
+
+    /// <summary>
+    /// Checks the signed-in user's password and starts a challenge against their current MFA
+    /// method. For SMS users, this sends the code.
+    /// </summary>
+    /// <response code="200">
+    /// The password was correct. The body names the MFA challenge and the session to answer it with.
+    /// </response>
+    /// <response code="400">The password is incorrect.</response>
+    /// <response code="403">The user has no MFA method, so cannot re-authenticate.</response>
+    /// <response code="429">Too many requests were made.</response>
+    [HttpPost(Name = nameof(StartReauthentication))]
+    [ProducesResponseType<ReauthenticationChallengeDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult> StartReauthentication(
+        [FromBody] StartReauthenticationCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        StartReauthenticationResult result = await _reauthenticationService.Start(
+            command,
+            cancellationToken
+        );
+
+        return result.Match(
+            Ok,
+            err =>
+                err.Match(
+                    incorrectPassword: _ =>
+                        ValidationProblem(
+                            new ValidationProblemDetails(
+                                new Dictionary<string, string[]>(StringComparer.Ordinal)
+                                {
+                                    [nameof(command.Password)] = ["The password is incorrect"],
+                                }
+                            )
+                            {
+                                Title = "Incorrect password",
+                                Status = StatusCodes.Status400BadRequest,
+                            }
+                        ),
+                    multiFactorAuthenticationNotConfigured: _ =>
+                        Problem(
+                            title: "Multi-factor authentication not configured.",
+                            detail: "Re-authentication needs a multi-factor authentication method, and none is set up.",
+                            statusCode: StatusCodes.Status403Forbidden
+                        ),
+                    tooManyRequests: _ => TooManyRequests()
+                )
+        );
+    }
+
+    /// <summary>
+    /// Answers the MFA challenge started by <see cref="StartReauthentication"/>.
+    /// </summary>
+    /// <response code="200">The code was right. The body holds the step-up token.</response>
+    /// <response code="400">
+    /// The code is wrong, or the session has expired or run out of attempts. After repeated
+    /// failures, start again from the password.
+    /// </response>
+    /// <response code="429">Too many requests were made.</response>
+    [HttpPost("verify", Name = nameof(CompleteReauthentication))]
+    [ProducesResponseType<StepUpTokenDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult> CompleteReauthentication(
+        [FromBody] CompleteReauthenticationCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        CompleteReauthenticationResult result = await _reauthenticationService.Complete(
+            command,
+            cancellationToken
+        );
+
+        return result.Match(
+            Ok,
+            err =>
+                err.Match(
+                    invalidCode: _ =>
+                        ValidationProblem(
+                            new ValidationProblemDetails(
+                                new Dictionary<string, string[]>(StringComparer.Ordinal)
+                                {
+                                    [nameof(command.Code)] =
+                                    [
+                                        "The supplied authentication code is invalid or has expired",
+                                    ],
+                                }
+                            )
+                            {
+                                Title = "Invalid multi-factor authentication code.",
+                                Status = StatusCodes.Status400BadRequest,
+                            }
+                        ),
+                    tooManyRequests: _ => TooManyRequests()
+                )
+        );
+    }
+
+    private ObjectResult TooManyRequests() =>
+        Problem(
+            title: "Too many requests",
+            detail: "Too many re-authentication attempts have been made. Please try again later.",
+            statusCode: StatusCodes.Status429TooManyRequests
+        );
+}

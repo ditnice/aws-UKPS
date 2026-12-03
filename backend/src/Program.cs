@@ -52,6 +52,7 @@ builder
     .BindAppOptions<EmailOptions>()
     .BindAppOptions<HostingOptions>()
     .BindAppOptions<AccountRecoveryOptions>()
+    .BindAppOptions<ReauthenticationOptions>()
     .BindAppOptions<UserOnboardingOptions>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
