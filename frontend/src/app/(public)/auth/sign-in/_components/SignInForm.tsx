@@ -19,6 +19,12 @@ import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldEr
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
+import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
+import {
+  buildSignInMfaHref,
+  signInMfaPath,
+  signInSmsMfaPath,
+} from '../mfa/_components/signInMfaHref'
 
 const signInSchema = z.object({
   email: z
@@ -88,17 +94,18 @@ export function SignInForm({ returnTo }: SignInFormProps) {
           throw new Error('Expected authentication session to be set.')
         }
 
-        const params = new URLSearchParams({
+        // Kept in a cookie rather than the URL, so the email address and session are not exposed in
+        // the browser history or server logs.
+        await setSignInMfaChallengeAction({
           username: value.email,
           session: authenticationSession,
         })
-        if (returnTo) params.set('returnTo', returnTo)
 
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'
-            ? '/auth/sign-in/mfa/sms'
-            : '/auth/sign-in/mfa'
-        router.push(`${mfaPath}?${params.toString()}`)
+            ? signInSmsMfaPath
+            : signInMfaPath
+        router.push(buildSignInMfaHref(mfaPath, returnTo))
         return
       }
 

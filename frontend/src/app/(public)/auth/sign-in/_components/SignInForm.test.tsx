@@ -7,12 +7,18 @@ import { login } from '@/client/generated'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
+import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
+
 import { SignInForm } from './SignInForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/client/generated', () => ({
   login: vi.fn(),
+}))
+
+vi.mock('../mfa/_components/setSignInMfaChallengeAction', () => ({
+  setSignInMfaChallengeAction: vi.fn(),
 }))
 
 vi.mock('../../EmailVerificationRequiredAlert', () => ({
@@ -238,9 +244,11 @@ describe('SignInForm', () => {
         credentials: 'include',
       })
 
-      expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa?username=name%40example.com&session=test-authentication-session',
-      )
+      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
+        username: 'name@example.com',
+        session: 'test-authentication-session',
+      })
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa')
     })
   })
 
@@ -261,9 +269,11 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
-      expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa/sms?username=name%40example.com&session=test-authentication-session',
-      )
+      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
+        username: 'name@example.com',
+        session: 'test-authentication-session',
+      })
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/sms')
     })
   })
 
@@ -285,7 +295,7 @@ describe('SignInForm', () => {
 
     await waitFor(() => {
       expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa?username=name%40example.com&session=test-authentication-session&returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
+        '/auth/sign-in/mfa?returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
       )
     })
   })
