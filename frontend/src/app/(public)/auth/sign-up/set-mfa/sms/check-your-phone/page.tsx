@@ -15,9 +15,9 @@ import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { usePassword } from '../../../../_lib/PasswordContext'
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
 import { useSmsMfaSetupStore } from '../../../_lib/mfaSmsSetupStorage'
-import { useSignUpPassword } from '../../../_lib/SignUpPasswordContext'
 
 const codeSchema = z.object({
   securityCode: z
@@ -37,7 +37,7 @@ function normaliseSecurityCode(value: string) {
 }
 
 export default function CheckYourPhone() {
-  const { clearPassword } = useSignUpPassword()
+  const { clearPassword } = usePassword()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
 
