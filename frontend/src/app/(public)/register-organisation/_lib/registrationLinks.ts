@@ -8,7 +8,7 @@ export const registrationPaths = {
   headOfficeAddress: '/register-organisation/head-office-address',
   headOfficeContactDetails: '/register-organisation/head-office-contact-details',
   signingAuthority: '/register-organisation/signing-authority',
-  yourEmailAddress: '/register-organisation/your-email-address',
+  yourDetails: '/register-organisation/your-details',
   checkYourAnswers: '/register-organisation/check-your-answers',
   registrationSubmitted: '/register-organisation/registration-submitted',
 } as const

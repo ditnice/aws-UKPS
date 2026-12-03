@@ -47,6 +47,23 @@ erDiagram
             timestamptz updated_at
             integer updated_by FK "nullable"
         }
+        organisation_registration_requests:::identity {
+            integer id PK
+            timestamptz approved_at "nullable"
+            integer approved_by_user_id FK "nullable"
+            text champion_email
+            text champion_full_name
+            text champion_telephone
+            timestamptz created_at
+            integer organisation_id FK
+            timestamptz rejected_at "nullable"
+            integer rejected_by_user_id FK "nullable"
+            text rejection_reason "nullable"
+            integer resulting_champion_user_id FK "nullable"
+            text signatory_email
+            text signatory_job_title
+            text signatory_name
+        }
         organisations:::identity {
             integer id PK
             integer allowed_pharmaceutical_entity
@@ -64,14 +81,15 @@ erDiagram
             integer id PK
             timestamptz created_at
             text ip_address "nullable"
-            timestamptz link_expires_at "nullable"
+            timestamptz link_expires_at
             integer organisation_id FK
+            integer registration_request_id FK "nullable"
             integer relevant_pharmaceutical_entity
-            text requested_champion_email "nullable"
             text signatory_email
             text signatory_job_title "nullable"
             text signatory_name
             timestamptz signed_at "nullable"
+            text signed_name "nullable"
             integer status
         }
         user_audits:::identity {
@@ -565,6 +583,9 @@ erDiagram
 
     %% Relationships: principal ||--o{ dependent : "fk column(s)"
     app_user |o..o{ organisation_audits : "updated_by"
+    app_user |o..o{ organisation_registration_requests : "approved_by_user_id"
+    app_user |o..o{ organisation_registration_requests : "rejected_by_user_id"
+    app_user |o..o{ organisation_registration_requests : "resulting_champion_user_id"
     app_user |o..o{ qa_reviews : "reviewed_by"
     app_user |o..o{ record_events : "performed_by"
     app_user ||..o{ record_field_audit : "changed_by"
@@ -591,7 +612,9 @@ erDiagram
     irp_route |o..o{ medicines_intl_recognitions : "irp_route_id"
     medicines_indication_details ||--o{ medicines_indication_detail_therapeutic_areas : "medicines_indication_detail_id"
     mhra_procedure_type |o..o{ record_mhra_procedures : "mhra_procedure_type_id"
+    organisation_registration_requests |o..o{ terms_acceptances : "registration_request_id"
     organisations ||..o{ organisation_audits : "organisation_id"
+    organisations ||..o{ organisation_registration_requests : "organisation_id"
     organisations ||..o{ records : "organisation_id"
     organisations ||..o{ terms_acceptances : "organisation_id"
     organisations ||..o{ user_org_memberships : "organisation_id"

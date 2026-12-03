@@ -474,7 +474,9 @@ export const fakeRegisterOrganisationCommandDto = (options?: Options): RegisterO
         signingAuthorityName: f.string.sample(),
         signingAuthorityRole: f.string.sample(),
         signingAuthorityEmail: f.internet.email(),
-        championEmail: f.internet.email()
+        championFullName: f.string.sample(),
+        championEmail: f.internet.email(),
+        championTelephone: f.string.sample()
     };
 };
 

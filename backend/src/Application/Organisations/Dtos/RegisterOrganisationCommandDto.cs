@@ -64,9 +64,23 @@ public sealed record RegisterOrganisationCommandDto
     public required string SigningAuthorityEmail { get; init; }
 
     /// <summary>
-    /// Gets the email address of the person registering, who becomes the champion user.
+    /// Gets the full name of the person registering, who becomes the champion user.
+    /// </summary>
+    [Required]
+    [NotEmptyOrWhitespace]
+    public required string ChampionFullName { get; init; }
+
+    /// <summary>
+    /// Gets the champion's email address, where their account setup link is sent.
     /// </summary>
     [Required]
     [EmailAddress]
     public required string ChampionEmail { get; init; }
+
+    /// <summary>
+    /// Gets the champion's phone number.
+    /// </summary>
+    [Required]
+    [PhoneNumber]
+    public required string ChampionTelephone { get; init; }
 }

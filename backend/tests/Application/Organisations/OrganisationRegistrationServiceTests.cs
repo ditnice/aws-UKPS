@@ -43,7 +43,9 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             SigningAuthorityName = "Jane Smith",
             SigningAuthorityRole = "Director",
             SigningAuthorityEmail = "jane.smith@acme.example",
+            ChampionFullName = "Jo Bloggs",
             ChampionEmail = "jo.bloggs@acme.example",
+            ChampionTelephone = "07700 900 111",
         };
 
     private Task<Result<RegisterOrganisationError>> Register(
@@ -81,24 +83,30 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RegisterOrganisation_NewName_CreatesPendingAgreementForSigningAuthority()
+    public async Task RegisterOrganisation_NewName_CreatesPendingRegistrationRequest()
     {
         Result<RegisterOrganisationError> result = await Register(CreateCommand());
 
         result.ShouldBeSuccess();
-        TermsAcceptance agreement = await _harness
-            .GetClearedContext()
-            .TermsAcceptances.Include(t => t.Organisation)
+        AppDbContext context = _harness.GetClearedContext();
+        OrganisationRegistrationRequest request = await context
+            .OrganisationRegistrationRequests.Include(r => r.Organisation)
             .SingleAsync(TestContext.Current.CancellationToken);
-        agreement.Organisation!.OrganisationName.ShouldBe("Acme Pharma Ltd");
-        agreement.SignatoryName.ShouldBe("Jane Smith");
-        agreement.SignatoryJobTitle.ShouldBe("Director");
-        agreement.SignatoryEmail.ShouldBe("jane.smith@acme.example");
-        agreement.RequestedChampionEmail.ShouldBe("jo.bloggs@acme.example");
-        agreement.Status.ShouldBe(TermsAcceptanceStatus.Pending);
-        agreement.LinkExpiresAt.ShouldBeNull();
-        agreement.SignedAt.ShouldBeNull();
-        agreement.CreatedAt.ShouldBe(_currentTime);
+        request.Organisation!.OrganisationName.ShouldBe("Acme Pharma Ltd");
+        request.ChampionFullName.ShouldBe("Jo Bloggs");
+        request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
+        request.ChampionTelephone.ShouldBe("07700 900 111");
+        request.SignatoryName.ShouldBe("Jane Smith");
+        request.SignatoryJobTitle.ShouldBe("Director");
+        request.SignatoryEmail.ShouldBe("jane.smith@acme.example");
+        request.ApprovedAt.ShouldBeNull();
+        request.RejectedAt.ShouldBeNull();
+        request.ResultingChampionUserId.ShouldBeNull();
+        request.CreatedAt.ShouldBe(_currentTime);
+        // The agreement is only created once the request is approved.
+        (
+            await context.TermsAcceptances.CountAsync(TestContext.Current.CancellationToken)
+        ).ShouldBe(0);
     }
 
     [Theory]
@@ -143,10 +151,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             .Organisations.SingleAsync(TestContext.Current.CancellationToken);
         organisation.OrganisationType.ShouldBe(expectedType);
         organisation.AllowedPharmaceuticalEntity.ShouldBe(expectedEntity);
-        TermsAcceptance agreement = await _harness
-            .GetClearedContext()
-            .TermsAcceptances.SingleAsync(TestContext.Current.CancellationToken);
-        agreement.RelevantPharmaceuticalEntity.ShouldBe(expectedEntity);
     }
 
     [Theory]
@@ -169,9 +173,11 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
         AppDbContext context = _harness.GetClearedContext();
         (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
-        (await context.TermsAcceptances.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(
-            0
-        );
+        (
+            await context.OrganisationRegistrationRequests.CountAsync(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldBe(0);
     }
 
     [Fact]
@@ -181,14 +187,17 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         Organisation rejected = await Context.Organisations.SingleAsync(
             TestContext.Current.CancellationToken
         );
-        rejected.TermsAcceptances.Add(
-            new TermsAcceptance
+        rejected.RegistrationRequests.Add(
+            new OrganisationRegistrationRequest
             {
-                RelevantPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
+                ChampionFullName = "Jo Bloggs",
+                ChampionEmail = "jo.bloggs@acme.example",
+                ChampionTelephone = "07700 900 111",
                 SignatoryName = "Previous Signatory",
-                SignatoryJobTitle = "Director",
                 SignatoryEmail = "previous@acme.example",
-                Status = TermsAcceptanceStatus.Expired,
+                SignatoryJobTitle = "Director",
+                RejectedAt = _currentTime.AddDays(-5),
+                RejectionReason = "Incorrect address for this organisation",
                 CreatedAt = _currentTime.AddDays(-30),
             }
         );
@@ -204,7 +213,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         Organisation organisation = await _harness
             .GetClearedContext()
-            .Organisations.Include(o => o.TermsAcceptances)
+            .Organisations.Include(o => o.RegistrationRequests)
             .SingleAsync(TestContext.Current.CancellationToken);
         organisation.OrganisationName.ShouldBe("ACME pharma ltd");
         organisation.Status.ShouldBe(UserOrgStatus.RequestedAccess);
@@ -213,16 +222,18 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         organisation.HeadOfficeAddress.ShouldBe("1 High Street\nLondon\nSW1A 1AA");
         organisation.HeadOfficeEmail.ShouldBe("office@acme.example");
         organisation.HeadOfficeTelephone.ShouldBe("01632 960 001");
-        // The earlier agreement is kept, with a new one for this request.
-        organisation.TermsAcceptances.Count.ShouldBe(2);
-        TermsAcceptance agreement = organisation.TermsAcceptances.Single(t =>
-            t.CreatedAt == _currentTime
+        // The rejected request is kept, with its decision, alongside a new pending one.
+        organisation.RegistrationRequests.Count.ShouldBe(2);
+        OrganisationRegistrationRequest previous = organisation.RegistrationRequests.Single(r =>
+            r.RejectedAt is not null
         );
-        agreement.Status.ShouldBe(TermsAcceptanceStatus.Pending);
-        agreement.RelevantPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Vaccines);
-        agreement.SignatoryName.ShouldBe("Jane Smith");
-        agreement.RequestedChampionEmail.ShouldBe("jo.bloggs@acme.example");
-        agreement.CreatedAt.ShouldBe(_currentTime);
+        previous.RejectionReason.ShouldBe("Incorrect address for this organisation");
+        OrganisationRegistrationRequest request = organisation.RegistrationRequests.Single(r =>
+            r.CreatedAt == _currentTime
+        );
+        request.RejectedAt.ShouldBeNull();
+        request.SignatoryName.ShouldBe("Jane Smith");
+        request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
     }
 
     [Fact]

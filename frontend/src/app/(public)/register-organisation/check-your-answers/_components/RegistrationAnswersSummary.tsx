@@ -116,11 +116,25 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
     title: 'Your details',
     rows: [
       {
+        label: 'Full name',
+        value: answers.championFullName,
+        path: registrationPaths.yourDetails,
+        changeText: 'your full name',
+        missingMessage: errorMessages.personalFullNameRequired,
+      },
+      {
         label: 'Email address',
         value: answers.championEmail,
-        path: registrationPaths.yourEmailAddress,
+        path: registrationPaths.yourDetails,
         changeText: 'your email address',
-        missingMessage: 'Enter your email address',
+        missingMessage: errorMessages.personalEmailRequired,
+      },
+      {
+        label: 'Phone number',
+        value: answers.championPhone,
+        path: registrationPaths.yourDetails,
+        changeText: 'your phone number',
+        missingMessage: errorMessages.personalPhoneRequired,
       },
     ],
   },
@@ -139,7 +153,9 @@ function toRegisterCommand(
     signingAuthorityName,
     signingAuthorityRole,
     signingAuthorityEmail,
+    championFullName,
     championEmail,
+    championPhone,
   } = answers
   if (
     !organisationType ||
@@ -150,7 +166,9 @@ function toRegisterCommand(
     !signingAuthorityName ||
     !signingAuthorityRole ||
     !signingAuthorityEmail ||
-    !championEmail
+    !championFullName ||
+    !championEmail ||
+    !championPhone
   ) {
     return undefined
   }
@@ -163,7 +181,9 @@ function toRegisterCommand(
     signingAuthorityName,
     signingAuthorityRole,
     signingAuthorityEmail,
+    championFullName,
     championEmail,
+    championTelephone: championPhone,
   }
 }
 
@@ -198,7 +218,7 @@ export function RegistrationAnswersSummary() {
 
   const header = (
     <PageHeader
-      backLink={<BackLink href={registrationPaths.yourEmailAddress}>Back</BackLink>}
+      backLink={<BackLink href={registrationPaths.yourDetails}>Back</BackLink>}
       heading="Check your answers before sending your application"
     />
   )

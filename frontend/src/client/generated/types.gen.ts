@@ -1378,9 +1378,17 @@ export type RegisterOrganisationCommandDto = {
      */
     signingAuthorityEmail: string;
     /**
-     * Gets the email address of the person registering, who becomes the champion user.
+     * Gets the full name of the person registering, who becomes the champion user.
+     */
+    championFullName: string;
+    /**
+     * Gets the champion's email address, where their account setup link is sent.
      */
     championEmail: string;
+    /**
+     * Gets the champion's phone number.
+     */
+    championTelephone: string;
 };
 
 /**
