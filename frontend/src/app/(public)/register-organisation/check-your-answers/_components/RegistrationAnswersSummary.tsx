@@ -94,10 +94,22 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
     title: 'Your details',
     rows: [
       {
+        label: 'Full name',
+        value: answers.championFullName,
+        path: registrationPaths.yourDetails,
+        changeText: 'your full name',
+      },
+      {
         label: 'Email address',
         value: answers.championEmail,
-        path: registrationPaths.yourEmailAddress,
+        path: registrationPaths.yourDetails,
         changeText: 'your email address',
+      },
+      {
+        label: 'Phone number',
+        value: answers.championPhone,
+        path: registrationPaths.yourDetails,
+        changeText: 'your phone number',
       },
     ],
   },

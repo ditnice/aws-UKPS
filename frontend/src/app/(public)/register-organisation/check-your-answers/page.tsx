@@ -9,7 +9,7 @@ export default function CheckYourAnswers() {
   return (
     <>
       <PageHeader
-        backLink={<BackLink href={registrationPaths.yourEmailAddress}>Back</BackLink>}
+        backLink={<BackLink href={registrationPaths.yourDetails}>Back</BackLink>}
         heading="Check your answers before sending your application"
       />
 

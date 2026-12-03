@@ -12,7 +12,7 @@ import { SigningAuthorityForm } from './SigningAuthorityForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
-const continueHref = '/register-organisation/your-email-address'
+const continueHref = '/register-organisation/your-details'
 
 let user: ReturnType<typeof userEvent.setup>
 
@@ -94,7 +94,7 @@ describe('SigningAuthorityForm', () => {
 
     await continueWith(' Jane Smith ', ' Director ', ' jane.smith@example.com ')
 
-    expect(router.push).toHaveBeenCalledWith('/register-organisation/your-email-address')
+    expect(router.push).toHaveBeenCalledWith('/register-organisation/your-details')
     expect(savedAnswers()).toEqual({
       organisationName: 'Acme Ltd',
       signingAuthorityName: 'Jane Smith',
