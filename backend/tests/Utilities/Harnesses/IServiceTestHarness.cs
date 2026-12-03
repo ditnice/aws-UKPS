@@ -9,6 +9,7 @@ internal interface IServiceTestHarness
 {
     MockEmailService Emails { get; }
     MockAmazonCognitoIdentityProvider Cognito { get; }
+    MockLoggerProvider Logs { get; }
     AppDbContext GetClearedContext();
 }
 

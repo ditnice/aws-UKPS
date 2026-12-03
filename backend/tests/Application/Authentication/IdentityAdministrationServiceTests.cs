@@ -1187,6 +1187,94 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenEmailFails_ShouldStillReturnSuccessAndLogError()
+    {
+        ArrangeSoftwareTokenVerificationSucceeds();
+        ArrangeEmailSendingFails();
+
+        var result = await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        ShouldHaveLoggedSecurityNotificationFailure();
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_ShouldSendEmailWithoutRequestCancellation()
+    {
+        ArrangeSoftwareTokenVerificationSucceeds();
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenEmailFails_ShouldNotThrowAndLogError()
+    {
+        ArrangeEmailSendingFails();
+
+        await Should.NotThrowAsync(async () =>
+            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                _harness.Cognito.ValidMfaCode,
+                Ct
+            )
+        );
+
+        ShouldHaveLoggedSecurityNotificationFailure();
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_ShouldSendEmailWithoutRequestCancellation()
+    {
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    private void ArrangeSoftwareTokenVerificationSucceeds() =>
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+    private void ArrangeEmailSendingFails() =>
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
+
+    private void ShouldHaveLoggedSecurityNotificationFailure() =>
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && string.Equals(
+                e.CategoryName,
+                typeof(IdentityAdministrationService).FullName,
+                StringComparison.Ordinal
+            )
+            && e.Exception is InvalidOperationException
+        );
+
+    [Fact]
     public async Task ChangePassword_WhenCurrentPasswordCorrect_ShouldCallCognitoAndSendSecurityNotification()
     {
         const string accessToken = "access_token";
