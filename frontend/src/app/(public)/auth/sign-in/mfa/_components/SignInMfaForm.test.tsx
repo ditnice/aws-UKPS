@@ -67,11 +67,25 @@ describe('SignInMfaForm', () => {
     render(<SignInMfaForm username={exampleUserEmail} session={exampleSession} method="sms" />)
     expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
       'href',
-      '/auth/placeholder',
+      '/auth/sign-in/mfa/sms/request-new-code',
     )
     expect(screen.getByRole('link', { name: 'I do not have access to my phone' })).toHaveAttribute(
       'href',
       '/auth/account-recovery',
+    )
+  })
+  it('passes returnTo to the request a new code page for SMS', () => {
+    render(
+      <SignInMfaForm
+        username={exampleUserEmail}
+        session={exampleSession}
+        method="sms"
+        returnTo="/portal/records/1"
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
+      'href',
+      '/auth/sign-in/mfa/sms/request-new-code?returnTo=%2Fportal%2Frecords%2F1',
     )
   })
   it('redirects on successful authentication', async () => {
