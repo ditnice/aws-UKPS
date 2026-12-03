@@ -17,7 +17,7 @@ export default async function SigningAuthority({
 }) {
   const { backHref, continueHref } = await registrationStepLinks(searchParams, {
     previous: registrationPaths.headOfficeContactDetails,
-    next: registrationPaths.yourEmailAddress,
+    next: registrationPaths.yourDetails,
   })
 
   return (

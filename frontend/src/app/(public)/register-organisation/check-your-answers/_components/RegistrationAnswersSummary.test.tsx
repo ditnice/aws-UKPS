@@ -42,7 +42,9 @@ const answers: RegistrationAnswers = {
   signingAuthorityName: 'Jane Smith',
   signingAuthorityRole: 'Director',
   signingAuthorityEmail: 'jane.smith@example.com',
+  championFullName: 'Jo Bloggs',
   championEmail: 'jo.bloggs@example.com',
+  championPhone: '07845 796 824',
 }
 
 const renderWith = (saved: RegistrationAnswers) => {
@@ -74,7 +76,11 @@ describe('RegistrationAnswersSummary', () => {
       ['Role', 'Director'],
       ['Email address', 'jane.smith@example.com'],
     ])
-    expect(rowsOf(getSection('Your details'))).toEqual([['Email address', 'jo.bloggs@example.com']])
+    expect(rowsOf(getSection('Your details'))).toEqual([
+      ['Full name', 'Jo Bloggs'],
+      ['Email address', 'jo.bloggs@example.com'],
+      ['Phone number', '07845 796 824'],
+    ])
   })
 
   it.each([
@@ -86,7 +92,9 @@ describe('RegistrationAnswersSummary', () => {
     ['signing authority full name', '/register-organisation/signing-authority'],
     ['signing authority role', '/register-organisation/signing-authority'],
     ['signing authority email address', '/register-organisation/signing-authority'],
-    ['your email address', '/register-organisation/your-email-address'],
+    ['your full name', '/register-organisation/your-details'],
+    ['your email address', '/register-organisation/your-details'],
+    ['your phone number', '/register-organisation/your-details'],
   ])('links to change the %s and come back', (changeText, path) => {
     renderWith(answers)
 
@@ -102,7 +110,11 @@ describe('RegistrationAnswersSummary', () => {
     const organisationRows = rowsOf(getSection('Organisation details'))
     expect(organisationRows[0]).toEqual(['Organisation type', 'Not yet provided'])
     expect(organisationRows[1]).toEqual(['Organisation name', 'Acme Ltd'])
-    expect(rowsOf(getSection('Your details'))).toEqual([['Email address', 'Not yet provided']])
+    expect(rowsOf(getSection('Your details'))).toEqual([
+      ['Full name', 'Not yet provided'],
+      ['Email address', 'Not yet provided'],
+      ['Phone number', 'Not yet provided'],
+    ])
   })
 
   it('asks the user to agree before sending', () => {
