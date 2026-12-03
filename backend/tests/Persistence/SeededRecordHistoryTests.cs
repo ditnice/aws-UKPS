@@ -99,7 +99,9 @@ public sealed class SeededRecordHistoryTests
             foreach (RecordRevision revision in record.Revisions)
             {
                 activeMembers[record.Organisation].ShouldContain(revision.CreatedByUser!);
-                revision.QaReviews.ShouldAllBe(r => r.ReviewedByUser!.UserType == UserType.QaUser);
+                revision
+                    .QaReviews.Where(r => r.Outcome is not null)
+                    .ShouldAllBe(r => r.ReviewedByUser!.UserType == UserType.QaUser);
             }
             record.CreatedByUser.ShouldBeSameAs(record.Revisions.First().CreatedByUser);
         }
@@ -129,7 +131,8 @@ public sealed class SeededRecordHistoryTests
             DateTime? submitted = SubmittedAt(revision);
             lastSaved?.ShouldBeGreaterThan(revision.CreatedAt);
             submitted?.ShouldBeGreaterThan(lastSaved ?? revision.CreatedAt);
-            foreach (QaReview review in revision.QaReviews)
+            // A revision still in QA review has its pending review, which has no decision yet.
+            foreach (QaReview review in revision.QaReviews.Where(r => r.Outcome is not null))
             {
                 review.ReviewedAt!.Value.ShouldBeGreaterThan(submitted!.Value);
             }

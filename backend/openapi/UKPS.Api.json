@@ -2801,6 +2801,234 @@
         }
       }
     },
+    "/records/{recordId}/qa-review": {
+      "get": {
+        "tags": [
+          "QaReview"
+        ],
+        "summary": "Retrieves a record waiting for QA review with its answers.",
+        "operationId": "GetQaReview",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to review.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the record.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaReviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaReviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found, or the caller is not a super user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not waiting for QA review.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "QaReview"
+        ],
+        "summary": "Approves, approves with requested changes or rejects a record waiting for QA review.",
+        "operationId": "DecideQaReview",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to decide.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaReviewDecisionDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaReviewDecisionDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaReviewDecisionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The decision was recorded."
+          },
+          "400": {
+            "description": "No decision was given, or the decision needs the requested changes and none were given.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found, or the caller is not a super user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not waiting for QA review, or another reviewer decided it first. The\n`code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/records/qa-worklist": {
       "get": {
         "tags": [
@@ -7674,6 +7902,15 @@
           }
         }
       },
+      "QaDecision": {
+        "enum": [
+          "Approve",
+          "ApproveWithChanges",
+          "Reject",
+          null
+        ],
+        "type": "string"
+      },
       "QaRecordType": {
         "enum": [
           "New",
@@ -7681,6 +7918,72 @@
         ],
         "type": "string",
         "description": "Whether a record waiting in the QA worklist is being reviewed for the first time."
+      },
+      "QaReviewDecisionDto": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the decision.",
+                "$ref": "#/components/schemas/QaDecision"
+              }
+            ]
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the changes QA is requesting or requiring. Required when the decision is\nQaDecision.ApproveWithChanges or QaDecision.Reject."
+          }
+        },
+        "description": "Contains QA's decision on a record waiting for review."
+      },
+      "QaReviewDto": {
+        "required": [
+          "recordId",
+          "organisationName",
+          "qaRecordType",
+          "sections"
+        ],
+        "type": "object",
+        "properties": {
+          "recordId": {
+            "type": "integer",
+            "description": "Gets the record identifier.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the organisation that owns the record."
+          },
+          "companyCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the record's company code, which the design shows in the page heading."
+          },
+          "qaRecordType": {
+            "description": "Gets whether this is a first submission or a change to a published record.",
+            "$ref": "#/components/schemas/QaRecordType"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersSectionDto"
+            },
+            "description": "Gets the sections with a question that applies, in form order."
+          }
+        },
+        "description": "A record waiting for QA review, with every answer that applies on its latest revision."
       },
       "QaWorklistItemDto": {
         "required": [
@@ -9570,6 +9873,9 @@
     },
     {
       "name": "Password"
+    },
+    {
+      "name": "QaReview"
     },
     {
       "name": "QaWorklist"

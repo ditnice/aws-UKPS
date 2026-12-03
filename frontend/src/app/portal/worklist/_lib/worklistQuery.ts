@@ -9,6 +9,7 @@ type Filter = ({ key: 'search'; value: string } | { key: 'record-type'; value: Q
 }
 
 export type WorklistSearchParams = {
+  action?: string
   search?: string
   qaRecordType?: string | string[]
   page?: string
