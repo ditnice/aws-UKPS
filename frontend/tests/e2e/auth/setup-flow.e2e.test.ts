@@ -81,7 +81,7 @@ const test = base.extend<Options & { authApp: AuthApp }>({
         }
         case '/portal/organisations/select':
           if (!multipleOrganisations) {
-            redirect('/portal/organisations/2/records')
+            redirect('/portal')
             break
           }
           html(`<h1>Select the organisation to manage</h1>
@@ -98,7 +98,15 @@ const test = base.extend<Options & { authApp: AuthApp }>({
         case '/select-organisation':
           selectedOrganisationId = Number(url.searchParams.get('id'))
           selections.push(selectedOrganisationId)
-          redirect(`/portal/organisations/${selectedOrganisationId}/records`)
+          redirect('/portal')
+          break
+        case '/portal':
+          // Like the portal home: super users land on the QA worklist, everyone else on records.
+          redirect(
+            role === 'Super'
+              ? '/portal/worklist'
+              : `/portal/organisations/${selectedOrganisationId}/records`,
+          )
           break
         case '/backend-api/users/me/organisations':
           json(organisations)

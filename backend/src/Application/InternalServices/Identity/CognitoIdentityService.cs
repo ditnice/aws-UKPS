@@ -658,6 +658,66 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
+    public async Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.ChangePasswordAsync(
+                new ChangePasswordRequest
+                {
+                    AccessToken = accessToken,
+                    PreviousPassword = currentPassword,
+                    ProposedPassword = newPassword,
+                },
+                cancellationToken
+            );
+        }
+        catch (NotAuthorizedException ex)
+        {
+            // Cognito also raises this for a revoked or expired access token, so log the
+            // message to tell that apart from an incorrect current password.
+            LogCognitoChangePasswordNotAuthorized(ex.Message, ex);
+            return ChangePasswordResult.Err(new ChangePasswordError.IncorrectCurrentPassword());
+        }
+        catch (Exception ex) when (ex is InvalidPasswordException or InvalidParameterException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.InvalidPassword());
+        }
+        catch (PasswordHistoryPolicyViolationException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.HistoryPolicyViolation());
+        }
+        catch (Exception ex) when (ex is LimitExceededException or TooManyRequestsException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.TooManyRequests());
+        }
+
+        return ChangePasswordResult.Ok();
+    }
+
+    public async Task GlobalSignOut(string accessToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _cognito.GlobalSignOutAsync(
+                new GlobalSignOutRequest { AccessToken = accessToken },
+                cancellationToken
+            );
+        }
+        // Callers use this after a change that has already happened, such as a password change,
+        // so a failure here must not undo or hide that change. Token validation still rejects
+        // older access tokens because the user's TokensValidAfter time has been set.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoGlobalSignOutFailed(ex.Message, ex);
+        }
+    }
+
     public async Task<UserMfaDetails?> GetUserMfaDetails(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
@@ -832,6 +892,12 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
     [LoggerMessage(
         Level = LogLevel.Warning,
+        Message = "Cognito rejected password change as not authorised: {Message}"
+    )]
+    private partial void LogCognitoChangePasswordNotAuthorized(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
         Message = "Cognito user {CognitoUsername} was not found when deleting; treating as already deleted."
     )]
     private partial void LogCognitoUserAlreadyDeleted(string cognitoUsername);
@@ -857,6 +923,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito token revocation failed: {Message}"
     )]
     private partial void LogCognitoTokenRevocationFailed(string message, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cognito global sign-out failed: {Message}")]
+    private partial void LogCognitoGlobalSignOutFailed(string message, Exception exception);
 
     private record AuthResponse
     {
