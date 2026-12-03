@@ -462,7 +462,9 @@ public ICollection<OtherClinicalTrialNumber> OtherClinicalTrialNumbers { get; se
   `int? DisplayOrder`, which is written from 1 in order.
 - **On the wire** a group is `[{"study_name": "...", "clinical_trials_gov_number": "...",
 "other_registry_numbers": ["..."]}]`; a text list is an ordered `string[]`. Blank text list
-  entries are dropped.
+  entries are dropped, except that the page flags each blank entry of a required text list once
+  there are several, with the question's `Required` message, so a stray blank box is not silently
+  lost.
 - **Errors** are keyed by 0-based position: `record_clinical_trial[0].study_name`, and for a text
   list entry `record_clinical_trial[0].other_registry_numbers[1]`. The page maps them back onto the
   item, numbering text list entries as shown (the server numbers them without blanks).
