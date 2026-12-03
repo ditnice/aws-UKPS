@@ -32,19 +32,12 @@ public abstract record UpdateUserEmailError
     /// </summary>
     public sealed record MatchesCurrentEmail : UpdateUserEmailError;
 
-    /// <summary>
-    /// Indicates that the current user last authenticated too long ago and must sign in again
-    /// before changing their email address.
-    /// </summary>
-    public sealed record ReauthenticationRequired : UpdateUserEmailError;
-
     internal TResult Match<TResult>(
         Func<TResult> unauthorised,
         Func<TResult> userDoesNotExist,
         Func<TResult> conflictingEmail,
         Func<TResult> matchesCurrentEmail,
-        Func<TResult> concurrentChangeDetected,
-        Func<TResult> reauthenticationRequired
+        Func<TResult> concurrentChangeDetected
     )
     {
         return this switch
@@ -54,7 +47,6 @@ public abstract record UpdateUserEmailError
             ConflictingEmail => conflictingEmail(),
             MatchesCurrentEmail => matchesCurrentEmail(),
             ConcurrentChangeDetected => concurrentChangeDetected(),
-            ReauthenticationRequired => reauthenticationRequired(),
             _ => throw new UnreachableException($"Unrecognised {nameof(UpdateUserEmailError)}"),
         };
     }

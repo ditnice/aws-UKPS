@@ -4,10 +4,8 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
-using UKPS.Api.Application;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
@@ -97,8 +95,6 @@ public class UserServiceTests : DatabaseTestBase
     private IEnumerable<UserOrgMembership> ViewableMemberships => SeededMemberships;
     private int TotalExpectedValues =>
         ViewableMemberships.Count() + _userRegistrationRequests.Count(x => x.RejectedAt is null);
-    private readonly TimeSpan _maximumTimeSinceLastAuthenticationToChangeEmail =
-        TimeSpan.FromMinutes(10);
 
     public UserServiceTests(PostgresFixture fixture)
         : base(fixture)
@@ -109,15 +105,6 @@ public class UserServiceTests : DatabaseTestBase
             .UpdateCurrentTime(_currentDateTime)
             .ConfigureServices(services =>
             {
-                services.AddSingleton(
-                    Options.Create(
-                        new SecurityOptions
-                        {
-                            MaximumSecondsSinceLastAuthenticationToChangeEmail = (int)
-                                _maximumTimeSinceLastAuthenticationToChangeEmail.TotalSeconds,
-                        }
-                    )
-                );
                 services
                     .AddOptions<AccountRecoveryOptions>()
                     .Configure(options =>
@@ -1291,44 +1278,6 @@ public class UserServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         result.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.MatchesCurrentEmail>();
-    }
-
-    [Fact]
-    public async Task UpdateUserEmail_WhenLastAuthenticatedTimeIsLongerThanLimit_ShouldReturnReauthenticationRequired()
-    {
-        User currentUser = await CreateExistingCurrentUser();
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                TimeSinceLastAuthentication =
-                    _maximumTimeSinceLastAuthenticationToChangeEmail + TimeSpan.FromMinutes(1),
-            }
-        );
-        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
-            currentUser.Id,
-            new UpdateUserEmailCommand() { Value = "my-new-email@email.com" },
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.ReauthenticationRequired>();
-    }
-
-    [Fact]
-    public async Task UpdateUserEmail_WhenLastAuthenticatedTimeIsWithinLimit_ShouldSucceed()
-    {
-        User currentUser = await CreateExistingCurrentUser();
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                TimeSinceLastAuthentication =
-                    _maximumTimeSinceLastAuthenticationToChangeEmail - TimeSpan.FromMinutes(1),
-            }
-        );
-        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
-            currentUser.Id,
-            new UpdateUserEmailCommand() { Value = "my-new-email@email.com" },
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeSuccess();
     }
 
     [Fact]

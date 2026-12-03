@@ -53,7 +53,6 @@ internal partial class UserService(
     IEmailService emailService,
     IEmailVerificationLinkCreator emailVerificationLinkCreator,
     IOptions<AccountRecoveryOptions> accountRecoveryOptions,
-    IOptions<SecurityOptions> securityOptions,
     ILogger<UserService> logger
 ) : IUserService
 {
@@ -1099,17 +1098,6 @@ internal partial class UserService(
         if (emailHasNotChanged)
         {
             return new UpdateUserEmailError.MatchesCurrentEmail();
-        }
-
-        TimeSpan timeSinceLastAuthentication = currentUserInfoService
-            .GetCurrentUserInfo()
-            .TimeSinceLastAuthentication;
-        if (
-            timeSinceLastAuthentication
-            > securityOptions.Value.MaximumTimeSinceLastAuthenticationToChangeEmail
-        )
-        {
-            return new UpdateUserEmailError.ReauthenticationRequired();
         }
 
         IQueryable<User> otherUsers = dbContext.Users.Where(x => x.Id != user.Id);

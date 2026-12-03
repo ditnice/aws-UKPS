@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation'
 
 import { cancelPendingEmailChange, updateUserEmail } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { getStepUpMaxAge, isReauthenticationRequiredError } from '@/lib/auth/authenticationHelpers'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
@@ -25,14 +24,6 @@ export const updateUserEmailAction = async (userId: number, prev: unknown, formD
 
     if (response?.ok) {
       redirect(buildMyDetailsHref({ requestedNewEmail: true }))
-    }
-
-    if (response && isReauthenticationRequiredError(error)) {
-      return {
-        ...initialFormState,
-        values,
-        reauthenticationRequired: { maxAge: getStepUpMaxAge(response) },
-      }
     }
 
     if (response?.status == 409) {

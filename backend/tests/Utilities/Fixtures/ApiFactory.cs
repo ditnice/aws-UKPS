@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using UKPS.Api.Application;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Persistence;
@@ -70,10 +69,6 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
         builder.UseSetting(
             $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
             $"{true}"
-        );
-        builder.UseSetting(
-            $"{SecurityOptions.SectionName}:{nameof(SecurityOptions.MaximumSecondsSinceLastAuthenticationToChangeEmail)}",
-            $"{300}"
         );
         builder.UseSetting(
             $"{EmailOptions.SectionName}:{nameof(EmailOptions.ListenerEnabled)}",

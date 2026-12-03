@@ -9,7 +9,6 @@ export type PageProps = {
   searchParams?: Promise<{
     verificationLinkResent?: string
     error?: string
-    sessionKey?: string
   }>
 }
 
@@ -20,7 +19,6 @@ export type TypedPageProps = {
   searchParams: {
     verificationLinkResent?: true
     error?: true
-    sessionKey?: string
   }
 }
 
@@ -35,7 +33,6 @@ export const findTypedPageProps = async (props: PageProps): Promise<TypedPagePro
       verificationLinkResent:
         searchParams?.verificationLinkResent?.toLocaleLowerCase() === `${true}` ? true : undefined,
       error: searchParams?.error?.toLocaleLowerCase() === `${true}` ? true : undefined,
-      sessionKey: searchParams?.sessionKey || undefined,
     },
   }
 }
@@ -48,13 +45,11 @@ type buildUpdateUserDetailsHrefProps =
       detail: 'email'
       emailLinkResent?: true
       error?: true
-      sessionKey?: string
     }
 export const buildUpdateUserDetailsHref = (props: buildUpdateUserDetailsHrefProps) => {
   const query = new URLSearchParams()
   if (props.detail === 'email' && props.emailLinkResent)
     query.set('verificationLinkResent', `${true}`)
-  if (props.detail === 'email' && props.sessionKey) query.set('sessionKey', props.sessionKey)
 
   const path = `/portal/user/me/edit-details/${props.detail}`
   const qs = query.toString()

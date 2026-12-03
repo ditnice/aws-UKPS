@@ -52,4 +52,28 @@ internal static class ControllerProblemExtensions
         problem.Extensions[CodeExtension] = code;
         return new ObjectResult(problem) { StatusCode = StatusCodes.Status409Conflict };
     }
+
+    /// <summary>
+    /// A 401 step-up response saying the user must sign in again before performing the action.
+    /// </summary>
+    /// <remarks>
+    /// Sets a <c>WWW-Authenticate</c> header with <c>error="insufficient_user_authentication"</c>
+    /// and <c>max_age</c> (RFC 9470), and returns an <see cref="AuthenticationProblemDetails"/>
+    /// with the <see cref="AuthenticationFailCode.ReauthenticationRequired"/> code.
+    /// </remarks>
+    /// <param name="controller">The controller handling the request.</param>
+    /// <param name="maxAge">The maximum time allowed since the user last authenticated.</param>
+    /// <returns>The 401 result.</returns>
+    public static UnauthorizedObjectResult ReauthenticationRequiredProblem(
+        this ControllerBase controller,
+        TimeSpan maxAge
+    )
+    {
+        controller.Response.Headers.WWWAuthenticate =
+            "Bearer error=\"insufficient_user_authentication\", "
+            + "error_description=\"A fresh login is required for this action\", "
+            + $"max_age={(long)maxAge.TotalSeconds}";
+
+        return controller.Unauthorized(AuthenticationProblemDetails.ReauthenticationRequired());
+    }
 }

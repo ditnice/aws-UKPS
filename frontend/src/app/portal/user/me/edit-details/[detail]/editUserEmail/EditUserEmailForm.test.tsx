@@ -13,19 +13,13 @@ vi.mock('./serverActions', () => ({
   updateUserEmailAction: vi.fn(),
 }))
 
-const { pushMock } = vi.hoisted(() => ({ pushMock: vi.fn() }))
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
-}))
-
 const mockedAction = vi.mocked(updateUserEmailAction)
 
 const USER_ID = 42
 const INITIAL_EMAIL = 'jane@example.com'
 
-const renderForm = (
-  props: Partial<{ userId: number; initialValue: string; sessionKey: string }> = {},
-) => render(<EditUserEmailForm userId={USER_ID} initialValue={INITIAL_EMAIL} {...props} />)
+const renderForm = (props: Partial<{ userId: number; initialValue: string }> = {}) =>
+  render(<EditUserEmailForm userId={USER_ID} initialValue={INITIAL_EMAIL} {...props} />)
 
 const getEmailInput = () => screen.getByRole('textbox', { name: /email address/i })
 
@@ -135,44 +129,5 @@ describe('EditUserDetailForm', () => {
 
     await screen.findByText(errorMessages.emailFormat)
     expect(input).toHaveValue('not-an-email')
-  })
-
-  it('pre-fills the email stored before reauthenticating and clears it from storage', () => {
-    sessionStorage.setItem('stored-key', JSON.stringify({ value: 'stored@example.com' }))
-
-    renderForm({ sessionKey: 'stored-key' })
-
-    expect(getEmailInput()).toHaveValue('stored@example.com')
-    expect(sessionStorage.getItem('stored-key')).toBeNull()
-  })
-
-  it('shows the reauthentication banner and sends the user to sign in with the email stored', async () => {
-    const user = userEvent.setup()
-    mockedAction.mockResolvedValue({
-      ...initialFormState,
-      values: { value: 'new@example.com' },
-      reauthenticationRequired: { maxAge: 900 },
-    } as never)
-    renderForm()
-
-    const input = getEmailInput()
-    await user.clear(input)
-    await user.type(input, 'new@example.com')
-    await user.click(screen.getByRole('button', { name: /submit/i }))
-
-    const signInAgain = await screen.findByRole('button', { name: /sign in again/i })
-    expect(screen.getByText(/more than 15 minutes/i)).toBeInTheDocument()
-
-    await user.click(signInAgain)
-
-    expect(pushMock).toHaveBeenCalledTimes(1)
-    const href = new URL(pushMock.mock.calls[0][0] as string, 'http://localhost')
-    const returnTo = new URL(href.searchParams.get('returnTo') ?? '', 'http://localhost')
-    expect(returnTo.pathname).toBe('/portal/user/me/edit-details/email')
-    const sessionKey = returnTo.searchParams.get('sessionKey')
-    expect(sessionKey).toBeTruthy()
-    expect(JSON.parse(sessionStorage.getItem(sessionKey!) ?? '{}')).toEqual({
-      value: 'new@example.com',
-    })
   })
 })

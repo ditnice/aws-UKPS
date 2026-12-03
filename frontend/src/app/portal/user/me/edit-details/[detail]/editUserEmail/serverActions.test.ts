@@ -114,28 +114,6 @@ describe('updateUserEmailAction', () => {
     expect(redirectMock).not.toHaveBeenCalled()
   })
 
-  it('returns a reauthentication required state when the API requires a fresh sign in', async () => {
-    updateUserEmailMock.mockResolvedValue({
-      response: new Response(null, {
-        status: 401,
-        headers: {
-          'WWW-Authenticate':
-            'Bearer error="insufficient_user_authentication", error_description="A fresh login is required for this action", max_age=900',
-        },
-      }),
-      error: { code: 'ReauthenticationRequired' },
-    })
-
-    const result = await updateUserEmailAction(userId, undefined, formData)
-
-    expect(result).toEqual({
-      ...initialFormState,
-      values,
-      reauthenticationRequired: { maxAge: 900 },
-    })
-    expect(redirectMock).not.toHaveBeenCalled()
-  })
-
   it('returns mapped form errors when the API responds with validation errors', async () => {
     const validationErrors = {
       Email: ['The email address is invalid.'],

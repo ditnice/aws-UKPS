@@ -82,13 +82,7 @@ const Page = async (props: PageProps) => {
           />
         )
       case 'email':
-        return (
-          <EditUserEmailForm
-            userId={me.userId}
-            initialValue={me.workEmail}
-            sessionKey={searchParams?.sessionKey}
-          />
-        )
+        return <EditUserEmailForm userId={me.userId} initialValue={me.workEmail} />
       case 'contactNumber':
         return (
           <EditUserDetailForm

@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
-using UKPS.Api.Application;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -17,8 +15,7 @@ namespace UKPS.Api.WebApi.Controllers;
 [Authorize]
 [ApiController]
 [Route("users")]
-public class UserController(IUserService userService, IOptions<SecurityOptions> securityOptions)
-    : ControllerBase
+public class UserController(IUserService userService) : ControllerBase
 {
     /// <summary>
     /// Gets the information for the currently authenticated user.
@@ -198,14 +195,12 @@ public class UserController(IUserService userService, IOptions<SecurityOptions> 
     /// <list type="bullet">
     /// <item><description><c>200 OK</c> with the updated <see cref="UserDetailsDto"/> if the email was updated successfully.</description></item>
     /// <item><description><c>400 Bad Request</c> with a <see cref="ValidationProblemDetails"/> if the request body fails validation.</description></item>
-    /// <item><description><c>401 Unauthorized</c> with an <see cref="AuthenticationProblemDetails"/> if the user must reauthenticate before changing their email.</description></item>
     /// <item><description><c>404 Not Found</c> if the user does not exist or the caller is not permitted to access it.</description></item>
     /// <item><description><c>409 Conflict</c> if the specified email is already in use by another user.</description></item>
     /// </list>
     /// </returns>
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [HttpPatch("{userId:int}/email", Name = nameof(UpdateUserEmail))]
@@ -246,18 +241,7 @@ public class UserController(IUserService userService, IOptions<SecurityOptions> 
                             statusCode: StatusCodes.Status409Conflict,
                             title: "Conflict",
                             detail: "The user was modified by another request. Please retry."
-                        ),
-                    reauthenticationRequired: () =>
-                    {
-                        Response.Headers.WWWAuthenticate =
-                            "Bearer error=\"insufficient_user_authentication\", "
-                            + "error_description=\"A fresh login is required for this action\", "
-                            + $"max_age={securityOptions.Value.MaximumSecondsSinceLastAuthenticationToChangeEmail}";
-
-                        return Unauthorized(
-                            AuthenticationProblemDetails.ReauthenticationRequired()
-                        );
-                    }
+                        )
                 )
         );
     }

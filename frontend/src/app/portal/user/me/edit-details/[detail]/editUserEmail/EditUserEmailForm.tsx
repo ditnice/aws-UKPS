@@ -1,35 +1,26 @@
 'use client'
 
 import { initialFormState, mergeForm, useForm, useTransform } from '@tanstack/react-form-nextjs'
-import { useRouter } from 'next/navigation'
 import { ChangeEvent, startTransition, useActionState } from 'react'
 
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
-import { buildSignInHref } from '@/lib/auth/routing'
 import FormLevelErrors from '@/lib/form/FormLevelErrors'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
-import { buildUpdateUserDetailsHref } from '../navigation'
-
-import { storePendingEmail, useStoredPendingEmail } from './pendingEmailStore'
-import { ReauthenticationRequiredBanner } from './ReauthenticationRequiredBanner'
 import { updateUserEmailAction } from './serverActions'
 import { updateUserEmailOptions } from './shared'
 
 type EditUserDetailFormProps = {
   userId: number
   initialValue: string
-  sessionKey?: string
 }
-const EditUserEmailForm = ({ initialValue, userId, sessionKey }: EditUserDetailFormProps) => {
-  const router = useRouter()
-  const storedEmail = useStoredPendingEmail(sessionKey)
+const EditUserEmailForm = ({ initialValue, userId }: EditUserDetailFormProps) => {
   const boundAction = updateUserEmailAction.bind(null, userId)
   const [state, action] = useActionState(boundAction, initialFormState)
   const defaultValues = {
     ...updateUserEmailOptions.defaultValues,
-    value: storedEmail ?? initialValue,
+    value: initialValue,
   }
   const form = useForm({
     ...updateUserEmailOptions,
@@ -43,7 +34,7 @@ const EditUserEmailForm = ({ initialValue, userId, sessionKey }: EditUserDetailF
             ...state?.values,
           },
         }),
-      [state, initialValue, storedEmail],
+      [state, initialValue],
     ),
     onSubmitMeta: {} as { formData: FormData },
     onSubmit: ({ meta }) => {
@@ -52,58 +43,40 @@ const EditUserEmailForm = ({ initialValue, userId, sessionKey }: EditUserDetailF
       })
     },
   })
-  const triggerReauthenticationFlow = () => {
-    const newSessionKey = storePendingEmail(form.state.values.value)
-    router.push(
-      buildSignInHref(buildUpdateUserDetailsHref({ detail: 'email', sessionKey: newSessionKey })),
-    )
-  }
-
-  const reauthenticationRequired =
-    state && 'reauthenticationRequired' in state ? state.reauthenticationRequired : undefined
-
   return (
-    <>
-      {reauthenticationRequired && (
-        <ReauthenticationRequiredBanner
-          maxAge={reauthenticationRequired.maxAge}
-          reauthenticationRequested={triggerReauthenticationFlow}
-        />
-      )}
-      <form
-        action={action as never}
-        onSubmit={(e) => {
-          e.preventDefault()
-          void form.handleSubmit({ formData: new FormData(e.currentTarget) })
+    <form
+      action={action as never}
+      onSubmit={(e) => {
+        e.preventDefault()
+        void form.handleSubmit({ formData: new FormData(e.currentTarget) })
+      }}
+    >
+      <FormLevelErrors errors={state?.errors ?? []} />
+      <form.Field name="value">
+        {(field) => {
+          const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+          return (
+            <Input
+              autoComplete="email"
+              error={Boolean(errorMessage)}
+              errorMessage={errorMessage}
+              label={'Work email address'}
+              name={field.name}
+              onBlur={field.handleBlur}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                field.handleChange(event.target.value)
+              }
+              type="text"
+              value={field.state.value}
+              width="two-thirds"
+            />
+          )
         }}
-      >
-        <FormLevelErrors errors={state?.errors ?? []} />
-        <form.Field name="value">
-          {(field) => {
-            const errorMessage = getFieldErrorMessage(field.state.meta.errors)
-            return (
-              <Input
-                autoComplete="email"
-                error={Boolean(errorMessage)}
-                errorMessage={errorMessage}
-                label={'Work email address'}
-                name={field.name}
-                onBlur={field.handleBlur}
-                onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                  field.handleChange(event.target.value)
-                }
-                type="text"
-                value={field.state.value}
-                width="two-thirds"
-              />
-            )
-          }}
-        </form.Field>
-        <Button type="submit" variant="cta" disabled={form.state.isSubmitting}>
-          Submit
-        </Button>
-      </form>
-    </>
+      </form.Field>
+      <Button type="submit" variant="cta" disabled={form.state.isSubmitting}>
+        Submit
+      </Button>
+    </form>
   )
 }
 
