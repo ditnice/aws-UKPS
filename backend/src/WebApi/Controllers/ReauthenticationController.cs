@@ -24,6 +24,14 @@ public class ReauthenticationController : ControllerBase
     /// </summary>
     public const string StepUpTokenHeader = "X-Step-Up-Token";
 
+    /// <summary>
+    /// The <c>ProblemDetails.Type</c> of the 403 a protected endpoint returns when the
+    /// step-up token is missing, wrong, expired or already used. The frontend tells this
+    /// apart from any other 403 by it.
+    /// </summary>
+    public const string ReauthenticationRequiredProblemType =
+        "urn:ukps:problem:reauthentication-required";
+
     private readonly IReauthenticationService _reauthenticationService;
 
     /// <summary>

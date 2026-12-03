@@ -45,6 +45,8 @@ What the token guarantees:
   `Reauthentication:StepUpTokenLifetimeSeconds`, which accepts 30 to 3600.
 - **Single use.** The stored token is cleared on every consumption attempt, whatever the
   result. A wrong guess also burns the real token, so the token cannot be brute-forced.
+  The only way back is `RestoreStepUpToken`, which the request that consumed a valid token
+  calls if its action then fails without changing anything.
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
   user's sessions (`User.RevokeIssuedTokens`) clears it too.
 - **Not a sign-in.** Re-authenticating does not record a login, change the current
@@ -90,16 +92,22 @@ public class ExampleController : ControllerBase
         ArgumentNullException.ThrowIfNull(command);
 
         // Do this first, before anything is loaded or changed.
-        if (!await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken))
+        if (
+            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is not { } consumed
+        )
         {
             return Problem(
+                type: ReauthenticationController.ReauthenticationRequiredProblemType,
                 title: "Re-authentication required.",
                 detail: "Confirm your password and authentication code, then try again.",
                 statusCode: StatusCodes.Status403Forbidden
             );
         }
 
-        // ... perform the action as normal ...
+        // ... perform the action as normal. If it fails without making its change, call
+        // await _reauthenticationService.RestoreStepUpToken(consumed);
+        // so the user can retry without re-authenticating (see rule 5).
     }
 }
 ```
@@ -113,16 +121,20 @@ public class ExampleController : ControllerBase
    unrelated changes to the user never make a valid token fail. That `UPDATE` does change
    the `Users` row's `Version` concurrency token, though, so a `User` loaded earlier in
    the request would be stale and its save would fail.
-3. **Check the result.** A call to `TryConsumeStepUpToken` that ignores the `bool` does
-   not protect anything. Return `403` and make no change when it is `false`.
-4. **Call it once per request.** A second call always returns `false`, because the first
+3. **Check the result.** A call to `TryConsumeStepUpToken` that ignores the result does
+   not protect anything. Return `403` and make no change when it is `null`.
+4. **Call it once per request.** A second call always returns `null`, because the first
    call cleared the token.
-5. **Expect the token to be used up even when the action fails.** Body validation from
-   `[ApiController]` runs before the action, so a malformed request does not burn the
-   token. A business-rule failure after the check does burn it, and the user must
-   re-authenticate before retrying. If a check is cheap and has no side effects (for
-   example, "this email is already in use"), consider doing it before consuming the token
-   so the user does not have to re-authenticate for a predictable error.
+5. **Give the token back when the action fails without changing anything.** Body
+   validation from `[ApiController]` runs before the action, so a malformed request never
+   touches the token. If a check is cheap and has no side effects (for example, "this email
+   is already in use"), do it before consuming the token. For a failure after the check,
+   such as Cognito refusing the request, pass the `ConsumedStepUpToken` to
+   `RestoreStepUpToken` and answer with a status other than `2xx` or `403`, so the user can
+   retry without re-authenticating. Restore on an unexpected exception too (in a `catch`
+   that rethrows). Never restore once the change has been made. Restoring keeps the token's
+   original expiry, and does nothing if the user has re-authenticated or had their sessions
+   revoked since.
 6. **Document the header** in the action's XML comments and declare the `403` with
    `ProducesResponseType`, so it appears in `backend/openapi/UKPS.Api.json`.
 7. **Keep the check in the controller.** The service decides what the action does. The
@@ -131,7 +143,10 @@ public class ExampleController : ControllerBase
 
 ### Response on failure
 
-Return `403 Forbidden` with a `ProblemDetails` titled `Re-authentication required.`. Use
+Return `403 Forbidden` with a `ProblemDetails` whose `type` is
+`ReauthenticationController.ReauthenticationRequiredProblemType`
+(`urn:ukps:problem:reauthentication-required`), titled `Re-authentication required.`, so
+the frontend can tell it apart from any other `403`. Use
 the same response for a missing, wrong, expired or reused token. The frontend handles
 all four the same way: it runs the re-authentication flow again. Separate responses would
 only tell an attacker which case occurred.
@@ -151,12 +166,15 @@ builder.ConfigureServices(services =>
 
 At minimum, cover these cases:
 
-- **Valid token.** `TryConsumeStepUpToken` returns `true`, the action runs, and the
+- **Valid token.** `TryConsumeStepUpToken` returns a `ConsumedStepUpToken` (its
+  constructor is internal, which the test project can see), the action runs, and the
   header value reaches the service:
   `Received().TryConsumeStepUpToken("the-token", Arg.Any<CancellationToken>())`.
-- **Invalid or missing token.** `TryConsumeStepUpToken` returns `false`. The response is
+- **Invalid or missing token.** `TryConsumeStepUpToken` returns `null`. The response is
   `403`, and the underlying service `DidNotReceive()` the call.
 - **Unauthenticated.** The response is `401`, and `TryConsumeStepUpToken` is not called.
+- **Action fails.** If the action can fail after the check, `RestoreStepUpToken` receives
+  the consumed token. On success it is not called.
 
 Token behaviour (expiry, single use, cross-user use, replacement) is already covered by
 `ReauthenticationServiceTests`, so endpoint tests do not need to repeat it.
