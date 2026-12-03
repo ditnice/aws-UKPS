@@ -10,20 +10,39 @@ internal static class UserDbSetExtensions
         CancellationToken cancellationToken
     )
     {
-        // Remove this normalisation when we have a normalised column
-        // Cannot specify a culture as this cannot be translated to SQL.
-#pragma warning disable CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
-#pragma warning disable CA1304 // Specify CultureInfo
-#pragma warning disable MA0011 // IFormatProvider is missing
-#pragma warning disable CA1311 // Specify a culture or use an invariant version
-        var normalised = email.Trim().ToUpperInvariant();
         return usersSet.FirstOrDefaultAsync(
-            x => x.WorkEmail.ToUpper() == normalised,
+            x => x.NormalisedWorkEmail == EmailDbFunctions.Normalise(email),
             cancellationToken
         );
-#pragma warning restore CA1311 // Specify a culture or use an invariant version
-#pragma warning restore MA0011 // IFormatProvider is missing
-#pragma warning restore CA1304 // Specify CultureInfo
-#pragma warning restore CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
+    }
+
+    public static async Task<User?> GetByPendingEmailOrDefault(
+        this IQueryable<User> usersSet,
+        string email,
+        DateTime currentTime,
+        TimeSpan timeout,
+        CancellationToken cancellationToken,
+        bool includeExpiredPendingEmail = false
+    )
+    {
+        var user = await usersSet
+            .Where(PendingEmailChange.HasActivePendingEmail(currentTime, timeout))
+            .FirstOrDefaultAsync(
+                x => x.NormalisedPendingWorkEmail == EmailDbFunctions.Normalise(email),
+                cancellationToken
+            );
+
+        if (user is not null || !includeExpiredPendingEmail)
+        {
+            return user;
+        }
+
+        var expiredMatches = await usersSet
+            .Where(x => x.NormalisedPendingWorkEmail == EmailDbFunctions.Normalise(email))
+            .Take(2)
+            .ToListAsync(cancellationToken);
+
+        // If there is more than one we just return null. This means that in this unlikely edge case, users won't get an error telling them it's expired directly on login.
+        return expiredMatches.Count == 1 ? expiredMatches[0] : null;
     }
 }

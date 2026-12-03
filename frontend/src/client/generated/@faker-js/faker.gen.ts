@@ -3,7 +3,7 @@
 import type { Faker } from '@faker-js/faker';
 import { faker } from '@faker-js/faker/locale/en_GB';
 
-import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, AuthenticationFailCode, AuthenticationProblemDetails, BiomarkerType, ChangeRecordStatusCommand, ConditionKind, ConfirmNewPasswordCommand, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateOrganisationDto, CreateRecordCommand, CreateRecordData, CreateRecordDto, CreateRecordErrors, CreateRecordResponses, DatePrecision, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DesignationStatus, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, EamsOpinionDecision, FormControl, GenomicTestMandatoryStatus, GenomicTestNgtdRelationship, GetAuthValidateSetupTokenData, GetAuthValidateSetupTokenErrors, GetAuthValidateSetupTokenResponses, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsResponse, GetRecordData, GetRecordErrors, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordResponses, GetRecordsQuerySortValue, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeErrors, GetUsersMeResponses, GetUsersQuerySortValue, GetUsersResponses, IndicationPaediatricStatus, InitiateForgottenPasswordProcedureCommand, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, LoginRequest, MedicineHtaAssessor, MedicinesBudgetImpactDto, MedicinesDevelopmentBackgroundDto, MedicinesEamsPimDto, MedicinesEuStatusDto, MedicinesGlobalSubmissionDto, MedicinesIndicationDetailDto, MedicinesIntlRecognitionDto, MedicinesLaboratoryTestingDto, MedicinesPatientIdentificationDto, MedicinesServiceImpactDto, MedicinesTreatmentDetailDto, MedicineTechnologyStatus, MultiFactorAuthenticationSetupDto, NameAndIdentifierType, NetUkBudgetImpactBand, NhsServiceChangesRequired, OnboardedUserDto, OnboardUserCommandDto, OrganisationDetailsDto, OrganisationListDto, OrganisationMembershipDto, OrganisationType, PaginatedResponseDtoOfRecordListItemDto, PaginatedResponseDtoOfUserListItemDto, PatchUsersByUserIdData, PatchUsersByUserIdErrors, PatchUsersByUserIdResponses, PatientAccessSchemeRegion, PharmaceuticalEntity, PostAuthLoginData, PostAuthLoginErrors, PostAuthLoginResponses, PostAuthMfaData, PostAuthMfaErrors, PostAuthMfaResponses, PostAuthRefreshErrors, PostAuthRefreshResponses, PostAuthResendSetupTokenData, PostAuthResendSetupTokenErrors, PostAuthResendSetupTokenResponses, PostAuthSetupUserData, PostAuthSetupUserErrors, PostAuthSetupUserResponses, PostAuthSignOutErrors, PostAuthSignOutResponses, PostAuthVerifyMfaData, PostAuthVerifyMfaErrors, PostAuthVerifyMfaResponses, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, ProblemDetails, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RecordAction, RecordClinicalTrialDto, RecordClinicalTrialInformationDto, RecordDisplayStatus, RecordDto, RecordDtoMedicineRecordDto, RecordDtoVaccineRecordDto, RecordHtaDto, RecordListItemDto, RecordMhraDateDto, RecordMhraProcedureDto, RecordNameAndIdentifierDto, RecordPageConditionDto, RecordPageDto, RecordPageOptionDto, RecordPagePageDto, RecordPageQuestionDto, RecordPageRuleDto, RecordPageSectionDto, RecordPageTaskDto, RecordProductDetailDto, RecordStatus, RecordStatusChangeReason, RecordTaskListDto, RecordTaskListSectionDto, RecordTaskListTaskDto, RecordTaskStatus, RecordType, ReferenceDataDto, RegisterUserCommandDto, RegisterUserConfirmationDto, RegisterUserData, RegisterUserDetailsDto, RegisterUserErrors, RegisterUserResponses, RegulatoryDateDto, RejectData, RejectErrors, RejectResponses, RemovedUserDto, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenCommand, ResendSetupTokenResponse, RespondToMultiFactorAuthenticationChallengeCommand, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, RuleKind, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SaveRecordPageCommand, SaveRecordPageDto, SetupUserCommand, SortDirection, TrialPhase, UkpsChallengeType, UpdateCurrentOrganisationCommand, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsDto, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateOrgMembershipUserRoleCommandDto, UpdateStatus, UpdateUserDetailsCommand, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, UserDetailsDto, UserInformationDto, UserListItemDto, UserMembershipAction, UserOrgStatus, UserRole, UserType, ValidationProblemDetails, VerifyMultiFactorAuthenticationCommand, YesNoUnknown } from '../types.gen';
+import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, AuthenticationFailCode, AuthenticationProblemDetails, CancelPendingEmailChangeData, CancelPendingEmailChangeErrors, CancelPendingEmailChangeResponses, ChangePasswordCommand, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeRecordStatusCommand, CompanyCodeSuggestionsDto, ConditionKind, ConfirmNewPasswordCommand, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateOrganisationDto, CreateRecordCommand, CreateRecordData, CreateRecordDto, CreateRecordErrors, CreateRecordResponses, CurrentUserInformationDto, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, EditableUserDetail, FormControl, FormInputWidth, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationCompanyCodesData, GetOrganisationCompanyCodesErrors, GetOrganisationCompanyCodesResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsResponse, GetQaWorklistData, GetQaWorklistErrors, GetQaWorklistResponses, GetQaWorklistSortValue, GetRecordCheckAnswersData, GetRecordCheckAnswersErrors, GetRecordCheckAnswersResponses, GetRecordDetailData, GetRecordDetailErrors, GetRecordDetailResponses, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordOverviewData, GetRecordOverviewErrors, GetRecordOverviewResponses, GetRecordsQuerySortValue, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeErrors, GetUsersMeResponses, GetUsersQuerySortValue, GetUsersResponses, InitiateForgottenPasswordProcedureCommand, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, InitiateUpdateMultiFactorAuthenticationErrors, InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationData, InitiateUpdateSmsMultiFactorAuthenticationErrors, InitiateUpdateSmsMultiFactorAuthenticationResponses, InvalidRecordProblemDetails, LoginData, LoginErrors, LoginRequest, LoginResponses, MultiFactorAuthenticationSetupDto, MultiFactorAuthenticationUpdateDto, OnboardedUserDto, OnboardUserCommandDto, OrganisationDetailsDto, OrganisationListDto, OrganisationMembershipDto, OrganisationType, PaginatedResponseDtoOfQaWorklistItemDto, PaginatedResponseDtoOfRecordListItemDto, PaginatedResponseDtoOfUserListItemDto, PendingWorkEmailChangeDto, PharmaceuticalEntity, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, ProblemDetails, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, QaRecordType, QaWorklistItemDto, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RecordAction, RecordAnswersGroupItemDto, RecordAnswersOptionDto, RecordAnswersQuestionDto, RecordAnswersSectionDto, RecordAnswersTaskDto, RecordCheckAnswersDto, RecordDetailDto, RecordDisplayStatus, RecordListItemDto, RecordOverviewDto, RecordPageConditionDto, RecordPageDto, RecordPageOptionDto, RecordPagePageDto, RecordPageQuestionDto, RecordPageRuleDto, RecordPageSectionDto, RecordPageTaskDto, RecordStatus, RecordStatusChangeReason, RecordTaskListDto, RecordTaskListSectionDto, RecordTaskListTaskDto, RecordTaskStatus, RecordType, RefreshTokenErrors, RefreshTokenResponses, RegisterUserCommandDto, RegisterUserConfirmationDto, RegisterUserData, RegisterUserDetailsDto, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemovedUserDto, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenCommand, ResendSetupTokenData, ResendSetupTokenErrors, ResendSetupTokenResponse, ResendSetupTokenResponses, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendVerificationEmailData, ResendVerificationEmailErrors, ResendVerificationEmailResponses, RespondToMultiFactorAuthenticationChallengeCommand, RespondToMultiFactorAuthenticationChallengeData, RespondToMultiFactorAuthenticationChallengeErrors, RespondToMultiFactorAuthenticationChallengeResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, RuleKind, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SaveRecordPageCommand, SaveRecordPageDto, SetupSmsMfaCommand, SetupSmsMfaData, SetupSmsMfaErrors, SetupSmsMfaResponses, SetupUserCommand, SetupUserData, SetupUserErrors, SetupUserResponses, SignOutErrors, SignOutResponses, SmsMultiFactorAuthenticationSetupDto, SortDirection, SubmissionConflictProblemDetails, SubmissionErrorDto, SubmitRecordCommand, SubmitRecordData, SubmitRecordErrors, UkpsChallengeType, UpdateCurrentOrganisationCommand, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsDto, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateOrgMembershipUserRoleCommandDto, UpdateSmsMultiFactorAuthenticationCommand, UpdateStatus, UpdateUserDetailsCommand, UpdateUserDetailsData, UpdateUserDetailsErrors, UpdateUserDetailsResponses, UpdateUserEmailCommand, UpdateUserEmailData, UpdateUserEmailErrors, UpdateUserEmailResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, UserDetailsDto, UserInformationDto, UserListItemDto, UserMembershipAction, UserOrgStatus, UserRole, UserType, ValidateSetupTokenData, ValidateSetupTokenErrors, ValidateSetupTokenResponses, ValidationProblemDetails, VerifyMultiFactorAuthenticationCommand, VerifyMultiFactorAuthenticationData, VerifyMultiFactorAuthenticationErrors, VerifyMultiFactorAuthenticationResponses, VerifyMultiFactorAuthenticationUpdateCommand, VerifyMultiFactorAuthenticationUpdateData, VerifyMultiFactorAuthenticationUpdateErrors, VerifyMultiFactorAuthenticationUpdateResponses, VerifyPendingEmailAddressCommand, VerifyPendingEmailAddressData, VerifyPendingEmailAddressErrors, VerifyPendingEmailAddressResponses, VerifySmsMultiFactorAuthenticationCommand, VerifySmsMultiFactorAuthenticationData, VerifySmsMultiFactorAuthenticationErrors, VerifySmsMultiFactorAuthenticationResponses, VerifySmsMultiFactorAuthenticationUpdateCommand, VerifyUpdateSmsMultiFactorAuthenticationData, VerifyUpdateSmsMultiFactorAuthenticationErrors, VerifyUpdateSmsMultiFactorAuthenticationResponses } from '../types.gen';
 
 export type Options = {
     faker?: Faker;
@@ -36,20 +36,32 @@ export const fakeAuthenticationFailCode = (options?: Options): AuthenticationFai
         'MembershipNotInValidState',
         'OrganisationNotActive',
         'SelectedOrganisationMismatch',
+        'PendingEmailRequiredVerification',
+        'PendingEmailExpired',
+        'TokenRevoked',
         'ReauthenticationRequired'
     ]);
 };
 
-export const fakeBiomarkerType = (options?: Options): BiomarkerType => {
+export const fakeChangePasswordCommand = (options?: Options): ChangePasswordCommand => {
     const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Unknown',
-        'NonGenomicBiomarker',
-        'GenomicBiomarker'
-    ]);
+    return {
+        currentPassword: f.string.alpha({ length: { min: 0, max: 256 } }),
+        newPassword: f.string.alpha({ length: { min: 8, max: 256 } })
+    };
 };
 
-export const fakeConditionKind = (): ConditionKind => 'AnswerIn';
+export const fakeCompanyCodeSuggestionsDto = (options?: Options): CompanyCodeSuggestionsDto => {
+    const f = options?.faker ?? faker;
+    return {
+        items: f.helpers.multiple(() => f.string.sample())
+    };
+};
+
+export const fakeConditionKind = (options?: Options): ConditionKind => {
+    const f = options?.faker ?? faker;
+    return f.helpers.arrayElement(['AnswerIn', 'AnswerNotIn']);
+};
 
 export const fakeConfirmNewPasswordCommand = (options?: Options): ConfirmNewPasswordCommand => {
     const f = options?.faker ?? faker;
@@ -75,10 +87,10 @@ export const fakeCreateRecordCommand = (options?: Options): CreateRecordCommand 
     const f = options?.faker ?? faker;
     return {
         organisationId: f.number.int(),
-        companyCode: f.string.sample(),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { brandedName: f.datatype.boolean() ? f.string.sample() : null },
-        genericNames: f.helpers.multiple(() => f.string.sample(), { count: { min: 1, max: 100 } }),
-        otherIdentifiers: f.helpers.multiple(() => f.string.sample()),
+        companyCode: f.string.alpha({ length: { min: 0, max: 2000 } }),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { brandedName: f.datatype.boolean() ? f.string.alpha({ length: { min: 0, max: 2000 } }) : null },
+        genericNames: f.helpers.multiple(() => f.string.alpha({ length: { min: 0, max: 2000 } }), { count: { min: 1, max: 100 } }),
+        otherIdentifiers: f.helpers.multiple(() => f.string.alpha({ length: { min: 0, max: 2000 } })),
         recordTitle: f.string.alpha({ length: { min: 0, max: 100 } })
     };
 };
@@ -91,29 +103,9 @@ export const fakeCreateRecordDto = (options?: Options): CreateRecordDto => {
     };
 };
 
-export const fakeDatePrecision = (options?: Options): DatePrecision => {
+export const fakeEditableUserDetail = (options?: Options): EditableUserDetail => {
     const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'EstimatedQuarter',
-        'EstimatedMonth',
-        'ActualDate'
-    ]);
-};
-
-export const fakeDesignationStatus = (options?: Options): DesignationStatus => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Granted',
-        'NotGranted',
-        'DecisionToSubmitOngoing',
-        'ApplicationSubmittedDecisionPending',
-        'NoSubmissionIntended'
-    ]);
-};
-
-export const fakeEamsOpinionDecision = (options?: Options): EamsOpinionDecision => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement(['Negative', 'Positive']);
+    return f.helpers.arrayElement(['FullName', 'WorkPhone']);
 };
 
 export const fakeFormControl = (options?: Options): FormControl => {
@@ -124,27 +116,44 @@ export const fakeFormControl = (options?: Options): FormControl => {
         'Radio',
         'Select',
         'Checkbox',
-        'HierarchicalSelect'
+        'HierarchicalSelect',
+        'PrecisionDate',
+        'ActualMonth',
+        'PrefixedNumber',
+        'ActualDate',
+        'Group',
+        'TextList'
     ]);
 };
 
-export const fakeGenomicTestMandatoryStatus = (options?: Options): GenomicTestMandatoryStatus => {
+export const fakeFormInputWidth = (options?: Options): FormInputWidth => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
-        'Unknown',
-        'RecommendedNotRequired',
-        'MandatoryAlternativesMayExist',
-        'MandatoryNoAlternatives'
+        'Default',
+        'Full',
+        'ThreeQuarters',
+        'TwoThirds',
+        'OneHalf',
+        'OneThird',
+        'OneQuarter',
+        'Chars2',
+        'Chars3',
+        'Chars4',
+        'Chars5',
+        'Chars10',
+        'Chars20',
+        'Chars30'
     ]);
 };
 
-export const fakeGenomicTestNgtdRelationship = (options?: Options): GenomicTestNgtdRelationship => {
+export const fakeGetQaWorklistSortValue = (options?: Options): GetQaWorklistSortValue => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
-        'Unknown',
-        'NewTest',
-        'ExistingTestNewIndication',
-        'ExistingTestSameIndication'
+        'Id',
+        'Organisation',
+        'GenericNames',
+        'SubmittedToQa',
+        'QaRecordType'
     ]);
 };
 
@@ -169,16 +178,6 @@ export const fakeGetUsersQuerySortValue = (options?: Options): GetUsersQuerySort
     ]);
 };
 
-export const fakeIndicationPaediatricStatus = (options?: Options): IndicationPaediatricStatus => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Unknown',
-        'ExclusivelyChildren',
-        'ExclusivelyAdults',
-        'BothChildrenAndAdults'
-    ]);
-};
-
 export const fakeInitiateForgottenPasswordProcedureCommand = (options?: Options): InitiateForgottenPasswordProcedureCommand => {
     const f = options?.faker ?? faker;
     return {
@@ -194,36 +193,6 @@ export const fakeLoginRequest = (options?: Options): LoginRequest => {
     };
 };
 
-export const fakeMedicineHtaAssessor = (options?: Options): MedicineHtaAssessor => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Nice',
-        'Smc',
-        'Awmsg'
-    ]);
-};
-
-export const fakeMedicinesTreatmentDetailDto = (options?: Options): MedicinesTreatmentDetailDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { proposedPlaceInTherapy: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { estimatedDurationOfTreatment: f.datatype.boolean() ? f.string.sample() : null }
-    };
-};
-
-export const fakeMedicineTechnologyStatus = (options?: Options): MedicineTechnologyStatus => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Biosimilar',
-        'NewChemicalOrBiologicalEntity',
-        'NewDosingRegimen',
-        'NewFormulation',
-        'NewIndication',
-        'NewPresentation',
-        'SpcAmendmentWithoutIndicationChange'
-    ]);
-};
-
 export const fakeMultiFactorAuthenticationSetupDto = (options?: Options): MultiFactorAuthenticationSetupDto => {
     const f = options?.faker ?? faker;
     return {
@@ -232,29 +201,11 @@ export const fakeMultiFactorAuthenticationSetupDto = (options?: Options): MultiF
     };
 };
 
-export const fakeNameAndIdentifierType = (options?: Options): NameAndIdentifierType => {
+export const fakeMultiFactorAuthenticationUpdateDto = (options?: Options): MultiFactorAuthenticationUpdateDto => {
     const f = options?.faker ?? faker;
-    return f.helpers.arrayElement(['GenericName', 'OtherIdentifier']);
-};
-
-export const fakeNetUkBudgetImpactBand = (options?: Options): NetUkBudgetImpactBand => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Unknown',
-        'LessThan5M',
-        'Between5MAnd40M',
-        'FortyMOrMore'
-    ]);
-};
-
-export const fakeNhsServiceChangesRequired = (options?: Options): NhsServiceChangesRequired => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Unknown',
-        'NoChanges',
-        'SomeChange',
-        'CompleteTransformation'
-    ]);
+    return {
+        otpAuthUri: f.internet.url()
+    };
 };
 
 export const fakeOnboardedUserDto = (options?: Options): OnboardedUserDto => {
@@ -292,14 +243,12 @@ export const fakeOrganisationType = (options?: Options): OrganisationType => {
     ]);
 };
 
-export const fakePatientAccessSchemeRegion = (options?: Options): PatientAccessSchemeRegion => {
+export const fakePendingWorkEmailChangeDto = (options?: Options): PendingWorkEmailChangeDto => {
     const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'England',
-        'Wales',
-        'Scotland',
-        'NorthernIreland'
-    ]);
+    return {
+        value: f.string.sample(),
+        verifiedByEmail: f.datatype.boolean()
+    };
 };
 
 export const fakePharmaceuticalEntity = (options?: Options): PharmaceuticalEntity => {
@@ -322,6 +271,32 @@ export const fakeProblemDetails = (options?: Options): ProblemDetails => {
     };
 };
 
+export const fakeQaRecordType = (options?: Options): QaRecordType => {
+    const f = options?.faker ?? faker;
+    return f.helpers.arrayElement(['New', 'Updated']);
+};
+
+export const fakeQaWorklistItemDto = (options?: Options): QaWorklistItemDto => {
+    const f = options?.faker ?? faker;
+    return {
+        id: f.number.int(),
+        organisationName: f.string.sample(),
+        genericNames: f.helpers.multiple(() => f.string.sample()),
+        submittedToQaAt: f.date.recent().toISOString(),
+        qaRecordType: fakeQaRecordType(options)
+    };
+};
+
+export const fakePaginatedResponseDtoOfQaWorklistItemDto = (options?: Options): PaginatedResponseDtoOfQaWorklistItemDto => {
+    const f = options?.faker ?? faker;
+    return {
+        items: f.helpers.multiple(() => fakeQaWorklistItemDto(options)),
+        totalCount: f.number.int(),
+        page: f.number.int(),
+        pageSize: f.number.int()
+    };
+};
+
 export const fakeRecordAction = (options?: Options): RecordAction => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
@@ -332,6 +307,15 @@ export const fakeRecordAction = (options?: Options): RecordAction => {
         'Discard',
         'ViewTimeline'
     ]);
+};
+
+export const fakeRecordAnswersOptionDto = (options?: Options): RecordAnswersOptionDto => {
+    const f = options?.faker ?? faker;
+    return {
+        value: f.string.sample(),
+        label: f.string.sample(),
+        parentLabel: f.datatype.boolean() ? f.string.sample() : null
+    };
 };
 
 export const fakeRecordDisplayStatus = (options?: Options): RecordDisplayStatus => {
@@ -345,18 +329,10 @@ export const fakeRecordDisplayStatus = (options?: Options): RecordDisplayStatus 
     ]);
 };
 
-export const fakeRecordNameAndIdentifierDto = (options?: Options): RecordNameAndIdentifierDto => {
-    const f = options?.faker ?? faker;
-    return {
-        name: f.string.sample(),
-        nameType: fakeNameAndIdentifierType(options)
-    };
-};
-
 export const fakeRecordPageConditionDto = (options?: Options): RecordPageConditionDto => {
     const f = options?.faker ?? faker;
     return {
-        kind: fakeConditionKind(),
+        kind: fakeConditionKind(options),
         questionId: f.string.uuid(),
         values: f.helpers.multiple(() => f.string.sample())
     };
@@ -397,16 +373,6 @@ export const fakeRecordPageTaskDto = (options?: Options): RecordPageTaskDto => {
     };
 };
 
-export const fakeRecordProductDetailDto = (options?: Options): RecordProductDetailDto => {
-    const f = options?.faker ?? faker;
-    return {
-        companyCode: f.string.sample(),
-        namesAndIdentifiers: f.helpers.multiple(() => fakeRecordNameAndIdentifierDto(options)),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { brandedName: f.datatype.boolean() ? f.string.sample() : null },
-        recordTitle: f.string.sample()
-    };
-};
-
 export const fakeRecordStatus = (options?: Options): RecordStatus => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
@@ -416,20 +382,6 @@ export const fakeRecordStatus = (options?: Options): RecordStatus => {
         'Archived',
         'Discarded'
     ]);
-};
-
-export const fakeRecordDtoVaccineRecordDto = (options?: Options): RecordDtoVaccineRecordDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordType: 'Vaccine' },
-        recordId: f.number.int(),
-        organisationId: f.number.int(),
-        recordStatus: fakeRecordStatus(options),
-        displayStatus: fakeRecordDisplayStatus(options),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { reviewedAt: f.datatype.boolean() ? f.date.recent().toISOString() : null },
-        canEditContent: f.datatype.boolean(),
-        actions: f.helpers.multiple(() => fakeRecordAction(options))
-    };
 };
 
 export const fakeRecordStatusChangeReason = (options?: Options): RecordStatusChangeReason => {
@@ -459,7 +411,9 @@ export const fakeRecordTaskStatus = (options?: Options): RecordTaskStatus => {
     return f.helpers.arrayElement([
         'NotStarted',
         'InProgress',
-        'Completed'
+        'Completed',
+        'NotApplicable',
+        'CannotStart'
     ]);
 };
 
@@ -468,6 +422,7 @@ export const fakeRecordTaskListTaskDto = (options?: Options): RecordTaskListTask
     return {
         id: f.string.uuid(),
         title: f.lorem.words(),
+        hint: f.datatype.boolean() ? f.string.sample() : null,
         status: fakeRecordTaskStatus(options),
         firstPageId: f.string.uuid()
     };
@@ -478,19 +433,9 @@ export const fakeRecordTaskListSectionDto = (options?: Options): RecordTaskListS
     return {
         id: f.string.uuid(),
         title: f.lorem.words(),
+        optional: f.datatype.boolean(),
+        subText: f.datatype.boolean() ? f.string.sample() : null,
         tasks: f.helpers.multiple(() => fakeRecordTaskListTaskDto(options))
-    };
-};
-
-export const fakeRecordTaskListDto = (options?: Options): RecordTaskListDto => {
-    const f = options?.faker ?? faker;
-    return {
-        recordId: f.number.int(),
-        organisationId: f.number.int(),
-        displayStatus: fakeRecordDisplayStatus(options),
-        companyCode: f.datatype.boolean() ? f.string.sample() : null,
-        recordTitle: f.datatype.boolean() ? f.string.sample() : null,
-        sections: f.helpers.multiple(() => fakeRecordTaskListSectionDto(options))
     };
 };
 
@@ -523,20 +468,34 @@ export const fakePaginatedResponseDtoOfRecordListItemDto = (options?: Options): 
     };
 };
 
-export const fakeReferenceDataDto = (options?: Options): ReferenceDataDto => {
+export const fakeRecordOverviewDto = (options?: Options): RecordOverviewDto => {
     const f = options?.faker ?? faker;
     return {
-        id: f.number.int(),
-        label: f.string.sample()
+        recordId: f.number.int(),
+        organisationId: f.number.int(),
+        recordType: fakeRecordType(options),
+        recordStatus: fakeRecordStatus(options),
+        displayStatus: fakeRecordDisplayStatus(options),
+        reviewedAt: f.datatype.boolean() ? f.date.recent().toISOString() : null,
+        canEditContent: f.datatype.boolean(),
+        actions: f.helpers.multiple(() => fakeRecordAction(options)),
+        nextUpdateDue: f.datatype.boolean() ? f.date.recent().toISOString() : null,
+        companyCode: f.datatype.boolean() ? f.string.sample() : null,
+        recordTitle: f.datatype.boolean() ? f.string.sample() : null
     };
 };
 
-export const fakeRecordMhraProcedureDto = (options?: Options): RecordMhraProcedureDto => {
+export const fakeRecordTaskListDto = (options?: Options): RecordTaskListDto => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { mhraProcedureType: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { irpReferenceRegulator: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { procedureDetails: f.datatype.boolean() ? f.string.sample() : null }
+        recordId: f.number.int(),
+        organisationId: f.number.int(),
+        displayStatus: fakeRecordDisplayStatus(options),
+        companyCode: f.datatype.boolean() ? f.string.sample() : null,
+        recordTitle: f.datatype.boolean() ? f.string.sample() : null,
+        recordType: fakeRecordType(options),
+        canDiscard: f.datatype.boolean(),
+        sections: f.helpers.multiple(() => fakeRecordTaskListSectionDto(options))
     };
 };
 
@@ -566,35 +525,6 @@ export const fakeRegisterUserDetailsDto = (options?: Options): RegisterUserDetai
         fullName: f.person.fullName(),
         workEmail: f.internet.email(),
         phoneNumber: f.phone.number()
-    };
-};
-
-export const fakeRegulatoryDateDto = (options?: Options): RegulatoryDateDto => {
-    const f = options?.faker ?? faker;
-    return {
-        dateValue: f.date.recent().toISOString().slice(0, 10),
-        datePrecision: fakeDatePrecision(options),
-        isConfidential: f.datatype.boolean()
-    };
-};
-
-export const fakeMedicinesEuStatusDto = (options?: Options): MedicinesEuStatusDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { euOrphanStatus: f.datatype.boolean() ? fakeDesignationStatus(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { euOrphanStatusNumber: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { euOrphanGrantedDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { euAtmpClassificationStatus: f.datatype.boolean() ? fakeDesignationStatus(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { atmpRecommendationDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { atmpClassification: f.datatype.boolean() ? fakeReferenceDataDto(options) : null }
-    };
-};
-
-export const fakeMedicinesGlobalSubmissionDto = (options?: Options): MedicinesGlobalSubmissionDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { globalFirstSubmissionRegion: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { globalSubmissionActualDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null }
     };
 };
 
@@ -634,7 +564,8 @@ export const fakeRuleKind = (options?: Options): RuleKind => {
     return f.helpers.arrayElement([
         'Required',
         'MaxLength',
-        'MaxItems'
+        'MaxItems',
+        'Distinct'
     ]);
 };
 
@@ -647,7 +578,7 @@ export const fakeRecordPageRuleDto = (options?: Options): RecordPageRuleDto => {
     };
 };
 
-export const fakeRecordPageQuestionDto = (options?: Options): RecordPageQuestionDto => {
+export const fakeRecordPageQuestionDto = (options: Options = {}, _callDepth = 0): RecordPageQuestionDto => {
     const f = options?.faker ?? faker;
     return {
         id: f.string.uuid(),
@@ -656,13 +587,21 @@ export const fakeRecordPageQuestionDto = (options?: Options): RecordPageQuestion
         label: f.string.sample(),
         hint: f.datatype.boolean() ? f.string.sample() : null,
         display: f.datatype.boolean() ? f.string.sample() : null,
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { width: f.datatype.boolean() ? fakeFormInputWidth(options) : null },
         placeholder: f.datatype.boolean() ? f.string.sample() : null,
         childLabel: f.datatype.boolean() ? f.string.sample() : null,
         childPlaceholder: f.datatype.boolean() ? f.string.sample() : null,
         addAnotherLabel: f.datatype.boolean() ? f.string.sample() : null,
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { itemLabel: f.datatype.boolean() ? f.string.sample() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { removeLabel: f.datatype.boolean() ? f.string.sample() : null },
+        ..._callDepth > MAX_CALL_DEPTH || !resolveCondition(options?.includeOptional ?? true, f) ? {} : { children: _callDepth > MAX_CALL_DEPTH ? null : f.datatype.boolean() ? _callDepth > MAX_CALL_DEPTH ? [] : f.helpers.multiple(() => fakeRecordPageQuestionDto(options, _callDepth + 1)) : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { prefixes: f.datatype.boolean() ? f.helpers.multiple(() => f.string.sample()) : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { prefixDigits: f.datatype.boolean() ? f.number.int() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { numberName: f.datatype.boolean() ? f.string.sample() : null },
+        dateName: f.datatype.boolean() ? f.string.sample() : null,
         showWhen: f.datatype.boolean() ? fakeRecordPageConditionDto(options) : null,
         rules: f.helpers.multiple(() => fakeRecordPageRuleDto(options)),
-        options: f.datatype.boolean() ? f.helpers.multiple(() => fakeRecordPageOptionDto(options)) : null
+        options: _callDepth > MAX_CALL_DEPTH ? null : f.datatype.boolean() ? _callDepth > MAX_CALL_DEPTH ? [] : f.helpers.multiple(() => fakeRecordPageOptionDto(options, _callDepth + 1)) : null
     };
 };
 
@@ -671,6 +610,7 @@ export const fakeRecordPageDto = (options?: Options): RecordPageDto => {
     return {
         formVersion: f.string.sample(),
         recordId: f.number.int(),
+        organisationId: f.number.int(),
         section: fakeRecordPageSectionDto(options),
         task: fakeRecordPageTaskDto(options),
         page: fakeRecordPagePageDto(options),
@@ -698,11 +638,27 @@ export const fakeSaveRecordPageDto = (options?: Options): SaveRecordPageDto => {
     };
 };
 
+export const fakeSetupSmsMfaCommand = (options?: Options): SetupSmsMfaCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        setupToken: f.string.uuid(),
+        phoneNumber: f.phone.number(),
+        password: f.helpers.fromRegExp('.*\\S.*')
+    };
+};
+
 export const fakeSetupUserCommand = (options?: Options): SetupUserCommand => {
     const f = options?.faker ?? faker;
     return {
         setupToken: f.string.uuid(),
-        newPassword: f.string.sample()
+        newPassword: f.string.alpha({ length: { min: 8, max: 256 } })
+    };
+};
+
+export const fakeSmsMultiFactorAuthenticationSetupDto = (options?: Options): SmsMultiFactorAuthenticationSetupDto => {
+    const f = options?.faker ?? faker;
+    return {
+        authenticationSession: f.string.sample()
     };
 };
 
@@ -711,33 +667,60 @@ export const fakeSortDirection = (options?: Options): SortDirection => {
     return f.helpers.arrayElement(['Ascending', 'Descending']);
 };
 
-export const fakeTrialPhase = (options?: Options): TrialPhase => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Preclinical',
-        'PhaseI',
-        'PhaseIAndII',
-        'PhaseII',
-        'PhaseIII',
-        'PhaseIIIAndIV',
-        'PhaseIV'
-    ]);
-};
-
-export const fakeRecordClinicalTrialDto = (options?: Options): RecordClinicalTrialDto => {
+export const fakeSubmissionConflictProblemDetails = (options?: Options): SubmissionConflictProblemDetails => {
     const f = options?.faker ?? faker;
     return {
-        studyName: f.string.sample(),
-        clinicalTrialsGovNumber: f.string.sample(),
-        otherClinicalTrialNumbers: f.helpers.multiple(() => f.string.sample()),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { trialPhase: f.datatype.boolean() ? fakeTrialPhase(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { briefDescription: f.datatype.boolean() ? f.string.sample() : null }
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { type: f.datatype.boolean() ? f.string.sample() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { title: f.datatype.boolean() ? f.lorem.words() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { status: f.datatype.boolean() ? f.number.int() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { detail: f.datatype.boolean() ? f.string.sample() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { instance: f.datatype.boolean() ? f.string.sample() : null },
+        code: f.string.sample(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { organisationId: f.datatype.boolean() ? f.number.int() : null }
+    };
+};
+
+export const fakeSubmissionErrorDto = (options?: Options): SubmissionErrorDto => {
+    const f = options?.faker ?? faker;
+    return {
+        questionId: f.string.uuid(),
+        pageId: f.string.uuid(),
+        taskId: f.string.uuid(),
+        message: f.string.sample()
+    };
+};
+
+export const fakeInvalidRecordProblemDetails = (options?: Options): InvalidRecordProblemDetails => {
+    const f = options?.faker ?? faker;
+    return {
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { type: f.datatype.boolean() ? f.string.sample() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { title: f.datatype.boolean() ? f.lorem.words() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { status: f.datatype.boolean() ? f.number.int() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { detail: f.datatype.boolean() ? f.string.sample() : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { instance: f.datatype.boolean() ? f.string.sample() : null },
+        code: f.string.sample(),
+        fields: f.helpers.multiple(() => fakeSubmissionErrorDto(options)),
+        errors: !resolveCondition(options?.includeOptional ?? true, f) ? {} as {} : {
+            additionalProp: f.helpers.multiple(() => f.string.sample())
+        }
+    };
+};
+
+export const fakeSubmitRecordCommand = (options?: Options): SubmitRecordCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        formVersion: f.string.sample(),
+        revisionHash: f.string.sample()
     };
 };
 
 export const fakeUkpsChallengeType = (options?: Options): UkpsChallengeType => {
     const f = options?.faker ?? faker;
-    return f.helpers.arrayElement(['MultiFactorAuthenticationRequired', 'MultiFactorAuthenticationSetupRequired']);
+    return f.helpers.arrayElement([
+        'MultiFactorAuthenticationRequired',
+        'MultiFactorAuthenticationSetupRequired',
+        'SmsMultiFactorAuthenticationRequired'
+    ]);
 };
 
 export const fakeAuthenticationProblemDetails = (options?: Options): AuthenticationProblemDetails => {
@@ -772,6 +755,13 @@ export const fakeUpdateOrganisationDetailsDto = (options?: Options): UpdateOrgan
     };
 };
 
+export const fakeUpdateSmsMultiFactorAuthenticationCommand = (options?: Options): UpdateSmsMultiFactorAuthenticationCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        phoneNumber: f.phone.number()
+    };
+};
+
 export const fakeUpdateStatus = (options?: Options): UpdateStatus => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement(['Overdue', 'NotOverdue']);
@@ -780,9 +770,15 @@ export const fakeUpdateStatus = (options?: Options): UpdateStatus => {
 export const fakeUpdateUserDetailsCommand = (options?: Options): UpdateUserDetailsCommand => {
     const f = options?.faker ?? faker;
     return {
-        fullName: f.person.fullName(),
-        workEmail: f.internet.email(),
-        workTelephone: f.string.sample()
+        property: fakeEditableUserDetail(options),
+        value: f.string.sample()
+    };
+};
+
+export const fakeUpdateUserEmailCommand = (options?: Options): UpdateUserEmailCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        value: f.string.alpha({ length: { min: 0, max: 255 } })
     };
 };
 
@@ -838,6 +834,26 @@ export const fakeUserRole = (options?: Options): UserRole => {
     ]);
 };
 
+export const fakeCurrentUserInformationDto = (options?: Options): CurrentUserInformationDto => {
+    const f = options?.faker ?? faker;
+    return {
+        mfaMethod: f.string.sample(),
+        mfaPhoneNumber: f.string.sample(),
+        hasMultipleOrganisations: f.datatype.boolean(),
+        userId: f.number.int(),
+        fullName: f.person.fullName(),
+        workTelephone: f.string.sample(),
+        workEmail: f.internet.email(),
+        organisationMembershipId: f.number.int(),
+        organisationId: f.number.int(),
+        organisationName: f.string.sample(),
+        userRole: fakeUserRole(options),
+        status: fakeUserOrgStatus(options),
+        allowedPharmaceuticalEntity: fakePharmaceuticalEntity(options),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { pendingWorkEmail: f.datatype.boolean() ? fakePendingWorkEmailChangeDto(options) : null }
+    };
+};
+
 export const fakeOrganisationMembershipDto = (options?: Options): OrganisationMembershipDto => {
     const f = options?.faker ?? faker;
     return {
@@ -867,7 +883,8 @@ export const fakeUserInformationDto = (options?: Options): UserInformationDto =>
         organisationName: f.string.sample(),
         userRole: fakeUserRole(options),
         status: fakeUserOrgStatus(options),
-        hasMultipleOrganisations: f.datatype.boolean()
+        allowedPharmaceuticalEntity: fakePharmaceuticalEntity(options),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { pendingWorkEmail: f.datatype.boolean() ? fakePendingWorkEmailChangeDto(options) : null }
     };
 };
 
@@ -935,226 +952,159 @@ export const fakeVerifyMultiFactorAuthenticationCommand = (options?: Options): V
     const f = options?.faker ?? faker;
     return {
         setupToken: f.string.uuid(),
+        authenticationSession: f.string.sample(),
+        code: f.string.sample()
+    };
+};
+
+export const fakeVerifyMultiFactorAuthenticationUpdateCommand = (options?: Options): VerifyMultiFactorAuthenticationUpdateCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        code: f.string.sample()
+    };
+};
+
+export const fakeVerifyPendingEmailAddressCommand = (options?: Options): VerifyPendingEmailAddressCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        verificationToken: f.string.sample()
+    };
+};
+
+export const fakeVerifySmsMultiFactorAuthenticationCommand = (options?: Options): VerifySmsMultiFactorAuthenticationCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        setupToken: f.string.uuid(),
         code: f.string.sample(),
         authenticationSession: f.string.sample()
     };
 };
 
-export const fakeYesNoUnknown = (options?: Options): YesNoUnknown => {
-    const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([
-        'Unknown',
-        'No',
-        'Yes'
-    ]);
-};
-
-export const fakeMedicinesBudgetImpactDto = (options?: Options): MedicinesBudgetImpactDto => {
+export const fakeVerifySmsMultiFactorAuthenticationUpdateCommand = (options?: Options): VerifySmsMultiFactorAuthenticationUpdateCommand => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { estimatedUptake: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { compassionateAccessAvailable: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { compassionateAccessDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { patientAccessSchemePlanned: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { patientAccessSchemeRegions: f.datatype.boolean() ? f.helpers.multiple(() => fakePatientAccessSchemeRegion(options)) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { indicationSpecificPricingPlanned: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { indicationSpecificPricingDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { netUkBudgetImpactBand: f.datatype.boolean() ? fakeNetUkBudgetImpactBand(options) : null }
+        code: f.string.sample()
     };
 };
 
-export const fakeMedicinesDevelopmentBackgroundDto = (options?: Options): MedicinesDevelopmentBackgroundDto => {
+export const fakeRecordAnswersGroupItemDto = (options: Options = {}, _callDepth = 0): RecordAnswersGroupItemDto => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { isRepurposedMedicine: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { repurposedMedicineDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { isOriginatorCompany: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { originatorCompanyName: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { isCoMarketed: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { coMarketingCompanyName: f.datatype.boolean() ? f.string.sample() : null }
+        questions: _callDepth > MAX_CALL_DEPTH ? [] : f.helpers.multiple(() => fakeRecordAnswersQuestionDto(options, _callDepth + 1))
     };
 };
 
-export const fakeMedicinesEamsPimDto = (options?: Options): MedicinesEamsPimDto => {
+export const fakeRecordAnswersQuestionDto = (options: Options = {}, _callDepth = 0): RecordAnswersQuestionDto => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { pimDesignationStatus: f.datatype.boolean() ? fakeDesignationStatus(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { willSubmitToEams: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { eamsSubmissionDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { eamsOpinionDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { eamsOpinionDecision: f.datatype.boolean() ? fakeEamsOpinionDecision(options) : null }
+        id: f.string.uuid(),
+        pageId: f.string.uuid(),
+        label: f.string.sample(),
+        type: fakeFormControl(options),
+        multiple: f.datatype.boolean(),
+        values: f.helpers.multiple(() => f.string.sample()),
+        selectedOptions: f.datatype.boolean() ? f.helpers.multiple(() => fakeRecordAnswersOptionDto(options)) : null,
+        itemLabel: f.datatype.boolean() ? f.string.sample() : null,
+        items: _callDepth > MAX_CALL_DEPTH ? null : f.datatype.boolean() ? _callDepth > MAX_CALL_DEPTH ? [] : f.helpers.multiple(() => fakeRecordAnswersGroupItemDto(options, _callDepth + 1)) : null,
+        checkAnswersAddLabel: f.datatype.boolean() ? f.string.sample() : null
     };
 };
 
-export const fakeMedicinesIndicationDetailDto = (options?: Options): MedicinesIndicationDetailDto => {
+export const fakeRecordAnswersSectionDto = (options?: Options): RecordAnswersSectionDto => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { indication: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { bnfChapter: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        therapeuticAreas: f.helpers.multiple(() => fakeReferenceDataDto(options)),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { indicationIsPaediatric: f.datatype.boolean() ? fakeIndicationPaediatricStatus(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { indicationIsCancer: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { indicationIsRareDisease: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { formulationType: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { presentation: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { modeOfAction: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { proposedDoseRegimen: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { isPersonalisedMedicine: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicineTechnologyStatus: f.datatype.boolean() ? f.helpers.multiple(() => fakeMedicineTechnologyStatus(options)) : null }
+        id: f.string.uuid(),
+        title: f.lorem.words(),
+        optional: f.datatype.boolean(),
+        tasks: f.helpers.multiple(() => fakeRecordAnswersTaskDto(options))
     };
 };
 
-export const fakeMedicinesIntlRecognitionDto = (options?: Options): MedicinesIntlRecognitionDto => {
+export const fakeRecordAnswersTaskDto = (options?: Options): RecordAnswersTaskDto => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { irpRoute: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { intlSubmissionDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { intlLicenceDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { intlConditionalApprovalAnticipated: f.datatype.boolean() ? fakeYesNoUnknown(options) : null }
+        id: f.string.uuid(),
+        title: f.lorem.words(),
+        questions: f.helpers.multiple(() => fakeRecordAnswersQuestionDto(options)),
+        notApplicable: f.datatype.boolean()
     };
 };
 
-export const fakeMedicinesLaboratoryTestingDto = (options?: Options): MedicinesLaboratoryTestingDto => {
+export const fakeRecordCheckAnswersDto = (options?: Options): RecordCheckAnswersDto => {
     const f = options?.faker ?? faker;
     return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { diagnosticTestRequired: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { biomarkerType: f.datatype.boolean() ? fakeBiomarkerType(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { nonGenomicBiomarkerDescription: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTarget: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTestNgtdRelationship: f.datatype.boolean() ? fakeGenomicTestNgtdRelationship(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicSampleType: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTurnaroundTimeDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { patientPathwayPoint: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTestPathwayPointOther: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicAlterations: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { additionalGenomicFactors: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTestUsedInTrials: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTestSpecificitySensitivity: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTestMandatoryStatus: f.datatype.boolean() ? fakeGenomicTestMandatoryStatus(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { genomicTestNotes: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { monitoringTestsDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { safetyTestsDetails: f.datatype.boolean() ? f.string.sample() : null }
-    };
-};
-
-export const fakeMedicinesPatientIdentificationDto = (options?: Options): MedicinesPatientIdentificationDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { screeningRequired: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { screeningDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { urgentIdentificationRequired: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { urgentIdentificationDetails: f.datatype.boolean() ? f.string.sample() : null }
-    };
-};
-
-export const fakeMedicinesServiceImpactDto = (options?: Options): MedicinesServiceImpactDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { nhsServiceChangesRequired: f.datatype.boolean() ? fakeNhsServiceChangesRequired(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { nhsServiceChangesDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { handlingStorageRequirements: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { handlingStorageDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { ukPatientPopulationRange: f.datatype.boolean() ? fakeReferenceDataDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { ukPatientPopulationNotes: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { estimatedEligiblePatientPopulation: f.datatype.boolean() ? f.string.sample() : null }
-    };
-};
-
-export const fakeRecordClinicalTrialInformationDto = (options?: Options): RecordClinicalTrialInformationDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recruitingInUk: f.datatype.boolean() ? fakeYesNoUnknown(options) : null }
-    };
-};
-
-export const fakeRecordHtaDto = (options?: Options): RecordHtaDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicineHtaSubmissionIntended: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicineHtaBodies: f.datatype.boolean() ? f.helpers.multiple(() => fakeMedicineHtaAssessor(options)) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { htaAdditionalDetails: f.datatype.boolean() ? f.string.sample() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { htaNiceAlignedPathway: f.datatype.boolean() ? fakeYesNoUnknown(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { niceTaDevelopmentId: f.datatype.boolean() ? f.string.uuid() : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { ukLaunchDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null }
-    };
-};
-
-export const fakeRecordMhraDateDto = (options?: Options): RecordMhraDateDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { ukSubmissionDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { ukLicenceDate: f.datatype.boolean() ? fakeRegulatoryDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { ukConditionalApprovalAnticipated: f.datatype.boolean() ? fakeYesNoUnknown(options) : null }
-    };
-};
-
-export const fakeRecordDtoMedicineRecordDto = (options?: Options): RecordDtoMedicineRecordDto => {
-    const f = options?.faker ?? faker;
-    return {
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordType: 'Medicine' },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordProductDetail: f.datatype.boolean() ? fakeRecordProductDetailDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesIndicationDetail: f.datatype.boolean() ? fakeMedicinesIndicationDetailDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesDevelopmentBackground: f.datatype.boolean() ? fakeMedicinesDevelopmentBackgroundDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordClinicalTrialInformation: f.datatype.boolean() ? fakeRecordClinicalTrialInformationDto(options) : null },
-        recordClinicalTrials: f.helpers.multiple(() => fakeRecordClinicalTrialDto(options)),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordMhraProcedure: f.datatype.boolean() ? fakeRecordMhraProcedureDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordMhraDate: f.datatype.boolean() ? fakeRecordMhraDateDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesGlobalSubmission: f.datatype.boolean() ? fakeMedicinesGlobalSubmissionDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesIntlRecognition: f.datatype.boolean() ? fakeMedicinesIntlRecognitionDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { recordHta: f.datatype.boolean() ? fakeRecordHtaDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesEuStatus: f.datatype.boolean() ? fakeMedicinesEuStatusDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesEamsPim: f.datatype.boolean() ? fakeMedicinesEamsPimDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesLaboratoryTesting: f.datatype.boolean() ? fakeMedicinesLaboratoryTestingDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesPatientIdentification: f.datatype.boolean() ? fakeMedicinesPatientIdentificationDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesTreatmentDetail: f.datatype.boolean() ? fakeMedicinesTreatmentDetailDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesServiceImpact: f.datatype.boolean() ? fakeMedicinesServiceImpactDto(options) : null },
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { medicinesBudgetImpact: f.datatype.boolean() ? fakeMedicinesBudgetImpactDto(options) : null },
+        formVersion: f.string.sample(),
         recordId: f.number.int(),
         organisationId: f.number.int(),
-        recordStatus: fakeRecordStatus(options),
-        displayStatus: fakeRecordDisplayStatus(options),
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { reviewedAt: f.datatype.boolean() ? f.date.recent().toISOString() : null },
-        canEditContent: f.datatype.boolean(),
-        actions: f.helpers.multiple(() => fakeRecordAction(options))
+        revisionHash: f.string.sample(),
+        sections: f.helpers.multiple(() => fakeRecordAnswersSectionDto(options)),
+        errors: f.helpers.multiple(() => fakeSubmissionErrorDto(options))
     };
 };
 
-export const fakeRecordDto = (options?: Options): RecordDto => {
+export const fakeRecordDetailDto = (options?: Options): RecordDetailDto => {
     const f = options?.faker ?? faker;
-    return f.helpers.arrayElement([fakeRecordDtoMedicineRecordDto(options), fakeRecordDtoVaccineRecordDto(options)]) as any;
+    return {
+        overview: fakeRecordOverviewDto(options),
+        sections: f.helpers.multiple(() => fakeRecordAnswersSectionDto(options))
+    };
 };
 
-export const fakePostAuthLoginRequest = (options?: Options): Omit<PostAuthLoginData, 'url'> => ({
+export const fakeLoginRequest2 = (options?: Options): Omit<LoginData, 'url'> => ({
     body: fakeLoginRequest(options)
 });
 
-export const fakePostAuthLoginResponse200 = (): PostAuthLoginResponses[200] => undefined;
+export const fakeLoginResponse200 = (): LoginResponses[200] => undefined;
 
-export const fakePostAuthLoginResponse400 = (options?: Options): PostAuthLoginErrors[400] => fakeAuthenticationProblemDetails(options);
+export const fakeLoginResponse400 = (options?: Options): LoginErrors[400] => fakeAuthenticationProblemDetails(options);
 
-export const fakePostAuthLoginResponse401 = (options?: Options): PostAuthLoginErrors[401] => fakeAuthenticationProblemDetails(options);
+export const fakeLoginResponse401 = (options?: Options): LoginErrors[401] => fakeAuthenticationProblemDetails(options);
 
-export const fakePostAuthRefreshResponse200 = (): PostAuthRefreshResponses[200] => undefined;
+export const fakeRefreshTokenResponse200 = (): RefreshTokenResponses[200] => undefined;
 
-export const fakePostAuthRefreshResponse400 = (options?: Options): PostAuthRefreshErrors[400] => fakeAuthenticationProblemDetails(options);
+export const fakeRefreshTokenResponse400 = (options?: Options): RefreshTokenErrors[400] => fakeAuthenticationProblemDetails(options);
 
-export const fakePostAuthRefreshResponse401 = (options?: Options): PostAuthRefreshErrors[401] => fakeAuthenticationProblemDetails(options);
+export const fakeRefreshTokenResponse401 = (options?: Options): RefreshTokenErrors[401] => fakeAuthenticationProblemDetails(options);
 
-export const fakePostAuthSignOutResponse200 = (): PostAuthSignOutResponses[200] => undefined;
+export const fakeSignOutResponse200 = (): SignOutResponses[200] => undefined;
 
-export const fakePostAuthSignOutResponse401 = (options?: Options): PostAuthSignOutErrors[401] => fakeProblemDetails(options);
+export const fakeSignOutResponse401 = (options?: Options): SignOutErrors[401] => fakeProblemDetails(options);
 
-export const fakePostAuthMfaRequest = (options?: Options): Omit<PostAuthMfaData, 'url'> => ({
+export const fakeRespondToMultiFactorAuthenticationChallengeRequest = (options?: Options): Omit<RespondToMultiFactorAuthenticationChallengeData, 'url'> => ({
     body: fakeRespondToMultiFactorAuthenticationChallengeCommand(options)
 });
 
-export const fakePostAuthMfaResponse200 = (): PostAuthMfaResponses[200] => undefined;
+export const fakeRespondToMultiFactorAuthenticationChallengeResponse200 = (): RespondToMultiFactorAuthenticationChallengeResponses[200] => undefined;
 
-export const fakePostAuthMfaResponse400 = (options?: Options): PostAuthMfaErrors[400] => fakeAuthenticationProblemDetails(options);
+export const fakeRespondToMultiFactorAuthenticationChallengeResponse400 = (options?: Options): RespondToMultiFactorAuthenticationChallengeErrors[400] => fakeAuthenticationProblemDetails(options);
 
-export const fakePostAuthMfaResponse401 = (options?: Options): PostAuthMfaErrors[401] => fakeAuthenticationProblemDetails(options);
+export const fakeRespondToMultiFactorAuthenticationChallengeResponse401 = (options?: Options): RespondToMultiFactorAuthenticationChallengeErrors[401] => fakeAuthenticationProblemDetails(options);
 
-export const fakeGetAuthValidateSetupTokenRequest = (options?: Options): Omit<GetAuthValidateSetupTokenData, 'url'> => {
+export const fakeSetupSmsMfaRequest = (options?: Options): Omit<SetupSmsMfaData, 'url'> => ({
+    body: fakeSetupSmsMfaCommand(options)
+});
+
+export const fakeSetupSmsMfaResponse200 = (options?: Options): SetupSmsMfaResponses[200] => fakeSmsMultiFactorAuthenticationSetupDto(options);
+
+export const fakeSetupSmsMfaResponse400 = (options?: Options): SetupSmsMfaErrors[400] => fakeProblemDetails(options);
+
+export const fakeSetupSmsMfaResponse401 = (options?: Options): SetupSmsMfaErrors[401] => fakeProblemDetails(options);
+
+export const fakeSetupSmsMfaResponse404 = (options?: Options): SetupSmsMfaErrors[404] => fakeProblemDetails(options);
+
+export const fakeSetupSmsMfaResponse410 = (options?: Options): SetupSmsMfaErrors[410] => fakeProblemDetails(options);
+
+export const fakeVerifySmsMultiFactorAuthenticationRequest = (options?: Options): Omit<VerifySmsMultiFactorAuthenticationData, 'url'> => ({
+    body: fakeVerifySmsMultiFactorAuthenticationCommand(options)
+});
+
+export const fakeVerifySmsMultiFactorAuthenticationResponse200 = (): VerifySmsMultiFactorAuthenticationResponses[200] => undefined;
+
+export const fakeVerifySmsMultiFactorAuthenticationResponse400 = (options?: Options): VerifySmsMultiFactorAuthenticationErrors[400] => fakeProblemDetails(options);
+
+export const fakeVerifySmsMultiFactorAuthenticationResponse404 = (options?: Options): VerifySmsMultiFactorAuthenticationErrors[404] => fakeProblemDetails(options);
+
+export const fakeValidateSetupTokenRequest = (options?: Options): Omit<ValidateSetupTokenData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
         query: {
@@ -1163,55 +1113,55 @@ export const fakeGetAuthValidateSetupTokenRequest = (options?: Options): Omit<Ge
     };
 };
 
-export const fakeGetAuthValidateSetupTokenResponse200 = (): GetAuthValidateSetupTokenResponses[200] => undefined;
+export const fakeValidateSetupTokenResponse200 = (): ValidateSetupTokenResponses[200] => undefined;
 
-export const fakeGetAuthValidateSetupTokenResponse400 = (options?: Options): GetAuthValidateSetupTokenErrors[400] => fakeProblemDetails(options);
+export const fakeValidateSetupTokenResponse400 = (options?: Options): ValidateSetupTokenErrors[400] => fakeProblemDetails(options);
 
-export const fakeGetAuthValidateSetupTokenResponse404 = (options?: Options): GetAuthValidateSetupTokenErrors[404] => fakeProblemDetails(options);
+export const fakeValidateSetupTokenResponse404 = (options?: Options): ValidateSetupTokenErrors[404] => fakeProblemDetails(options);
 
-export const fakeGetAuthValidateSetupTokenResponse409 = (options?: Options): GetAuthValidateSetupTokenErrors[409] => fakeProblemDetails(options);
+export const fakeValidateSetupTokenResponse409 = (options?: Options): ValidateSetupTokenErrors[409] => fakeProblemDetails(options);
 
-export const fakeGetAuthValidateSetupTokenResponse410 = (options?: Options): GetAuthValidateSetupTokenErrors[410] => fakeProblemDetails(options);
+export const fakeValidateSetupTokenResponse410 = (options?: Options): ValidateSetupTokenErrors[410] => fakeProblemDetails(options);
 
-export const fakePostAuthResendSetupTokenRequest = (options?: Options): Omit<PostAuthResendSetupTokenData, 'url'> => ({
+export const fakeResendSetupTokenRequest = (options?: Options): Omit<ResendSetupTokenData, 'url'> => ({
     body: fakeResendSetupTokenCommand(options)
 });
 
-export const fakePostAuthResendSetupTokenResponse200 = (options?: Options): PostAuthResendSetupTokenResponses[200] => fakeResendSetupTokenResponse(options);
+export const fakeResendSetupTokenResponse200 = (options?: Options): ResendSetupTokenResponses[200] => fakeResendSetupTokenResponse(options);
 
-export const fakePostAuthResendSetupTokenResponse400 = (options?: Options): PostAuthResendSetupTokenErrors[400] => fakeProblemDetails(options);
+export const fakeResendSetupTokenResponse400 = (options?: Options): ResendSetupTokenErrors[400] => fakeProblemDetails(options);
 
-export const fakePostAuthResendSetupTokenResponse403 = (options?: Options): PostAuthResendSetupTokenErrors[403] => fakeProblemDetails(options);
+export const fakeResendSetupTokenResponse403 = (options?: Options): ResendSetupTokenErrors[403] => fakeProblemDetails(options);
 
-export const fakePostAuthResendSetupTokenResponse404 = (options?: Options): PostAuthResendSetupTokenErrors[404] => fakeProblemDetails(options);
+export const fakeResendSetupTokenResponse404 = (options?: Options): ResendSetupTokenErrors[404] => fakeProblemDetails(options);
 
-export const fakePostAuthResendSetupTokenResponse409 = (options?: Options): PostAuthResendSetupTokenErrors[409] => fakeProblemDetails(options);
+export const fakeResendSetupTokenResponse409 = (options?: Options): ResendSetupTokenErrors[409] => fakeProblemDetails(options);
 
-export const fakePostAuthSetupUserRequest = (options?: Options): Omit<PostAuthSetupUserData, 'url'> => ({
+export const fakeSetupUserRequest = (options?: Options): Omit<SetupUserData, 'url'> => ({
     body: fakeSetupUserCommand(options)
 });
 
-export const fakePostAuthSetupUserResponse200 = (options?: Options): PostAuthSetupUserResponses[200] => fakeMultiFactorAuthenticationSetupDto(options);
+export const fakeSetupUserResponse200 = (options?: Options): SetupUserResponses[200] => fakeMultiFactorAuthenticationSetupDto(options);
 
-export const fakePostAuthSetupUserResponse400 = (options?: Options): PostAuthSetupUserErrors[400] => fakeProblemDetails(options);
+export const fakeSetupUserResponse400 = (options?: Options): SetupUserErrors[400] => fakeProblemDetails(options);
 
-export const fakePostAuthSetupUserResponse401 = (options?: Options): PostAuthSetupUserErrors[401] => fakeProblemDetails(options);
+export const fakeSetupUserResponse401 = (options?: Options): SetupUserErrors[401] => fakeProblemDetails(options);
 
-export const fakePostAuthSetupUserResponse404 = (options?: Options): PostAuthSetupUserErrors[404] => fakeProblemDetails(options);
+export const fakeSetupUserResponse404 = (options?: Options): SetupUserErrors[404] => fakeProblemDetails(options);
 
-export const fakePostAuthSetupUserResponse409 = (options?: Options): PostAuthSetupUserErrors[409] => fakeProblemDetails(options);
+export const fakeSetupUserResponse409 = (options?: Options): SetupUserErrors[409] => fakeProblemDetails(options);
 
-export const fakePostAuthSetupUserResponse410 = (options?: Options): PostAuthSetupUserErrors[410] => fakeProblemDetails(options);
+export const fakeSetupUserResponse410 = (options?: Options): SetupUserErrors[410] => fakeProblemDetails(options);
 
-export const fakePostAuthVerifyMfaRequest = (options?: Options): Omit<PostAuthVerifyMfaData, 'url'> => ({
+export const fakeVerifyMultiFactorAuthenticationRequest = (options?: Options): Omit<VerifyMultiFactorAuthenticationData, 'url'> => ({
     body: fakeVerifyMultiFactorAuthenticationCommand(options)
 });
 
-export const fakePostAuthVerifyMfaResponse200 = (): PostAuthVerifyMfaResponses[200] => undefined;
+export const fakeVerifyMultiFactorAuthenticationResponse200 = (): VerifyMultiFactorAuthenticationResponses[200] => undefined;
 
-export const fakePostAuthVerifyMfaResponse400 = (options?: Options): PostAuthVerifyMfaErrors[400] => fakeProblemDetails(options);
+export const fakeVerifyMultiFactorAuthenticationResponse400 = (options?: Options): VerifyMultiFactorAuthenticationErrors[400] => fakeProblemDetails(options);
 
-export const fakePostAuthVerifyMfaResponse404 = (options?: Options): PostAuthVerifyMfaErrors[404] => fakeProblemDetails(options);
+export const fakeVerifyMultiFactorAuthenticationResponse404 = (options?: Options): VerifyMultiFactorAuthenticationErrors[404] => fakeProblemDetails(options);
 
 export const fakeInitiateForgottenPasswordProcedureRequest = (options?: Options): Omit<InitiateForgottenPasswordProcedureData, 'url'> => ({
     body: fakeInitiateForgottenPasswordProcedureCommand(options)
@@ -1258,6 +1208,62 @@ export const fakeUpdateCurrentOrganisationResponse200 = (): UpdateCurrentOrganis
 export const fakeUpdateCurrentOrganisationResponse400 = (options?: Options): UpdateCurrentOrganisationErrors[400] => fakeProblemDetails(options);
 
 export const fakeUpdateCurrentOrganisationResponse401 = (options?: Options): UpdateCurrentOrganisationErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeInitiateUpdateMultiFactorAuthenticationResponse200 = (options?: Options): InitiateUpdateMultiFactorAuthenticationResponses[200] => fakeMultiFactorAuthenticationUpdateDto(options);
+
+export const fakeInitiateUpdateMultiFactorAuthenticationResponse401 = (options?: Options): InitiateUpdateMultiFactorAuthenticationErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeInitiateUpdateMultiFactorAuthenticationResponse409 = (options?: Options): InitiateUpdateMultiFactorAuthenticationErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeVerifyMultiFactorAuthenticationUpdateRequest = (options?: Options): Omit<VerifyMultiFactorAuthenticationUpdateData, 'url'> => ({
+    body: fakeVerifyMultiFactorAuthenticationUpdateCommand(options)
+});
+
+export const fakeVerifyMultiFactorAuthenticationUpdateResponse200 = (): VerifyMultiFactorAuthenticationUpdateResponses[200] => undefined;
+
+export const fakeVerifyMultiFactorAuthenticationUpdateResponse400 = (options?: Options): VerifyMultiFactorAuthenticationUpdateErrors[400] => fakeProblemDetails(options);
+
+export const fakeVerifyMultiFactorAuthenticationUpdateResponse401 = (options?: Options): VerifyMultiFactorAuthenticationUpdateErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeVerifyMultiFactorAuthenticationUpdateResponse404 = (options?: Options): VerifyMultiFactorAuthenticationUpdateErrors[404] => fakeProblemDetails(options);
+
+export const fakeVerifyMultiFactorAuthenticationUpdateResponse409 = (options?: Options): VerifyMultiFactorAuthenticationUpdateErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeInitiateUpdateSmsMultiFactorAuthenticationRequest = (options?: Options): Omit<InitiateUpdateSmsMultiFactorAuthenticationData, 'url'> => ({
+    body: fakeUpdateSmsMultiFactorAuthenticationCommand(options)
+});
+
+export const fakeInitiateUpdateSmsMultiFactorAuthenticationResponse200 = (): InitiateUpdateSmsMultiFactorAuthenticationResponses[200] => undefined;
+
+export const fakeInitiateUpdateSmsMultiFactorAuthenticationResponse400 = (options?: Options): InitiateUpdateSmsMultiFactorAuthenticationErrors[400] => fakeProblemDetails(options);
+
+export const fakeInitiateUpdateSmsMultiFactorAuthenticationResponse401 = (options?: Options): InitiateUpdateSmsMultiFactorAuthenticationErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeInitiateUpdateSmsMultiFactorAuthenticationResponse409 = (options?: Options): InitiateUpdateSmsMultiFactorAuthenticationErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeInitiateUpdateSmsMultiFactorAuthenticationResponse429 = (options?: Options): InitiateUpdateSmsMultiFactorAuthenticationErrors[429] => fakeProblemDetails(options);
+
+export const fakeResendUpdateSmsMultiFactorAuthenticationCodeResponse200 = (): ResendUpdateSmsMultiFactorAuthenticationCodeResponses[200] => undefined;
+
+export const fakeResendUpdateSmsMultiFactorAuthenticationCodeResponse400 = (options?: Options): ResendUpdateSmsMultiFactorAuthenticationCodeErrors[400] => fakeProblemDetails(options);
+
+export const fakeResendUpdateSmsMultiFactorAuthenticationCodeResponse401 = (options?: Options): ResendUpdateSmsMultiFactorAuthenticationCodeErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeResendUpdateSmsMultiFactorAuthenticationCodeResponse409 = (options?: Options): ResendUpdateSmsMultiFactorAuthenticationCodeErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeResendUpdateSmsMultiFactorAuthenticationCodeResponse429 = (options?: Options): ResendUpdateSmsMultiFactorAuthenticationCodeErrors[429] => fakeProblemDetails(options);
+
+export const fakeVerifyUpdateSmsMultiFactorAuthenticationRequest = (options?: Options): Omit<VerifyUpdateSmsMultiFactorAuthenticationData, 'url'> => ({
+    body: fakeVerifySmsMultiFactorAuthenticationUpdateCommand(options)
+});
+
+export const fakeVerifyUpdateSmsMultiFactorAuthenticationResponse200 = (): VerifyUpdateSmsMultiFactorAuthenticationResponses[200] => undefined;
+
+export const fakeVerifyUpdateSmsMultiFactorAuthenticationResponse400 = (options?: Options): VerifyUpdateSmsMultiFactorAuthenticationErrors[400] => fakeProblemDetails(options);
+
+export const fakeVerifyUpdateSmsMultiFactorAuthenticationResponse401 = (options?: Options): VerifyUpdateSmsMultiFactorAuthenticationErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeVerifyUpdateSmsMultiFactorAuthenticationResponse409 = (options?: Options): VerifyUpdateSmsMultiFactorAuthenticationErrors[409] => fakeAuthenticationProblemDetails(options);
 
 export const fakeGetOrganisationByIdRequest = (options?: Options): Omit<GetOrganisationByIdData, 'url'> => {
     const f = options?.faker ?? faker;
@@ -1384,6 +1390,44 @@ export const fakeGetOrganisationsPublicOptionsResponse = (options?: Options): Ge
     return f.helpers.multiple(() => fakeOrganisationListDto(options));
 };
 
+export const fakeChangePasswordRequest = (options?: Options): Omit<ChangePasswordData, 'url'> => ({
+    body: fakeChangePasswordCommand(options)
+});
+
+export const fakeChangePasswordResponse200 = (): ChangePasswordResponses[200] => undefined;
+
+export const fakeChangePasswordResponse400 = (options?: Options): ChangePasswordErrors[400] => fakeValidationProblemDetails(options);
+
+export const fakeChangePasswordResponse401 = (options?: Options): ChangePasswordErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeChangePasswordResponse409 = (options?: Options): ChangePasswordErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeChangePasswordResponse429 = (options?: Options): ChangePasswordErrors[429] => fakeProblemDetails(options);
+
+export const fakeGetQaWorklistRequest = (options?: Options): Omit<GetQaWorklistData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        query: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Search: f.string.sample() },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { QaRecordType: f.helpers.multiple(() => fakeQaRecordType(options)) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Page: f.number.int({ min: 1, max: 2147483647 }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { PageSize: f.number.int({ min: 1, max: 100 }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { SortBy: fakeGetQaWorklistSortValue(options) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { SortDirection: fakeSortDirection(options) }
+        }
+    };
+};
+
+export const fakeGetQaWorklistResponse200 = (options?: Options): GetQaWorklistResponses[200] => fakePaginatedResponseDtoOfQaWorklistItemDto(options);
+
+export const fakeGetQaWorklistResponse400 = (options?: Options): GetQaWorklistErrors[400] => fakeProblemDetails(options);
+
+export const fakeGetQaWorklistResponse401 = (options?: Options): GetQaWorklistErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetQaWorklistResponse403 = (options?: Options): GetQaWorklistErrors[403] => fakeProblemDetails(options);
+
+export const fakeGetQaWorklistResponse409 = (options?: Options): GetQaWorklistErrors[409] => fakeAuthenticationProblemDetails(options);
+
 export const fakeGetOrganisationRecordsRequest = (options?: Options): Omit<GetOrganisationRecordsData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
@@ -1415,7 +1459,32 @@ export const fakeGetOrganisationRecordsResponse404 = (options?: Options): GetOrg
 
 export const fakeGetOrganisationRecordsResponse409 = (options?: Options): GetOrganisationRecordsErrors[409] => fakeAuthenticationProblemDetails(options);
 
-export const fakeGetRecordRequest = (options?: Options): Omit<GetRecordData, 'url'> => {
+export const fakeGetOrganisationCompanyCodesRequest = (options?: Options): Omit<GetOrganisationCompanyCodesData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            organisationId: f.number.int()
+        },
+        query: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Search: f.string.alpha({ length: { min: 0, max: 200 } }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Limit: f.number.int({ min: 1, max: 20 }) }
+        }
+    };
+};
+
+export const fakeGetOrganisationCompanyCodesResponse200 = (options?: Options): GetOrganisationCompanyCodesResponses[200] => fakeCompanyCodeSuggestionsDto(options);
+
+export const fakeGetOrganisationCompanyCodesResponse400 = (options?: Options): GetOrganisationCompanyCodesErrors[400] => fakeValidationProblemDetails(options);
+
+export const fakeGetOrganisationCompanyCodesResponse401 = (options?: Options): GetOrganisationCompanyCodesErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetOrganisationCompanyCodesResponse403 = (options?: Options): GetOrganisationCompanyCodesErrors[403] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationCompanyCodesResponse404 = (options?: Options): GetOrganisationCompanyCodesErrors[404] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationCompanyCodesResponse409 = (options?: Options): GetOrganisationCompanyCodesErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetRecordOverviewRequest = (options?: Options): Omit<GetRecordOverviewData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
         path: {
@@ -1428,15 +1497,15 @@ export const fakeGetRecordRequest = (options?: Options): Omit<GetRecordData, 'ur
     };
 };
 
-export const fakeGetRecordResponse200 = (options?: Options): GetRecordResponses[200] => fakeRecordDto(options);
+export const fakeGetRecordOverviewResponse200 = (options?: Options): GetRecordOverviewResponses[200] => fakeRecordOverviewDto(options);
 
-export const fakeGetRecordResponse400 = (options?: Options): GetRecordErrors[400] => fakeValidationProblemDetails(options);
+export const fakeGetRecordOverviewResponse400 = (options?: Options): GetRecordOverviewErrors[400] => fakeValidationProblemDetails(options);
 
-export const fakeGetRecordResponse401 = (options?: Options): GetRecordErrors[401] => fakeAuthenticationProblemDetails(options);
+export const fakeGetRecordOverviewResponse401 = (options?: Options): GetRecordOverviewErrors[401] => fakeAuthenticationProblemDetails(options);
 
-export const fakeGetRecordResponse404 = (options?: Options): GetRecordErrors[404] => fakeProblemDetails(options);
+export const fakeGetRecordOverviewResponse404 = (options?: Options): GetRecordOverviewErrors[404] => fakeProblemDetails(options);
 
-export const fakeGetRecordResponse409 = (options?: Options): GetRecordErrors[409] => fakeAuthenticationProblemDetails(options);
+export const fakeGetRecordOverviewResponse409 = (options?: Options): GetRecordOverviewErrors[409] => fakeAuthenticationProblemDetails(options);
 
 export const fakeCreateRecordRequest = (options?: Options): Omit<CreateRecordData, 'url'> => ({
     body: fakeCreateRecordCommand(options)
@@ -1466,6 +1535,8 @@ export const fakeDiscardRecordResponse200 = (): DiscardRecordResponses[200] => u
 export const fakeDiscardRecordResponse400 = (options?: Options): DiscardRecordErrors[400] => fakeProblemDetails(options);
 
 export const fakeDiscardRecordResponse401 = (options?: Options): DiscardRecordErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeDiscardRecordResponse403 = (options?: Options): DiscardRecordErrors[403] => fakeProblemDetails(options);
 
 export const fakeDiscardRecordResponse404 = (options?: Options): DiscardRecordErrors[404] => fakeProblemDetails(options);
 
@@ -1587,6 +1658,28 @@ export const fakeSaveRecordFormPageResponse404 = (options?: Options): SaveRecord
 
 export const fakeSaveRecordFormPageResponse409 = (options?: Options): SaveRecordFormPageErrors[409] => fakeAuthenticationProblemDetails(options);
 
+export const fakeSubmitRecordRequest = (options?: Options): Omit<SubmitRecordData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        body: fakeSubmitRecordCommand(options),
+        path: {
+            recordId: f.number.int()
+        }
+    };
+};
+
+export const fakeSubmitRecordResponse400 = (options?: Options): SubmitRecordErrors[400] => fakeValidationProblemDetails(options);
+
+export const fakeSubmitRecordResponse401 = (options?: Options): SubmitRecordErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeSubmitRecordResponse403 = (options?: Options): SubmitRecordErrors[403] => fakeProblemDetails(options);
+
+export const fakeSubmitRecordResponse404 = (options?: Options): SubmitRecordErrors[404] => fakeProblemDetails(options);
+
+export const fakeSubmitRecordResponse409 = (options?: Options): SubmitRecordErrors[409] => fakeSubmissionConflictProblemDetails(options);
+
+export const fakeSubmitRecordResponse422 = (options?: Options): SubmitRecordErrors[422] => fakeInvalidRecordProblemDetails(options);
+
 export const fakeGetRecordTaskListRequest = (options?: Options): Omit<GetRecordTaskListData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
@@ -1600,11 +1693,13 @@ export const fakeGetRecordTaskListResponse200 = (options?: Options): GetRecordTa
 
 export const fakeGetRecordTaskListResponse401 = (options?: Options): GetRecordTaskListErrors[401] => fakeAuthenticationProblemDetails(options);
 
+export const fakeGetRecordTaskListResponse403 = (options?: Options): GetRecordTaskListErrors[403] => fakeProblemDetails(options);
+
 export const fakeGetRecordTaskListResponse404 = (options?: Options): GetRecordTaskListErrors[404] => fakeProblemDetails(options);
 
 export const fakeGetRecordTaskListResponse409 = (options?: Options): GetRecordTaskListErrors[409] => fakeAuthenticationProblemDetails(options);
 
-export const fakeGetUsersMeResponse200 = (options?: Options): GetUsersMeResponses[200] => fakeUserInformationDto(options);
+export const fakeGetUsersMeResponse200 = (options?: Options): GetUsersMeResponses[200] => fakeCurrentUserInformationDto(options);
 
 export const fakeGetUsersMeResponse401 = (options?: Options): GetUsersMeErrors[401] => fakeAuthenticationProblemDetails(options);
 
@@ -1677,7 +1772,7 @@ export const fakeRemoveUserResponse404 = (options?: Options): RemoveUserErrors[4
 
 export const fakeRemoveUserResponse409 = (options?: Options): RemoveUserErrors[409] => fakeAuthenticationProblemDetails(options);
 
-export const fakePatchUsersByUserIdRequest = (options?: Options): Omit<PatchUsersByUserIdData, 'url'> => {
+export const fakeUpdateUserDetailsRequest = (options?: Options): Omit<UpdateUserDetailsData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
         body: fakeUpdateUserDetailsCommand(options),
@@ -1687,15 +1782,93 @@ export const fakePatchUsersByUserIdRequest = (options?: Options): Omit<PatchUser
     };
 };
 
-export const fakePatchUsersByUserIdResponse200 = (options?: Options): PatchUsersByUserIdResponses[200] => fakeUserDetailsDto(options);
+export const fakeUpdateUserDetailsResponse200 = (options?: Options): UpdateUserDetailsResponses[200] => fakeUserDetailsDto(options);
 
-export const fakePatchUsersByUserIdResponse400 = (options?: Options): PatchUsersByUserIdErrors[400] => fakeValidationProblemDetails(options);
+export const fakeUpdateUserDetailsResponse400 = (options?: Options): UpdateUserDetailsErrors[400] => fakeValidationProblemDetails(options);
 
-export const fakePatchUsersByUserIdResponse401 = (options?: Options): PatchUsersByUserIdErrors[401] => fakeAuthenticationProblemDetails(options);
+export const fakeUpdateUserDetailsResponse401 = (options?: Options): UpdateUserDetailsErrors[401] => fakeAuthenticationProblemDetails(options);
 
-export const fakePatchUsersByUserIdResponse404 = (options?: Options): PatchUsersByUserIdErrors[404] => fakeProblemDetails(options);
+export const fakeUpdateUserDetailsResponse404 = (options?: Options): UpdateUserDetailsErrors[404] => fakeProblemDetails(options);
 
-export const fakePatchUsersByUserIdResponse409 = (options?: Options): PatchUsersByUserIdErrors[409] => fakeAuthenticationProblemDetails(options);
+export const fakeUpdateUserDetailsResponse409 = (options?: Options): UpdateUserDetailsErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeUpdateUserEmailRequest = (options?: Options): Omit<UpdateUserEmailData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        body: fakeUpdateUserEmailCommand(options),
+        path: {
+            userId: f.number.int()
+        }
+    };
+};
+
+export const fakeUpdateUserEmailResponse200 = (): UpdateUserEmailResponses[200] => undefined;
+
+export const fakeUpdateUserEmailResponse400 = (options?: Options): UpdateUserEmailErrors[400] => fakeValidationProblemDetails(options);
+
+export const fakeUpdateUserEmailResponse401 = (options?: Options): UpdateUserEmailErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeUpdateUserEmailResponse404 = (options?: Options): UpdateUserEmailErrors[404] => fakeProblemDetails(options);
+
+export const fakeUpdateUserEmailResponse409 = (options?: Options): UpdateUserEmailErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeResendVerificationEmailRequest = (options?: Options): Omit<ResendVerificationEmailData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            userId: f.number.int()
+        }
+    };
+};
+
+export const fakeResendVerificationEmailResponse200 = (): ResendVerificationEmailResponses[200] => undefined;
+
+export const fakeResendVerificationEmailResponse401 = (options?: Options): ResendVerificationEmailErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeResendVerificationEmailResponse404 = (options?: Options): ResendVerificationEmailErrors[404] => fakeProblemDetails(options);
+
+export const fakeResendVerificationEmailResponse409 = (options?: Options): ResendVerificationEmailErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeVerifyPendingEmailAddressRequest = (options?: Options): Omit<VerifyPendingEmailAddressData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        body: fakeVerifyPendingEmailAddressCommand(options),
+        path: {
+            userId: f.number.int()
+        }
+    };
+};
+
+export const fakeVerifyPendingEmailAddressResponse200 = (): VerifyPendingEmailAddressResponses[200] => undefined;
+
+export const fakeVerifyPendingEmailAddressResponse400 = (options?: Options): VerifyPendingEmailAddressErrors[400] => fakeProblemDetails(options);
+
+export const fakeVerifyPendingEmailAddressResponse401 = (options?: Options): VerifyPendingEmailAddressErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeVerifyPendingEmailAddressResponse403 = (options?: Options): VerifyPendingEmailAddressErrors[403] => fakeProblemDetails(options);
+
+export const fakeVerifyPendingEmailAddressResponse404 = (options?: Options): VerifyPendingEmailAddressErrors[404] => fakeProblemDetails(options);
+
+export const fakeVerifyPendingEmailAddressResponse409 = (options?: Options): VerifyPendingEmailAddressErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeVerifyPendingEmailAddressResponse410 = (options?: Options): VerifyPendingEmailAddressErrors[410] => fakeProblemDetails(options);
+
+export const fakeCancelPendingEmailChangeRequest = (options?: Options): Omit<CancelPendingEmailChangeData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            userId: f.number.int()
+        }
+    };
+};
+
+export const fakeCancelPendingEmailChangeResponse200 = (): CancelPendingEmailChangeResponses[200] => undefined;
+
+export const fakeCancelPendingEmailChangeResponse401 = (options?: Options): CancelPendingEmailChangeErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeCancelPendingEmailChangeResponse404 = (options?: Options): CancelPendingEmailChangeErrors[404] => fakeProblemDetails(options);
+
+export const fakeCancelPendingEmailChangeResponse409 = (options?: Options): CancelPendingEmailChangeErrors[409] => fakeAuthenticationProblemDetails(options);
 
 export const fakePostUsersOnboardRequest = (options?: Options): Omit<PostUsersOnboardData, 'url'> => ({
     body: fakeOnboardUserCommandDto(options)
@@ -1778,3 +1951,45 @@ export const fakeRejectResponse401 = (options?: Options): RejectErrors[401] => f
 export const fakeRejectResponse404 = (options?: Options): RejectErrors[404] => fakeProblemDetails(options);
 
 export const fakeRejectResponse409 = (options?: Options): RejectErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetRecordDetailRequest = (options?: Options): Omit<GetRecordDetailData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            id: f.number.int()
+        },
+        query: {
+            recordType: fakeRecordType(options),
+            organisationId: f.number.int()
+        }
+    };
+};
+
+export const fakeGetRecordDetailResponse200 = (options?: Options): GetRecordDetailResponses[200] => fakeRecordDetailDto(options);
+
+export const fakeGetRecordDetailResponse400 = (options?: Options): GetRecordDetailErrors[400] => fakeValidationProblemDetails(options);
+
+export const fakeGetRecordDetailResponse401 = (options?: Options): GetRecordDetailErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetRecordDetailResponse404 = (options?: Options): GetRecordDetailErrors[404] => fakeProblemDetails(options);
+
+export const fakeGetRecordDetailResponse409 = (options?: Options): GetRecordDetailErrors[409] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetRecordCheckAnswersRequest = (options?: Options): Omit<GetRecordCheckAnswersData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            recordId: f.number.int()
+        }
+    };
+};
+
+export const fakeGetRecordCheckAnswersResponse200 = (options?: Options): GetRecordCheckAnswersResponses[200] => fakeRecordCheckAnswersDto(options);
+
+export const fakeGetRecordCheckAnswersResponse401 = (options?: Options): GetRecordCheckAnswersErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetRecordCheckAnswersResponse403 = (options?: Options): GetRecordCheckAnswersErrors[403] => fakeProblemDetails(options);
+
+export const fakeGetRecordCheckAnswersResponse404 = (options?: Options): GetRecordCheckAnswersErrors[404] => fakeProblemDetails(options);
+
+export const fakeGetRecordCheckAnswersResponse409 = (options?: Options): GetRecordCheckAnswersErrors[409] => fakeSubmissionConflictProblemDetails(options);

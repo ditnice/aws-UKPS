@@ -2,17 +2,22 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useState } from 'react'
 import { z } from 'zod'
 
-import { postAuthMfa } from '@/client/generated'
+import { respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
-import { buildSelectOrganisationHref } from '@/lib/auth/routing'
+import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
+import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
+
+import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
+import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
 
 import styles from './SignInMfaForm.module.scss'
+import { buildSignInMfaHref, signInSmsMfaRequestNewCodePath } from './signInMfaHref'
 
 import type { ChangeEvent } from 'react'
 
@@ -37,9 +42,18 @@ type SignInFormProps = {
   returnTo?: string
   username: string
   session: string
+  method?: 'authenticator' | 'sms'
 }
-export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) {
-  const router = useRouter()
+export function SignInMfaForm({
+  username,
+  returnTo,
+  session,
+  method = 'authenticator',
+}: SignInFormProps) {
+  // The authentication session is single-use, so once it has been accepted the form stays disabled
+  // while the full page load to the portal is in progress.
+  const [succeeded, setSucceeded] = useState(false)
+
   const form = useForm({
     defaultValues: {
       securityCode: '',
@@ -53,7 +67,7 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
     },
     onSubmit: async ({ value, formApi }) => {
       const { securityCode } = signInMfaSchema.parse(value)
-      const response = await postAuthMfa({
+      const response = await respondToMultiFactorAuthenticationChallenge({
         body: {
           username,
           code: normaliseSecurityCode(securityCode),
@@ -62,11 +76,26 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
         credentials: 'include',
       })
       if (!response.error) {
-        router.push(buildSelectOrganisationHref(returnTo))
+        setSucceeded(true)
+        navigateOnSuccessfulAuth(returnTo)
+        return
+      }
+      if (
+        response.error?.code === 'PendingEmailRequiredVerification' ||
+        response.error?.code === 'PendingEmailExpired'
+      ) {
+        formApi.setErrorMap({
+          onSubmit: {
+            form: response.error.code,
+            fields: {},
+          },
+        })
+        return
       }
       if (response.error?.status === 401) {
         formApi.setErrorMap({
           onSubmit: {
+            form: '',
             fields: {
               securityCode: errorMessages.incorrectMfaCode,
             },
@@ -78,13 +107,24 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
+        if (succeeded) return
         void form.handleSubmit()
       }}
     >
+      <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>
+        {(formError) => {
+          if (!formError) return null
+          if (formError === 'PendingEmailRequiredVerification')
+            return <EmailVerificationRequiredAlert />
+          if (formError === 'PendingEmailExpired') return <PendingEmailExpiredAlert />
+          return <ErrorState>{formError}</ErrorState>
+        }}
+      </form.Subscribe>
       <form.Field name="securityCode">
         {(field) => {
           const errorMessage = getFieldErrorMessage(field.state.meta.errors)
@@ -94,9 +134,8 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
               autoComplete="one-time-code"
               error={Boolean(errorMessage)}
               errorMessage={errorMessage}
-              hint={`Enter the 6-digit authentication code shown in the app.`}
               inputMode="numeric"
-              label="Security code"
+              label="Enter the security code"
               name={field.name}
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -110,13 +149,23 @@ export function SignInMfaForm({ username, returnTo, session }: SignInFormProps) 
         }}
       </form.Field>
 
-      <Button type="submit" variant="cta">
+      <Button disabled={succeeded} type="submit" variant="cta">
         Continue
       </Button>
 
-      {/* TODO 620 - link this up when the page is created */}
       <p className={styles.helpLink}>
-        <Link href="/">I do not have access to my authenticator device</Link>
+        {method === 'sms' && (
+          <Link href={buildSignInMfaHref(signInSmsMfaRequestNewCodePath, returnTo)}>
+            Not received a text message?
+          </Link>
+        )}
+      </p>
+      <p>
+        <Link href="/auth/account-recovery">
+          {method === 'sms'
+            ? 'I do not have access to my phone'
+            : 'I do not have access to my authenticator'}
+        </Link>{' '}
       </p>
     </form>
   )

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using UKPS.Api.Application.RecordForms.Model;
 using UKPS.Api.Application.RecordForms.Options;
+using UKPS.Api.Persistence.FormAnnotations;
 
 namespace UKPS.Api.Application.RecordForms.Scanning;
 
@@ -24,13 +25,13 @@ internal static class FormModelFingerprint
         {
             text.AppendLine(
                 CultureInfo.InvariantCulture,
-                $"section {section.Id} | {section.Title} | {section.Order}"
+                $"section {section.Id} | {section.Title} | {section.Order} | optional {section.Optional} | {section.SubText}"
             );
             foreach (FormTask task in section.Tasks)
             {
                 text.AppendLine(
                     CultureInfo.InvariantCulture,
-                    $"  task {task.Id} | {task.Title} | {task.Order}"
+                    $"  task {task.Id} | {task.Title} | {task.Order} | {task.Hint}"
                 );
                 foreach (FormPage page in task.Pages)
                 {
@@ -75,6 +76,9 @@ internal static class FormModelFingerprint
             CultureInfo.InvariantCulture,
             $"      binding {question.Binding.Description} | {question.Entity.RowSource}"
         );
+
+        AppendPresentation(text, question);
+
         if (question.ShowWhen is not null)
         {
             text.AppendLine(
@@ -96,6 +100,48 @@ internal static class FormModelFingerprint
             text.AppendLine(
                 CultureInfo.InvariantCulture,
                 $"      options {question.OptionKey} | {options.Find(question.OptionKey)?.Description}"
+            );
+        }
+
+        foreach (FormQuestion child in question.Children)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"      child of {question.Id}:");
+            AppendQuestion(text, child, options);
+        }
+    }
+
+    /// <summary>
+    /// The prefixes of a prefixed number, the width of a text input, and the item labels of a
+    /// group, text list or hierarchical select.
+    /// </summary>
+    private static void AppendPresentation(StringBuilder text, FormQuestion question)
+    {
+        if (question.Prefixes is not null)
+        {
+            string digits = question.PrefixDigits is { } exact
+                ? $" | digits {exact.ToString(CultureInfo.InvariantCulture)}"
+                : string.Empty;
+            text.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"      prefixes {string.Join(" | ", question.Prefixes)}{digits} | name {question.NumberName}"
+            );
+        }
+
+        if (question.Width is not null)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"      width {question.Width}");
+        }
+
+        if (
+            question.Control
+            is FormControl.Group
+                or FormControl.TextList
+                or FormControl.HierarchicalSelect
+        )
+        {
+            text.AppendLine(
+                CultureInfo.InvariantCulture,
+                $"      items {question.ItemLabel} | {question.RemoveLabel} | {question.ItemKey} | {question.CheckAnswersAddLabel}"
             );
         }
     }

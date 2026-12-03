@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import { postAuthSetupUser } from '@/client/generated/sdk.gen'
+import { setupUser } from '@/client/generated/sdk.gen'
 import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
-import { signUpMfaSetupStorageKey } from '../../_lib/mfaSetupStorage'
+import { usePassword } from '../../../_lib/PasswordContext'
+import { useMfaSetupStore } from '../../_lib/mfaSetupStorage'
 
 const signUpSetPasswordSchema = z.object({
   password: z
@@ -29,7 +30,9 @@ type SignUpSetPasswordFormProps = {
 }
 
 export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps) {
+  const mfaSetupStorage = useMfaSetupStore()
   const router = useRouter()
+  const { setPassword } = usePassword()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const form = useForm({
     defaultValues: {
@@ -47,7 +50,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
       setSubmitError(null)
 
       try {
-        const result = await postAuthSetupUser({
+        const result = await setupUser({
           body: {
             setupToken,
             newPassword: value.password,
@@ -60,22 +63,20 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
             throw new Error('Expected multi-factor authentication setup data.')
           }
 
-          try {
-            sessionStorage.setItem(
-              signUpMfaSetupStorageKey,
-              JSON.stringify({
-                authenticationSession: result.data.authenticationSession,
-                otpAuthUri: result.data.otpAuthUri,
-                setupToken,
-              }),
-            )
-          } catch {
+          const saved = mfaSetupStorage.set({
+            authenticationSession: result.data.authenticationSession,
+            otpAuthUri: result.data.otpAuthUri,
+            setupToken,
+          })
+
+          if (!saved) {
             setSubmitError(
               'Your password was created, but we could not continue to two-factor authentication setup. Return to your sign-up link and try again.',
             )
             return
           }
 
+          setPassword(value.password)
           router.push('/auth/sign-up/set-mfa')
           return
         }
@@ -84,7 +85,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
           formApi.setErrorMap({
             onSubmit: {
               fields: {
-                password: 'The password does not meet the expected standards.',
+                password: 'The password does not meet the expected standards',
               },
             },
           })
@@ -100,6 +101,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
 
   return (
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault()

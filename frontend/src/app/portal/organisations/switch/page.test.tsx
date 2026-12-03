@@ -1,16 +1,26 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getCurrentUserOrganisations, getUsersMe, UserInformationDto } from '@/client/generated'
+import {
+  getCurrentUserOrganisations,
+  getUsersMe,
+  PharmaceuticalEntity,
+  CurrentUserInformationDto,
+} from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { notFound, redirect } from '@/test-utils/nextNavigation'
 
 import SwitchOrganisationPage from './page'
 
-vi.mock('@/client/generated', () => ({
-  getCurrentUserOrganisations: vi.fn(),
-  getUsersMe: vi.fn(),
-}))
+vi.mock('@/client/generated', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/client/generated')>()
+
+  return {
+    ...actual,
+    getCurrentUserOrganisations: vi.fn(),
+    getUsersMe: vi.fn(),
+  }
+})
 
 vi.mock('@/client/server-api', () => ({
   createServerApiClient: vi.fn(),
@@ -29,7 +39,7 @@ vi.mock('./_components/SwitchOrganisationControls', () => ({
   ),
 }))
 
-const currentUser: UserInformationDto = {
+const currentUser: CurrentUserInformationDto = {
   userId: 1,
   fullName: 'John Smith',
   workTelephone: '020 7123 4567',
@@ -40,6 +50,9 @@ const currentUser: UserInformationDto = {
   userRole: 'Standard',
   status: 'Active',
   hasMultipleOrganisations: true,
+  mfaMethod: 'Unknown',
+  mfaPhoneNumber: '',
+  allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
 }
 
 const organisations = [
@@ -48,7 +61,7 @@ const organisations = [
 ]
 
 type ApiResponses = {
-  me?: UserInformationDto
+  me?: CurrentUserInformationDto
   userOrganisations?: typeof organisations
 }
 
@@ -90,7 +103,7 @@ describe('SwitchOrganisationPage (direct invocation)', () => {
 
   it.each([
     ['/portal/organisations/2/records/5', '/portal/organisations/2/records/5'],
-    ['https://example.com', '/portal/organisations/2/records'],
+    ['https://example.com', '/portal'],
   ])(
     "confirms to returnTo %s and cancels to the current organisation's records",
     async (returnTo, confirmHref) => {

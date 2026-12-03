@@ -28,7 +28,7 @@ const RegistrationRequest = z.object({
   phoneNumber: z
     .string()
     .trim()
-    .min(1, errorMessages.personalPhoneRequired)
+    .min(1, errorMessages.personalContactNumberRequired)
     .refine((value) => isValidPhoneNumber(value, 'GB'), errorMessages.phoneFormat),
 })
 
@@ -84,6 +84,7 @@ export function RegistrationRequestForm() {
   return (
     <>
       <form
+        method="post"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
@@ -169,7 +170,7 @@ export function RegistrationRequestForm() {
             return (
               <Input
                 autoComplete="tel"
-                label="Phone number"
+                label="Contact number"
                 name={field.name}
                 onBlur={field.handleBlur}
                 type="tel"
@@ -178,7 +179,7 @@ export function RegistrationRequestForm() {
                 }
                 error={Boolean(errorMessage)}
                 errorMessage={errorMessage}
-                hint="For international numbers include the country code."
+                hint="This number will be visible to horizon scanning organisations. For international numbers include the country code."
                 width="one-third"
                 required
                 value={field.state.value}

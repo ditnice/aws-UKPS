@@ -28,6 +28,12 @@ internal sealed class FormModel
     /// </summary>
     public IReadOnlyList<FormEntity> TriggerEntities { get; }
 
+    /// <summary>
+    /// The reference data entities of trigger questions. Conditions on them name codes, so their
+    /// codes are loaded with the answers.
+    /// </summary>
+    public IReadOnlyList<Type> ReferenceTriggerTypes { get; }
+
     public FormModel(RecordType recordType, string version, IReadOnlyList<FormSection> sections)
     {
         RecordType = recordType;
@@ -43,9 +49,11 @@ internal sealed class FormModel
             .SelectMany(static p => p.Questions.Select(q => (q.Id, Page: p)))
             .ToDictionary(static x => x.Id, static x => x.Page, StringComparer.Ordinal);
         _scopes = BuildScopes();
-        TriggerEntities = Questions
-            .SelectMany(TriggersOf)
-            .Select(static q => q.Entity)
+        FormQuestion[] triggers = Questions.SelectMany(TriggersOf).Distinct().ToArray();
+        TriggerEntities = triggers.Select(static q => q.Entity).Distinct().ToArray();
+        ReferenceTriggerTypes = triggers
+            .Select(static q => q.ReferenceType)
+            .OfType<Type>()
             .Distinct()
             .ToArray();
     }
@@ -68,6 +76,21 @@ internal sealed class FormModel
             .Skip(_pageIndex[page.Id] + 1)
             .TakeWhile(p => SameTask(p, page))
             .FirstOrDefault(applicability.Applies);
+
+    /// <summary>
+    /// The page to offer as next when a page loads: the next page that applies, or one that could
+    /// apply depending on this page's own answers. The save response decides where saving goes.
+    /// </summary>
+    public FormPage? PossibleNextPage(FormPage page, Applicability applicability) =>
+        Pages
+            .Skip(_pageIndex[page.Id] + 1)
+            .TakeWhile(p => SameTask(p, page))
+            .FirstOrDefault(p => applicability.Applies(p) || DependsOnAnswersOn(p, page));
+
+    private bool DependsOnAnswersOn(FormPage later, FormPage page) =>
+        later.ShowWhen?.TriggerQuestionIds.Any(id =>
+            string.Equals(_questionPages[id].Id, page.Id, StringComparison.Ordinal)
+        ) == true;
 
     /// <summary>The previous page in the task that applies, or null when none does.</summary>
     public FormPage? PreviousPage(FormPage page, Applicability applicability) =>

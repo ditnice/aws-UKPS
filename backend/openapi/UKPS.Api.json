@@ -11,6 +11,7 @@
           "Authentication"
         ],
         "summary": "Authenticates a user and creates an authentication session.",
+        "operationId": "Login",
         "requestBody": {
           "description": "A token to monitor for cancellation requests.",
           "content": {
@@ -86,6 +87,7 @@
         ],
         "summary": "Refreshes the authentication tokens using the supplied refresh token.",
         "description": "The CSRF token must be supplied in the `X-CSRF-Token` request header.\nThe value of this header must match the `csrf_token` cookie sent with the request.\nRequests with a missing or invalid CSRF token are rejected with an unauthorized response.",
+        "operationId": "RefreshToken",
         "responses": {
           "200": {
             "description": "The refresh token was successfully exchanged for new authentication credentials."
@@ -139,6 +141,7 @@
           "Authentication"
         ],
         "summary": "Ends the current authentication session and clears authentication cookies.",
+        "operationId": "SignOut",
         "responses": {
           "200": {
             "description": "The user was signed out and authentication cookies were cleared."
@@ -172,6 +175,7 @@
           "Authentication"
         ],
         "summary": "Completes a multi-factor authentication challenge for an existing authentication session.",
+        "operationId": "RespondToMultiFactorAuthenticationChallenge",
         "requestBody": {
           "description": "A token to monitor for cancellation requests.",
           "content": {
@@ -240,12 +244,220 @@
         }
       }
     },
+    "/auth/setup-sms-mfa": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sets up SMS multi-factor authentication for a user.",
+        "operationId": "SetupSmsMfa",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupSmsMfaCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupSmsMfaCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupSmsMfaCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsMultiFactorAuthenticationSetupDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsMultiFactorAuthenticationSetupDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmsMultiFactorAuthenticationSetupDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Gone",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/verify-sms-mfa": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verifies the user's SMS multi-factor authentication setup by validating the provided authentication code.",
+        "operationId": "VerifySmsMultiFactorAuthentication",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/validate-setup-token": {
       "get": {
         "tags": [
           "Authentication"
         ],
         "summary": "Validates whether a user setup token is valid and can be used to complete the user setup process.",
+        "operationId": "ValidateSetupToken",
         "parameters": [
           {
             "name": "setupToken",
@@ -351,6 +563,7 @@
           "Authentication"
         ],
         "summary": "Reissues an expired setup token and emails a new setup link to the user's\nregistered email address.",
+        "operationId": "ResendSetupToken",
         "requestBody": {
           "description": "A token to monitor for cancellation requests.",
           "content": {
@@ -482,6 +695,7 @@
           "Authentication"
         ],
         "summary": "Completes the setup process for a user account using a valid setup token.",
+        "operationId": "SetupUser",
         "requestBody": {
           "description": "A token that can be used to cancel the asynchronous operation.",
           "content": {
@@ -633,6 +847,7 @@
           "Authentication"
         ],
         "summary": "Verifies the user's multi-factor authentication setup by validating the\nprovided authentication code.",
+        "operationId": "VerifyMultiFactorAuthentication",
         "requestBody": {
           "description": "The token used to cancel the operation.",
           "content": {
@@ -1046,6 +1261,494 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/update": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.",
+        "operationId": "InitiateUpdateMultiFactorAuthentication",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultiFactorAuthenticationUpdateDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultiFactorAuthenticationUpdateDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MultiFactorAuthenticationUpdateDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/verify": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Verifies the multi-factor authentication code provided by the authenticated user\nto complete the update of their multi-factor authentication settings.",
+        "operationId": "VerifyMultiFactorAuthenticationUpdate",
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyMultiFactorAuthenticationUpdateCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyMultiFactorAuthenticationUpdateCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyMultiFactorAuthenticationUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/sms/update": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.",
+        "operationId": "InitiateUpdateSmsMultiFactorAuthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSmsMultiFactorAuthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSmsMultiFactorAuthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSmsMultiFactorAuthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/sms/verify/resend": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Sends a new verification code to the phone number awaiting confirmation.",
+        "operationId": "ResendUpdateSmsMultiFactorAuthenticationCode",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/sms/verify": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.",
+        "operationId": "VerifyUpdateSmsMultiFactorAuthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationUpdateCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationUpdateCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1982,6 +2685,292 @@
         }
       }
     },
+    "/password/change": {
+      "post": {
+        "tags": [
+          "Password"
+        ],
+        "summary": "Changes the authenticated user's password.",
+        "description": "A successful change signs the user out everywhere, including this browser: the\nauthentication cookies are cleared and the user must sign in with the new password.",
+        "operationId": "ChangePassword",
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password was changed, every session was ended and the authentication cookies were\ncleared."
+          },
+          "400": {
+            "description": "The request failed validation. This occurs when the current password is incorrect,\nor when the new password does not meet the password requirements.\nThe response body is a ValidationProblemDetails identifying the invalid field.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made. The response body is a ProblemDetails.\nThe client should wait before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/qa-worklist": {
+      "get": {
+        "tags": [
+          "QaWorklist"
+        ],
+        "summary": "Retrieves a paginated list of medicine records waiting for QA review.",
+        "operationId": "GetQaWorklist",
+        "parameters": [
+          {
+            "name": "Search",
+            "in": "query",
+            "description": "Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "QaRecordType",
+            "in": "query",
+            "description": "Gets or initialises the record types to include. When empty, all types are returned.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/QaRecordType"
+              }
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "description": "Gets or initialises the 1-based page number.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "description": "Gets or initialises the number of records per page.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SortBy",
+            "in": "query",
+            "description": "Gets or initialises the field by which records are sorted. Defaults to the record type,\nwhich lists new records before updated ones. Sorting by record type always orders\nrecords of the same type by the time submitted to QA, newest first.",
+            "schema": {
+              "$ref": "#/components/schemas/GetQaWorklistSortValue"
+            }
+          },
+          {
+            "name": "SortDirection",
+            "in": "query",
+            "description": "Gets or initialises the sort direction. Defaults to ascending.",
+            "schema": {
+              "$ref": "#/components/schemas/SortDirection"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the matching records.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfQaWorklistItemDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfQaWorklistItemDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfQaWorklistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query parameters are invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not a super user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/records/organisations/{organisationId}": {
       "get": {
         "tags": [
@@ -2204,13 +3193,176 @@
         }
       }
     },
-    "/records/{id}": {
+    "/records/organisations/{organisationId}/company-codes": {
       "get": {
         "tags": [
           "Record"
         ],
-        "summary": "Retrieves the data held on the latest revision of a record, whatever its status.",
-        "operationId": "GetRecord",
+        "summary": "Retrieves the company codes already used on an organisation's records that contain the\nsearch text, for suggesting while a user types a company code.",
+        "operationId": "GetOrganisationCompanyCodes",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "in": "path",
+            "description": "The unique identifier of the organisation.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Search",
+            "in": "query",
+            "description": "Gets or initialises the text the company codes must contain, ignoring case. A blank search\nreturns no suggestions.",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "name": "Limit",
+            "in": "query",
+            "description": "Gets or initialises the maximum number of suggestions to return.",
+            "schema": {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the matching company codes.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyCodeSuggestionsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyCodeSuggestionsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyCodeSuggestionsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query parameters are invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not authorised to view the organisation's records.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The specified organisation does not exist.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{id}/overview": {
+      "get": {
+        "tags": [
+          "Record"
+        ],
+        "summary": "Retrieves a record's status, permitted actions and identifying details, whatever its\nstatus, without its answers.",
+        "operationId": "GetRecordOverview",
         "parameters": [
           {
             "name": "id",
@@ -2244,21 +3396,163 @@
         ],
         "responses": {
           "200": {
-            "description": "Returns the record data.",
+            "description": "Returns the record's overview.",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordDto"
+                  "$ref": "#/components/schemas/RecordOverviewDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordDto"
+                  "$ref": "#/components/schemas/RecordOverviewDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecordDto"
+                  "$ref": "#/components/schemas/RecordOverviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The record type or organisation is missing or invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested record was not found in the organisation or is not accessible to the caller.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{id}": {
+      "get": {
+        "tags": [
+          "Record"
+        ],
+        "summary": "Retrieves a record's overview and every question that applies on its latest revision with\nits answer, whatever its status. The answers are not checked.",
+        "operationId": "GetRecordDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The identifier of the record to retrieve.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "recordType",
+            "in": "query",
+            "description": "The expected type of the record.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/RecordType"
+            }
+          },
+          {
+            "name": "organisationId",
+            "in": "query",
+            "description": "The organisation the record is expected to belong to.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the record's overview and answers.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordDetailDto"
                 }
               }
             }
@@ -2503,6 +3797,26 @@
           },
           "400": {
             "description": "The record has been submitted, so cannot be discarded.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller can read the record but cannot discard it.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3338,6 +4652,296 @@
         }
       }
     },
+    "/records/{recordId}/check-answers": {
+      "get": {
+        "tags": [
+          "RecordSubmission"
+        ],
+        "summary": "Retrieves every question that applies on the record's latest revision with its answer, the\nerrors that would stop it being submitted, and the revision hash to submit with.",
+        "operationId": "GetRecordCheckAnswers",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The record to check.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the record's answers and errors.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordCheckAnswersDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordCheckAnswersDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordCheckAnswersDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller can read the record but not submit it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not accessible to the caller.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record can't be submitted in its current state, or the selected organisation differs.\nThe `code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConflictProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConflictProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConflictProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{recordId}/submit": {
+      "post": {
+        "tags": [
+          "RecordSubmission"
+        ],
+        "summary": "Submits the record's draft revision, as it was when check your answers loaded. A medicine\ngoes to QA review.",
+        "operationId": "SubmitRecord",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The record to submit.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRecordCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRecordCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitRecordCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The record was submitted."
+          },
+          "400": {
+            "description": "The request body is missing or malformed.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller can read the record but not submit it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not accessible to the caller.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record can't be submitted in its current state, or the form or revision changed since\ncheck your answers loaded, or the selected organisation differs. The `code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConflictProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConflictProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionConflictProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The revision has problems to fix first. `errors` is keyed by question ID, and\n`fields` lists each problem with its page and task, in form order.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRecordProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRecordProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRecordProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/records/{recordId}/task-list": {
       "get": {
         "tags": [
@@ -3374,6 +4978,26 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RecordTaskListDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller can read the record but not edit it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3453,17 +5077,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserInformationDto"
+                  "$ref": "#/components/schemas/CurrentUserInformationDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserInformationDto"
+                  "$ref": "#/components/schemas/CurrentUserInformationDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserInformationDto"
+                  "$ref": "#/components/schemas/CurrentUserInformationDto"
                 }
               }
             }
@@ -3838,6 +5462,7 @@
           "User"
         ],
         "summary": "Updates the details of the specified user.",
+        "operationId": "UpdateUserDetails",
         "parameters": [
           {
             "name": "userId",
@@ -3932,8 +5557,8 @@
               }
             }
           },
-          "409": {
-            "description": "The request conflicts with the existing data such as another users email.",
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3952,8 +5577,8 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
+          "409": {
+            "description": "The request conflicts with the existing data such as another users email.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4095,6 +5720,472 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userId}/email": {
+      "patch": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Updates the email address of the specified user.",
+        "operationId": "UpdateUserEmail",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user whose email address is to be updated.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A token that can be used to cancel the request.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserEmailCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserEmailCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserEmailCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userId}/email/resend": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Resends the email verification message to a user.",
+        "operationId": "ResendVerificationEmail",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user to resend the verification email to.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The verification email was successfully resent."
+          },
+          "404": {
+            "description": "No user exists with the specified userId.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request could not be completed because there is no pending verification for the user,\nor because a concurrent modification was detected. Retry may succeed in the latter case.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userId}/email/verify": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Verifies a user's pending email address using a verification token.",
+        "operationId": "VerifyPendingEmailAddress",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The ID of the user whose pending email address is being verified.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A token to cancel the operation.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPendingEmailAddressCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPendingEmailAddressCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyPendingEmailAddressCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The pending email address was verified successfully."
+          },
+          "400": {
+            "description": "The verification token provided is invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not authorised to verify the email address for this user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user does not exist.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The user has no pending email address, or the pending email address has already been verified.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The pending email address has expired and can no longer be verified.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/users/{userId}/email/pending": {
+      "delete": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Cancels a user's unverified pending email change.",
+        "operationId": "CancelPendingEmailChange",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The ID of the user whose pending email change is being cancelled.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pending email change was cancelled successfully."
+          },
+          "404": {
+            "description": "The specified user does not exist or is not accessible to the caller.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The user has no pending email change or a concurrent change was detected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4649,6 +6740,9 @@
           "MembershipNotInValidState",
           "OrganisationNotActive",
           "SelectedOrganisationMismatch",
+          "PendingEmailRequiredVerification",
+          "PendingEmailExpired",
+          "TokenRevoked",
           "ReauthenticationRequired",
           null
         ],
@@ -4728,14 +6822,26 @@
         },
         "description": "Represents problem details returned when authentication fails or\nadditional authentication is required."
       },
-      "BiomarkerType": {
-        "enum": [
-          "Unknown",
-          "NonGenomicBiomarker",
-          "GenomicBiomarker",
-          null
+      "ChangePasswordCommand": {
+        "required": [
+          "currentPassword",
+          "newPassword"
         ],
-        "type": "string"
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Gets the user's current password."
+          },
+          "newPassword": {
+            "maxLength": 256,
+            "minLength": 8,
+            "type": "string",
+            "description": "Gets the new password."
+          }
+        },
+        "description": "Represents a command for an authenticated user to change their password."
       },
       "ChangeRecordStatusCommand": {
         "required": [
@@ -4764,9 +6870,26 @@
         },
         "description": "Contains why a record is being put on hold, resumed or archived."
       },
+      "CompanyCodeSuggestionsDto": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gets the distinct matching company codes, those starting with the search first, then\nalphabetically."
+          }
+        },
+        "description": "The company codes already used on an organisation's records, offered as suggestions while a\nuser types a company code."
+      },
       "ConditionKind": {
         "enum": [
-          "AnswerIn"
+          "AnswerIn",
+          "AnswerNotIn"
         ],
         "type": "string",
         "description": "The kind of a condition that decides whether a question applies. Part of the HTTP API\ncontract: the member names are sent to the frontend, so never rename or remove one."
@@ -4847,10 +6970,12 @@
             "format": "int32"
           },
           "companyCode": {
+            "maxLength": 2000,
             "type": "string",
             "description": "Gets the company's internal code or working name for the product, e.g. ABC-123."
           },
           "brandedName": {
+            "maxLength": 2000,
             "type": [
               "null",
               "string"
@@ -4861,6 +6986,7 @@
             "minItems": 1,
             "type": "array",
             "items": {
+              "maxLength": 2000,
               "type": "string"
             },
             "description": "Gets the generic names associated with the record."
@@ -4868,6 +6994,7 @@
           "otherIdentifiers": {
             "type": "array",
             "items": {
+              "maxLength": 2000,
               "type": "string"
             },
             "description": "Gets the other names, codes, or synonyms associated with the record."
@@ -4899,33 +7026,100 @@
         },
         "description": "Represents the result of creating a record."
       },
-      "DatePrecision": {
+      "CurrentUserInformationDto": {
+        "required": [
+          "mfaMethod",
+          "mfaPhoneNumber",
+          "userId",
+          "fullName",
+          "workTelephone",
+          "workEmail",
+          "organisationMembershipId",
+          "organisationId",
+          "organisationName",
+          "userRole",
+          "status",
+          "allowedPharmaceuticalEntity",
+          "hasMultipleOrganisations"
+        ],
+        "type": "object",
+        "properties": {
+          "mfaMethod": {
+            "type": "string",
+            "description": "Gets the MFA method in use for the current user."
+          },
+          "mfaPhoneNumber": {
+            "type": "string",
+            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          },
+          "hasMultipleOrganisations": {
+            "type": "boolean",
+            "description": "Gets whether the user can select more than one organisation."
+          },
+          "userId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user.",
+            "format": "int32"
+          },
+          "fullName": {
+            "type": "string",
+            "description": "Gets the full name of the user."
+          },
+          "workTelephone": {
+            "type": "string",
+            "description": "Gets the user's work telephone number."
+          },
+          "workEmail": {
+            "type": "string",
+            "description": "Gets the user's email address."
+          },
+          "organisationMembershipId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user's organisation membership.",
+            "format": "int32"
+          },
+          "organisationId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user's organisation.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the user's organisation."
+          },
+          "userRole": {
+            "description": "Gets the role assigned to the user within the organisation.",
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "status": {
+            "description": "Gets the user's membership status within the organisation.",
+            "$ref": "#/components/schemas/UserOrgStatus"
+          },
+          "allowedPharmaceuticalEntity": {
+            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "$ref": "#/components/schemas/PharmaceuticalEntity"
+          },
+          "pendingWorkEmail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the details of a requested change to the user's work email address that has not yet been\ncompleted, or `null` if there is no pending change.",
+                "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
+              }
+            ]
+          }
+        },
+        "description": "Represents the information for the currently authenticated user, including\ntheir multi-factor authentication (MFA) settings."
+      },
+      "EditableUserDetail": {
         "enum": [
-          "EstimatedQuarter",
-          "EstimatedMonth",
-          "ActualDate"
+          "FullName",
+          "WorkPhone"
         ],
         "type": "string",
-        "description": "Represents the level of precision for a date."
-      },
-      "DesignationStatus": {
-        "enum": [
-          "Granted",
-          "NotGranted",
-          "DecisionToSubmitOngoing",
-          "ApplicationSubmittedDecisionPending",
-          "NoSubmissionIntended",
-          null
-        ],
-        "type": "string"
-      },
-      "EamsOpinionDecision": {
-        "enum": [
-          "Negative",
-          "Positive",
-          null
-        ],
-        "type": "string"
+        "description": "Specifies the user details that can be edited."
       },
       "FormControl": {
         "enum": [
@@ -4934,30 +7128,47 @@
           "Radio",
           "Select",
           "Checkbox",
-          "HierarchicalSelect"
+          "HierarchicalSelect",
+          "PrecisionDate",
+          "ActualMonth",
+          "PrefixedNumber",
+          "ActualDate",
+          "Group",
+          "TextList"
         ],
         "type": "string",
         "description": "The input a record content question is rendered with. Part of the HTTP API contract: the\nmember names are sent to the frontend, so never rename or remove one."
       },
-      "GenomicTestMandatoryStatus": {
+      "FormInputWidth": {
         "enum": [
-          "Unknown",
-          "RecommendedNotRequired",
-          "MandatoryAlternativesMayExist",
-          "MandatoryNoAlternatives",
+          "Default",
+          "Full",
+          "ThreeQuarters",
+          "TwoThirds",
+          "OneHalf",
+          "OneThird",
+          "OneQuarter",
+          "Chars2",
+          "Chars3",
+          "Chars4",
+          "Chars5",
+          "Chars10",
+          "Chars20",
+          "Chars30",
           null
         ],
         "type": "string"
       },
-      "GenomicTestNgtdRelationship": {
+      "GetQaWorklistSortValue": {
         "enum": [
-          "Unknown",
-          "NewTest",
-          "ExistingTestNewIndication",
-          "ExistingTestSameIndication",
-          null
+          "Id",
+          "Organisation",
+          "GenericNames",
+          "SubmittedToQa",
+          "QaRecordType"
         ],
-        "type": "string"
+        "type": "string",
+        "description": "Specifies the fields by which the QA worklist can be sorted."
       },
       "GetRecordsQuerySortValue": {
         "enum": [
@@ -4980,16 +7191,6 @@
         "type": "string",
         "description": "Specifies the fields by which users can be sorted when querying users."
       },
-      "IndicationPaediatricStatus": {
-        "enum": [
-          "Unknown",
-          "ExclusivelyChildren",
-          "ExclusivelyAdults",
-          "BothChildrenAndAdults",
-          null
-        ],
-        "type": "string"
-      },
       "InitiateForgottenPasswordProcedureCommand": {
         "required": [
           "email"
@@ -5002,6 +7203,68 @@
           }
         },
         "description": "Represents a request to start the forgotten password flow for a user."
+      },
+      "InvalidRecordProblemDetails": {
+        "required": [
+          "code",
+          "fields",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "Identifies the problem; always `record_invalid`."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionErrorDto"
+            },
+            "description": "Each problem with its page and task, in form order."
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "description": "The problems that stop a record being submitted. `errors` is keyed by question ID;\n`fields` adds each problem's page and task."
       },
       "LoginRequest": {
         "required": [
@@ -5023,766 +7286,6 @@
         },
         "description": "Represents the credentials provided by a user when attempting to authenticate."
       },
-      "MedicineHtaAssessor": {
-        "enum": [
-          "Nice",
-          "Smc",
-          "Awmsg"
-        ],
-        "type": "string",
-        "description": "Bodies a medicine may be submitted to for health technology assessment.\nMulti-select — see RecordHta.MedicineHtaBodies. Only populated when\nRecordHta.MedicineHtaSubmissionIntended is Yes."
-      },
-      "MedicinesBudgetImpactDto": {
-        "type": "object",
-        "properties": {
-          "estimatedUptake": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the estimated uptake."
-          },
-          "compassionateAccessAvailable": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether compassionate access is available.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "compassionateAccessDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of compassionate access."
-          },
-          "patientAccessSchemePlanned": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether a patient access scheme is planned.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "patientAccessSchemeRegions": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/PatientAccessSchemeRegion"
-            },
-            "description": "Gets the patient access scheme regions, or `null` if unanswered."
-          },
-          "indicationSpecificPricingPlanned": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether indication-specific pricing is planned.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "indicationSpecificPricingDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of the indication-specific pricing."
-          },
-          "netUkBudgetImpactBand": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the net UK budget impact band.",
-                "$ref": "#/components/schemas/NetUkBudgetImpactBand"
-              }
-            ]
-          }
-        },
-        "description": "Represents the budget impact section of a medicine record."
-      },
-      "MedicinesDevelopmentBackgroundDto": {
-        "type": "object",
-        "properties": {
-          "isRepurposedMedicine": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether this is a repurposed medicine.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "repurposedMedicineDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the differences from the current licensed indications."
-          },
-          "isOriginatorCompany": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the submitting company is the originator.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "originatorCompanyName": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the originator company name."
-          },
-          "isCoMarketed": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the product is co-marketed.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "coMarketingCompanyName": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the co-marketing company name."
-          }
-        },
-        "description": "Represents the development background section of a medicine record."
-      },
-      "MedicinesEamsPimDto": {
-        "type": "object",
-        "properties": {
-          "pimDesignationStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the Promising Innovative Medicine designation status.",
-                "$ref": "#/components/schemas/DesignationStatus"
-              }
-            ]
-          },
-          "willSubmitToEams": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the product will be submitted to EAMS.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "eamsSubmissionDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EAMS submission date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          },
-          "eamsOpinionDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EAMS opinion date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          },
-          "eamsOpinionDecision": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EAMS opinion decision.",
-                "$ref": "#/components/schemas/EamsOpinionDecision"
-              }
-            ]
-          }
-        },
-        "description": "Represents the Early Access to Medicines Scheme and Promising Innovative Medicine section of a\nmedicine record."
-      },
-      "MedicinesEuStatusDto": {
-        "type": "object",
-        "properties": {
-          "euOrphanStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EU orphan designation status.",
-                "$ref": "#/components/schemas/DesignationStatus"
-              }
-            ]
-          },
-          "euOrphanStatusNumber": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the EU orphan designation number."
-          },
-          "euOrphanGrantedDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the date EU orphan status was granted.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          },
-          "euAtmpClassificationStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EU advanced therapy medicinal product classification status.",
-                "$ref": "#/components/schemas/DesignationStatus"
-              }
-            ]
-          },
-          "atmpRecommendationDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the ATMP classification recommendation date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          },
-          "atmpClassification": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the ATMP classification.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
-          }
-        },
-        "description": "Represents the EU status section of a medicine record."
-      },
-      "MedicinesGlobalSubmissionDto": {
-        "type": "object",
-        "properties": {
-          "globalFirstSubmissionRegion": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the region of the first global submission."
-          },
-          "globalSubmissionActualDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the date of the first global submission.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          }
-        },
-        "description": "Represents the global submission section of a medicine record."
-      },
-      "MedicinesIndicationDetailDto": {
-        "required": [
-          "therapeuticAreas"
-        ],
-        "type": "object",
-        "properties": {
-          "indication": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the indication."
-          },
-          "bnfChapter": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the BNF chapter.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
-          },
-          "therapeuticAreas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReferenceDataDto"
-            },
-            "description": "Gets the therapeutic areas, in display order."
-          },
-          "indicationIsPaediatric": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the indication is paediatric.",
-                "$ref": "#/components/schemas/IndicationPaediatricStatus"
-              }
-            ]
-          },
-          "indicationIsCancer": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the indication is cancer.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "indicationIsRareDisease": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the product is intended to treat a rare disease.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "formulationType": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the formulation type.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
-          },
-          "presentation": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the presentation."
-          },
-          "modeOfAction": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the mode of action."
-          },
-          "proposedDoseRegimen": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the proposed dose regimen."
-          },
-          "isPersonalisedMedicine": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether this is a personalised medicine.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "medicineTechnologyStatus": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/MedicineTechnologyStatus"
-            },
-            "description": "Gets the selected technology statuses, or `null` if unanswered."
-          }
-        },
-        "description": "Represents the indication details section of a medicine record."
-      },
-      "MedicinesIntlRecognitionDto": {
-        "type": "object",
-        "properties": {
-          "irpRoute": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the International Recognition Procedure route.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
-          },
-          "intlSubmissionDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the international submission date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          },
-          "intlLicenceDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the international licence date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          },
-          "intlConditionalApprovalAnticipated": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether international conditional approval is anticipated.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          }
-        },
-        "description": "Represents the international recognition section of a medicine record."
-      },
-      "MedicinesLaboratoryTestingDto": {
-        "type": "object",
-        "properties": {
-          "diagnosticTestRequired": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether a diagnostic test is required.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "biomarkerType": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the biomarker type.",
-                "$ref": "#/components/schemas/BiomarkerType"
-              }
-            ]
-          },
-          "nonGenomicBiomarkerDescription": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the description of a non-genomic biomarker."
-          },
-          "genomicTarget": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the genomic target."
-          },
-          "genomicTestNgtdRelationship": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the relationship of the genomic test to the National Genomic Test Directory.",
-                "$ref": "#/components/schemas/GenomicTestNgtdRelationship"
-              }
-            ]
-          },
-          "genomicSampleType": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the genomic sample type."
-          },
-          "genomicTurnaroundTimeDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the genomic test turnaround time details."
-          },
-          "patientPathwayPoint": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the point in the patient pathway at which the test is performed.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
-          },
-          "genomicTestPathwayPointOther": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the pathway point when not covered by the listed options."
-          },
-          "genomicAlterations": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the genomic alterations."
-          },
-          "additionalGenomicFactors": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets additional genomic factors."
-          },
-          "genomicTestUsedInTrials": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the genomic test used in trials."
-          },
-          "genomicTestSpecificitySensitivity": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the genomic test specificity and sensitivity."
-          },
-          "genomicTestMandatoryStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the genomic test is mandatory.",
-                "$ref": "#/components/schemas/GenomicTestMandatoryStatus"
-              }
-            ]
-          },
-          "genomicTestNotes": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets additional notes on the genomic test."
-          },
-          "monitoringTestsDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of monitoring tests."
-          },
-          "safetyTestsDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of safety tests."
-          }
-        },
-        "description": "Represents the laboratory testing section of a medicine record."
-      },
-      "MedicinesPatientIdentificationDto": {
-        "type": "object",
-        "properties": {
-          "screeningRequired": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether screening is required.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "screeningDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of the screening required."
-          },
-          "urgentIdentificationRequired": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether urgent patient identification is required.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "urgentIdentificationDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of the urgent identification required."
-          }
-        },
-        "description": "Represents the patient identification section of a medicine record."
-      },
-      "MedicinesServiceImpactDto": {
-        "type": "object",
-        "properties": {
-          "nhsServiceChangesRequired": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether NHS service changes are required.",
-                "$ref": "#/components/schemas/NhsServiceChangesRequired"
-              }
-            ]
-          },
-          "nhsServiceChangesDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of the NHS service changes."
-          },
-          "handlingStorageRequirements": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether there are handling or storage requirements.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "handlingStorageDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets details of the handling or storage requirements."
-          },
-          "ukPatientPopulationRange": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the UK patient population range.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
-          },
-          "ukPatientPopulationNotes": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets notes on the UK patient population."
-          },
-          "estimatedEligiblePatientPopulation": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the estimated eligible patient population."
-          }
-        },
-        "description": "Represents the NHS service impact section of a medicine record."
-      },
-      "MedicinesTreatmentDetailDto": {
-        "type": "object",
-        "properties": {
-          "proposedPlaceInTherapy": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the proposed place in therapy."
-          },
-          "estimatedDurationOfTreatment": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the estimated duration of treatment."
-          }
-        },
-        "description": "Represents the treatment detail section of a medicine record."
-      },
-      "MedicineTechnologyStatus": {
-        "enum": [
-          "Biosimilar",
-          "NewChemicalOrBiologicalEntity",
-          "NewDosingRegimen",
-          "NewFormulation",
-          "NewIndication",
-          "NewPresentation",
-          "SpcAmendmentWithoutIndicationChange"
-        ],
-        "type": "string",
-        "description": "Technology status types selected for a medicine record. Multi-select —\nsee MedicinesIndicationDetail.MedicineTechnologyStatus."
-      },
       "MultiFactorAuthenticationSetupDto": {
         "required": [
           "otpAuthUri",
@@ -5802,33 +7305,19 @@
         },
         "description": "Represents the details required for a user to complete multi-factor authentication setup."
       },
-      "NameAndIdentifierType": {
-        "enum": [
-          "GenericName",
-          "OtherIdentifier"
+      "MultiFactorAuthenticationUpdateDto": {
+        "required": [
+          "otpAuthUri"
         ],
-        "type": "string",
-        "description": "The type of a product name or identifier. See RecordNameAndIdentifier.NameType."
-      },
-      "NetUkBudgetImpactBand": {
-        "enum": [
-          "Unknown",
-          "LessThan5M",
-          "Between5MAnd40M",
-          "FortyMOrMore",
-          null
-        ],
-        "type": "string"
-      },
-      "NhsServiceChangesRequired": {
-        "enum": [
-          "Unknown",
-          "NoChanges",
-          "SomeChange",
-          "CompleteTransformation",
-          null
-        ],
-        "type": "string"
+        "type": "object",
+        "properties": {
+          "otpAuthUri": {
+            "type": "string",
+            "description": "Gets the OTP authentication URI used to configure an authenticator application.",
+            "format": "uri"
+          }
+        },
+        "description": "Represents the details required for a user to complete multi-factor authentication update."
       },
       "OnboardedUserDto": {
         "required": [
@@ -6021,6 +7510,40 @@
         "type": "string",
         "description": "Represents the different types of organisations within the system."
       },
+      "PaginatedResponseDtoOfQaWorklistItemDto": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QaWorklistItemDto"
+            },
+            "description": "Gets the collection of items in the current page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "Gets the total number of items across all pages.",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Gets the current page number (1-based index).",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Gets the number of items per page.",
+            "format": "int32"
+          }
+        },
+        "description": "Represents a paginated response containing a collection of items and pagination metadata."
+      },
       "PaginatedResponseDtoOfRecordListItemDto": {
         "required": [
           "items",
@@ -6089,15 +7612,23 @@
         },
         "description": "Represents a paginated response containing a collection of items and pagination metadata."
       },
-      "PatientAccessSchemeRegion": {
-        "enum": [
-          "England",
-          "Wales",
-          "Scotland",
-          "NorthernIreland"
+      "PendingWorkEmailChangeDto": {
+        "required": [
+          "value",
+          "verifiedByEmail"
         ],
-        "type": "string",
-        "description": "Patient Access Scheme regions selected for a medicine record.\nMulti-select — see MedicinesBudgetImpact.PatientAccessSchemeRegions."
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "Gets the new work email address that has been requested."
+          },
+          "verifiedByEmail": {
+            "type": "boolean",
+            "description": "Gets whether the new work email address has been verified by email."
+          }
+        },
+        "description": "Represents a requested change to a user's work email address that is awaiting completion."
       },
       "PharmaceuticalEntity": {
         "enum": [
@@ -6144,6 +7675,52 @@
           }
         }
       },
+      "QaRecordType": {
+        "enum": [
+          "New",
+          "Updated"
+        ],
+        "type": "string",
+        "description": "Whether a record waiting in the QA worklist is being reviewed for the first time."
+      },
+      "QaWorklistItemDto": {
+        "required": [
+          "id",
+          "organisationName",
+          "genericNames",
+          "submittedToQaAt",
+          "qaRecordType"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Gets the record identifier.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the organisation that owns the record."
+          },
+          "genericNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gets the generic names of the medicine."
+          },
+          "submittedToQaAt": {
+            "type": "string",
+            "description": "Gets when the latest revision was submitted to QA.",
+            "format": "date-time"
+          },
+          "qaRecordType": {
+            "description": "Gets whether this is a first submission or a change to a published record.",
+            "$ref": "#/components/schemas/QaRecordType"
+          }
+        },
+        "description": "A record waiting for QA review, as shown in a row of the QA worklist."
+      },
       "RecordAction": {
         "enum": [
           "Update",
@@ -6156,66 +7733,255 @@
         "type": "string",
         "description": "Defines the actions a user can take on a record."
       },
-      "RecordClinicalTrialDto": {
+      "RecordAnswersGroupItemDto": {
         "required": [
-          "studyName",
-          "clinicalTrialsGovNumber",
-          "otherClinicalTrialNumbers"
+          "questions"
         ],
         "type": "object",
         "properties": {
-          "studyName": {
-            "type": "string",
-            "description": "Gets the study name."
-          },
-          "clinicalTrialsGovNumber": {
-            "type": "string",
-            "description": "Gets the ClinicalTrials.gov number."
-          },
-          "otherClinicalTrialNumbers": {
+          "questions": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/RecordAnswersQuestionDto"
             },
-            "description": "Gets other registry numbers for the trial, e.g. ISRCTN or EudraCT, in display order."
+            "description": "The answer to each of the group's questions, in order."
+          }
+        },
+        "description": "One item of a group answer, such as a clinical trial."
+      },
+      "RecordAnswersOptionDto": {
+        "required": [
+          "value",
+          "label",
+          "parentLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "The answer value: an enum member name or a reference ID."
           },
-          "trialPhase": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the trial phase.",
-                "$ref": "#/components/schemas/TrialPhase"
-              }
-            ]
+          "label": {
+            "type": "string",
+            "description": "The text shown for the option."
           },
-          "briefDescription": {
+          "parentLabel": {
             "type": [
               "null",
               "string"
             ],
-            "description": "Gets the brief description of key findings."
+            "description": "The label of the option's parent in a hierarchical select, or null."
           }
         },
-        "description": "Represents a clinical trial on a record."
+        "description": "An option chosen in an answer."
       },
-      "RecordClinicalTrialInformationDto": {
+      "RecordAnswersQuestionDto": {
+        "required": [
+          "id",
+          "pageId",
+          "label",
+          "type",
+          "multiple",
+          "values",
+          "selectedOptions",
+          "itemLabel",
+          "items",
+          "checkAnswersAddLabel"
+        ],
         "type": "object",
         "properties": {
-          "recruitingInUk": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether any of the record's clinical trials are recruiting in the UK.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
+          "id": {
+            "type": "string",
+            "description": "The question ID, which errors are keyed by. A group's question has an ID local to the group."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The page the question is on, for its Change link."
+          },
+          "label": {
+            "type": "string",
+            "description": "The question text."
+          },
+          "type": {
+            "description": "The control the question uses, which says how to format the answer.",
+            "$ref": "#/components/schemas/FormControl"
+          },
+          "multiple": {
+            "type": "boolean",
+            "description": "True when the question takes several values rather than one."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The saved values: at most one for a single-value question, and none when not yet provided\nor for a group."
+          },
+          "selectedOptions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersOptionDto"
+            },
+            "description": "For a choice question, the chosen options in the order offered, so values can be shown by\nlabel; null for any other question."
+          },
+          "itemLabel": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a group, the heading of each item, numbered from 1, such as \"Clinical trial\"; null for\nany other question."
+          },
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersGroupItemDto"
+            },
+            "description": "For a group, its items in order; null for any other question."
+          },
+          "checkAnswersAddLabel": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "For a group, the text of the button that adds an item from check your answers, such as\n\"Add clinical trial\"; null for any other question."
           }
         },
-        "description": "Represents the answers about a record's clinical trials as a whole."
+        "description": "A question that applies and its answer, shown as a summary row."
+      },
+      "RecordAnswersSectionDto": {
+        "required": [
+          "id",
+          "title",
+          "optional",
+          "tasks"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The section ID."
+          },
+          "title": {
+            "type": "string",
+            "description": "The section title."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "The section is optional: its tasks are marked \"(optional)\", and no question in it is\nrequired, so an unanswered one raises no error and does not block submitting."
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersTaskDto"
+            },
+            "description": "The section's tasks, in order. Check your answers also keeps tasks that do not apply;\nviewing a record leaves them out."
+          }
+        },
+        "description": "A section of a record's answers."
+      },
+      "RecordAnswersTaskDto": {
+        "required": [
+          "id",
+          "title",
+          "questions",
+          "notApplicable"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The task ID."
+          },
+          "title": {
+            "type": "string",
+            "description": "The task title."
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersQuestionDto"
+            },
+            "description": "The questions that apply, in page order, including optional questions with no answer.\nEmpty when bool RecordAnswersTaskDto.NotApplicable."
+          },
+          "notApplicable": {
+            "type": "boolean",
+            "description": "No question in the task applies to this record, for example Promising Innovative Medicine\n(PIM) and Early Access to Medicines Scheme (EAMS) on a biosimilar. Check your answers says\nwhy; the task list shows \"Cannot start yet\"."
+          }
+        },
+        "description": "A task of a record's answers."
+      },
+      "RecordCheckAnswersDto": {
+        "required": [
+          "formVersion",
+          "recordId",
+          "organisationId",
+          "revisionHash",
+          "sections",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "formVersion": {
+            "type": "string",
+            "description": "The form's version. Send it back on submit."
+          },
+          "recordId": {
+            "type": "integer",
+            "description": "The record the answers belong to.",
+            "format": "int32"
+          },
+          "organisationId": {
+            "type": "integer",
+            "description": "The organisation that owns the record; used for links back to the records list.",
+            "format": "int32"
+          },
+          "revisionHash": {
+            "type": "string",
+            "description": "A hash of the whole revision. Send it back on submit; if anything in the revision has\nchanged since, the submission is rejected."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersSectionDto"
+            },
+            "description": "The sections with a question that applies, in form order."
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubmissionErrorDto"
+            },
+            "description": "The problems that would stop the record being submitted, in form order, each on a question\nin IReadOnlyList&lt;RecordAnswersSectionDto&gt; RecordCheckAnswersDto.Sections. The record can be submitted when this is empty."
+          }
+        },
+        "description": "The whole of a record's latest revision for check your answers: every question that applies,\ngrouped by section and task, and every error that would stop it being submitted."
+      },
+      "RecordDetailDto": {
+        "required": [
+          "overview",
+          "sections"
+        ],
+        "type": "object",
+        "properties": {
+          "overview": {
+            "description": "Gets the record's status, permitted actions and identifying details.",
+            "$ref": "#/components/schemas/RecordOverviewDto"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersSectionDto"
+            },
+            "description": "Gets the sections with a question that applies, in form order; empty when the record type\nhas no content form."
+          }
+        },
+        "description": "A record's overview and every answer that applies on its latest revision."
       },
       "RecordDisplayStatus": {
         "enum": [
@@ -6227,387 +7993,6 @@
         ],
         "type": "string",
         "description": "Represents the status shown to users for a record. On hold and archived records show their\nrecord status; otherwise the workflow status of the latest revision is shown."
-      },
-      "RecordDto": {
-        "required": [
-          "recordType"
-        ],
-        "type": "object",
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/RecordDtoMedicineRecordDto"
-          },
-          {
-            "$ref": "#/components/schemas/RecordDtoVaccineRecordDto"
-          }
-        ],
-        "description": "Represents the data held on the latest revision of a record, whatever its workflow status.\nThe `recordType` property identifies the concrete type.",
-        "discriminator": {
-          "propertyName": "recordType",
-          "mapping": {
-            "Medicine": "#/components/schemas/RecordDtoMedicineRecordDto",
-            "Vaccine": "#/components/schemas/RecordDtoVaccineRecordDto"
-          }
-        }
-      },
-      "RecordDtoMedicineRecordDto": {
-        "required": [
-          "recordClinicalTrials",
-          "recordId",
-          "organisationId",
-          "recordStatus",
-          "displayStatus",
-          "canEditContent",
-          "actions"
-        ],
-        "properties": {
-          "recordType": {
-            "enum": [
-              "Medicine"
-            ],
-            "type": "string"
-          },
-          "recordProductDetail": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the names and identifiers section.",
-                "$ref": "#/components/schemas/RecordProductDetailDto"
-              }
-            ]
-          },
-          "medicinesIndicationDetail": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the indication details section.",
-                "$ref": "#/components/schemas/MedicinesIndicationDetailDto"
-              }
-            ]
-          },
-          "medicinesDevelopmentBackground": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the development background section.",
-                "$ref": "#/components/schemas/MedicinesDevelopmentBackgroundDto"
-              }
-            ]
-          },
-          "recordClinicalTrialInformation": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the answers about the clinical trials as a whole.",
-                "$ref": "#/components/schemas/RecordClinicalTrialInformationDto"
-              }
-            ]
-          },
-          "recordClinicalTrials": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RecordClinicalTrialDto"
-            },
-            "description": "Gets the clinical trials."
-          },
-          "recordMhraProcedure": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MHRA procedure section.",
-                "$ref": "#/components/schemas/RecordMhraProcedureDto"
-              }
-            ]
-          },
-          "recordMhraDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MHRA dates section.",
-                "$ref": "#/components/schemas/RecordMhraDateDto"
-              }
-            ]
-          },
-          "medicinesGlobalSubmission": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the global submission section.",
-                "$ref": "#/components/schemas/MedicinesGlobalSubmissionDto"
-              }
-            ]
-          },
-          "medicinesIntlRecognition": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the international recognition section.",
-                "$ref": "#/components/schemas/MedicinesIntlRecognitionDto"
-              }
-            ]
-          },
-          "recordHta": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the health technology assessment and launch section.",
-                "$ref": "#/components/schemas/RecordHtaDto"
-              }
-            ]
-          },
-          "medicinesEuStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EU status section.",
-                "$ref": "#/components/schemas/MedicinesEuStatusDto"
-              }
-            ]
-          },
-          "medicinesEamsPim": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the EAMS and PIM section.",
-                "$ref": "#/components/schemas/MedicinesEamsPimDto"
-              }
-            ]
-          },
-          "medicinesLaboratoryTesting": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the laboratory testing section.",
-                "$ref": "#/components/schemas/MedicinesLaboratoryTestingDto"
-              }
-            ]
-          },
-          "medicinesPatientIdentification": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the patient identification section.",
-                "$ref": "#/components/schemas/MedicinesPatientIdentificationDto"
-              }
-            ]
-          },
-          "medicinesTreatmentDetail": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the treatment detail section.",
-                "$ref": "#/components/schemas/MedicinesTreatmentDetailDto"
-              }
-            ]
-          },
-          "medicinesServiceImpact": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the NHS service impact section.",
-                "$ref": "#/components/schemas/MedicinesServiceImpactDto"
-              }
-            ]
-          },
-          "medicinesBudgetImpact": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the budget impact section.",
-                "$ref": "#/components/schemas/MedicinesBudgetImpactDto"
-              }
-            ]
-          },
-          "recordId": {
-            "type": "integer",
-            "description": "Gets the record identifier.",
-            "format": "int32"
-          },
-          "organisationId": {
-            "type": "integer",
-            "description": "Gets the identifier of the organisation that owns the record.",
-            "format": "int32"
-          },
-          "recordStatus": {
-            "description": "Gets the record status.",
-            "$ref": "#/components/schemas/RecordStatus"
-          },
-          "displayStatus": {
-            "description": "Gets the status shown to users for the record.",
-            "$ref": "#/components/schemas/RecordDisplayStatus"
-          },
-          "reviewedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the date the record was last reviewed, when available.",
-            "format": "date-time"
-          },
-          "canEditContent": {
-            "type": "boolean",
-            "description": "Gets whether the record type has a content form and the caller can edit it. When true,\nUpdate record links to the record's task list, which edits the latest revision."
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RecordAction"
-            },
-            "description": "Gets the actions the user can take on the record, given its status and the workflow status\nof its latest revision."
-          }
-        },
-        "description": "Represents the data held on the latest revision of a medicine record."
-      },
-      "RecordDtoVaccineRecordDto": {
-        "required": [
-          "recordId",
-          "organisationId",
-          "recordStatus",
-          "displayStatus",
-          "canEditContent",
-          "actions"
-        ],
-        "properties": {
-          "recordType": {
-            "enum": [
-              "Vaccine"
-            ],
-            "type": "string"
-          },
-          "recordId": {
-            "type": "integer",
-            "description": "Gets the record identifier.",
-            "format": "int32"
-          },
-          "organisationId": {
-            "type": "integer",
-            "description": "Gets the identifier of the organisation that owns the record.",
-            "format": "int32"
-          },
-          "recordStatus": {
-            "description": "Gets the record status.",
-            "$ref": "#/components/schemas/RecordStatus"
-          },
-          "displayStatus": {
-            "description": "Gets the status shown to users for the record.",
-            "$ref": "#/components/schemas/RecordDisplayStatus"
-          },
-          "reviewedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the date the record was last reviewed, when available.",
-            "format": "date-time"
-          },
-          "canEditContent": {
-            "type": "boolean",
-            "description": "Gets whether the record type has a content form and the caller can edit it. When true,\nUpdate record links to the record's task list, which edits the latest revision."
-          },
-          "actions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RecordAction"
-            },
-            "description": "Gets the actions the user can take on the record, given its status and the workflow status\nof its latest revision."
-          }
-        },
-        "description": "Represents the data held on the latest revision of a vaccine record."
-      },
-      "RecordHtaDto": {
-        "type": "object",
-        "properties": {
-          "medicineHtaSubmissionIntended": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether a medicine HTA submission is intended.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "medicineHtaBodies": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/MedicineHtaAssessor"
-            },
-            "description": "Gets the HTA bodies the medicine will be submitted to, or `null` if unanswered."
-          },
-          "htaAdditionalDetails": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets additional HTA details."
-          },
-          "htaNiceAlignedPathway": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether the NICE aligned pathway applies.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          },
-          "niceTaDevelopmentId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the NICE technology appraisal development identifier."
-          },
-          "ukLaunchDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the UK commercial launch date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
-          }
-        },
-        "description": "Represents the health technology assessment and launch section of a record."
       },
       "RecordListItemDto": {
         "required": [
@@ -6664,97 +8049,87 @@
         },
         "description": "Represents the record summary returned by the record list endpoint."
       },
-      "RecordMhraDateDto": {
+      "RecordOverviewDto": {
+        "required": [
+          "recordId",
+          "organisationId",
+          "recordType",
+          "recordStatus",
+          "displayStatus",
+          "reviewedAt",
+          "canEditContent",
+          "actions",
+          "nextUpdateDue",
+          "companyCode",
+          "recordTitle"
+        ],
         "type": "object",
         "properties": {
-          "ukSubmissionDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the UK submission date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
+          "recordId": {
+            "type": "integer",
+            "description": "Gets the record identifier.",
+            "format": "int32"
           },
-          "ukLicenceDate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the UK licence date.",
-                "$ref": "#/components/schemas/RegulatoryDateDto"
-              }
-            ]
+          "organisationId": {
+            "type": "integer",
+            "description": "Gets the identifier of the organisation that owns the record.",
+            "format": "int32"
           },
-          "ukConditionalApprovalAnticipated": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets whether conditional approval is anticipated in the UK.",
-                "$ref": "#/components/schemas/YesNoUnknown"
-              }
-            ]
-          }
-        },
-        "description": "Represents the MHRA dates section of a record."
-      },
-      "RecordMhraProcedureDto": {
-        "type": "object",
-        "properties": {
-          "mhraProcedureType": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MHRA procedure type.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
+          "recordType": {
+            "description": "Gets the record type.",
+            "$ref": "#/components/schemas/RecordType"
           },
-          "irpReferenceRegulator": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the IRP reference regulator. Populated when the procedure type is IRP.",
-                "$ref": "#/components/schemas/ReferenceDataDto"
-              }
-            ]
+          "recordStatus": {
+            "description": "Gets the record status.",
+            "$ref": "#/components/schemas/RecordStatus"
           },
-          "procedureDetails": {
+          "displayStatus": {
+            "description": "Gets the status shown to users for the record.",
+            "$ref": "#/components/schemas/RecordDisplayStatus"
+          },
+          "reviewedAt": {
             "type": [
               "null",
               "string"
             ],
-            "description": "Gets the procedure details."
-          }
-        },
-        "description": "Represents the MHRA procedure section of a record."
-      },
-      "RecordNameAndIdentifierDto": {
-        "required": [
-          "name",
-          "nameType"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "Gets the name or identifier."
+            "description": "Gets the date the record was last reviewed, when available.",
+            "format": "date-time"
           },
-          "nameType": {
-            "description": "Gets the type of the name or identifier.",
-            "$ref": "#/components/schemas/NameAndIdentifierType"
+          "canEditContent": {
+            "type": "boolean",
+            "description": "Gets whether the record type has a content form and the caller can edit it. When true,\nUpdate record links to the record's task list, which edits the latest revision."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAction"
+            },
+            "description": "Gets the actions the user can take on the record, given its status and the workflow status\nof its latest revision."
+          },
+          "nextUpdateDue": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the date of when the next update is due.",
+            "format": "date-time"
+          },
+          "companyCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the latest revision's company code; null when it has no product details."
+          },
+          "recordTitle": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the latest revision's record title; null when it has no product details."
           }
         },
-        "description": "Represents a name or identifier for a product."
+        "description": "A record's status, permitted actions and identifying details, from its latest revision,\nwhatever its workflow status."
       },
       "RecordPageConditionDto": {
         "required": [
@@ -6786,6 +8161,7 @@
         "required": [
           "formVersion",
           "recordId",
+          "organisationId",
           "section",
           "task",
           "page",
@@ -6804,6 +8180,11 @@
           "recordId": {
             "type": "integer",
             "description": "The record the page belongs to.",
+            "format": "int32"
+          },
+          "organisationId": {
+            "type": "integer",
+            "description": "The organisation that owns the record; used to look up suggestions such as the\norganisation's existing company codes.",
             "format": "int32"
           },
           "section": {
@@ -6830,7 +8211,7 @@
               "null",
               "string"
             ],
-            "description": "The page after this one in its task, or null on the task's last page, where saving returns\nto the task list."
+            "description": "The page after this one in its task, or null on the task's last page, where saving returns\nto the task list. When a later page depends on this page's own answers it is offered even\nif those answers do not yet lead to it, and saving then decides where to go."
           },
           "questions": {
             "type": "array",
@@ -6922,6 +8303,7 @@
           "childLabel",
           "childPlaceholder",
           "addAnotherLabel",
+          "dateName",
           "showWhen",
           "rules",
           "options"
@@ -6938,7 +8320,7 @@
           },
           "multiple": {
             "type": "boolean",
-            "description": "True when the answer is an array of strings rather than a string or null."
+            "description": "True when the answer is an array of strings rather than a string or null, as for a\ncheckbox, a multi-value hierarchical select or a text list. False for a group, whose answer\nis an array of objects."
           },
           "label": {
             "type": "string",
@@ -6957,6 +8339,17 @@
               "string"
             ],
             "description": "A rendering hint, for example `combobox`."
+          },
+          "width": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The width of a `Text` input, or of each entry of a `TextList`, overriding the\ndefault of two-thirds; null for the default. Not `required`, so existing clients and\nfixtures are unaffected.",
+                "$ref": "#/components/schemas/FormInputWidth"
+              }
+            ]
           },
           "placeholder": {
             "type": [
@@ -6984,7 +8377,63 @@
               "null",
               "string"
             ],
-            "description": "The button text that adds another entry to a multi-value hierarchical select."
+            "description": "The button text that adds another entry to a multi-value hierarchical select, a group or a\ntext list."
+          },
+          "itemLabel": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The heading of each item of a group or entry of a multi-value hierarchical select, numbered\nfrom 1, or the label of each entry of a text list, numbered from 1 once there are\nseveral; null for other controls."
+          },
+          "removeLabel": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The button text that removes an item of a group, or an entry of a text list or multi-value\nhierarchical select."
+          },
+          "children": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RecordPageQuestionDto"
+            },
+            "description": "The questions asked of each item of a group, in order, or null for other controls. Each\nitem of the answer is an object keyed by these questions' IDs, and their errors are keyed\n`{group id}[{item index}].{child id}`."
+          },
+          "prefixes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The prefixes a `PrefixedNumber` question offers before its digits, in order, or\nnull for any other control. Not `required`, so existing clients and fixtures are\nunaffected."
+          },
+          "prefixDigits": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The exact number of digits a `PrefixedNumber` needs after its prefix, or null when up\nto 5 are allowed.",
+            "format": "int32"
+          },
+          "numberName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What a `PrefixedNumber`'s number is, as its error messages name it at the start of a\nsentence, for example `Trial number`; null for any other control. Not `required`,\nso existing clients and fixtures are unaffected."
+          },
+          "dateName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What a FormControl.PrecisionDate question's date is of, for its error\nmessages, for example `submission`; null for other questions."
           },
           "showWhen": {
             "oneOf": [
@@ -7080,39 +8529,6 @@
         },
         "description": "The task a page belongs to. Its title is the page caption."
       },
-      "RecordProductDetailDto": {
-        "required": [
-          "companyCode",
-          "namesAndIdentifiers",
-          "recordTitle"
-        ],
-        "type": "object",
-        "properties": {
-          "companyCode": {
-            "type": "string",
-            "description": "Gets the company code."
-          },
-          "namesAndIdentifiers": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RecordNameAndIdentifierDto"
-            },
-            "description": "Gets the generic names and other identifiers, in display order."
-          },
-          "brandedName": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the branded name."
-          },
-          "recordTitle": {
-            "type": "string",
-            "description": "Gets the short human-readable label identifying the record."
-          }
-        },
-        "description": "Represents the names and identifiers section of a record."
-      },
       "RecordStatus": {
         "enum": [
           "Unpublished",
@@ -7145,6 +8561,8 @@
           "displayStatus",
           "companyCode",
           "recordTitle",
+          "recordType",
+          "canDiscard",
           "sections"
         ],
         "type": "object",
@@ -7177,6 +8595,14 @@
             ],
             "description": "The latest revision's record title; null when it has no product details."
           },
+          "recordType": {
+            "description": "The record's type; needed to link to the record's discard page.",
+            "$ref": "#/components/schemas/RecordType"
+          },
+          "canDiscard": {
+            "type": "boolean",
+            "description": "Whether the caller may discard the record: it has never been submitted and their role\nallows it."
+          },
           "sections": {
             "type": "array",
             "items": {
@@ -7191,6 +8617,8 @@
         "required": [
           "id",
           "title",
+          "optional",
+          "subText",
           "tasks"
         ],
         "type": "object",
@@ -7202,6 +8630,17 @@
           "title": {
             "type": "string",
             "description": "The section title."
+          },
+          "optional": {
+            "type": "boolean",
+            "description": "The section is optional: it is marked \"(optional)\" and does not count towards the tasks\nthat must be completed before the record can be reviewed and submitted."
+          },
+          "subText": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Text shown under the section heading, or null for none. A blank line starts a new\nparagraph."
           },
           "tasks": {
             "type": "array",
@@ -7217,6 +8656,7 @@
         "required": [
           "id",
           "title",
+          "hint",
           "status",
           "firstPageId"
         ],
@@ -7229,6 +8669,13 @@
           "title": {
             "type": "string",
             "description": "The task title."
+          },
+          "hint": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Hint text shown under the task link, or null for none. A blank line starts a new paragraph."
           },
           "status": {
             "description": "The task's status, derived from the saved answers.",
@@ -7245,7 +8692,9 @@
         "enum": [
           "NotStarted",
           "InProgress",
-          "Completed"
+          "Completed",
+          "NotApplicable",
+          "CannotStart"
         ],
         "type": "string",
         "description": "Represents the status of a task in a record's task list, derived from the answers saved on the\nrecord's latest revision."
@@ -7257,25 +8706,6 @@
         ],
         "type": "string",
         "description": "Represents the type of a record, such as Medicine or Vaccine."
-      },
-      "ReferenceDataDto": {
-        "required": [
-          "id",
-          "label"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "description": "Gets the reference data identifier.",
-            "format": "int32"
-          },
-          "label": {
-            "type": "string",
-            "description": "Gets the display label."
-          }
-        },
-        "description": "Represents a selected reference data value."
       },
       "RegisterUserCommandDto": {
         "required": [
@@ -7357,30 +8787,6 @@
         },
         "description": "Represents the details of a user who has been registered."
       },
-      "RegulatoryDateDto": {
-        "required": [
-          "dateValue",
-          "datePrecision",
-          "isConfidential"
-        ],
-        "type": "object",
-        "properties": {
-          "dateValue": {
-            "type": "string",
-            "description": "Gets the date. Quarter and month precision dates are stored as the first day of the period.",
-            "format": "date"
-          },
-          "datePrecision": {
-            "description": "Gets the precision of the date.",
-            "$ref": "#/components/schemas/DatePrecision"
-          },
-          "isConfidential": {
-            "type": "boolean",
-            "description": "Gets a value indicating whether the date is confidential."
-          }
-        },
-        "description": "Represents a regulatory milestone date."
-      },
       "RemovedUserDto": {
         "required": [
           "displayName"
@@ -7457,7 +8863,8 @@
         "enum": [
           "Required",
           "MaxLength",
-          "MaxItems"
+          "MaxItems",
+          "Distinct"
         ],
         "type": "string",
         "description": "A validation rule kind. Rules are evaluated in the order of these values, never in attribute\norder. Part of the HTTP API contract: the member names are sent to the frontend, so never\nrename or remove one."
@@ -7501,6 +8908,31 @@
         },
         "description": "Where to go after saving a page."
       },
+      "SetupSmsMfaCommand": {
+        "required": [
+          "setupToken",
+          "phoneNumber",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "setupToken": {
+            "type": "string",
+            "description": "Gets the unique token used to identify and validate the pending user setup request.",
+            "format": "uuid"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "Gets the phone number to assign to the user account."
+          },
+          "password": {
+            "pattern": ".*\\S.*",
+            "type": "string",
+            "description": "Gets the password used to authenticate with the identity provider."
+          }
+        },
+        "description": "Represents the command used to complete user setup by validating a setup token\nand assigning a phone number to the user for SMS MFA."
+      },
       "SetupUserCommand": {
         "required": [
           "setupToken",
@@ -7514,11 +8946,26 @@
             "format": "uuid"
           },
           "newPassword": {
+            "maxLength": 256,
+            "minLength": 8,
             "type": "string",
             "description": "Gets the new password to assign to the user account."
           }
         },
         "description": "Represents the command used to complete user setup by validating a setup token\nand assigning a new password to the user."
+      },
+      "SmsMultiFactorAuthenticationSetupDto": {
+        "required": [
+          "authenticationSession"
+        ],
+        "type": "object",
+        "properties": {
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication setup flow."
+          }
+        },
+        "description": "Represents the details required for a user to complete SMS multi-factor authentication setup."
       },
       "SortDirection": {
         "enum": [
@@ -7528,23 +8975,109 @@
         "type": "string",
         "description": "Specifies the direction in which query results are sorted."
       },
-      "TrialPhase": {
-        "enum": [
-          "Preclinical",
-          "PhaseI",
-          "PhaseIAndII",
-          "PhaseII",
-          "PhaseIII",
-          "PhaseIIIAndIV",
-          "PhaseIV",
-          null
+      "SubmissionConflictProblemDetails": {
+        "required": [
+          "code"
         ],
-        "type": "string"
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "The domain code (record_not_submittable, form_version_changed or record_changed),\nor the authentication code SelectedOrganisationMismatch."
+          },
+          "organisationId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The organisation requested, when it differs from the selected organisation.",
+            "format": "int32"
+          }
+        },
+        "description": "A record submission or check answers conflict, or a selected-organisation conflict. Schema only: runtime responses use the\nproblem details factory and extensions to preserve tracing metadata."
+      },
+      "SubmissionErrorDto": {
+        "required": [
+          "questionId",
+          "pageId",
+          "taskId",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "questionId": {
+            "type": "string",
+            "description": "The question to highlight, which is also its key in `errors`."
+          },
+          "pageId": {
+            "type": "string",
+            "description": "The page the question is on, to link to."
+          },
+          "taskId": {
+            "type": "string",
+            "description": "The task the page belongs to."
+          },
+          "message": {
+            "type": "string",
+            "description": "What is wrong and how to fix it."
+          }
+        },
+        "description": "A problem that stops a record being submitted, and the question it is on."
+      },
+      "SubmitRecordCommand": {
+        "required": [
+          "formVersion",
+          "revisionHash"
+        ],
+        "type": "object",
+        "properties": {
+          "formVersion": {
+            "type": "string",
+            "description": "The form version check your answers was loaded with."
+          },
+          "revisionHash": {
+            "type": "string",
+            "description": "The hash of the whole revision check your answers was loaded with. If anything in the\nrevision has changed since, the submission is rejected."
+          }
+        },
+        "description": "Submits a record's draft revision, as it was when check your answers loaded."
       },
       "UkpsChallengeType": {
         "enum": [
           "MultiFactorAuthenticationRequired",
           "MultiFactorAuthenticationSetupRequired",
+          "SmsMultiFactorAuthenticationRequired",
           null
         ],
         "type": "string"
@@ -7604,6 +9137,19 @@
         },
         "description": "Represents a Data Transfer Object (DTO) for updating the user role\nin an organisation membership."
       },
+      "UpdateSmsMultiFactorAuthenticationCommand": {
+        "required": [
+          "phoneNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "phoneNumber": {
+            "type": "string",
+            "description": "Gets the new phone number to use for SMS multi-factor authentication."
+          }
+        },
+        "description": "Represents a command to update the phone number used for SMS multi-factor authentication."
+      },
       "UpdateStatus": {
         "enum": [
           "Overdue",
@@ -7614,26 +9160,35 @@
       },
       "UpdateUserDetailsCommand": {
         "required": [
-          "fullName",
-          "workEmail",
-          "workTelephone"
+          "property",
+          "value"
         ],
         "type": "object",
         "properties": {
-          "fullName": {
-            "type": "string",
-            "description": "Gets the user's full name."
+          "property": {
+            "description": "Gets the user detail that should be updated.",
+            "$ref": "#/components/schemas/EditableUserDetail"
           },
-          "workEmail": {
+          "value": {
             "type": "string",
-            "description": "Gets the user's work email address."
-          },
-          "workTelephone": {
-            "type": "string",
-            "description": "Gets the user's work telephone number."
+            "description": "Gets the new value to assign to the specified EditableUserDetail UpdateUserDetailsCommand.Property."
           }
         },
         "description": "Represents the details to update for an existing user."
+      },
+      "UpdateUserEmailCommand": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "maxLength": 255,
+            "type": "string",
+            "description": "Gets the new email address for the user."
+          }
+        },
+        "description": "Represents the command to update the email address of an existing user."
       },
       "UserDetailsDto": {
         "required": [
@@ -7693,7 +9248,7 @@
           "organisationName",
           "userRole",
           "status",
-          "hasMultipleOrganisations"
+          "allowedPharmaceuticalEntity"
         ],
         "type": "object",
         "properties": {
@@ -7736,9 +9291,20 @@
             "description": "Gets the user's membership status within the organisation.",
             "$ref": "#/components/schemas/UserOrgStatus"
           },
-          "hasMultipleOrganisations": {
-            "type": "boolean",
-            "description": "Gets whether the user can select more than one organisation. Only set for the current user."
+          "allowedPharmaceuticalEntity": {
+            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "$ref": "#/components/schemas/PharmaceuticalEntity"
+          },
+          "pendingWorkEmail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the details of a requested change to the user's work email address that has not yet been\ncompleted, or `null` if there is no pending change.",
+                "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
+              }
+            ]
           }
         },
         "description": "Represents information about a user and their membership within an organisation."
@@ -7898,6 +9464,56 @@
       "VerifyMultiFactorAuthenticationCommand": {
         "required": [
           "setupToken",
+          "authenticationSession",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "setupToken": {
+            "type": "string",
+            "description": "Gets the unique token associated with the user onboarding record.",
+            "format": "uuid"
+          },
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
+          },
+          "code": {
+            "type": "string",
+            "description": "Gets the verification code generated by the user's authenticator application."
+          }
+        },
+        "description": "Represents the details required to verify a user's multi-factor authentication setup."
+      },
+      "VerifyMultiFactorAuthenticationUpdateCommand": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Gets the verification code generated by the user's authenticator application."
+          }
+        },
+        "description": "Represents a command to verify a multi-factor authentication update by supplying\na verification code from the user's authenticator application."
+      },
+      "VerifyPendingEmailAddressCommand": {
+        "required": [
+          "verificationToken"
+        ],
+        "type": "object",
+        "properties": {
+          "verificationToken": {
+            "type": "string",
+            "description": "The verification token that was sent to the pending email address."
+          }
+        },
+        "description": "Command to verify a user's pending email address using a previously issued verification token."
+      },
+      "VerifySmsMultiFactorAuthenticationCommand": {
+        "required": [
+          "setupToken",
           "code",
           "authenticationSession"
         ],
@@ -7917,16 +9533,20 @@
             "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
           }
         },
-        "description": "Represents the details required to verify a user's multi-factor authentication setup."
+        "description": "Represents the details required to verify a user's SMS multi-factor authentication setup."
       },
-      "YesNoUnknown": {
-        "enum": [
-          "Unknown",
-          "No",
-          "Yes",
-          null
+      "VerifySmsMultiFactorAuthenticationUpdateCommand": {
+        "required": [
+          "code"
         ],
-        "type": "string"
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Gets the verification code sent to the new phone number."
+          }
+        },
+        "description": "Represents a command to verify an SMS multi-factor authentication phone number update."
       }
     }
   },
@@ -7941,16 +9561,28 @@
       "name": "CurrentUserOrganisation"
     },
     {
+      "name": "MultiFactorAuthentication"
+    },
+    {
       "name": "Organisation"
     },
     {
       "name": "OrganisationPublic"
     },
     {
+      "name": "Password"
+    },
+    {
+      "name": "QaWorklist"
+    },
+    {
       "name": "Record"
     },
     {
       "name": "RecordForm"
+    },
+    {
+      "name": "RecordSubmission"
     },
     {
       "name": "RecordTaskList"

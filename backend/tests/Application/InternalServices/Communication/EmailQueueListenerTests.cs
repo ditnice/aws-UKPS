@@ -16,6 +16,7 @@ public class EmailQueueListenerTests
             new EmailOptions
             {
                 FromAddress = "from@example.com",
+                HelpDeskAddress = "help@example.com",
                 QueueUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/my-queue",
                 ListenerEnabled = false,
             }
@@ -48,6 +49,7 @@ public class EmailQueueListenerTests
             new EmailOptions
             {
                 FromAddress = "from@example.com",
+                HelpDeskAddress = "help@example.com",
                 QueueUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/my-queue",
                 ListenerEnabled = true,
             }

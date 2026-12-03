@@ -11,6 +11,12 @@ public sealed record RecordPageDto
     /// <summary>The record the page belongs to.</summary>
     public required int RecordId { get; init; }
 
+    /// <summary>
+    /// The organisation that owns the record; used to look up suggestions such as the
+    /// organisation's existing company codes.
+    /// </summary>
+    public required int OrganisationId { get; init; }
+
     /// <summary>The section the page belongs to.</summary>
     public required RecordPageSectionDto Section { get; init; }
 
@@ -25,7 +31,8 @@ public sealed record RecordPageDto
 
     /// <summary>
     /// The page after this one in its task, or null on the task's last page, where saving returns
-    /// to the task list.
+    /// to the task list. When a later page depends on this page's own answers it is offered even
+    /// if those answers do not yet lead to it, and saving then decides where to go.
     /// </summary>
     public required string? NextPageId { get; init; }
 

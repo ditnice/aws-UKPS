@@ -3,7 +3,7 @@ using UKPS.Api.Persistence.FormAnnotations;
 
 namespace UKPS.Api.Persistence.Entities.MedicinesRevisionContent;
 
-[FormSection(RecordType.Medicine, "development-background", "Development background", Order = 20)]
+[FormEntity]
 internal sealed class MedicinesDevelopmentBackground
 {
     [FormIgnore("Database identity")]
@@ -12,28 +12,19 @@ internal sealed class MedicinesDevelopmentBackground
     [FormIgnore("Revision ownership is supplied by the server")]
     public int RevisionId { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.DevelopmentBackground,
-        MedicineFormTasks.DevelopmentBackgroundTitle,
-        Order = MedicineFormTasks.DevelopmentBackgroundOrder
-    )]
-    [FormPage("repurposed-medicine", "Repurposed medicine", Order = 10)]
+    [FormPage(MedicineFormLayout.RepurposedMedicine)]
     [FormField(
         "medicines_development_background.is_repurposed_medicine",
         "Is this product a repurposed medicine?",
         FormControl.Radio,
         Order = 10
     )]
-    [FormRequired("Select whether this product is a repurposed medicine")]
+    [FormRequired("Select an option")]
+    [FormOptions(OptionKeys.YesNoUnknown)]
     public YesNoUnknown? IsRepurposedMedicine { get; set; }
 
     /// <summary>Differences from the current licensed indications.</summary>
-    [FormTask(
-        MedicineFormTasks.DevelopmentBackground,
-        MedicineFormTasks.DevelopmentBackgroundTitle,
-        Order = MedicineFormTasks.DevelopmentBackgroundOrder
-    )]
-    [FormPage("repurposed-medicine", "Repurposed medicine", Order = 10)]
+    [FormPage(MedicineFormLayout.RepurposedMedicine)]
     [FormField(
         "medicines_development_background.repurposed_medicine_details",
         "Enter the differences from the current licensed indications (optional)",
@@ -41,15 +32,9 @@ internal sealed class MedicinesDevelopmentBackground
         Order = 20
     )]
     [FormShowWhen("medicines_development_background.is_repurposed_medicine", YesNoUnknown.Yes)]
-    [FormMaxLength(2000, "Differences must be 2000 characters or fewer")]
     public string? RepurposedMedicineDetails { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.DevelopmentBackground,
-        MedicineFormTasks.DevelopmentBackgroundTitle,
-        Order = MedicineFormTasks.DevelopmentBackgroundOrder
-    )]
-    [FormPage("originator", "Original developer", Order = 20)]
+    [FormPage(MedicineFormLayout.Originator)]
     [FormField(
         "medicines_development_background.is_originator_company",
         "Is your company the original developer of this product?",
@@ -57,15 +42,11 @@ internal sealed class MedicinesDevelopmentBackground
         Order = 10,
         Hint = "Select no if you are a partner, licensee, or distributor."
     )]
-    [FormRequired("Select whether your company is the original developer of this product")]
+    [FormRequired("Select an option")]
+    [FormOptions(OptionKeys.YesNoUnknown)]
     public YesNoUnknown? IsOriginatorCompany { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.DevelopmentBackground,
-        MedicineFormTasks.DevelopmentBackgroundTitle,
-        Order = MedicineFormTasks.DevelopmentBackgroundOrder
-    )]
-    [FormPage("originator", "Original developer", Order = 20)]
+    [FormPage(MedicineFormLayout.Originator)]
     [FormField(
         "medicines_development_background.originator_company_name",
         "Originator company name",
@@ -74,32 +55,22 @@ internal sealed class MedicinesDevelopmentBackground
         Hint = "Enter the full name of the company who developed this product"
     )]
     [FormShowWhen("medicines_development_background.is_originator_company", YesNoUnknown.No)]
-    [FormRequired("Enter the originator company name")]
-    [FormMaxLength(200, "Originator company name must be 200 characters or fewer")]
+    [FormRequired("Enter details")]
     public string? OriginatorCompanyName { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.DevelopmentBackground,
-        MedicineFormTasks.DevelopmentBackgroundTitle,
-        Order = MedicineFormTasks.DevelopmentBackgroundOrder
-    )]
-    [FormPage("co-marketing", "Co-marketing", Order = 30)]
+    [FormPage(MedicineFormLayout.CoMarketing)]
     [FormField(
         "medicines_development_background.is_co_marketed",
         "Is this product co-marketed?",
         FormControl.Radio,
         Order = 10,
-        Hint = "Select yes if another company will market the same product under the same or different brand name."
+        Hint = "Select yes if another company will market the same product under the same or different brand name. Select no if you are a partner, licensee, or distributor."
     )]
-    [FormRequired("Select whether this product is co-marketed")]
+    [FormRequired("Select an option")]
+    [FormOptions(OptionKeys.YesNoUnknown)]
     public YesNoUnknown? IsCoMarketed { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.DevelopmentBackground,
-        MedicineFormTasks.DevelopmentBackgroundTitle,
-        Order = MedicineFormTasks.DevelopmentBackgroundOrder
-    )]
-    [FormPage("co-marketing", "Co-marketing", Order = 30)]
+    [FormPage(MedicineFormLayout.CoMarketing)]
     [FormField(
         "medicines_development_background.co_marketing_company_name",
         "Co-marketing company name",
@@ -108,8 +79,7 @@ internal sealed class MedicinesDevelopmentBackground
         Hint = "Enter the full name of the company who will co-market this product"
     )]
     [FormShowWhen("medicines_development_background.is_co_marketed", YesNoUnknown.Yes)]
-    [FormRequired("Enter the co-marketing company name")]
-    [FormMaxLength(200, "Co-marketing company name must be 200 characters or fewer")]
+    [FormRequired("Enter details")]
     public string? CoMarketingCompanyName { get; set; }
 
     // Navigation

@@ -13,9 +13,13 @@ using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Seeding;
 using UKPS.Api.WebApi;
 using UKPS.Api.WebApi.Authorisation;
+using UKPS.Api.WebApi.Configuration;
 using UKPS.Api.WebApi.Controllers;
+using UKPS.Api.WebApi.InternalServices.Authentication;
 using UKPS.Api.WebApi.InternalServices.Hosting;
 using UKPS.Api.WebApi.InternalServices.Identity;
+using UKPS.Api.WebApi.OpenApi;
+using UKPS.Api.WebApi.Validators;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -34,30 +38,21 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserInfoService, WebApiCurrentUserInfoService>();
 builder.Services.AddScoped<ISetupLinkCreator, SetupLinkCreator>();
+builder.Services.AddScoped<IEmailVerificationLinkCreator, EmailVerificationLinkCreator>();
+builder.Services.AddScoped<IAccessTokenProvider, HttpContextAccessTokenProvider>();
 builder.Services.AddUkpsServices();
 builder.Services.AddSeedingServices();
 builder.Services.AddTransient<IDatabaseMigrator, DatabaseMigrator>();
 
 builder.Services.AddDefaultAWSOptions(builder.Configuration.GetAWSOptions());
 
-builder.Services.Configure<CognitoOptions>(
-    builder.Configuration.GetSection(CognitoOptions.SectionName)
-);
-builder.Services.Configure<DatabaseOptions>(
-    builder.Configuration.GetSection(DatabaseOptions.SectionName)
-);
-
 builder
-    .Services.AddOptions<EmailOptions>()
-    .Bind(builder.Configuration.GetSection(EmailOptions.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-
-builder
-    .Services.AddOptions<UserOnboardingOptions>()
-    .Bind(builder.Configuration.GetSection(UserOnboardingOptions.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
+    .BindAppOptions<CognitoOptions>()
+    .BindAppOptions<DatabaseOptions>()
+    .BindAppOptions<EmailOptions>()
+    .BindAppOptions<HostingOptions>()
+    .BindAppOptions<AccountRecoveryOptions>()
+    .BindAppOptions<UserOnboardingOptions>();
 
 builder
     .Services.AddOptions<SecurityOptions>()
@@ -130,6 +125,37 @@ builder.Services.AddOpenApi(options =>
             return Task.CompletedTask;
         }
     );
+
+    // Describe [MaxItemLength] as the maximum length of each item of a string array.
+    options.AddSchemaTransformer(
+        (schema, context, cancellationToken) =>
+        {
+            if (schema.Properties is null)
+            {
+                return Task.CompletedTask;
+            }
+
+            foreach (var property in context.JsonTypeInfo.Properties)
+            {
+                if (
+                    property
+                        .AttributeProvider?.GetCustomAttributes(
+                            typeof(MaxItemLengthAttribute),
+                            inherit: true
+                        )
+                        .FirstOrDefault()
+                        is MaxItemLengthAttribute maxItemLength
+                    && schema.Properties.TryGetValue(property.Name, out var propertySchema)
+                    && propertySchema is OpenApiSchema { Items: OpenApiSchema items }
+                )
+                {
+                    items.MaxLength = maxItemLength.Length;
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+    );
 });
 
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
@@ -159,11 +185,7 @@ app.MapControllers();
 
 app.MapHealthChecks("/health");
 
-var isOpenApiGeneration = Environment.CommandLine.Contains(
-    "getdocument",
-    StringComparison.OrdinalIgnoreCase
-);
-if (!isOpenApiGeneration)
+if (!OpenApiDocumentGeneration.IsRunning)
 {
     await app.SeedData();
     await app.MigrateDatabase();

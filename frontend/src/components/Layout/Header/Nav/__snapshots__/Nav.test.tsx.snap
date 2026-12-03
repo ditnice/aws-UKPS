@@ -10,31 +10,37 @@ exports[`Nav > renders collapsed 1`] = `
       aria-label="primary navigation"
       class="_nav_9cdc15"
     >
-      <div
-        class="_menuWrapper_9cdc15"
+      <ul
+        aria-labelledby="header-menu-button"
+        class="_menuList_12dd76"
       >
-        <ul
-          aria-labelledby="header-menu-button"
-          class="_menuList_12dd76"
+        <li>
+          <a
+            class="_link_12dd76"
+            href="/test1"
+          >
+            Test link 1
+          </a>
+        </li>
+        <li>
+          <a
+            class="_link_12dd76"
+            href="/test2"
+          >
+            Test link 2
+          </a>
+        </li>
+        <li
+          class="_accountItem_12dd76"
         >
-          <li>
-            <a
-              class="_link_12dd76"
-              href="/test1"
-            >
-              Test link 1
-            </a>
-          </li>
-          <li>
-            <a
-              class="_link_12dd76"
-              href="/test2"
-            >
-              Test link 2
-            </a>
-          </li>
-        </ul>
-      </div>
+          <a
+            class="_link_12dd76"
+            href="/auth/sign-in"
+          >
+            Sign in
+          </a>
+        </li>
+      </ul>
     </nav>
   </div>
 </DocumentFragment>
@@ -50,31 +56,37 @@ exports[`Nav > renders expanded 1`] = `
       aria-label="primary navigation"
       class="_nav_9cdc15"
     >
-      <div
-        class="_menuWrapper_9cdc15"
+      <ul
+        aria-labelledby="header-menu-button"
+        class="_menuList_12dd76"
       >
-        <ul
-          aria-labelledby="header-menu-button"
-          class="_menuList_12dd76"
+        <li>
+          <a
+            class="_link_12dd76"
+            href="/test1"
+          >
+            Test link 1
+          </a>
+        </li>
+        <li>
+          <a
+            class="_link_12dd76"
+            href="/test2"
+          >
+            Test link 2
+          </a>
+        </li>
+        <li
+          class="_accountItem_12dd76"
         >
-          <li>
-            <a
-              class="_link_12dd76"
-              href="/test1"
-            >
-              Test link 1
-            </a>
-          </li>
-          <li>
-            <a
-              class="_link_12dd76"
-              href="/test2"
-            >
-              Test link 2
-            </a>
-          </li>
-        </ul>
-      </div>
+          <a
+            class="_link_12dd76"
+            href="/auth/sign-in"
+          >
+            Sign in
+          </a>
+        </li>
+      </ul>
     </nav>
   </div>
 </DocumentFragment>

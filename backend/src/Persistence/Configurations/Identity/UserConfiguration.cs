@@ -17,16 +17,41 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .Property(x => x.CognitoUsername)
             .HasConversion((x) => x.Value, (x) => CognitoUsername.Parse(x));
         builder.Property(x => x.WorkEmail).IsRequired();
-        builder.HasIndex(x => x.WorkEmail).IsUnique().HasDatabaseName("ix_app_user_work_email");
+        builder
+            .Property(u => u.NormalisedWorkEmail)
+            .HasComputedColumnSql("ukps.normalise_email(work_email)", stored: true);
+        builder
+            .HasIndex(u => u.NormalisedWorkEmail)
+            .IsUnique()
+            .HasDatabaseName("ix_app_user_normalised_work_email");
+
+        builder
+            .Property(u => u.NormalisedPendingWorkEmail)
+            .HasComputedColumnSql("ukps.normalise_email(pending_work_email)", stored: true);
+
+        // Not unique: a timed-out pending email no longer reserves its address, and an index
+        // predicate cannot depend on the current time. Uniqueness among active pending emails
+        // is enforced by the application (see PendingEmailChange.HasActivePendingEmail).
+        builder
+            .HasIndex(u => u.NormalisedPendingWorkEmail)
+            .HasFilter("normalised_pending_work_email IS NOT NULL")
+            .HasDatabaseName("ix_app_user_normalised_pending_work_email");
+
+        User.ConfigurePendingEmail(builder);
+
         builder.Property(x => x.UserType);
         builder.Property(x => x.FullName).IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz");
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz");
         builder.Property(x => x.LastActive).HasColumnType("timestamptz");
+        builder.Property(x => x.TokensValidAfter).HasColumnType("timestamptz");
         builder
             .HasOne(x => x.OnboardingRecord)
             .WithOne(x => x.ResultingUser)
             .HasForeignKey<UserOnboardingRecord>(x => x.ResultingUserId);
+
+        builder.Property(p => p.Version).IsRowVersion();
+
         builder.Ignore(x => x.Events);
     }
 }

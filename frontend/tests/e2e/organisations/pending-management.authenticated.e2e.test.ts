@@ -16,7 +16,7 @@ async function requestAccess(page: Page, organisationId: string): Promise<string
   await organisation.selectOption(organisationId)
   await page.getByLabel('Full name').fill('Playwright Requester')
   await page.getByLabel('Work email address').fill(workEmail)
-  await page.getByLabel('Phone number').fill('07123456789')
+  await page.getByLabel('Contact number').fill('07123456789')
   await page.getByRole('button', { name: 'Submit request' }).click()
   await expect(page).toHaveURL('/register/request-submitted')
   return workEmail
@@ -41,7 +41,7 @@ test(
     await expect(page.getByText(`You are about to approve ${workEmail}'s request`)).toBeVisible()
     await page.getByRole('button', { name: 'Approve user' }).click()
 
-    await expect(page.getByRole('heading', { name: 'Approval Email Sent' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Approval email sent' })).toBeVisible()
     await expect(page.getByText(`We’ve sent an email to ${workEmail}`)).toBeVisible()
     // Approving invites the requester, so they become a pending user.
     await usersPage.expectUser(workEmail, 'Pending')

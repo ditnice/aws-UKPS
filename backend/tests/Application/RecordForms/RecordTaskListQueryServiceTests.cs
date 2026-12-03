@@ -74,9 +74,40 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
         );
         _formulation = await AddEntity(new FormulationType { Label = "Tablet" }, Ct);
         _pathwayPoint = await AddEntity(
-            new PatientPathwayPoint { Label = "Initial presentation" },
+            new PatientPathwayPoint
+            {
+                Code = PatientPathwayPointCodes.InitialPresentation,
+                Label = "Initial presentation",
+            },
             Ct
         );
+    }
+
+    [Fact]
+    public async Task GetTaskList_ReturnsTheLayoutSubTextAndHints()
+    {
+        RecordTaskListDto taskList = await GetTaskList();
+
+        taskList
+            .Sections.Where(static s => s.SubText is not null)
+            .Select(static s => (s.Id, s.SubText))
+            .ShouldBe([
+                (
+                    "service-readiness",
+                    "This section is optional. It becomes mandatory within 12 months of the market authorisation date."
+                ),
+            ]);
+        taskList
+            .Sections.SelectMany(static s => s.Tasks)
+            .Where(static t => t.Hint is not null)
+            .Select(static t => t.Id)
+            .ShouldBe([
+                "development-background",
+                "pim-and-eams",
+                "laboratory-testing",
+                "patient-and-clinical-requirements",
+                "pricing-and-budget-impact",
+            ]);
     }
 
     [Fact]
@@ -92,15 +123,26 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
         taskList
             .Sections.Select(static s => (s.Id, s.Title))
             .ShouldBe([
-                ("indication-details", "Indication details"),
-                ("development-background", "Development background"),
-                ("laboratory-testing", "Laboratory testing"),
-                ("patient-and-clinical-requirements", "Patient and clinical requirements"),
+                ("product-record-details", "Provide product record details"),
+                ("indication-and-development", "Provide indication and development information"),
+                ("clinical-trial-information", "Provide clinical trial information"),
+                (
+                    "regulatory-access-and-launch",
+                    "Provide regulatory, access, and launch information"
+                ),
+                ("special-designation", "Provide special designation information"),
+                ("service-readiness", "Provide service readiness information (optional)"),
             ]);
         taskList
             .Sections.SelectMany(static s => s.Tasks)
             .Select(static t => (t.Id, t.Title, t.FirstPageId, t.Status))
             .ShouldBe([
+                (
+                    "names-and-identifiers",
+                    "Names and identifiers",
+                    "names-and-identifiers",
+                    RecordTaskStatus.NotStarted
+                ),
                 (
                     "indication-details",
                     "Indication details",
@@ -114,6 +156,36 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
                     RecordTaskStatus.NotStarted
                 ),
                 (
+                    "clinical-trials",
+                    "Clinical trials",
+                    "add-clinical-trial",
+                    RecordTaskStatus.NotStarted
+                ),
+                (
+                    "mhra-procedure-and-dates",
+                    "Medicines and Healthcare products Regulatory Agency (MHRA) procedure and dates",
+                    "uk-market-authorisation",
+                    RecordTaskStatus.NotStarted
+                ),
+                (
+                    "hta-and-launch",
+                    "Health Technology Assessment (HTA) and launch",
+                    "hta-submission",
+                    RecordTaskStatus.NotStarted
+                ),
+                (
+                    "orphan-and-atmp",
+                    "Orphan medicine status and Advanced Therapy Medicinal Product (ATMP) classification",
+                    "orphan-status",
+                    RecordTaskStatus.NotStarted
+                ),
+                (
+                    "pim-and-eams",
+                    "Promising Innovative Medicine (PIM) and Early Access to Medicines Scheme (EAMS)",
+                    "pim-designation",
+                    RecordTaskStatus.CannotStart
+                ),
+                (
                     "laboratory-testing",
                     "Laboratory testing",
                     "diagnostic-test-required",
@@ -123,6 +195,12 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
                     "patient-and-clinical-requirements",
                     "Patient and clinical requirements",
                     "screening-programme",
+                    RecordTaskStatus.NotStarted
+                ),
+                (
+                    "pricing-and-budget-impact",
+                    "Pricing and budget impact",
+                    "estimated-uptake",
                     RecordTaskStatus.NotStarted
                 ),
             ]);
@@ -214,6 +292,24 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetTaskList_NamesAndIdentifiersFromRecordCreation_IsCompleted()
+    {
+        await AddProductDetail(NameAndIdentifierType.GenericName);
+
+        (await GetNamesAndIdentifiersStatus()).ShouldBe(RecordTaskStatus.Completed);
+    }
+
+    [Fact]
+    public async Task GetTaskList_OnlyOtherIdentifiersWithoutAGenericName_IsInProgress()
+    {
+        // Other identifiers do not answer the required generic names question, though both are
+        // rows of the same collection.
+        await AddProductDetail(NameAndIdentifierType.OtherIdentifier);
+
+        (await GetNamesAndIdentifiersStatus()).ShouldBe(RecordTaskStatus.InProgress);
+    }
+
+    [Fact]
     public async Task GetTaskList_RecordOnHold_ShowsTheRecordStatus()
     {
         await Context
@@ -221,6 +317,30 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.RecordStatus, RecordStatus.OnHold), Ct);
 
         (await GetTaskList()).DisplayStatus.ShouldBe(RecordDisplayStatus.OnHold);
+    }
+
+    [Fact]
+    public async Task GetTaskList_DraftWithOneRevision_CanBeDiscarded()
+    {
+        RecordTaskListDto taskList = await GetTaskList();
+
+        (taskList.RecordType, taskList.CanDiscard).ShouldBe((RecordType.Medicine, true));
+    }
+
+    [Fact]
+    public async Task GetTaskList_RecordWithAnEarlierRevision_CannotBeDiscarded()
+    {
+        await AddRevision(WorkflowStatus.Published, _revision.CreatedAt.AddDays(-1));
+
+        (await GetTaskList()).CanDiscard.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetTaskList_SuperUser_CannotEdit()
+    {
+        (await CreateHarness(_organisation.Id, UserRole.Super).Service.GetTaskList(_record.Id, Ct))
+            .ShouldBeError()
+            .ShouldBeOfType<GetRecordTaskListError.CannotEdit>();
     }
 
     [Fact]
@@ -243,10 +363,10 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
     public async Task GetTaskList_NoLaboratoryTestingAnswers_IsNotStarted()
     {
         RecordTaskListTaskDto task = (await GetTaskList())
-            .Sections.Single(static s =>
-                string.Equals(s.Id, "laboratory-testing", StringComparison.Ordinal)
-            )
-            .Tasks.ShouldHaveSingleItem();
+            .Sections.SelectMany(static s => s.Tasks)
+            .Single(static t =>
+                string.Equals(t.Id, "laboratory-testing", StringComparison.Ordinal)
+            );
 
         (task.Id, task.Title, task.FirstPageId).ShouldBe(
             ("laboratory-testing", "Laboratory testing", "diagnostic-test-required")
@@ -278,6 +398,41 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
         await AddLaboratoryTestingRow(CompleteLaboratoryTestingRow());
 
         (await GetStatus()).ShouldBe(RecordTaskStatus.NotStarted);
+    }
+
+    [Fact]
+    public async Task GetTaskList_TechnologyStatusNotAnswered_PimAndEamsCannotStart()
+    {
+        (await GetPimStatus()).ShouldBe(RecordTaskStatus.CannotStart);
+    }
+
+    [Fact]
+    public async Task GetTaskList_Biosimilar_PimAndEamsAreNotApplicable()
+    {
+        await AddIndicationRow(CompleteRow());
+
+        (await GetPimStatus()).ShouldBe(RecordTaskStatus.NotApplicable);
+    }
+
+    [Fact]
+    public async Task GetTaskList_BiosimilarPlusAnotherStatus_PimAndEamsAreNotApplicable()
+    {
+        MedicinesIndicationDetail row = CompleteRow();
+        row.MedicineTechnologyStatus =
+            MedicineTechnologyStatus.Biosimilar | MedicineTechnologyStatus.NewIndication;
+        await AddIndicationRow(row);
+
+        (await GetPimStatus()).ShouldBe(RecordTaskStatus.NotApplicable);
+    }
+
+    [Fact]
+    public async Task GetTaskList_NotBiosimilar_PimAndEamsAreNotStarted()
+    {
+        MedicinesIndicationDetail row = CompleteRow();
+        row.MedicineTechnologyStatus = MedicineTechnologyStatus.NewIndication;
+        await AddIndicationRow(row);
+
+        (await GetPimStatus()).ShouldBe(RecordTaskStatus.NotStarted);
     }
 
     private MedicinesLaboratoryTesting CompleteLaboratoryTestingRow() =>
@@ -360,6 +515,31 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
         (await GetDevelopmentBackgroundStatus()).ShouldBe(RecordTaskStatus.NotStarted);
     }
 
+    private async Task AddProductDetail(NameAndIdentifierType nameType)
+    {
+        RecordProductDetail detail = new RecordProductDetailFaker(
+            RecordType.Medicine,
+            _revision.Id
+        ).Generate();
+        detail.NamesAndIdentifiers.Add(
+            new RecordNameAndIdentifier
+            {
+                Name = "sofosbuvir",
+                NameType = nameType,
+                DisplayOrder = 1,
+            }
+        );
+        await AddEntity(detail, Ct);
+    }
+
+    private async Task<RecordTaskStatus> GetNamesAndIdentifiersStatus() =>
+        (await GetTaskList())
+            .Sections.SelectMany(static s => s.Tasks)
+            .Single(static t =>
+                string.Equals(t.Id, "names-and-identifiers", StringComparison.Ordinal)
+            )
+            .Status;
+
     private async Task AddDevelopmentBackgroundRow(MedicinesDevelopmentBackground row)
     {
         row.RevisionId = _revision.Id;
@@ -421,13 +601,22 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
             await CreateHarness(_organisation.Id).Service.GetTaskList(_record.Id, Ct)
         ).ShouldBeSuccess();
 
+    private async Task<RecordTaskStatus> GetPimStatus() =>
+        (await GetTaskList())
+            .Sections.SelectMany(static s => s.Tasks)
+            .Single(static t => string.Equals(t.Id, "pim-and-eams", StringComparison.Ordinal))
+            .Status;
+
     private async Task<RecordTaskStatus> GetStatus() =>
         (await GetTaskList())
             .Sections.SelectMany(static s => s.Tasks)
             .Single(static t => string.Equals(t.Id, "indication-details", StringComparison.Ordinal))
             .Status;
 
-    private ServiceTestHarness<IRecordTaskListQueryService> CreateHarness(int organisationId)
+    private ServiceTestHarness<IRecordTaskListQueryService> CreateHarness(
+        int organisationId,
+        UserRole userRole = UserRole.Standard
+    )
     {
         ServiceTestHarness<IRecordTaskListQueryService> harness = new(Context);
         harness.UpdateCurrentUser(x =>
@@ -435,7 +624,7 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
             {
                 CognitoUsername = _user.CognitoUsername,
                 OrganisationId = organisationId,
-                UserRole = UserRole.Standard,
+                UserRole = userRole,
             }
         );
         return harness;

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 
-import { postAuthResendSetupToken } from '@/client/generated'
+import { resendSetupToken } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 
 import styles from '../page.module.scss'
@@ -12,10 +12,10 @@ import { SignUpInitiateError } from './SignUpInitiateError'
 import type { ReactNode } from 'react'
 
 const resendCooldownSeconds = 60
-const supportEmail = process.env.NEXT_PUBLIC_QA_SUPPORT_EMAIL
 
 type RequestNewLinkProps = {
   setupToken: string
+  supportEmail: string
 }
 
 type Status = 'idle' | 'sent' | 'tooManyAttempts' | 'notFound' | 'genericError'
@@ -25,18 +25,19 @@ type PageContent = {
   title: string
 }
 
-const contactSupport = (
-  <>
-    Please contact the UKPS support team for assistance{' '}
-    <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
-  </>
-)
-
 function getPageContent(
   status: Status,
   remainingSeconds: number,
   countdownRole: 'timer' | 'alert',
+  supportEmail: string,
 ): PageContent {
+  const contactSupport = (
+    <>
+      Please contact the UKPS support team for assistance{' '}
+      <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
+    </>
+  )
+
   switch (status) {
     case 'idle':
       return {
@@ -71,7 +72,10 @@ function getPageContent(
         detail: (
           <>
             <p>You have reached the maximum number of attempts to request a new link.</p>
-            {contactSupport}
+            <p>
+              You can contact the support team by email{' '}
+              <a href={`mailto:${supportEmail}`}>{supportEmail}</a>.
+            </p>
           </>
         ),
       }
@@ -81,7 +85,7 @@ function getPageContent(
   }
 }
 
-export function RequestNewLink({ setupToken }: RequestNewLinkProps) {
+export function RequestNewLink({ setupToken, supportEmail }: RequestNewLinkProps) {
   const [status, setStatus] = useState<Status>('idle')
   const [coolingDown, setCoolingDown] = useState(false)
   const [remainingSeconds, setRemainingSeconds] = useState(resendCooldownSeconds)
@@ -124,7 +128,7 @@ export function RequestNewLink({ setupToken }: RequestNewLinkProps) {
     setRemainingSeconds(resendCooldownSeconds)
 
     try {
-      const result = await postAuthResendSetupToken({
+      const result = await resendSetupToken({
         body: correlationId ? { correlationId } : { setupToken },
       })
 
@@ -147,7 +151,9 @@ export function RequestNewLink({ setupToken }: RequestNewLinkProps) {
 
   return (
     <>
-      <SignUpInitiateError {...getPageContent(status, remainingSeconds, countdownRole)} />
+      <SignUpInitiateError
+        {...getPageContent(status, remainingSeconds, countdownRole, supportEmail)}
+      />
       {showResendButton && (
         <div className={styles.actions}>
           <Button

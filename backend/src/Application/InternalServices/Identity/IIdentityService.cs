@@ -12,7 +12,7 @@ namespace UKPS.Api.Application.InternalServices.Identity;
 internal interface IIdentityService
 {
     Task<AssociateSoftwareTokenResult> AssociateSoftwareToken(
-        string authenticationSessionId,
+        SessionIdentifier sessionIdentifier,
         CancellationToken cancellationToken
     );
 
@@ -45,6 +45,13 @@ internal interface IIdentityService
         CancellationToken cancellationToken
     );
 
+    Task<AuthenticationCredentialsDto> RespondToSmsMultiFactorAuthenticationChallenge(
+        CognitoUsername cognitoUsername,
+        string authenticationSession,
+        string code,
+        CancellationToken cancellationToken
+    );
+
     Task<UpdatePasswordResult> UpdatePassword(
         CognitoUsername cognitoUsername,
         string newPassword,
@@ -56,9 +63,15 @@ internal interface IIdentityService
         CancellationToken cancellationToken
     );
 
-    Task<AuthenticationCredentialsDto> VerifySoftwareToken(
+    Task VerifySoftwareTokenWithAccessToken(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    );
+
+    Task<AuthenticationCredentialsDto> VerifySoftwareTokenWithSession(
         CognitoUsername cognitoUsername,
-        string authenticationSessionId,
+        string authenticationSession,
         string code,
         CancellationToken cancellationToken
     );
@@ -74,4 +87,53 @@ internal interface IIdentityService
         string newPassword,
         CancellationToken cancellationToken
     );
+
+    Task SetUserPhoneNumber(
+        CognitoUsername cognitoUsername,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    );
+
+    Task<UserMfaDetails?> GetUserMfaDetails(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    );
+
+    Task SetUserMfaPreference(
+        CognitoUsername cognitoUsername,
+        bool smsEnabled,
+        bool smsPreferred,
+        CancellationToken cancellationToken,
+        bool softwareTokenEnabled = true
+    );
+
+    Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    );
+
+    Task<SendSmsVerificationCodeResult> SendUserPhoneNumberVerificationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    );
+
+    Task VerifyUserPhoneNumber(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    );
+
+    Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Signs the user out of every device by revoking all of their refresh tokens in Cognito.
+    /// Failures are logged rather than thrown.
+    /// </summary>
+    Task GlobalSignOut(string accessToken, CancellationToken cancellationToken);
 }

@@ -41,14 +41,20 @@ export const statusTagColours: Record<UserOrgStatus, TagColour> = {
   Removed: 'magenta',
 }
 
+function sortByLabel<T extends string>(values: T[], labels: Record<T, string>): T[] {
+  return values.sort((a, b) => labels[a].localeCompare(labels[b], 'en-GB'))
+}
+
 // Rejected is not filterable as the backend never returns it
-export const filterableStatuses = (Object.keys(statusLabels) as UserOrgStatus[]).filter(
-  (status) => status !== 'Rejected',
+export const filterableStatuses = sortByLabel(
+  (Object.keys(statusLabels) as UserOrgStatus[]).filter((status) => status !== 'Rejected'),
+  statusLabels,
 )
 
 // Super user is not filterable via this UI
-export const filterableRoles = (Object.keys(roleLabels) as UserRole[]).filter(
-  (role) => role !== 'Super',
+export const filterableRoles = sortByLabel(
+  (Object.keys(roleLabels) as UserRole[]).filter((role) => role !== 'Super'),
+  roleLabels,
 )
 
 export const lastActivePresets = ['week', 'month', '6months', 'year'] as const

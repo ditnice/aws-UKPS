@@ -2,7 +2,11 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getOrganisationById, getUsersMe } from '@/client/generated/sdk.gen'
-import type { UserInformationDto, UserRole } from '@/client/generated/types.gen'
+import {
+  PharmaceuticalEntity,
+  type CurrentUserInformationDto,
+  type UserRole,
+} from '@/client/generated/types.gen'
 
 import EditOrganisationPage from './page'
 
@@ -23,7 +27,7 @@ vi.mock('./_components/EditOrganisationDetailsForm', () => ({
   ),
 }))
 
-const currentUser: UserInformationDto = {
+const currentUser: CurrentUserInformationDto = {
   userId: 1,
   fullName: 'Julie Brooks',
   workTelephone: '01234 567890',
@@ -34,6 +38,9 @@ const currentUser: UserInformationDto = {
   userRole: 'Champion',
   status: 'Active',
   hasMultipleOrganisations: false,
+  allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
+  mfaMethod: 'Unknown',
+  mfaPhoneNumber: '',
 }
 
 const params = Promise.resolve({ id: '2' })
@@ -64,7 +71,7 @@ describe('EditOrganisationPage (direct invocation)', () => {
 
     render(await EditOrganisationPage({ params }))
 
-    expect(screen.getByRole('heading', { name: "Edit your organisation's details" })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Edit organisation details' })).toBeVisible()
     expect(screen.getByRole('form', { name: 'Edit organisation details' })).toBeInTheDocument()
   })
 

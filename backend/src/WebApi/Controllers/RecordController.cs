@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Mvc;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Records;
 using UKPS.Api.Application.Records.Dtos;
-using UKPS.Api.Application.Records.Dtos.RecordDetails;
 using UKPS.Api.Application.Records.Errors;
 using UKPS.Api.Persistence.Enums;
+using UKPS.Api.WebApi.CustomResponses;
 
 namespace UKPS.Api.WebApi.Controllers;
 
@@ -28,8 +28,6 @@ public class RecordController(
     IRecordStatusService recordStatusService
 ) : ControllerBase
 {
-    private const string CodeExtension = "code";
-
     /// <summary>
     /// Retrieves a paginated list of records belonging to the user's organisation.
     /// </summary>
@@ -84,49 +82,141 @@ public class RecordController(
     }
 
     /// <summary>
-    /// Retrieves the data held on the latest revision of a record, whatever its status.
+    /// Retrieves the company codes already used on an organisation's records that contain the
+    /// search text, for suggesting while a user types a company code.
+    /// </summary>
+    /// <param name="organisationId">The unique identifier of the organisation.</param>
+    /// <param name="query">The search text and the maximum number of suggestions.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The matching company codes.</returns>
+    /// <response code="200">Returns the matching company codes.</response>
+    /// <response code="400">The query parameters are invalid.</response>
+    /// <response code="403">The caller is not authorised to view the organisation's records.</response>
+    /// <response code="404">The specified organisation does not exist.</response>
+    [HttpGet(
+        "organisations/{organisationId:int}/company-codes",
+        Name = nameof(GetOrganisationCompanyCodes)
+    )]
+    [ProducesResponseType<CompanyCodeSuggestionsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CompanyCodeSuggestionsDto>> GetOrganisationCompanyCodes(
+        [FromRoute] int organisationId,
+        [FromQuery] GetCompanyCodeSuggestionsQueryDto query,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await recordService.GetOrganisationCompanyCodes(
+            organisationId,
+            query,
+            cancellationToken
+        );
+
+        return result.Match<ActionResult<CompanyCodeSuggestionsDto>>(
+            items => Ok(items),
+            error =>
+                error switch
+                {
+                    GetRecordsError.OrganisationNotFound => Problem(
+                        statusCode: StatusCodes.Status404NotFound,
+                        title: "Not Found",
+                        detail: "Organisation not found."
+                    ),
+                    GetRecordsError.NotAllowed => Problem(
+                        statusCode: StatusCodes.Status403Forbidden,
+                        title: "Forbidden",
+                        detail: "You are not authorised to view records."
+                    ),
+                    _ => throw new UnreachableException("Unhandled GetRecordsError variant."),
+                }
+        );
+    }
+
+    /// <summary>
+    /// Retrieves a record's status, permitted actions and identifying details, whatever its
+    /// status, without its answers.
     /// </summary>
     /// <param name="id">The identifier of the record to retrieve.</param>
     /// <param name="recordType">The expected type of the record.</param>
     /// <param name="organisationId">The organisation the record is expected to belong to.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <returns>The record data.</returns>
-    /// <response code="200">Returns the record data.</response>
+    /// <returns>The record's overview.</returns>
+    /// <response code="200">Returns the record's overview.</response>
     /// <response code="400">The record type or organisation is missing or invalid.</response>
     /// <response code="404">
     /// The requested record was not found in the organisation or is not accessible to the caller.
     /// </response>
-    [HttpGet("{id:int}", Name = nameof(GetRecord))]
-    [ProducesResponseType<RecordDto>(StatusCodes.Status200OK)]
+    [HttpGet("{id:int}/overview", Name = nameof(GetRecordOverview))]
+    [ProducesResponseType<RecordOverviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<RecordDto>> GetRecord(
+    public async Task<ActionResult<RecordOverviewDto>> GetRecordOverview(
         int id,
         [FromQuery, Required] RecordType? recordType,
         [FromQuery, Required] int? organisationId,
         CancellationToken cancellationToken
     )
     {
-        var result = await recordViewService.GetRecord(
+        var result = await recordViewService.GetRecordOverview(
             id,
             recordType!.Value,
             organisationId!.Value,
             cancellationToken
         );
 
-        // Returned directly rather than via Ok() so it serialises with its recordType.
-        return result.Match<ActionResult<RecordDto>>(
-            record => record,
-            error =>
-                error switch
-                {
-                    GetRecordError.NotAllowed
-                    or GetRecordError.NotFound
-                    or GetRecordError.RecordTypeMismatch => NotFound(),
-                    _ => throw new UnreachableException("Unhandled GetRecordError variant."),
-                }
+        return result.Match<ActionResult<RecordOverviewDto>>(
+            overview => Ok(overview),
+            error => RecordNotFound(error)
         );
     }
+
+    /// <summary>
+    /// Retrieves a record's overview and every question that applies on its latest revision with
+    /// its answer, whatever its status. The answers are not checked.
+    /// </summary>
+    /// <param name="id">The identifier of the record to retrieve.</param>
+    /// <param name="recordType">The expected type of the record.</param>
+    /// <param name="organisationId">The organisation the record is expected to belong to.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The record's overview and answers.</returns>
+    /// <response code="200">Returns the record's overview and answers.</response>
+    /// <response code="400">The record type or organisation is missing or invalid.</response>
+    /// <response code="404">
+    /// The requested record was not found in the organisation or is not accessible to the caller.
+    /// </response>
+    [HttpGet("{id:int}", Name = nameof(GetRecordDetail))]
+    [ProducesResponseType<RecordDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RecordDetailDto>> GetRecordDetail(
+        int id,
+        [FromQuery, Required] RecordType? recordType,
+        [FromQuery, Required] int? organisationId,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await recordViewService.GetRecordDetail(
+            id,
+            recordType!.Value,
+            organisationId!.Value,
+            cancellationToken
+        );
+
+        return result.Match<ActionResult<RecordDetailDto>>(
+            detail => Ok(detail),
+            error => RecordNotFound(error)
+        );
+    }
+
+    private NotFoundResult RecordNotFound(GetRecordError error) =>
+        error switch
+        {
+            GetRecordError.NotAllowed
+            or GetRecordError.NotFound
+            or GetRecordError.RecordTypeMismatch => NotFound(),
+            _ => throw new UnreachableException("Unhandled GetRecordError variant."),
+        };
 
     /// <summary>
     /// Creates a new record.
@@ -182,6 +272,7 @@ public class RecordController(
     /// <returns>An <see cref="ActionResult"/> indicating whether the record was discarded.</returns>
     /// <response code="200">The record was discarded.</response>
     /// <response code="400">The record has been submitted, so cannot be discarded.</response>
+    /// <response code="403">The caller can read the record but cannot discard it.</response>
     /// <response code="404">
     /// The record was not found, has already been discarded, or is not accessible to the caller.
     /// </response>
@@ -189,6 +280,7 @@ public class RecordController(
     [HttpPatch("{recordId:int}/discard", Name = nameof(DiscardRecord))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> DiscardRecord(int recordId, CancellationToken cancellationToken)
@@ -211,6 +303,11 @@ public class RecordController(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Not Found",
                 detail: "Record not found."
+            ),
+            DiscardRecordError.CannotDiscard => Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Forbidden",
+                detail: "You are not authorised to discard this record."
             ),
             DiscardRecordError.InvalidDiscard => Problem(
                 statusCode: StatusCodes.Status400BadRequest,
@@ -391,11 +488,11 @@ public class RecordController(
                 nameof(ChangeRecordStatusCommand.Note),
                 "Give more detail about the reason."
             ),
-            ChangeRecordStatusError.TransitionNotPermitted => Conflict(
+            ChangeRecordStatusError.TransitionNotPermitted => this.ConflictProblem(
                 "status_change_not_permitted",
                 "This record's status can't be changed in this way in its current state."
             ),
-            ChangeRecordStatusError.ConcurrencyError => Conflict(
+            ChangeRecordStatusError.ConcurrencyError => this.ConflictProblem(
                 "record_changed",
                 "This record was updated by someone else while its status was being changed."
             ),
@@ -407,17 +504,5 @@ public class RecordController(
     {
         ModelState.AddModelError(field, message);
         return ValidationProblem(ModelState);
-    }
-
-    private ObjectResult Conflict(string code, string detail)
-    {
-        ProblemDetails problem = ProblemDetailsFactory.CreateProblemDetails(
-            HttpContext,
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Conflict",
-            detail: detail
-        );
-        problem.Extensions[CodeExtension] = code;
-        return new ObjectResult(problem) { StatusCode = StatusCodes.Status409Conflict };
     }
 }

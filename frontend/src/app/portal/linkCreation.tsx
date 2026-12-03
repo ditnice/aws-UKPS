@@ -1,39 +1,25 @@
-import { UserOrganisationContext } from '@/components/Layout/Header/Header'
+import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
 export const createLinks = (me: UserOrganisationContext | undefined) => {
   if (!me) return []
 
   return [
+    ...(me.userRole === 'Super' ? [{ href: '/portal/worklist', label: 'Worklist' }] : []),
     {
       href: `/portal/organisations/${me.organisationId}/records`,
-      label: (
-        <>
-          View and <br />
-          manage records
-        </>
-      ),
+      label: 'View and manage records',
     },
     ...(me.userRole === 'Standard'
       ? []
       : [
           {
             href: `/portal/organisations/${me.organisationId}`,
-            label: (
-              <>
-                Manage my <br />
-                organisation
-              </>
-            ),
+            label: 'Manage my organisation',
           },
         ]),
     {
       href: '/portal/user/me',
-      label: (
-        <>
-          Manage my <br />
-          details
-        </>
-      ),
+      label: 'Manage my details',
     },
   ]
 }

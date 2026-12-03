@@ -114,14 +114,15 @@ All of the following are written in one transaction at `T0`.
 ### `record_field_audit` (1 row per answered field inserted)
 
 Each row has `record_id = 5`, `revision_id = 7`, `old_value = null`, `changed_by = 12` and
-`changed_at = T0`. A blank branded name is not audited.
+`changed_at = T0`. A blank branded name, or no other identifiers, is not audited.
 
 | `field_path` | `new_value` |
 |---|---|
 | `record_product_detail.company_code` | `GS-7977` |
 | `record_product_detail.branded_name` | `Sovaldi` |
 | `record_product_detail.record_title` | `Chronic hepatitis C in adults` |
-| `record_product_detail.names_and_identifiers` | `{"GenericName":["sofosbuvir"],"OtherIdentifier":["PSI-7977"]}` |
+| `record_product_detail.generic_names` | `["sofosbuvir"]` |
+| `record_product_detail.other_identifiers` | `["PSI-7977"]` |
 
 ### `record_product_details` (1 row inserted)
 
@@ -247,7 +248,7 @@ choice: the condition if one is picked, otherwise the area.
 
 Selections are sorted as text before they are compared and audited, so choosing `["7","10"]`
 would be stored in the audit as `["10","7"]`. Choosing the same option twice is rejected with
-"You have selected the same option more than once.". If nothing is ticked (the question is optional), no
+"You have selected the same option more than once". If nothing is ticked (the question is optional), no
 junction rows are written; a first save with nothing ticked is not a change, so it writes no
 audit rows and does not touch the revision.
 
@@ -285,7 +286,7 @@ The content table stores the enum's integer; the audit stores its name.
 `{ "medicines_indication_detail.indication_is_rare_disease": "No" }`.
 
 **Response:** `{ "nextPageId": null }`. This is the last page of the task, so its button reads
-**Save and return to task list**, and the browser goes back to `/portal/records/5/task-list`.
+**Save and continue to task list**, and the browser goes back to `/portal/records/5/task-list`.
 The Development background task is started from the task list (see
 [Conditional answers](#conditional-answers-development-background)).
 

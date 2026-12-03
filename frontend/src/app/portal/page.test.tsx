@@ -36,7 +36,8 @@ describe('PortalDashboard', () => {
     mockCreateServerApiClient.mockResolvedValue(fakeClient)
   })
 
-  const render = async () => renderToStaticMarkup(await PortalDashboard())
+  const render = async (searchParams: { action?: string } = {}) =>
+    renderToStaticMarkup(await PortalDashboard({ searchParams: Promise.resolve(searchParams) }))
 
   it('is rendered dynamically on every request', () => {
     expect(dynamic).toBe('force-dynamic')
@@ -51,6 +52,63 @@ describe('PortalDashboard', () => {
       expect(mockRedirect).toHaveBeenCalledTimes(1)
       expect(mockRedirect).toHaveBeenCalledWith('/portal/organisations/123/records')
     })
+
+    it('keeps a records banner action', async () => {
+      mockGetUsersMe.mockResolvedValue({ data: { organisationId: 123 }, error: undefined })
+
+      await render({ action: 'mfa-setup-complete' })
+
+      expect(mockRedirect).toHaveBeenCalledWith(
+        '/portal/organisations/123/records?action=mfa-setup-complete',
+      )
+    })
+
+    it('drops an unknown action', async () => {
+      mockGetUsersMe.mockResolvedValue({ data: { organisationId: 123 }, error: undefined })
+
+      await render({ action: 'unknown' })
+
+      expect(mockRedirect).toHaveBeenCalledWith('/portal/organisations/123/records')
+    })
+
+    it('redirects a super user to the QA worklist', async () => {
+      mockGetUsersMe.mockResolvedValue({
+        data: { organisationId: 123, userRole: 'Super' },
+        error: undefined,
+      })
+
+      await render()
+
+      expect(mockRedirect).toHaveBeenCalledTimes(1)
+      expect(mockRedirect).toHaveBeenCalledWith('/portal/worklist')
+    })
+
+    it('keeps a records banner action for a super user instead of going to the worklist', async () => {
+      mockGetUsersMe.mockResolvedValue({
+        data: { organisationId: 123, userRole: 'Super' },
+        error: undefined,
+      })
+
+      await render({ action: 'mfa-setup-complete' })
+
+      expect(mockRedirect).toHaveBeenCalledWith(
+        '/portal/organisations/123/records?action=mfa-setup-complete',
+      )
+    })
+
+    it.each(['Champion', 'Standard'])(
+      'redirects a %s user to the records page of their organisation',
+      async (userRole) => {
+        mockGetUsersMe.mockResolvedValue({
+          data: { organisationId: 123, userRole },
+          error: undefined,
+        })
+
+        await render()
+
+        expect(mockRedirect).toHaveBeenCalledWith('/portal/organisations/123/records')
+      },
+    )
   })
 
   describe('when the current user cannot be loaded', () => {

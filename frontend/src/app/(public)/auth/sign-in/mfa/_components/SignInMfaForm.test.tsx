@@ -2,19 +2,26 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { postAuthMfa } from '@/client/generated'
+import { respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
 import { SignInMfaForm } from './SignInMfaForm'
 
-const { push: mockPush } = router
+const replace = vi.fn()
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/client/generated', () => ({
-  postAuthMfa: vi.fn(),
+  respondToMultiFactorAuthenticationChallenge: vi.fn(),
+}))
+
+vi.mock('../../../EmailVerificationRequiredAlert', () => ({
+  default: () => <div data-testid="email-verification-required-alert" />,
+}))
+
+vi.mock('../../../PendingEmailExpiredAlert', () => ({
+  default: () => <div data-testid="pending-email-expired-alert" />,
 }))
 
 const exampleUserEmail = 'user@email.com'
@@ -33,34 +40,60 @@ const submitForm = async () => {
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 const updateForm = async (formValues: FormValues) => {
-  await fillInput(user, screen.getByLabelText('Security code'), formValues.securityCode)
+  await fillInput(user, screen.getByLabelText('Enter the security code'), formValues.securityCode)
 }
 
 let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
-  vi.mocked(postAuthMfa).mockResolvedValue({ error: undefined, data: undefined })
+  vi.stubGlobal('location', { ...globalThis.location, replace })
+  vi.mocked(respondToMultiFactorAuthenticationChallenge).mockResolvedValue({
+    error: undefined,
+    data: undefined,
+  })
   user = userEvent.setup()
 })
 
 describe('SignInMfaForm', () => {
   it('renders the MFA controls', () => {
     renderValidForm()
-    expect(screen.getByLabelText('Security code')).toBeInTheDocument()
-    expect(
-      screen.getByText(`Enter the 6-digit authentication code shown in the app.`),
-    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Enter the security code')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
     expect(
-      screen.getByRole('link', { name: 'I do not have access to my authenticator device' }),
-    ).toBeInTheDocument()
+      screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
+    ).toHaveAttribute('href', '/auth/account-recovery')
+  })
+  it('refers to the phone in the help link for SMS', () => {
+    render(<SignInMfaForm username={exampleUserEmail} session={exampleSession} method="sms" />)
+    expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
+      'href',
+      '/auth/sign-in/mfa/sms/request-new-code',
+    )
+    expect(screen.getByRole('link', { name: 'I do not have access to my phone' })).toHaveAttribute(
+      'href',
+      '/auth/account-recovery',
+    )
+  })
+  it('passes returnTo to the request a new code page for SMS', () => {
+    render(
+      <SignInMfaForm
+        username={exampleUserEmail}
+        session={exampleSession}
+        method="sms"
+        returnTo="/portal/records/1"
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
+      'href',
+      '/auth/sign-in/mfa/sms/request-new-code?returnTo=%2Fportal%2Frecords%2F1',
+    )
   })
   it('redirects on successful authentication', async () => {
     renderValidForm()
     await updateForm(validFormValues)
     await submitForm()
     await waitFor(() => {
-      expect(postAuthMfa).toHaveBeenCalledWith({
+      expect(respondToMultiFactorAuthenticationChallenge).toHaveBeenCalledWith({
         body: {
           authenticationSession: exampleSession,
           code: '123456',
@@ -68,7 +101,7 @@ describe('SignInMfaForm', () => {
         },
         credentials: 'include',
       })
-      expect(mockPush).toHaveBeenCalledWith('/portal/organisations/select')
+      expect(replace).toHaveBeenCalledWith('/portal/organisations/select')
     })
   })
   it('redirects to the organisation selection page with the returnTo path on successful authentication', async () => {
@@ -82,13 +115,13 @@ describe('SignInMfaForm', () => {
     await updateForm(validFormValues)
     await submitForm()
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith(
+      expect(replace).toHaveBeenCalledWith(
         '/portal/organisations/select?returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
       )
     })
   })
   it('shows security code error on 401 response', async () => {
-    vi.mocked(postAuthMfa).mockResolvedValue({
+    vi.mocked(respondToMultiFactorAuthenticationChallenge).mockResolvedValue({
       error: { status: 401 },
       data: undefined,
     })
@@ -128,7 +161,7 @@ describe('SignInMfaForm', () => {
     await submitForm()
 
     await waitFor(() => {
-      expect(postAuthMfa).toHaveBeenCalledWith({
+      expect(respondToMultiFactorAuthenticationChallenge).toHaveBeenCalledWith({
         body: {
           authenticationSession: exampleSession,
           code: '123246',
@@ -153,5 +186,72 @@ describe('SignInMfaForm', () => {
       expect(screen.queryByText('Enter your security code')).toBeNull()
       expect(screen.queryByText('Enter a 6-digit security code')).toBeNull()
     })
+  })
+
+  it('shows the email verification alert when the response error is PendingEmailRequiredVerification', async () => {
+    vi.mocked(respondToMultiFactorAuthenticationChallenge).mockResolvedValue({
+      error: { code: 'PendingEmailRequiredVerification' },
+      data: undefined,
+    })
+    renderValidForm()
+    await updateForm(validFormValues)
+    await submitForm()
+
+    expect(await screen.findByTestId('email-verification-required-alert')).toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('does not show the raw error code or a security code error when email verification is required', async () => {
+    vi.mocked(respondToMultiFactorAuthenticationChallenge).mockResolvedValue({
+      error: { code: 'PendingEmailRequiredVerification' },
+      data: undefined,
+    })
+    renderValidForm()
+    await updateForm(validFormValues)
+    await submitForm()
+
+    await screen.findByTestId('email-verification-required-alert')
+    expect(screen.queryByText('PendingEmailRequiredVerification')).toBeNull()
+    expect(screen.queryByText(errorMessages.incorrectMfaCode)).toBeNull()
+  })
+
+  it('shows the pending email expired alert when the response error is PendingEmailExpired', async () => {
+    vi.mocked(respondToMultiFactorAuthenticationChallenge).mockResolvedValue({
+      error: { code: 'PendingEmailExpired' },
+      data: undefined,
+    })
+    renderValidForm()
+    await updateForm(validFormValues)
+    await submitForm()
+
+    expect(await screen.findByTestId('pending-email-expired-alert')).toBeInTheDocument()
+    expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()
+    expect(screen.queryByText('PendingEmailExpired')).toBeNull()
+    expect(screen.queryByText(errorMessages.incorrectMfaCode)).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('does not show the email verification alert on a successful authentication', async () => {
+    renderValidForm()
+    await updateForm(validFormValues)
+    await submitForm()
+
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalled()
+    })
+    expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()
+  })
+
+  it('does not show the email verification alert on a 401 response', async () => {
+    vi.mocked(respondToMultiFactorAuthenticationChallenge).mockResolvedValue({
+      error: { status: 401 },
+      data: undefined,
+    })
+    renderValidForm()
+    await updateForm(validFormValues)
+    await submitForm()
+
+    expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
+    expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()
   })
 })

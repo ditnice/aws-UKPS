@@ -11,8 +11,7 @@
 @use 'header-settings';
 
 .header {
-  background: colours.$fill-page-background;
-  border-bottom: utils.rem(spacing.$xx-small) solid variables.$white;
+  background: colours.$fill-white-background;
   box-sizing: border-box;
   font-family: typography.get-font-family(sans);
   position: relative;
@@ -24,68 +23,55 @@
     box-sizing: inherit;
     font-family: inherit;
   }
-
-  @media print {
-    border-bottom: none;
-  }
 }
 
 .container {
-  @include layout.container;
-  padding: utils.rem(spacing.$medium 0 0 0);
-
-  &:after {
-    clear: both;
-    content: '';
-    display: table;
-  }
+  display: flex;
+  flex-direction: column;
 }
 
 .home {
   @include visibility.remove-appended-print-link;
-  color: colours.$text;
+  align-self: flex-start;
   display: inline-block;
-  float: left;
-  height: utils.rem(30);
-  margin-bottom: utils.rem(spacing.$medium);
+  margin: 0 utils.rem(layout.$container-gutter);
+  padding: utils.rem(spacing.$medium 0);
 
   &:focus {
     @include focus.default-focus-style;
   }
+}
 
-  &:visited {
-    color: colours.$text;
-  }
-
-  .icon {
-    height: 100%;
-    width: auto;
-  }
+.logo {
+  display: block;
+  height: utils.rem(36);
+  width: auto;
 }
 
 .wrapper {
-  @include visibility.hide-print;
+  align-items: center;
+  border-top: 1px solid variables.$ukps-divider;
   display: flex;
-  flex-grow: 1;
-  float: right;
+  gap: utils.rem(spacing.$medium);
   justify-content: space-between;
-  margin-bottom: utils.rem(spacing.$medium);
-  width: 50%;
+  // Gutters are padding rather than container margins so the divider spans the full width on mobile.
+  padding: utils.rem(spacing.$medium layout.$container-gutter);
+}
 
-  &:after {
-    clear: both;
-    content: '';
-    display: table;
-  }
+.fundedBy {
+  display: block;
+  height: utils.rem(40);
+  width: auto;
 }
 
 .mobileMenuBtn {
+  @include visibility.hide-print;
   appearance: none;
-  background: none;
+  background: colours.$fill-white-background;
   border: 1px solid colours.$text;
+  color: colours.$text;
   cursor: pointer;
-  float: right;
-  font-family: inherit;
+  flex-shrink: 0;
   font-size: 110%;
   height: utils.rem(header-settings.$control-height);
   min-width: utils.rem(75); // Stops width changing when button text changes
@@ -94,7 +80,7 @@
   &:after {
     border-left: utils.rem(spacing.$x-small) solid transparent;
     border-right: utils.rem(spacing.$x-small) solid transparent;
-    border-top: utils.rem(spacing.$small) solid colours.$form-group-hint; // This is not the default but $black-tint-1 is internal
+    border-top: utils.rem(spacing.$small) solid colours.$text;
     content: '';
     display: inline-block;
     height: 0;
@@ -107,40 +93,44 @@
     border-bottom: utils.rem(spacing.$small) solid colours.$text;
     border-top: 0;
   }
+
+  &:focus {
+    @include focus.default-focus-style;
+  }
 }
 
 .account {
+  @include visibility.hide-print;
   display: none;
 }
 
-@include media-queries.mq($until: md) {
-  .home {
-    float: none;
-  }
-
-  .wrapper {
-    float: none;
-    width: auto;
-  }
-}
-
 @include media-queries.mq($from: md) {
-  .header {
-    border-bottom: utils.rem(spacing.$x-small) solid colours.$fill-page-background;
-  }
-
   .container {
-    display: flex;
+    @include layout.container;
+    align-items: center;
+    flex-direction: row;
     justify-content: space-between;
   }
 
   .home {
-    height: utils.rem(header-settings.$control-height);
-    margin-right: utils.rem(spacing.$large);
+    align-self: auto;
+    margin: 0 utils.rem(spacing.$large) 0 0;
+    padding: utils.rem(spacing.$medium + spacing.$small 0);
+  }
+
+  .logo {
+    height: utils.rem(46);
   }
 
   .wrapper {
+    border-top: 0;
+    gap: utils.rem(spacing.$x-large);
     justify-content: flex-end;
+    padding: 0;
+  }
+
+  .fundedBy {
+    height: utils.rem(46);
   }
 
   .mobileMenuBtn {
@@ -159,7 +149,6 @@
   padding: 0;
 
   li {
-    list-style: none;
     margin: 0;
   }
 }

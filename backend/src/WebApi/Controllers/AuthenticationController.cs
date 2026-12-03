@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Primitives;
 using UKPS.Api.Application.Authentication;
@@ -9,11 +8,19 @@ using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.WebApi.CustomResponses;
+using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.SmsMultiFactorAuthenticationSetupDto,
+    UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
+>;
 using SetupUserResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
     UKPS.Api.Application.Authentication.Errors.UserSetupError
 >;
 using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
+>;
+using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
 >;
@@ -31,12 +38,10 @@ namespace UKPS.Api.WebApi.Controllers;
 [Route("auth")]
 public class AuthenticationController : ControllerBase
 {
-    private const string CsrfCookieName = "csrf_token";
     private const string CsrfHeaderName = "X-CSRF-Token";
-    private const string RefreshCookieName = "refresh_token";
-    private const string AccessCookieName = "access_token";
-    private const string RootCookiePath = "/";
-    private const string AuthCookiePath = "/auth";
+
+    private const string RootCookiePath = AuthenticationCookies.RootCookiePath;
+    private const string AuthCookiePath = AuthenticationCookies.AuthCookiePath;
 
     private readonly TimeSpan _accessTokenValidity = TimeSpan.FromMinutes(15);
     private readonly TimeSpan _accessTokenRefreshThreshold = TimeSpan.FromMinutes(5);
@@ -84,6 +89,12 @@ public class AuthenticationController : ControllerBase
             "The request could not be authenticated because the CSRF token was missing or invalid.",
         Status = StatusCodes.Status401Unauthorized,
     };
+    private readonly ProblemDetails _invalidMfaSetupCode = new ProblemDetails
+    {
+        Title = "Invalid multi-factor authentication code.",
+        Detail = "The supplied authentication code is invalid or has expired.",
+        Status = StatusCodes.Status400BadRequest,
+    };
 
     /// <summary>
     /// Initialises a new instance of the <see cref="AuthenticationController"/> class.
@@ -95,7 +106,10 @@ public class AuthenticationController : ControllerBase
     /// The service responsible for managing authorisation administration operations,
     /// such as user onboarding, setup token validation, and password management.
     /// </param>
-    /// <param name="dateTimeProvider"></param>
+    /// <param name="dateTimeProvider">
+    /// The provider used to obtain the current date and time, allowing time-dependent
+    /// logic (such as token expiry) to be abstracted and tested.
+    /// </param>
     public AuthenticationController(
         ILoginService loginService,
         IIdentityAdministrationService authorisationAdministrationService,
@@ -129,7 +143,7 @@ public class AuthenticationController : ControllerBase
     /// <response code="401">
     /// The supplied credentials were invalid.
     /// </response>
-    [HttpPost("login")]
+    [HttpPost("login", Name = nameof(Login))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -179,7 +193,7 @@ public class AuthenticationController : ControllerBase
     /// <response code="200">The refresh token was successfully exchanged for new authentication credentials.</response>
     /// <response code="400">The refresh token request was invalid or could not be processed.</response>
     /// <response code="401">The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.</response>
-    [HttpPost("refresh")]
+    [HttpPost("refresh", Name = nameof(RefreshToken))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -191,7 +205,7 @@ public class AuthenticationController : ControllerBase
         }
         var command = new RefreshAuthenticationTokenCommand
         {
-            RefreshToken = Request.Cookies[RefreshCookieName] ?? string.Empty,
+            RefreshToken = Request.Cookies[AuthenticationCookies.RefreshCookieName] ?? string.Empty,
         };
         return (await _loginService.RefreshAuthenticationToken(command, cancellationToken)).Match(
             HandleLoginSuccess,
@@ -208,7 +222,7 @@ public class AuthenticationController : ControllerBase
     /// </returns>
     /// <response code="200">The user was signed out and authentication cookies were cleared.</response>
     /// <response code="401">The CSRF token was missing or invalid.</response>
-    [HttpPost("sign-out")]
+    [HttpPost("sign-out", Name = nameof(SignOut))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult> SignOut(CancellationToken cancellationToken)
@@ -220,7 +234,7 @@ public class AuthenticationController : ControllerBase
 
         ClearAuthenticationCookies();
         await _loginService.SignOut(
-            Request.Cookies[RefreshCookieName] ?? string.Empty,
+            Request.Cookies[AuthenticationCookies.RefreshCookieName] ?? string.Empty,
             cancellationToken
         );
 
@@ -252,7 +266,7 @@ public class AuthenticationController : ControllerBase
     /// <response code="401">
     /// The authentication session or verification code was invalid.
     /// </response>
-    [HttpPost("mfa")]
+    [HttpPost("mfa", Name = nameof(RespondToMultiFactorAuthenticationChallenge))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -267,6 +281,92 @@ public class AuthenticationController : ControllerBase
                 cancellationToken
             )
         ).Match(HandleLoginSuccess, HandleLoginError);
+    }
+
+    /// <summary>
+    /// Sets up SMS multi-factor authentication for a user.
+    /// </summary>
+    /// <param name="command"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>
+    ///
+    /// </returns>
+    [HttpPost("setup-sms-mfa", Name = nameof(SetupSmsMfa))]
+    [ProducesResponseType(typeof(SmsMultiFactorAuthenticationSetupDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status410Gone)]
+    public async Task<ActionResult<SmsMultiFactorAuthenticationSetupDto>> SetupSmsMfa(
+        [FromBody] SetupSmsMfaCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        SetupSmsMfaResult result = await _authorisationAdministrationService.SetupSmsMfa(
+            command,
+            cancellationToken
+        );
+
+        return result.Match(
+            dto => Ok(dto),
+            err =>
+                err.Match<ActionResult>(
+                    invalidPhoneNumber: () => BadRequest("The supplied phone number is invalid."),
+                    doesNotExist: () => NotFound(),
+                    expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
+                    unauthorised: () => Unauthorized(),
+                    alreadyCompleted: () => Conflict(),
+                    tooManyAttempts: () => StatusCode(StatusCodes.Status429TooManyRequests),
+                    tooSoon: () => StatusCode(StatusCodes.Status429TooManyRequests),
+                    concurrentRequest: () => Conflict()
+                )
+        );
+    }
+
+    /// <summary>
+    /// Verifies the user's SMS multi-factor authentication setup by validating the provided authentication code.
+    /// </summary>
+    /// <param name="command"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>
+    ///
+    /// </returns>
+    [HttpPost("verify-sms-mfa", Name = nameof(VerifySmsMultiFactorAuthentication))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> VerifySmsMultiFactorAuthentication(
+        [FromBody] VerifySmsMultiFactorAuthenticationCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _authorisationAdministrationService.VerifySmsMultiFactorAuthentication(
+                command,
+                cancellationToken
+            );
+
+        return result.Match(
+            HandleLoginSuccess,
+            err =>
+                err.Match<ActionResult>(
+                    invalidCode: _ =>
+                        BadRequest(
+                            new ProblemDetails
+                            {
+                                Title = "Invalid multi-factor authentication code.",
+                                Detail =
+                                    "The supplied authentication code is invalid or has expired.",
+                                Status = StatusCodes.Status400BadRequest,
+                            }
+                        ),
+                    doesNotExist: _ => NotFound(),
+                    alreadyCompleted: _ => Conflict(),
+                    expired: _ => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
+                    sessionExpired: _ => Unauthorized(),
+                    rateLimited: _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                )
+        );
     }
 
     /// <summary>
@@ -299,7 +399,7 @@ public class AuthenticationController : ControllerBase
     /// <response code="410">
     /// The setup token has expired.
     /// </response>
-    [HttpGet("validate-setup-token")]
+    [HttpGet("validate-setup-token", Name = nameof(ValidateSetupToken))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -354,7 +454,7 @@ public class AuthenticationController : ControllerBase
     /// <response code="409">
     /// The setup token has already been consumed.
     /// </response>
-    [HttpPost("resend-setup-token")]
+    [HttpPost("resend-setup-token", Name = nameof(ResendSetupToken))]
     [ProducesResponseType(typeof(ResendSetupTokenResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -402,7 +502,7 @@ public class AuthenticationController : ControllerBase
     /// consumed.
     /// Returns <see cref="StatusCodes.Status410Gone"/> when the setup token has expired.
     /// </returns>
-    [HttpPost("setup-user")]
+    [HttpPost("setup-user", Name = nameof(SetupUser))]
     [ProducesResponseType<MultiFactorAuthenticationSetupDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -459,7 +559,7 @@ public class AuthenticationController : ControllerBase
     /// <response code="404">
     /// The multi-factor authentication onboarding record was not found.
     /// </response>
-    [HttpPost("verify-mfa")]
+    [HttpPost("verify-mfa", Name = nameof(VerifyMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -478,17 +578,12 @@ public class AuthenticationController : ControllerBase
             HandleLoginSuccess,
             err =>
                 err.Match<ActionResult>(
-                    invalidCode: _ =>
-                        BadRequest(
-                            new ProblemDetails
-                            {
-                                Title = "Invalid multi-factor authentication code.",
-                                Detail =
-                                    "The supplied authentication code is invalid or has expired.",
-                                Status = StatusCodes.Status400BadRequest,
-                            }
-                        ),
-                    doesNotExist: _ => NotFound()
+                    invalidCode: _ => BadRequest(_invalidMfaSetupCode),
+                    doesNotExist: _ => NotFound(),
+                    alreadyCompleted: _ => Conflict(),
+                    expired: _ => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
+                    sessionExpired: _ => Unauthorized(),
+                    rateLimited: _ => StatusCode(StatusCodes.Status429TooManyRequests)
                 )
         );
     }
@@ -576,25 +671,25 @@ public class AuthenticationController : ControllerBase
                         CreateValidationProblem(
                             "Incorrect confirmation code",
                             nameof(value.ConfirmationCode),
-                            "The confirmation code is incorrect."
+                            "The confirmation code is incorrect"
                         ),
                     codeExpired: _ =>
                         CreateValidationProblem(
                             "Expired confirmation code",
                             nameof(value.ConfirmationCode),
-                            "The confirmation code has expired."
+                            "The confirmation code has expired"
                         ),
                     invalidPassword: _ =>
                         CreateValidationProblem(
                             "Invalid password",
                             nameof(value.NewPassword),
-                            "The new password does not meet the password requirements."
+                            "The new password does not meet the password requirements"
                         ),
                     historyPolicyViolation: _ =>
                         CreateValidationProblem(
                             "Invalid password",
                             nameof(value.NewPassword),
-                            "The new password violates the history policy. Be sure to use a new password."
+                            "Your new password cannot be the same as your old password"
                         ),
                     tooManyRequests: _ =>
                         Problem(
@@ -627,7 +722,7 @@ public class AuthenticationController : ControllerBase
 
     private bool PassesCsrfValidation()
     {
-        string? csrfCookie = Request.Cookies[CsrfCookieName];
+        string? csrfCookie = Request.Cookies[AuthenticationCookies.CsrfCookieName];
         StringValues csrfHeader = Request.Headers[CsrfHeaderName];
 
         return !string.IsNullOrWhiteSpace(csrfCookie)
@@ -638,7 +733,7 @@ public class AuthenticationController : ControllerBase
     {
         TimeSpan accessTokenLifetime = _accessTokenValidity + _accessTokenRefreshThreshold;
         Response.Cookies.Append(
-            AccessCookieName,
+            AuthenticationCookies.AccessCookieName,
             dto.AccessToken,
             new CookieOptions
             {
@@ -651,7 +746,7 @@ public class AuthenticationController : ControllerBase
         );
 
         Response.Cookies.Append(
-            RefreshCookieName,
+            AuthenticationCookies.RefreshCookieName,
             dto.RefreshToken,
             new CookieOptions
             {
@@ -665,7 +760,7 @@ public class AuthenticationController : ControllerBase
 
         var csrfToken = Guid.NewGuid().ToString("N");
         Response.Cookies.Append(
-            CsrfCookieName,
+            AuthenticationCookies.CsrfCookieName,
             csrfToken,
             new CookieOptions
             {
@@ -680,44 +775,37 @@ public class AuthenticationController : ControllerBase
         return Ok();
     }
 
-    private void ClearAuthenticationCookies()
-    {
-        DateTimeOffset expires = _dateTimeProvider.GetOffsetUtcNow().AddDays(-1);
-
-        ExpireCookie(AccessCookieName, RootCookiePath, httpOnly: true, expires);
-        ExpireCookie(RefreshCookieName, AuthCookiePath, httpOnly: true, expires);
-        ExpireCookie(CsrfCookieName, RootCookiePath, httpOnly: false, expires);
-    }
-
-    private void ExpireCookie(string name, string path, bool httpOnly, DateTimeOffset expires)
-    {
-        Response.Cookies.Append(
-            name,
-            string.Empty,
-            new CookieOptions
-            {
-                Path = path,
-                HttpOnly = httpOnly,
-                Secure = true,
-                SameSite = SameSiteMode.Strict,
-                Expires = expires,
-            }
-        );
-    }
+    private void ClearAuthenticationCookies() =>
+        AuthenticationCookies.ClearCookies(Response, _dateTimeProvider.GetOffsetUtcNow());
 
     private ActionResult HandleLoginError(InitiateAuthenticationError error)
     {
-        return error switch
-        {
-            InitiateAuthenticationError.Unauthorised => Unauthorized(
-                AuthenticationProblemDetails.Unauthorised()
-            ),
-            InitiateAuthenticationError.Challenge c => Unauthorized(
-                AuthenticationProblemDetails.Challenge(c.ChallengeType, c.AuthenticationSession)
-            ),
-            _ => throw new UnreachableException(
-                $"Unhandled {nameof(InitiateAuthenticationError)} variant."
-            ),
-        };
+        return error.Match<ActionResult>(
+            unauthorised: () => Unauthorized(AuthenticationProblemDetails.Unauthorised()),
+            verificationRequired: () =>
+                BadRequest(
+                    new AuthenticationProblemDetails()
+                    {
+                        Title = "Email Requires Verification",
+                        Detail = "The email for the account provided requires verification",
+                        Status = StatusCodes.Status400BadRequest,
+                        Code = AuthenticationFailCode.PendingEmailRequiredVerification,
+                    }
+                ),
+            challenge: c =>
+                Unauthorized(
+                    AuthenticationProblemDetails.Challenge(c.ChallengeType, c.AuthenticationSession)
+                ),
+            pendingEmailExpired: () =>
+                BadRequest(
+                    new AuthenticationProblemDetails()
+                    {
+                        Title = "Pending Email Expired",
+                        Detail = "The pending email change for the account provided has expired",
+                        Status = StatusCodes.Status400BadRequest,
+                        Code = AuthenticationFailCode.PendingEmailExpired,
+                    }
+                )
+        );
     }
 }

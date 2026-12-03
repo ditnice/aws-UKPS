@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest'
 import {
   buildPayload,
   duplicateMessage,
+  emptyEntryMessage,
   fieldName,
   findEntry,
   isSatisfied,
+  questionError,
   toAnswer,
   toFormValue,
   toFormValues,
@@ -40,6 +42,7 @@ const question = (overrides: Partial<Question>): Question => ({
   childLabel: null,
   childPlaceholder: null,
   addAnotherLabel: null,
+  dateName: null,
   showWhen: null,
   rules: [],
   options: null,
@@ -127,6 +130,46 @@ describe('validateQuestion', () => {
     ).toBe('Select up to 2')
   })
 
+  it('accepts a single blank entry of an optional multi-value hierarchical select', () => {
+    expect(questionError(areas, [{ parent: '', child: '' }])).toBeUndefined()
+  })
+
+  it('reports each blank entry of a multi-value hierarchical select once there are several', () => {
+    expect(
+      questionError(areas, [
+        { parent: '2', child: '' },
+        { parent: '', child: '' },
+      ]),
+    ).toEqual({ message: '', items: { '1': emptyEntryMessage } })
+    expect(
+      questionError(areas, [
+        { parent: '', child: '' },
+        { parent: '2', child: '' },
+      ]),
+    ).toEqual({ message: '', items: { '0': emptyEntryMessage } })
+  })
+
+  it('reports a repeated area and a blank entry together', () => {
+    expect(
+      questionError(areas, [
+        { parent: '2', child: '' },
+        { parent: '2', child: '' },
+        { parent: '', child: '' },
+      ]),
+    ).toEqual({ message: duplicateMessage, items: { '2': emptyEntryMessage } })
+  })
+
+  it('reports too many areas and a blank entry together', () => {
+    expect(
+      questionError(areas, [
+        { parent: '2', child: '' },
+        { parent: '1', child: '' },
+        { parent: '1', child: '11' },
+        { parent: '', child: '' },
+      ]),
+    ).toEqual({ message: 'Select up to 2', items: { '3': emptyEntryMessage } })
+  })
+
   it('rejects unknown rule kinds', () => {
     expect(() =>
       isSatisfied({ kind: 'Unknown' as never, value: null, message: '' }, null),
@@ -170,9 +213,13 @@ describe('buildZodSchema', () => {
 describe('applyServerErrors', () => {
   it('sets field errors and returns messages for keys not on the page', () => {
     const calls: string[] = []
-    const others = applyServerErrors({ setFieldMeta: (field) => calls.push(field) }, [text], {
-      errors: { [text.id]: ['Bad'], stray: ['Not on page'] },
-    })
+    const others = applyServerErrors(
+      { setFieldMeta: (field) => calls.push(field), getFieldValue: () => undefined },
+      [text],
+      {
+        errors: { [text.id]: ['Bad'], stray: ['Not on page'] },
+      },
+    )
 
     expect(calls).toEqual(['q0'])
     expect(others).toEqual(['Not on page'])

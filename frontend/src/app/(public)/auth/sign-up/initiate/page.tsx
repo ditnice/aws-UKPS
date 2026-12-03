@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation'
 
-import { getAuthValidateSetupToken } from '@/client/generated/sdk.gen'
+import { validateSetupToken } from '@/client/generated/sdk.gen'
+import { createPublicServerApiClient } from '@/client/server-api'
+import { getServerEnv } from '@/env/server'
 
 import { RequestNewLink } from './_components/RequestNewLink'
 import { SignUpInitiateError } from './_components/SignUpInitiateError'
@@ -19,10 +21,11 @@ export default async function SignUpInitiate({ searchParams }: SignUpInitiatePro
     return <SignUpInitiateError detail="This sign-up link is missing a setup token." />
   }
 
-  let result: Awaited<ReturnType<typeof getAuthValidateSetupToken>>
+  let result: Awaited<ReturnType<typeof validateSetupToken>>
 
   try {
-    result = await getAuthValidateSetupToken({
+    result = await validateSetupToken({
+      client: createPublicServerApiClient(),
       query: { setupToken },
     })
   } catch {
@@ -34,7 +37,7 @@ export default async function SignUpInitiate({ searchParams }: SignUpInitiatePro
   }
 
   if (result.response?.status === 410) {
-    return <RequestNewLink setupToken={setupToken} />
+    return <RequestNewLink setupToken={setupToken} supportEmail={getServerEnv().QA_SUPPORT_EMAIL} />
   }
 
   return (

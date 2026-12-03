@@ -1,12 +1,14 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { UserInformationDto } from '@/client/generated'
-import { fakeUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
+import { CurrentUserInformationDto } from '@/client/generated'
+import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { navigationState } from '@/test-utils/nextNavigation'
 
+import { SearchParams } from './navigation'
 import Me from './page'
 
 vi.mock('@/client/generated/sdk.gen', () => ({
@@ -20,13 +22,13 @@ vi.mock('@/client/server-api', () => ({
 }))
 
 vi.mock('./_components/UserAuthenticationDetails', () => ({
-  UserAuthenticationDetails: ({ currentUser }: { currentUser: UserInformationDto }) => (
+  UserAuthenticationDetails: ({ currentUser }: { currentUser: CurrentUserInformationDto }) => (
     <div data-testid="user-authentication-details">{currentUser.userId}</div>
   ),
 }))
 
 vi.mock('./_components/UserDetails', () => ({
-  UserDetails: ({ currentUser }: { currentUser: UserInformationDto }) => (
+  UserDetails: ({ currentUser }: { currentUser: CurrentUserInformationDto }) => (
     <div data-testid="user-details">{currentUser.userId}</div>
   ),
 }))
@@ -38,9 +40,15 @@ beforeEach(() => {
   vi.mocked(createServerApiClient).mockResolvedValue(apiClient)
 })
 
-const exampleUser = fakeUserInformationDto()
+const exampleUser = fakeCurrentUserInformationDto()
 
-const renderPage = async (searchParams: { updated?: string } = {}) => {
+const renderPage = async (searchParams: SearchParams = {}) => {
+  // The success alerts are shown once, only when the URL carries the banner parameter
+  navigationState.searchParams = new URLSearchParams(
+    Object.entries(searchParams).flatMap(([name, value]) =>
+      typeof value === 'string' ? [[name, value]] : [],
+    ),
+  )
   render(await Me({ searchParams: Promise.resolve(searchParams) }))
 }
 
@@ -108,6 +116,21 @@ describe('Me (direct invocation)', () => {
       screen.getByText('You can update your details at any time from manage my details.'),
     ).toBeInTheDocument()
   })
+
+  it.each(['true', 'TRUE'])(
+    'renders the email updated alert when requestedNewEmail is %s',
+    async (requestedNewEmail) => {
+      mockedGetUsersMe.mockResolvedValue({
+        data: exampleUser,
+      } as Awaited<ReturnType<typeof getUsersMe>>)
+
+      await renderPage({ requestedNewEmail })
+
+      expect(
+        screen.getByRole('heading', { level: 3, name: 'Email update requested' }),
+      ).toBeInTheDocument()
+    },
+  )
 
   it.each([undefined, 'false', 'yes'])(
     'does not render the success alert when updated is %s',

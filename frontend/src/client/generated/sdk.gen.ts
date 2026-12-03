@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateRecordData, CreateRecordErrors, CreateRecordResponses, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, GetAuthValidateSetupTokenData, GetAuthValidateSetupTokenErrors, GetAuthValidateSetupTokenResponses, GetCurrentOrganisationChampionsData, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsData, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsData, GetOrganisationsPublicOptionsResponses, GetRecordData, GetRecordErrors, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordResponses, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeData, GetUsersMeErrors, GetUsersMeResponses, GetUsersResponses, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, PatchUsersByUserIdData, PatchUsersByUserIdErrors, PatchUsersByUserIdResponses, PostAuthLoginData, PostAuthLoginErrors, PostAuthLoginResponses, PostAuthMfaData, PostAuthMfaErrors, PostAuthMfaResponses, PostAuthRefreshData, PostAuthRefreshErrors, PostAuthRefreshResponses, PostAuthResendSetupTokenData, PostAuthResendSetupTokenErrors, PostAuthResendSetupTokenResponses, PostAuthSetupUserData, PostAuthSetupUserErrors, PostAuthSetupUserResponses, PostAuthSignOutData, PostAuthSignOutErrors, PostAuthSignOutResponses, PostAuthVerifyMfaData, PostAuthVerifyMfaErrors, PostAuthVerifyMfaResponses, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses } from './types.gen';
+import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, CancelPendingEmailChangeData, CancelPendingEmailChangeErrors, CancelPendingEmailChangeResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateRecordData, CreateRecordErrors, CreateRecordResponses, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, GetCurrentOrganisationChampionsData, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsData, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationCompanyCodesData, GetOrganisationCompanyCodesErrors, GetOrganisationCompanyCodesResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsData, GetOrganisationsPublicOptionsResponses, GetQaWorklistData, GetQaWorklistErrors, GetQaWorklistResponses, GetRecordCheckAnswersData, GetRecordCheckAnswersErrors, GetRecordCheckAnswersResponses, GetRecordDetailData, GetRecordDetailErrors, GetRecordDetailResponses, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordOverviewData, GetRecordOverviewErrors, GetRecordOverviewResponses, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeData, GetUsersMeErrors, GetUsersMeResponses, GetUsersResponses, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, InitiateUpdateMultiFactorAuthenticationData, InitiateUpdateMultiFactorAuthenticationErrors, InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationData, InitiateUpdateSmsMultiFactorAuthenticationErrors, InitiateUpdateSmsMultiFactorAuthenticationResponses, LoginData, LoginErrors, LoginResponses, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RefreshTokenData, RefreshTokenErrors, RefreshTokenResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenData, ResendSetupTokenErrors, ResendSetupTokenResponses, ResendUpdateSmsMultiFactorAuthenticationCodeData, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendVerificationEmailData, ResendVerificationEmailErrors, ResendVerificationEmailResponses, RespondToMultiFactorAuthenticationChallengeData, RespondToMultiFactorAuthenticationChallengeErrors, RespondToMultiFactorAuthenticationChallengeResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SetupSmsMfaData, SetupSmsMfaErrors, SetupSmsMfaResponses, SetupUserData, SetupUserErrors, SetupUserResponses, SignOutData, SignOutErrors, SignOutResponses, SubmitRecordData, SubmitRecordErrors, SubmitRecordResponses, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateUserDetailsData, UpdateUserDetailsErrors, UpdateUserDetailsResponses, UpdateUserEmailData, UpdateUserEmailErrors, UpdateUserEmailResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, ValidateSetupTokenData, ValidateSetupTokenErrors, ValidateSetupTokenResponses, VerifyMultiFactorAuthenticationData, VerifyMultiFactorAuthenticationErrors, VerifyMultiFactorAuthenticationResponses, VerifyMultiFactorAuthenticationUpdateData, VerifyMultiFactorAuthenticationUpdateErrors, VerifyMultiFactorAuthenticationUpdateResponses, VerifyPendingEmailAddressData, VerifyPendingEmailAddressErrors, VerifyPendingEmailAddressResponses, VerifySmsMultiFactorAuthenticationData, VerifySmsMultiFactorAuthenticationErrors, VerifySmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationData, VerifyUpdateSmsMultiFactorAuthenticationErrors, VerifyUpdateSmsMultiFactorAuthenticationResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -21,7 +21,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Authenticates a user and creates an authentication session.
  */
-export const postAuthLogin = <ThrowOnError extends boolean = false>(options: Options<PostAuthLoginData, ThrowOnError>): RequestResult<PostAuthLoginResponses, PostAuthLoginErrors, ThrowOnError> => (options.client ?? client).post<PostAuthLoginResponses, PostAuthLoginErrors, ThrowOnError>({
+export const login = <ThrowOnError extends boolean = false>(options: Options<LoginData, ThrowOnError>): RequestResult<LoginResponses, LoginErrors, ThrowOnError> => (options.client ?? client).post<LoginResponses, LoginErrors, ThrowOnError>({
     url: '/auth/login',
     ...options,
     headers: {
@@ -37,18 +37,42 @@ export const postAuthLogin = <ThrowOnError extends boolean = false>(options: Opt
  * The value of this header must match the `csrf_token` cookie sent with the request.
  * Requests with a missing or invalid CSRF token are rejected with an unauthorized response.
  */
-export const postAuthRefresh = <ThrowOnError extends boolean = false>(options?: Options<PostAuthRefreshData, ThrowOnError>): RequestResult<PostAuthRefreshResponses, PostAuthRefreshErrors, ThrowOnError> => (options?.client ?? client).post<PostAuthRefreshResponses, PostAuthRefreshErrors, ThrowOnError>({ url: '/auth/refresh', ...options });
+export const refreshToken = <ThrowOnError extends boolean = false>(options?: Options<RefreshTokenData, ThrowOnError>): RequestResult<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError> => (options?.client ?? client).post<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError>({ url: '/auth/refresh', ...options });
 
 /**
  * Ends the current authentication session and clears authentication cookies.
  */
-export const postAuthSignOut = <ThrowOnError extends boolean = false>(options?: Options<PostAuthSignOutData, ThrowOnError>): RequestResult<PostAuthSignOutResponses, PostAuthSignOutErrors, ThrowOnError> => (options?.client ?? client).post<PostAuthSignOutResponses, PostAuthSignOutErrors, ThrowOnError>({ url: '/auth/sign-out', ...options });
+export const signOut = <ThrowOnError extends boolean = false>(options?: Options<SignOutData, ThrowOnError>): RequestResult<SignOutResponses, SignOutErrors, ThrowOnError> => (options?.client ?? client).post<SignOutResponses, SignOutErrors, ThrowOnError>({ url: '/auth/sign-out', ...options });
 
 /**
  * Completes a multi-factor authentication challenge for an existing authentication session.
  */
-export const postAuthMfa = <ThrowOnError extends boolean = false>(options: Options<PostAuthMfaData, ThrowOnError>): RequestResult<PostAuthMfaResponses, PostAuthMfaErrors, ThrowOnError> => (options.client ?? client).post<PostAuthMfaResponses, PostAuthMfaErrors, ThrowOnError>({
+export const respondToMultiFactorAuthenticationChallenge = <ThrowOnError extends boolean = false>(options: Options<RespondToMultiFactorAuthenticationChallengeData, ThrowOnError>): RequestResult<RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationChallengeErrors, ThrowOnError> => (options.client ?? client).post<RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationChallengeErrors, ThrowOnError>({
     url: '/auth/mfa',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Sets up SMS multi-factor authentication for a user.
+ */
+export const setupSmsMfa = <ThrowOnError extends boolean = false>(options: Options<SetupSmsMfaData, ThrowOnError>): RequestResult<SetupSmsMfaResponses, SetupSmsMfaErrors, ThrowOnError> => (options.client ?? client).post<SetupSmsMfaResponses, SetupSmsMfaErrors, ThrowOnError>({
+    url: '/auth/setup-sms-mfa',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Verifies the user's SMS multi-factor authentication setup by validating the provided authentication code.
+ */
+export const verifySmsMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options: Options<VerifySmsMultiFactorAuthenticationData, ThrowOnError>): RequestResult<VerifySmsMultiFactorAuthenticationResponses, VerifySmsMultiFactorAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<VerifySmsMultiFactorAuthenticationResponses, VerifySmsMultiFactorAuthenticationErrors, ThrowOnError>({
+    url: '/auth/verify-sms-mfa',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -59,13 +83,13 @@ export const postAuthMfa = <ThrowOnError extends boolean = false>(options: Optio
 /**
  * Validates whether a user setup token is valid and can be used to complete the user setup process.
  */
-export const getAuthValidateSetupToken = <ThrowOnError extends boolean = false>(options: Options<GetAuthValidateSetupTokenData, ThrowOnError>): RequestResult<GetAuthValidateSetupTokenResponses, GetAuthValidateSetupTokenErrors, ThrowOnError> => (options.client ?? client).get<GetAuthValidateSetupTokenResponses, GetAuthValidateSetupTokenErrors, ThrowOnError>({ url: '/auth/validate-setup-token', ...options });
+export const validateSetupToken = <ThrowOnError extends boolean = false>(options: Options<ValidateSetupTokenData, ThrowOnError>): RequestResult<ValidateSetupTokenResponses, ValidateSetupTokenErrors, ThrowOnError> => (options.client ?? client).get<ValidateSetupTokenResponses, ValidateSetupTokenErrors, ThrowOnError>({ url: '/auth/validate-setup-token', ...options });
 
 /**
  * Reissues an expired setup token and emails a new setup link to the user's
  * registered email address.
  */
-export const postAuthResendSetupToken = <ThrowOnError extends boolean = false>(options: Options<PostAuthResendSetupTokenData, ThrowOnError>): RequestResult<PostAuthResendSetupTokenResponses, PostAuthResendSetupTokenErrors, ThrowOnError> => (options.client ?? client).post<PostAuthResendSetupTokenResponses, PostAuthResendSetupTokenErrors, ThrowOnError>({
+export const resendSetupToken = <ThrowOnError extends boolean = false>(options: Options<ResendSetupTokenData, ThrowOnError>): RequestResult<ResendSetupTokenResponses, ResendSetupTokenErrors, ThrowOnError> => (options.client ?? client).post<ResendSetupTokenResponses, ResendSetupTokenErrors, ThrowOnError>({
     url: '/auth/resend-setup-token',
     ...options,
     headers: {
@@ -77,7 +101,7 @@ export const postAuthResendSetupToken = <ThrowOnError extends boolean = false>(o
 /**
  * Completes the setup process for a user account using a valid setup token.
  */
-export const postAuthSetupUser = <ThrowOnError extends boolean = false>(options: Options<PostAuthSetupUserData, ThrowOnError>): RequestResult<PostAuthSetupUserResponses, PostAuthSetupUserErrors, ThrowOnError> => (options.client ?? client).post<PostAuthSetupUserResponses, PostAuthSetupUserErrors, ThrowOnError>({
+export const setupUser = <ThrowOnError extends boolean = false>(options: Options<SetupUserData, ThrowOnError>): RequestResult<SetupUserResponses, SetupUserErrors, ThrowOnError> => (options.client ?? client).post<SetupUserResponses, SetupUserErrors, ThrowOnError>({
     url: '/auth/setup-user',
     ...options,
     headers: {
@@ -90,7 +114,7 @@ export const postAuthSetupUser = <ThrowOnError extends boolean = false>(options:
  * Verifies the user's multi-factor authentication setup by validating the
  * provided authentication code.
  */
-export const postAuthVerifyMfa = <ThrowOnError extends boolean = false>(options: Options<PostAuthVerifyMfaData, ThrowOnError>): RequestResult<PostAuthVerifyMfaResponses, PostAuthVerifyMfaErrors, ThrowOnError> => (options.client ?? client).post<PostAuthVerifyMfaResponses, PostAuthVerifyMfaErrors, ThrowOnError>({
+export const verifyMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options: Options<VerifyMultiFactorAuthenticationData, ThrowOnError>): RequestResult<VerifyMultiFactorAuthenticationResponses, VerifyMultiFactorAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<VerifyMultiFactorAuthenticationResponses, VerifyMultiFactorAuthenticationErrors, ThrowOnError>({
     url: '/auth/verify-mfa',
     ...options,
     headers: {
@@ -142,6 +166,53 @@ export const getCurrentUserOrganisations = <ThrowOnError extends boolean = false
  */
 export const updateCurrentOrganisation = <ThrowOnError extends boolean = false>(options: Options<UpdateCurrentOrganisationData, ThrowOnError>): RequestResult<UpdateCurrentOrganisationResponses, UpdateCurrentOrganisationErrors, ThrowOnError> => (options.client ?? client).patch<UpdateCurrentOrganisationResponses, UpdateCurrentOrganisationErrors, ThrowOnError>({
     url: '/users/me/current-organisation',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Initiates the process of updating the authenticated user's multi-factor authentication settings.
+ */
+export const initiateUpdateMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options?: Options<InitiateUpdateMultiFactorAuthenticationData, ThrowOnError>): RequestResult<InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateMultiFactorAuthenticationErrors, ThrowOnError> => (options?.client ?? client).post<InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateMultiFactorAuthenticationErrors, ThrowOnError>({ url: '/mfa/update', ...options });
+
+/**
+ * Verifies the multi-factor authentication code provided by the authenticated user
+ * to complete the update of their multi-factor authentication settings.
+ */
+export const verifyMultiFactorAuthenticationUpdate = <ThrowOnError extends boolean = false>(options: Options<VerifyMultiFactorAuthenticationUpdateData, ThrowOnError>): RequestResult<VerifyMultiFactorAuthenticationUpdateResponses, VerifyMultiFactorAuthenticationUpdateErrors, ThrowOnError> => (options.client ?? client).post<VerifyMultiFactorAuthenticationUpdateResponses, VerifyMultiFactorAuthenticationUpdateErrors, ThrowOnError>({
+    url: '/mfa/verify',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Initiates an update of the phone number used for SMS multi-factor authentication.
+ */
+export const initiateUpdateSmsMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options: Options<InitiateUpdateSmsMultiFactorAuthenticationData, ThrowOnError>): RequestResult<InitiateUpdateSmsMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<InitiateUpdateSmsMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError>({
+    url: '/mfa/sms/update',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Sends a new verification code to the phone number awaiting confirmation.
+ */
+export const resendUpdateSmsMultiFactorAuthenticationCode = <ThrowOnError extends boolean = false>(options?: Options<ResendUpdateSmsMultiFactorAuthenticationCodeData, ThrowOnError>): RequestResult<ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ThrowOnError> => (options?.client ?? client).post<ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ThrowOnError>({ url: '/mfa/sms/verify/resend', ...options });
+
+/**
+ * Verifies an update of the phone number used for SMS multi-factor authentication.
+ */
+export const verifyUpdateSmsMultiFactorAuthentication = <ThrowOnError extends boolean = false>(options: Options<VerifyUpdateSmsMultiFactorAuthenticationData, ThrowOnError>): RequestResult<VerifyUpdateSmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError> => (options.client ?? client).post<VerifyUpdateSmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationErrors, ThrowOnError>({
+    url: '/mfa/sms/verify',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -206,14 +277,47 @@ export const postOrganisations = <ThrowOnError extends boolean = false>(options:
 export const getOrganisationsPublicOptions = <ThrowOnError extends boolean = false>(options?: Options<GetOrganisationsPublicOptionsData, ThrowOnError>): RequestResult<GetOrganisationsPublicOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetOrganisationsPublicOptionsResponses, unknown, ThrowOnError>({ url: '/organisations/publicOptions', ...options });
 
 /**
+ * Changes the authenticated user's password.
+ *
+ * A successful change signs the user out everywhere, including this browser: the
+ * authentication cookies are cleared and the user must sign in with the new password.
+ */
+export const changePassword = <ThrowOnError extends boolean = false>(options: Options<ChangePasswordData, ThrowOnError>): RequestResult<ChangePasswordResponses, ChangePasswordErrors, ThrowOnError> => (options.client ?? client).post<ChangePasswordResponses, ChangePasswordErrors, ThrowOnError>({
+    url: '/password/change',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Retrieves a paginated list of medicine records waiting for QA review.
+ */
+export const getQaWorklist = <ThrowOnError extends boolean = false>(options?: Options<GetQaWorklistData, ThrowOnError>): RequestResult<GetQaWorklistResponses, GetQaWorklistErrors, ThrowOnError> => (options?.client ?? client).get<GetQaWorklistResponses, GetQaWorklistErrors, ThrowOnError>({ url: '/records/qa-worklist', ...options });
+
+/**
  * Retrieves a paginated list of records belonging to the user's organisation.
  */
 export const getOrganisationRecords = <ThrowOnError extends boolean = false>(options: Options<GetOrganisationRecordsData, ThrowOnError>): RequestResult<GetOrganisationRecordsResponses, GetOrganisationRecordsErrors, ThrowOnError> => (options.client ?? client).get<GetOrganisationRecordsResponses, GetOrganisationRecordsErrors, ThrowOnError>({ url: '/records/organisations/{organisationId}', ...options });
 
 /**
- * Retrieves the data held on the latest revision of a record, whatever its status.
+ * Retrieves the company codes already used on an organisation's records that contain the
+ * search text, for suggesting while a user types a company code.
  */
-export const getRecord = <ThrowOnError extends boolean = false>(options: Options<GetRecordData, ThrowOnError>): RequestResult<GetRecordResponses, GetRecordErrors, ThrowOnError> => (options.client ?? client).get<GetRecordResponses, GetRecordErrors, ThrowOnError>({ url: '/records/{id}', ...options });
+export const getOrganisationCompanyCodes = <ThrowOnError extends boolean = false>(options: Options<GetOrganisationCompanyCodesData, ThrowOnError>): RequestResult<GetOrganisationCompanyCodesResponses, GetOrganisationCompanyCodesErrors, ThrowOnError> => (options.client ?? client).get<GetOrganisationCompanyCodesResponses, GetOrganisationCompanyCodesErrors, ThrowOnError>({ url: '/records/organisations/{organisationId}/company-codes', ...options });
+
+/**
+ * Retrieves a record's status, permitted actions and identifying details, whatever its
+ * status, without its answers.
+ */
+export const getRecordOverview = <ThrowOnError extends boolean = false>(options: Options<GetRecordOverviewData, ThrowOnError>): RequestResult<GetRecordOverviewResponses, GetRecordOverviewErrors, ThrowOnError> => (options.client ?? client).get<GetRecordOverviewResponses, GetRecordOverviewErrors, ThrowOnError>({ url: '/records/{id}/overview', ...options });
+
+/**
+ * Retrieves a record's overview and every question that applies on its latest revision with
+ * its answer, whatever its status. The answers are not checked.
+ */
+export const getRecordDetail = <ThrowOnError extends boolean = false>(options: Options<GetRecordDetailData, ThrowOnError>): RequestResult<GetRecordDetailResponses, GetRecordDetailErrors, ThrowOnError> => (options.client ?? client).get<GetRecordDetailResponses, GetRecordDetailErrors, ThrowOnError>({ url: '/records/{id}', ...options });
 
 /**
  * Creates a new record.
@@ -288,6 +392,25 @@ export const saveRecordFormPage = <ThrowOnError extends boolean = false>(options
 });
 
 /**
+ * Retrieves every question that applies on the record's latest revision with its answer, the
+ * errors that would stop it being submitted, and the revision hash to submit with.
+ */
+export const getRecordCheckAnswers = <ThrowOnError extends boolean = false>(options: Options<GetRecordCheckAnswersData, ThrowOnError>): RequestResult<GetRecordCheckAnswersResponses, GetRecordCheckAnswersErrors, ThrowOnError> => (options.client ?? client).get<GetRecordCheckAnswersResponses, GetRecordCheckAnswersErrors, ThrowOnError>({ url: '/records/{recordId}/check-answers', ...options });
+
+/**
+ * Submits the record's draft revision, as it was when check your answers loaded. A medicine
+ * goes to QA review.
+ */
+export const submitRecord = <ThrowOnError extends boolean = false>(options: Options<SubmitRecordData, ThrowOnError>): RequestResult<SubmitRecordResponses, SubmitRecordErrors, ThrowOnError> => (options.client ?? client).post<SubmitRecordResponses, SubmitRecordErrors, ThrowOnError>({
+    url: '/records/{recordId}/submit',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Retrieves the record's sections, task titles, statuses and first-page links.
  */
 export const getRecordTaskList = <ThrowOnError extends boolean = false>(options: Options<GetRecordTaskListData, ThrowOnError>): RequestResult<GetRecordTaskListResponses, GetRecordTaskListErrors, ThrowOnError> => (options.client ?? client).get<GetRecordTaskListResponses, GetRecordTaskListErrors, ThrowOnError>({ url: '/records/{recordId}/task-list', ...options });
@@ -317,7 +440,7 @@ export const removeUser = <ThrowOnError extends boolean = false>(options: Option
 /**
  * Updates the details of the specified user.
  */
-export const patchUsersByUserId = <ThrowOnError extends boolean = false>(options: Options<PatchUsersByUserIdData, ThrowOnError>): RequestResult<PatchUsersByUserIdResponses, PatchUsersByUserIdErrors, ThrowOnError> => (options.client ?? client).patch<PatchUsersByUserIdResponses, PatchUsersByUserIdErrors, ThrowOnError>({
+export const updateUserDetails = <ThrowOnError extends boolean = false>(options: Options<UpdateUserDetailsData, ThrowOnError>): RequestResult<UpdateUserDetailsResponses, UpdateUserDetailsErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserDetailsResponses, UpdateUserDetailsErrors, ThrowOnError>({
     url: '/users/{userId}',
     ...options,
     headers: {
@@ -325,6 +448,40 @@ export const patchUsersByUserId = <ThrowOnError extends boolean = false>(options
         ...options.headers
     }
 });
+
+/**
+ * Updates the email address of the specified user.
+ */
+export const updateUserEmail = <ThrowOnError extends boolean = false>(options: Options<UpdateUserEmailData, ThrowOnError>): RequestResult<UpdateUserEmailResponses, UpdateUserEmailErrors, ThrowOnError> => (options.client ?? client).patch<UpdateUserEmailResponses, UpdateUserEmailErrors, ThrowOnError>({
+    url: '/users/{userId}/email',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Resends the email verification message to a user.
+ */
+export const resendVerificationEmail = <ThrowOnError extends boolean = false>(options: Options<ResendVerificationEmailData, ThrowOnError>): RequestResult<ResendVerificationEmailResponses, ResendVerificationEmailErrors, ThrowOnError> => (options.client ?? client).post<ResendVerificationEmailResponses, ResendVerificationEmailErrors, ThrowOnError>({ url: '/users/{userId}/email/resend', ...options });
+
+/**
+ * Verifies a user's pending email address using a verification token.
+ */
+export const verifyPendingEmailAddress = <ThrowOnError extends boolean = false>(options: Options<VerifyPendingEmailAddressData, ThrowOnError>): RequestResult<VerifyPendingEmailAddressResponses, VerifyPendingEmailAddressErrors, ThrowOnError> => (options.client ?? client).post<VerifyPendingEmailAddressResponses, VerifyPendingEmailAddressErrors, ThrowOnError>({
+    url: '/users/{userId}/email/verify',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Cancels a user's unverified pending email change.
+ */
+export const cancelPendingEmailChange = <ThrowOnError extends boolean = false>(options: Options<CancelPendingEmailChangeData, ThrowOnError>): RequestResult<CancelPendingEmailChangeResponses, CancelPendingEmailChangeErrors, ThrowOnError> => (options.client ?? client).delete<CancelPendingEmailChangeResponses, CancelPendingEmailChangeErrors, ThrowOnError>({ url: '/users/{userId}/email/pending', ...options });
 
 /**
  * Creates a new user account and initiates the onboarding process.

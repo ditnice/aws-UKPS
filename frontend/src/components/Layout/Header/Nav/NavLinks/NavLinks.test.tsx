@@ -11,10 +11,15 @@ vi.mock('next/link', async () => ({
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+// AccountNavItem has its own session dependencies, so stub it to keep these tests focused on NavLinks.
+vi.mock('../../Account/AccountNavItem', () => ({
+  AccountNavItem: () => <span data-testid="account-nav-item" />,
+}))
+
 type StringLabelledNavLinkItem = NavLinkItem & { stringLabel: string }
 
 const links: StringLabelledNavLinkItem[] = [
-  { href: '/', label: <>Home</>, stringLabel: 'Home' },
+  { href: '/', label: 'Home', stringLabel: 'Home' },
   { href: '/about-us', label: 'About', stringLabel: 'About' },
   { href: '/portal', label: 'Dashboard', stringLabel: 'Dashboard' },
   { href: '/portal/components', label: 'Components', stringLabel: 'Components' },
@@ -41,7 +46,8 @@ describe('NavLinks', () => {
 
     render(<NavLinks links={links} />)
 
-    expect(screen.getAllByRole('listitem')).toHaveLength(links.length)
+    // One item per link, plus the mobile-only account item.
+    expect(screen.getAllByRole('listitem')).toHaveLength(links.length + 1)
 
     links.forEach(({ href, stringLabel }) => {
       const link = getLinkByLabel(stringLabel)
@@ -50,13 +56,23 @@ describe('NavLinks', () => {
     })
   })
 
-  it('renders nothing but an empty list when no links are provided', () => {
+  it('renders only the account item when no links are provided', () => {
     navigationState.pathname = '/'
 
     render(<NavLinks links={[]} />)
 
-    expect(screen.getByRole('list')).toBeEmptyDOMElement()
+    expect(screen.getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.getByTestId('account-nav-item')).toBeInTheDocument()
     expect(screen.queryAllByRole('link')).toHaveLength(0)
+  })
+
+  it('renders the account item last', () => {
+    navigationState.pathname = '/'
+
+    render(<NavLinks links={links} />)
+
+    const items = screen.getAllByRole('listitem')
+    expect(items.at(-1)).toContainElement(screen.getByTestId('account-nav-item'))
   })
 
   it('links the list to the header menu button', () => {

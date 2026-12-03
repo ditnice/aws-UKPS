@@ -8,8 +8,11 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 using UKPS.Api.Application;
+using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Users;
@@ -39,6 +42,8 @@ namespace UKPS.Api.Tests.Application.Users;
 [Collection(DatabaseCollection.Name)]
 public class UserServiceTests : DatabaseTestBase
 {
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
     private readonly OrganisationFaker _organisationFaker = new();
     private readonly UserFaker _userFaker = new();
     private readonly Faker<MockUser> _mockUserFaker =
@@ -47,6 +52,8 @@ public class UserServiceTests : DatabaseTestBase
     private readonly UpdateUserDetailsCommandFaker _updateUserDetailsCommandFaker = new();
     private IServiceTestHarness<IUserService> _harness;
     private IUserService Service => _harness.Service;
+    private readonly IEmailVerificationLinkCreator _mockEmailVerificationLinkCreator =
+        Substitute.For<IEmailVerificationLinkCreator>();
 
     private readonly DateTime _currentDateTime = new DateTime(
         2003,
@@ -57,6 +64,27 @@ public class UserServiceTests : DatabaseTestBase
         44,
         DateTimeKind.Utc
     );
+
+    private static readonly TimeSpan _pendingEmailTimeout = TimeSpan.FromMinutes(30);
+
+    // Mirrors the labels shown by the frontend (userLabels.ts), which Role and Status sort by.
+    private static readonly Dictionary<UserRole, string> _roleLabels = new()
+    {
+        [UserRole.Champion] = "Champion user",
+        [UserRole.Standard] = "Standard user",
+        [UserRole.Super] = "Super user",
+    };
+
+    private static readonly Dictionary<UserOrgStatus, string> _statusLabels = new()
+    {
+        [UserOrgStatus.Active] = "Active",
+        [UserOrgStatus.AwaitingSetup] = "Pending",
+        [UserOrgStatus.Deactivated] = "Deactivated",
+        [UserOrgStatus.Inactive] = "Inactive",
+        [UserOrgStatus.Rejected] = "Rejected",
+        [UserOrgStatus.RequestedAccess] = "Requested",
+        [UserOrgStatus.Removed] = "Removed",
+    };
 
     private readonly GetUsersQueryDto _getAllUserQuery = new GetUsersQueryDto() { PageSize = 1000 };
     private readonly Faker _faker = new Faker();
@@ -90,7 +118,13 @@ public class UserServiceTests : DatabaseTestBase
                         }
                     )
                 );
-                return services;
+                services
+                    .AddOptions<AccountRecoveryOptions>()
+                    .Configure(options =>
+                        options.PendingEmailChangeTimeoutSeconds = (int)
+                            _pendingEmailTimeout.TotalSeconds
+                    );
+                return services.AddSingleton(_mockEmailVerificationLinkCreator);
             });
 
         var organisations = _organisationFaker.Generate(3);
@@ -139,11 +173,11 @@ public class UserServiceTests : DatabaseTestBase
                     CognitoUsername = currentUser.CognitoUsername,
                 }
             );
-            UserInformationDto result = await Service.GetCurrentUser(
+            CurrentUserInformationDto result = await Service.GetCurrentUser(
                 TestContext.Current.CancellationToken
             );
             result.ShouldBe(
-                new UserInformationDto()
+                new CurrentUserInformationDto()
                 {
                     UserId = currentUser.Id,
                     FullName = currentUser.FullName,
@@ -155,9 +189,40 @@ public class UserServiceTests : DatabaseTestBase
                     UserRole = currentUserMembership.UserRole,
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
+                    MfaMethod = "Unknown",
+                    MfaPhoneNumber = string.Empty,
+                    AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
                 }
             );
         }
+    }
+
+    [Fact]
+    public async Task GetCurrentUser_ShouldReturnTheRoleAndEmailFromTheSessionClaims()
+    {
+        (User user, UserOrgMembership[] memberships) = await AddUserWithManyMemberships(
+            1,
+            organisationStatus: UserOrgStatus.Active
+        );
+        UserRole claimRole =
+            memberships[0].UserRole == UserRole.Champion ? UserRole.Standard : UserRole.Champion;
+        const string claimEmail = "claim.email@example.com";
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                OrganisationId = memberships[0].OrganisationId,
+                UserRole = claimRole,
+                Email = claimEmail,
+                CognitoUsername = user.CognitoUsername,
+            }
+        );
+
+        CurrentUserInformationDto result = await Service.GetCurrentUser(
+            TestContext.Current.CancellationToken
+        );
+
+        result.UserRole.ShouldBe(claimRole);
+        result.WorkEmail.ShouldBe(claimEmail);
     }
 
     [Theory]
@@ -181,7 +246,7 @@ public class UserServiceTests : DatabaseTestBase
             }
         );
 
-        UserInformationDto result = await Service.GetCurrentUser(
+        CurrentUserInformationDto result = await Service.GetCurrentUser(
             TestContext.Current.CancellationToken
         );
 
@@ -210,11 +275,23 @@ public class UserServiceTests : DatabaseTestBase
             }
         );
 
-        UserInformationDto result = await Service.GetCurrentUser(
+        CurrentUserInformationDto result = await Service.GetCurrentUser(
             TestContext.Current.CancellationToken
         );
 
         result.HasMultipleOrganisations.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetCurrentUser_WhenPendingEmailHasTimedOut_ShouldNotReturnPendingEmail()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+        AdvanceTimeToPendingEmailTimeout();
+
+        var userInformation = await Service.GetCurrentUser(TestContext.Current.CancellationToken);
+
+        userInformation.PendingWorkEmail.ShouldBeNull();
     }
 
     [Fact]
@@ -439,8 +516,8 @@ public class UserServiceTests : DatabaseTestBase
         {
             { GetUsersQuerySortValue.LastActive, x => x.LastActive },
             { GetUsersQuerySortValue.Email, x => x.EmailAddress },
-            { GetUsersQuerySortValue.Role, x => x.Role },
-            { GetUsersQuerySortValue.Status, x => x.Status },
+            { GetUsersQuerySortValue.Role, x => _roleLabels[x.Role] },
+            { GetUsersQuerySortValue.Status, x => _statusLabels[x.Status] },
         };
 
         foreach (var sortableValue in Enum.GetValues<GetUsersQuerySortValue>())
@@ -449,7 +526,7 @@ public class UserServiceTests : DatabaseTestBase
                 ? g
                 : throw new InvalidOperationException($"No getter defined for {sortableValue}");
 
-            var baseQuery = new GetUsersQueryDto() { SortBy = sortableValue };
+            var baseQuery = _getAllUserQuery with { SortBy = sortableValue };
 
             GetUsersResult resultAsc = await Service.GetUsers(
                 baseQuery with
@@ -1063,26 +1140,33 @@ public class UserServiceTests : DatabaseTestBase
     [Fact]
     public async Task UpdateUserDetails_ShouldUpdateUserDetails()
     {
-        var currentUser = await CreateExistingCurrentUser();
-        var command = _updateUserDetailsCommandFaker.Generate();
-        _ = await Service.UpdateUserDetails(
-            currentUser.Id,
-            command,
-            TestContext.Current.CancellationToken
-        );
+        Bogus.Randomizer.Seed = new Random(0);
 
-        var databaseUser = await Context.Users.FindAsync(
-            [currentUser.Id],
-            TestContext.Current.CancellationToken
-        );
-        databaseUser.ShouldNotBeNull();
-        var databaseValues = new UpdateUserDetailsCommand()
+        foreach (var _ in Enumerable.Range(0, 10))
         {
-            FullName = databaseUser.FullName,
-            WorkEmail = databaseUser.WorkEmail,
-            WorkTelephone = databaseUser.WorkTelephone ?? string.Empty,
-        };
-        databaseValues.ShouldBe(command);
+            var currentUser = await CreateExistingCurrentUser();
+            var command = _updateUserDetailsCommandFaker.Generate();
+            await Service.UpdateUserDetails(
+                currentUser.Id,
+                command,
+                TestContext.Current.CancellationToken
+            );
+
+            var databaseUser = await Context.Users.FindAsync(
+                [currentUser.Id],
+                TestContext.Current.CancellationToken
+            );
+            databaseUser.ShouldNotBeNull();
+            switch (command.Property)
+            {
+                case EditableUserDetail.FullName:
+                    databaseUser.FullName.ShouldBe(command.Value);
+                    break;
+                case EditableUserDetail.WorkPhone:
+                    databaseUser.WorkTelephone.ShouldBe(command.Value);
+                    break;
+            }
+        }
     }
 
     [Fact]
@@ -1107,104 +1191,47 @@ public class UserServiceTests : DatabaseTestBase
     [Fact]
     public async Task UpdateUserDetails_ShouldReturnUpdatedUserDetails()
     {
+        Randomizer.Seed = new Random(0);
+
+        foreach (var _ in Enumerable.Range(0, 10))
+        {
+            User currentUser = await CreateExistingCurrentUser();
+            UpdateUserDetailsCommand command = _updateUserDetailsCommandFaker.Generate();
+            Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
+                currentUser.Id,
+                command,
+                TestContext.Current.CancellationToken
+            );
+
+            UserDetailsDto value = result.ShouldBeSuccess();
+            switch (command.Property)
+            {
+                case EditableUserDetail.FullName:
+                    value.FullName.ShouldBe(command.Value);
+                    break;
+                case EditableUserDetail.WorkPhone:
+                    value.WorkPhone.ShouldBe(command.Value);
+                    break;
+            }
+        }
+    }
+
+    [Fact]
+    public async Task UpdateUserDetails_WithInvalidPhoneNumber_ShouldReturnValidationError()
+    {
         User currentUser = await CreateExistingCurrentUser();
-        UpdateUserDetailsCommand command = _updateUserDetailsCommandFaker.Generate();
+        UpdateUserDetailsCommand command = _updateUserDetailsCommandFaker.Generate() with
+        {
+            Property = EditableUserDetail.WorkPhone,
+            Value = "invalid-telephone-number",
+        };
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             currentUser.Id,
             command,
             TestContext.Current.CancellationToken
         );
 
-        UserDetailsDto value = result.ShouldBeSuccess();
-        var responseValues = new UpdateUserDetailsCommand()
-        {
-            FullName = value.FullName,
-            WorkEmail = value.WorkEmail,
-            WorkTelephone = value.WorkPhone ?? string.Empty,
-        };
-        responseValues.ShouldBe(command);
-    }
-
-    [Fact]
-    public async Task UpdateUserDetails_WhenUpdatingEmailAndLastAuthenticatedTimeIsLongerThanLimit_ShouldReturnReauthenticationRequired()
-    {
-        var currentUser = await CreateExistingCurrentUser();
-        var command = _updateUserDetailsCommandFaker.Generate();
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                TimeSinceLastAuthentication =
-                    _maximumTimeSinceLastAuthenticationToChangeEmail + TimeSpan.FromMinutes(1),
-            }
-        );
-        var result = await Service.UpdateUserDetails(
-            currentUser.Id,
-            command,
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.ReauthenticationRequired>();
-    }
-
-    [Fact]
-    public async Task UpdateUserDetails_WhenNotUpdatingEmailAndLastAuthenticatedTimeIsLongerThanLimit_ShouldReturnSuccess()
-    {
-        var currentUser = await CreateExistingCurrentUser();
-        var command = _updateUserDetailsCommandFaker.Generate() with
-        {
-            WorkEmail = currentUser.WorkEmail,
-        };
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                TimeSinceLastAuthentication =
-                    _maximumTimeSinceLastAuthenticationToChangeEmail + TimeSpan.FromMinutes(1),
-            }
-        );
-        var result = await Service.UpdateUserDetails(
-            currentUser.Id,
-            command,
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeSuccess();
-    }
-
-    [Fact]
-    public async Task UpdateUserDetails_WhenEmailConflictsWithExistingUser_ShouldReturnAnError()
-    {
-        var existingOtherUser = await AddEntity(
-            _userFaker.Generate(),
-            TestContext.Current.CancellationToken
-        );
-
-        User currentUser = await CreateExistingCurrentUser();
-        UpdateUserDetailsCommand command = _updateUserDetailsCommandFaker.Generate() with
-        {
-            WorkEmail = existingOtherUser.WorkEmail,
-        };
-        Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
-            currentUser.Id,
-            command,
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.ConflictingEmail>();
-    }
-
-    [Fact]
-    public async Task UpdateUserDetails_WhenEmailChanges_ShouldUpdateEmailAttributeInCognito()
-    {
-        User currentUser = await CreateExistingCurrentUser();
-        string testEmail = "testupdateuserdetails@email.com";
-        UpdateUserDetailsCommand command = _updateUserDetailsCommandFaker.Generate() with
-        {
-            WorkEmail = testEmail,
-        };
-        _ = await Service.UpdateUserDetails(
-            currentUser.Id,
-            command,
-            TestContext.Current.CancellationToken
-        );
-        MockUser? user = _harness.Cognito.GetUserByEmail(testEmail);
-        user.ShouldNotBeNull();
+        result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.ValidationError>();
     }
 
     [Fact]
@@ -1232,6 +1259,725 @@ public class UserServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.Unauthorised>();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_ShouldUpdateUserDtoSoTheyAreMarkedAsHavingAPendingEmail()
+    {
+        var newEmail = "my-new-email@email.com";
+        User currentUser = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = newEmail },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeSuccess();
+
+        var userDto = await Service.GetCurrentUser(TestContext.Current.CancellationToken);
+
+        userDto.WorkEmail.ShouldBe(currentUser.WorkEmail);
+        userDto.PendingWorkEmail.ShouldNotBeNull();
+        userDto.PendingWorkEmail.Value.ShouldBe(newEmail);
+        userDto.PendingWorkEmail.VerifiedByEmail.ShouldBe(false);
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenRequestedEmailTheSameAsCurrentEmail_ShouldReturnError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = currentUser.WorkEmail },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.MatchesCurrentEmail>();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenLastAuthenticatedTimeIsLongerThanLimit_ShouldReturnReauthenticationRequired()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                TimeSinceLastAuthentication =
+                    _maximumTimeSinceLastAuthenticationToChangeEmail + TimeSpan.FromMinutes(1),
+            }
+        );
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = "my-new-email@email.com" },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.ReauthenticationRequired>();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenLastAuthenticatedTimeIsWithinLimit_ShouldSucceed()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                TimeSinceLastAuthentication =
+                    _maximumTimeSinceLastAuthenticationToChangeEmail - TimeSpan.FromMinutes(1),
+            }
+        );
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = "my-new-email@email.com" },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenThereIsAnotherPendingEmailWithTheSameValue_ShouldReturnError()
+    {
+        var newEmail = "my-new-email@email.com";
+
+        User userA = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> resultA = await Service.UpdateUserEmail(
+            userA.Id,
+            new UpdateUserEmailCommand() { Value = newEmail },
+            TestContext.Current.CancellationToken
+        );
+        resultA.ShouldBeSuccess();
+
+        User userB = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> resultB = await Service.UpdateUserEmail(
+            userB.Id,
+            new UpdateUserEmailCommand() { Value = newEmail },
+            TestContext.Current.CancellationToken
+        );
+        resultB.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.ConflictingEmail>();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenThereIsAnotherExpiredPendingEmailWithTheSameValue_ShouldSucceed()
+    {
+        var newEmail = "my-new-email@email.com";
+
+        User userA = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> resultA = await Service.UpdateUserEmail(
+            userA.Id,
+            new UpdateUserEmailCommand() { Value = newEmail },
+            TestContext.Current.CancellationToken
+        );
+        resultA.ShouldBeSuccess();
+
+        AdvanceTimeToPendingEmailTimeout();
+
+        User userB = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> resultB = await Service.UpdateUserEmail(
+            userB.Id,
+            new UpdateUserEmailCommand() { Value = newEmail },
+            TestContext.Current.CancellationToken
+        );
+        resultB.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenEmailConflictsWithExistingUser_ShouldReturnAnError()
+    {
+        var existingOtherUser = await AddEntity(
+            _userFaker.Generate(),
+            TestContext.Current.CancellationToken
+        );
+
+        User currentUser = await CreateExistingCurrentUser();
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = existingOtherUser.WorkEmail },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.ConflictingEmail>();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenValidRequest_ShouldSendVerificationEmail()
+    {
+        _mockEmailVerificationLinkCreator
+            .GetVerificationLink(Arg.Any<string>())
+            .Returns(callInfo => new Uri($"http://{callInfo.Arg<string>()}"));
+
+        User currentUser = await CreateExistingCurrentUser();
+        string testEmail = "testupdateuserdetails@email.com";
+        var result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = testEmail },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeSuccess();
+        var email = _harness
+            .Emails.Sent.OfType<EmailChangeVerificationRequestEmail>()
+            .ShouldHaveSingleItem();
+
+        var user = await _harness
+            .GetClearedContext()
+            .Users.FindAsync([currentUser.Id], TestContext.Current.CancellationToken);
+
+        var verificationResult = user.ShouldNotBeNull()
+            .TryMarkPendingEmailAsVerified(
+                email.EmailVerificationLink.Host,
+                _currentDateTime.Add(TimeSpan.FromMinutes(5)),
+                _pendingEmailTimeout
+            );
+        verificationResult.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_WhenValidRequest_ShouldSendVerificationEmailWithConfiguredExpiry()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = "testupdateuserdetails@email.com" },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        var email = _harness
+            .Emails.Sent.OfType<EmailChangeVerificationRequestEmail>()
+            .ShouldHaveSingleItem();
+        email.ExpiryTimespan.ShouldBe(_pendingEmailTimeout);
+    }
+
+    [Fact]
+    public async Task UpdateUserEmail_ShouldNotUpdateEmailAttributeInCognito()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        string testEmail = "testupdateuserdetails@email.com";
+        _ = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand() { Value = testEmail },
+            TestContext.Current.CancellationToken
+        );
+        MockUser? user = _harness.Cognito.GetUserByEmail(testEmail);
+        user.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenThereIsAPendingEmail_ShouldResendVerificationEmail()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        _harness.Emails.Clear();
+
+        var result = await Service.ResendVerificationEmail(currentUser.Id, Ct);
+
+        result.ShouldBeSuccess();
+        var email = _harness
+            .Emails.Sent.ShouldHaveSingleItem()
+            .ShouldBeOfType<EmailChangeVerificationRequestEmail>();
+
+        email.EmailVerificationLink.AbsoluteUri.ShouldNotContain(token);
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenThereIsNoPendingEmail_ShouldNotResendVerificationEmailAndReturnANoPendingVerificationError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+
+        _harness.Emails.Clear();
+
+        var result = await Service.ResendVerificationEmail(currentUser.Id, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResendVerificationEmailError.NoPendingVerification>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenTargetUserDoesNotExist_ShouldResendVerificationEmailAndReturnANotFoundError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+        _harness.Emails.Clear();
+
+        var result = await Service.ResendVerificationEmail(999, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResendVerificationEmailError.NotFound>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenCurrentUserIsNotTheSameAsTargetUser_ShouldResendVerificationEmailAndReturnAForbiddenError()
+    {
+        User firstUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(firstUser);
+
+        _ = await CreateExistingCurrentUser(); // Sets a new current user.
+        _harness.Emails.Clear();
+
+        var result = await Service.ResendVerificationEmail(firstUser.Id, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResendVerificationEmailError.Forbidden>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenTheEmailHasAlreadyBeenVerified_ShouldReturnAlreadyVerifiedError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        _harness.Emails.Clear();
+
+        var result = await Service.ResendVerificationEmail(currentUser.Id, Ct);
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<ResendVerificationEmailError.PendingEmailAlreadyVerified>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenPendingEmailHasTimedOut_ShouldNotResendVerificationEmailAndReturnANoPendingVerificationError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+        _harness.Emails.Clear();
+        AdvanceTimeToPendingEmailTimeout();
+
+        var result = await Service.ResendVerificationEmail(currentUser.Id, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResendVerificationEmailError.NoPendingVerification>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendVerificationEmail_WhenPendingEmailIsCloseToTimingOut_ShouldExtendThePendingEmailLifetime()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+        _harness.Emails.Clear();
+
+        // Resend just before the original request would time out.
+        var resentAt = _currentDateTime + _pendingEmailTimeout - TimeSpan.FromMinutes(1);
+        _harness.UpdateCurrentTime(resentAt);
+        var resendResult = await Service.ResendVerificationEmail(currentUser.Id, Ct);
+        resendResult.ShouldBeSuccess();
+        var newToken = _harness
+            .Emails.Sent.OfType<EmailChangeVerificationRequestEmail>()
+            .ShouldHaveSingleItem()
+            .EmailVerificationLink.Host;
+
+        // Past the original deadline, but well within the timeout measured from the resend.
+        _harness.UpdateCurrentTime(
+            _currentDateTime + _pendingEmailTimeout + TimeSpan.FromMinutes(1)
+        );
+        var verifyResult = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = newToken },
+            Ct
+        );
+
+        verifyResult.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_ShouldMarkPendingEmailAsVerified()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        var updatedUser = await _harness
+            .GetClearedContext()
+            .Users.FindAsync([currentUser.Id], TestContext.Current.CancellationToken);
+
+        updatedUser
+            .ShouldNotBeNull()
+            .PendingEmail.TryGetData(_currentDateTime, _pendingEmailTimeout)
+            .TryGetSuccessValue(out var pendingEmail)
+            .ShouldBeTrue();
+        pendingEmail.Verified.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_ShouldShowUserAsVerifiedInTheReturnedDto()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        var userInformation = await Service.GetCurrentUser(TestContext.Current.CancellationToken);
+        userInformation.PendingWorkEmail.ShouldNotBeNull().VerifiedByEmail.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenUserDoesNotExist_ShouldReturnNotFoundError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        var result = await Service.VerifyPendingEmailAddress(
+            999,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<VerifyPendingEmailAddressError.UserNotFound>();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenUserIsNotModifyingTheirOwnDetails_ShouldReturnUnauthorisedError()
+    {
+        User firstUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(firstUser);
+
+        _ = await CreateExistingCurrentUser(); // Sets a different user as current
+        var result = await Service.VerifyPendingEmailAddress(
+            firstUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<VerifyPendingEmailAddressError.Unauthorised>();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenNoEmailChangeIsPending_ShouldReturnNoPendingEmailToVerifyError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = "token" },
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<VerifyPendingEmailAddressError.NoPendingEmailToVerify>();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenEmailIsAlreadyVerified_ShouldReturnEmailAlreadyVerifiedError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+        result.ShouldBeSuccess();
+
+        var result2 = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+        result2
+            .ShouldBeError()
+            .ShouldBeOfType<VerifyPendingEmailAddressError.EmailAlreadyVerified>();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenProvidedTokenIsInvalid_ShouldReturnInvalidTokenProvidedError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = "invalid-token" },
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<VerifyPendingEmailAddressError.InvalidTokenProvided>();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenJustBeforePendingEmailTimeout_ShouldMarkPendingEmailAsVerified()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        _harness.UpdateCurrentTime(
+            _currentDateTime + _pendingEmailTimeout - TimeSpan.FromSeconds(1)
+        );
+
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenPendingEmailHasTimedOut_ShouldReturnPendingEmailExpiredError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        var token = await RequestEmailUpdate(currentUser);
+        AdvanceTimeToPendingEmailTimeout();
+
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<VerifyPendingEmailAddressError.PendingEmailExpired>();
+    }
+
+    [Fact]
+    public async Task CancelPendingEmailChange_WhenUnverifiedPendingExists_ShouldClearPendingEmail()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+
+        var result = await Service.CancelPendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        var userInformation = await Service.GetCurrentUser(TestContext.Current.CancellationToken);
+        userInformation.WorkEmail.ShouldBe(currentUser.WorkEmail);
+        userInformation.PendingWorkEmail.ShouldBeNull();
+
+        User? databaseUser = await _harness
+            .GetClearedContext()
+            .Users.FindAsync([currentUser.Id], TestContext.Current.CancellationToken);
+        databaseUser.ShouldNotBeNull();
+        databaseUser
+            .PendingEmail.TryGetData(_currentDateTime, _pendingEmailTimeout)
+            .IsErr.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task CancelPendingEmailChange_WhenUserDoesNotExist_ShouldReturnUserDoesNotExistError()
+    {
+        _ = await CreateExistingCurrentUser();
+
+        var result = await Service.CancelPendingEmailChange(
+            999,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<CancelPendingEmailChangeError.UserDoesNotExist>();
+    }
+
+    [Fact]
+    public async Task CancelPendingEmailChange_WhenNotCurrentUser_ShouldReturnUnauthorisedError()
+    {
+        User firstUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(firstUser);
+        _ = await CreateExistingCurrentUser();
+
+        var result = await Service.CancelPendingEmailChange(
+            firstUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<CancelPendingEmailChangeError.Unauthorised>();
+    }
+
+    [Fact]
+    public async Task CancelPendingEmailChange_WhenNoPendingEmailChange_ShouldReturnNoPendingEmailToCancelError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+
+        var result = await Service.CancelPendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<CancelPendingEmailChangeError.NoPendingEmailToCancel>();
+    }
+
+    [Fact]
+    public async Task CancelPendingEmailChange_WhenPendingEmailHasTimedOut_ShouldReturnNoPendingEmailToCancelError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+        AdvanceTimeToPendingEmailTimeout();
+
+        var result = await Service.CancelPendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<CancelPendingEmailChangeError.NoPendingEmailToCancel>();
+    }
+
+    [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_ShouldUpdateUserToHaveNewEmailAndClearPending()
+    {
+        const string updateEmail = "testupdate@email.com";
+        User currentUser = await CreateExistingCurrentUser();
+        await RequestAndVerifyEmailUpdate(currentUser, updateEmail);
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        var updatedUser = await _harness
+            .GetClearedContext()
+            .Users.GetByEmailOrDefault(updateEmail, TestContext.Current.CancellationToken);
+
+        updatedUser.ShouldNotBeNull();
+        updatedUser.WorkEmail.ShouldBe(updateEmail);
+        updatedUser
+            .PendingEmail.TryGetData(_currentDateTime, _pendingEmailTimeout)
+            .IsErr.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_ShouldCallCognitoToUpdateEmail()
+    {
+        const string updateEmail = "testupdate@email.com";
+        User currentUser = await CreateExistingCurrentUser();
+        await RequestAndVerifyEmailUpdate(currentUser, updateEmail);
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        MockUser? user = _harness.Cognito.GetUserByEmail(updateEmail);
+        user.ShouldNotBeNull().EmailVerified.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_ShouldNotifyOldEmailAddress()
+    {
+        const string updateEmail = "testupdate@email.com";
+        User currentUser = await CreateExistingCurrentUser();
+        await RequestAndVerifyEmailUpdate(currentUser, updateEmail);
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        var emailCommand = _harness
+            .Emails.SentCommands.Where(x => x.Email is SecurityNotificationEmail)
+            .ShouldHaveSingleItem();
+
+        emailCommand.RecipientAddress.ShouldBe(currentUser.WorkEmail);
+        (emailCommand.Email as SecurityNotificationEmail)!.ChangedValue.ShouldBe(
+            ChangedUserData.Email
+        );
+
+        MockUser? user = _harness.Cognito.GetUserByEmail(updateEmail);
+        user.ShouldNotBeNull().EmailVerified.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_WhenPendingChangeIsNotVerified_ShouldReturnNotVerifiedError()
+    {
+        User currentUser = await CreateExistingCurrentUser();
+        _ = await RequestEmailUpdate(currentUser);
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UpdateEmailToCompletePendingEmailError.NotVerified>();
+    }
+
+    [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_WhenUserDoesNotExist_ShouldReturnNotVerifiedError()
+    {
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(
+            999,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UpdateEmailToCompletePendingEmailError.NotFound>();
+    }
+
+    [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_WhenVerifiedPendingEmailHasTimedOut_ShouldReturnPendingEmailExpiredErrorAndKeepExistingEmail()
+    {
+        const string updateEmail = "testupdate@email.com";
+        User currentUser = await CreateExistingCurrentUser();
+        await RequestAndVerifyEmailUpdate(currentUser, updateEmail);
+        AdvanceTimeToPendingEmailTimeout();
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(
+            currentUser.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<UpdateEmailToCompletePendingEmailError.PendingEmailExpired>();
+        var userInformation = await Service.GetCurrentUser(TestContext.Current.CancellationToken);
+        userInformation.WorkEmail.ShouldBe(currentUser.WorkEmail);
+        _harness.Cognito.GetUserByEmail(updateEmail).ShouldBeNull();
+    }
+
+    private void AdvanceTimeToPendingEmailTimeout()
+    {
+        _harness.UpdateCurrentTime(_currentDateTime + _pendingEmailTimeout);
+    }
+
+    private async Task RequestAndVerifyEmailUpdate(User currentUser, string? updateEmail = null)
+    {
+        var token = await RequestEmailUpdate(currentUser, updateEmail);
+        var result = await Service.VerifyPendingEmailAddress(
+            currentUser.Id,
+            new VerifyPendingEmailAddressCommand() { VerificationToken = token },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    private async Task<string> RequestEmailUpdate(User currentUser, string? updateEmail = null)
+    {
+        const string TestEmail = "testupdateuserdetails@email.com";
+        _mockEmailVerificationLinkCreator
+            .GetVerificationLink(Arg.Any<string>())
+            .Returns(callInfo => new Uri($"http://{callInfo.Arg<string>()}"));
+
+        var result = await Service.UpdateUserEmail(
+            currentUser.Id,
+            new UpdateUserEmailCommand { Value = updateEmail ?? TestEmail },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+
+        var email = _harness
+            .Emails.Sent.OfType<EmailChangeVerificationRequestEmail>()
+            .ShouldHaveSingleItem();
+
+        return email.EmailVerificationLink.Host;
     }
 
     private IEnumerable<int> GetOrganisationIdsFromUserEmails(string emailAddress)
@@ -1283,7 +2029,7 @@ public class UserServiceTests : DatabaseTestBase
                 var user =
                     Context.Users.Find(x)
                     ?? throw new InvalidOperationException("Could not find created user.");
-                _harness = _harness.UpdateCurrentUser(x => x with { Email = user.WorkEmail });
+                _harness = _harness.UpdateCurrentUser(user);
 
                 return user;
             },
@@ -1324,6 +2070,7 @@ public class UserServiceTests : DatabaseTestBase
                 OrganisationName = membership.Organisation!.OrganisationName,
                 UserRole = membership.UserRole,
                 Status = (UserOrgStatus)membership.Status,
+                AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
             }
         );
     }

@@ -42,7 +42,14 @@ public class RecordCreationServiceTests : DatabaseTestBase
         _currentUser = new UserFaker().Generate();
         _currentDateTime = new DateTime(2022, 11, 01, 12, 56, 03, DateTimeKind.Utc);
         _harness
-            .UpdateCurrentUser(x => x with { CognitoUsername = _currentUser.CognitoUsername })
+            .UpdateCurrentUser(x =>
+                x with
+                {
+                    CognitoUsername = _currentUser.CognitoUsername,
+                    // The harness default is a Super user, who cannot create records.
+                    UserRole = UserRole.Champion,
+                }
+            )
             .UpdateCurrentTime(_currentDateTime);
     }
 
@@ -193,10 +200,11 @@ public class RecordCreationServiceTests : DatabaseTestBase
                     ("record_product_detail.branded_name", null, "Harvoni"),
                     ("record_product_detail.record_title", null, "Chronic hepatitis C in adults"),
                     (
-                        "record_product_detail.names_and_identifiers",
+                        "record_product_detail.generic_names",
                         null,
-                        """{"GenericName":["sofosbuvir","ledipasvir"],"OtherIdentifier":["PF-04965842"]}"""
+                        """["sofosbuvir","ledipasvir"]"""
                     ),
+                    ("record_product_detail.other_identifiers", null, """["PF-04965842"]"""),
                 ],
                 ignoreOrder: true
             );
@@ -208,7 +216,7 @@ public class RecordCreationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task CreateRecord_WithoutBrandedNameOrOtherIdentifiers_ShouldSkipBrandedNameAndAuditEmptyOtherIdentifiers()
+    public async Task CreateRecord_WithoutBrandedNameOrOtherIdentifiers_ShouldSkipThem()
     {
         CreateRecordCommand command = _validCommand with
         {
@@ -226,8 +234,8 @@ public class RecordCreationServiceTests : DatabaseTestBase
             .ToDictionaryAsync(static x => x.FieldPath, static x => x.NewValue, Ct);
 
         audits.Keys.ShouldNotContain("record_product_detail.branded_name");
-        audits["record_product_detail.names_and_identifiers"]
-            .ShouldBe("""{"GenericName":["sofosbuvir"],"OtherIdentifier":[]}""");
+        audits.Keys.ShouldNotContain("record_product_detail.other_identifiers");
+        audits["record_product_detail.generic_names"].ShouldBe("""["sofosbuvir"]""");
     }
 
     [Fact]
@@ -247,15 +255,49 @@ public class RecordCreationServiceTests : DatabaseTestBase
             .RecordFieldAudits.Where(x => x.RecordId == recordId)
             .ToDictionaryAsync(static x => x.FieldPath, static x => x.NewValue, Ct);
 
-        audits["record_product_detail.names_and_identifiers"]
-            .ShouldBe(
-                """{"GenericName":["Mölnlycke","A+B's <C>"],"OtherIdentifier":["Ödem & Co"]}"""
-            );
+        audits["record_product_detail.generic_names"].ShouldBe("""["Mölnlycke","A+B's <C>"]""");
+        audits["record_product_detail.other_identifiers"].ShouldBe("""["Ödem & Co"]""");
+    }
+
+    [Fact]
+    public async Task CreateRecord_WithPaddedAnswers_ShouldStoreAndAuditThemTrimmed()
+    {
+        CreateRecordCommand command = _validCommand with
+        {
+            CompanyCode = "  ABC-123 ",
+            BrandedName = " Humira ",
+            GenericNames = [" adalimumab  "],
+            OtherIdentifiers = ["\tD2E7 "],
+            RecordTitle = " Rheumatoid arthritis ",
+        };
+        int recordId = (await _harness.Service.CreateRecord(command, Ct))
+            .ShouldBeSuccess()
+            .RecordId;
+
+        var context = _harness.GetClearedContext();
+        var productDetail = await context
+            .RecordProductDetails.Include(x => x.NamesAndIdentifiers)
+            .SingleAsync(x => x.Revision!.RecordId == recordId, Ct);
+        var audits = await context
+            .RecordFieldAudits.Where(x => x.RecordId == recordId)
+            .ToDictionaryAsync(static x => x.FieldPath, static x => x.NewValue, Ct);
+
+        productDetail.CompanyCode.ShouldBe("ABC-123");
+        productDetail.BrandedName.ShouldBe("Humira");
+        productDetail.RecordTitle.ShouldBe("Rheumatoid arthritis");
+        productDetail.GenericNames.ShouldBe(["adalimumab"]);
+        productDetail.OtherIdentifiers.ShouldBe(["D2E7"]);
+        audits["record_product_detail.company_code"].ShouldBe("ABC-123");
+        audits["record_product_detail.branded_name"].ShouldBe("Humira");
+        audits["record_product_detail.record_title"].ShouldBe("Rheumatoid arthritis");
+        audits["record_product_detail.generic_names"].ShouldBe("""["adalimumab"]""");
+        audits["record_product_detail.other_identifiers"].ShouldBe("""["D2E7"]""");
     }
 
     [Fact]
     public async Task CreateRecord_WhenSpecifiedOrganisationDoesNotExist_ShouldReturnInvalidOrganisationError()
     {
+        _harness.UpdateCurrentUser(x => x with { OrganisationId = 999 });
         var nonExistentOrganisationCommand = _validCommand with { OrganisationId = 999 };
         CreateRecordResult result = await _harness.Service.CreateRecord(
             nonExistentOrganisationCommand,
@@ -277,13 +319,9 @@ public class RecordCreationServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData(UserRole.Standard, true)]
-    [InlineData(UserRole.Champion, true)]
-    [InlineData(UserRole.Super, false)]
-    public async Task CreateRecord_CanEditContent_IsOnlyTrueForUsersWhoCanEditContent(
-        UserRole userRole,
-        bool expected
-    )
+    [InlineData(UserRole.Standard)]
+    [InlineData(UserRole.Champion)]
+    public async Task CreateRecord_WhenTheUserCanCreate_CanEditContentIsTrue(UserRole userRole)
     {
         _harness.UpdateCurrentUser(x =>
             x with
@@ -293,7 +331,7 @@ public class RecordCreationServiceTests : DatabaseTestBase
             }
         );
         CreateRecordResult result = await _harness.Service.CreateRecord(_validCommand, Ct);
-        result.ShouldBeSuccess().CanEditContent.ShouldBe(expected);
+        result.ShouldBeSuccess().CanEditContent.ShouldBeTrue();
     }
 
     [Theory]
@@ -306,5 +344,24 @@ public class RecordCreationServiceTests : DatabaseTestBase
         _harness.UpdateCurrentUser(x => x with { UserRole = userRole, OrganisationId = 999 });
         CreateRecordResult result = await _harness.Service.CreateRecord(_validCommand, Ct);
         result.ShouldBeError().ShouldBeOfType<CreateRecordError.NotAuthorised>();
+    }
+
+    [Fact]
+    public async Task CreateRecord_SuperUser_IsNotAuthorisedAndWritesNothing()
+    {
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                UserRole = UserRole.Super,
+                OrganisationId = _organisation.Id,
+            }
+        );
+        int recordsBefore = await _harness.GetClearedContext().Records.CountAsync(Ct);
+
+        CreateRecordResult result = await _harness.Service.CreateRecord(_validCommand, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<CreateRecordError.NotAuthorised>();
+        int recordsAfter = await _harness.GetClearedContext().Records.CountAsync(Ct);
+        recordsAfter.ShouldBe(recordsBefore);
     }
 }

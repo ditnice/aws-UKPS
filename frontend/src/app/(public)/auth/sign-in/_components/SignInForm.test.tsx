@@ -3,37 +3,63 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 
-import { postAuthLogin } from '@/client/generated'
+import { login } from '@/client/generated'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
+
+import { PasswordProvider, usePassword } from '../../_lib/PasswordContext'
+import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
 
 import { SignInForm } from './SignInForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/client/generated', () => ({
-  postAuthLogin: vi.fn(),
+  login: vi.fn(),
+}))
+
+vi.mock('../mfa/_components/setSignInMfaChallengeAction', () => ({
+  setSignInMfaChallengeAction: vi.fn(),
+}))
+
+vi.mock('../../EmailVerificationRequiredAlert', () => ({
+  default: () => <div data-testid="email-verification-required-alert" />,
+}))
+
+vi.mock('../../PendingEmailExpiredAlert', () => ({
+  default: () => <div data-testid="pending-email-expired-alert" />,
 }))
 
 let user: ReturnType<typeof userEvent.setup>
 
+const replace = vi.fn()
+
 beforeEach(() => {
-  vi.mocked(postAuthLogin).mockResolvedValue({ error: undefined, data: undefined })
+  vi.stubGlobal('location', { ...globalThis.location, replace })
+  vi.mocked(login).mockResolvedValue({ error: undefined, data: undefined })
   user = userEvent.setup()
 })
 
 describe('SignInForm', () => {
   it('renders the sign-in controls', () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     expect(screen.getByLabelText('Email address')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByText('Forgotten your password?')).toBeInTheDocument()
+    expect(screen.getByText('I cannot access my account')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'reset your password' })).toHaveAttribute(
+      'href',
+      '/auth/reset-password',
+    )
+    expect(
+      screen.getByRole('link', { name: 'account recovery (opens in a new tab)' }),
+    ).toHaveAttribute('href', '/auth/account-recovery')
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
   })
 
   it('shows required validation errors when submitted empty', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -42,7 +68,7 @@ describe('SignInForm', () => {
   })
 
   it('shows an email format validation error', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'not-an-email-address')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -56,7 +82,7 @@ describe('SignInForm', () => {
   })
 
   it('does not show validation errors for valid values', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -72,7 +98,7 @@ describe('SignInForm', () => {
   })
 
   it('revalidates fields on blur after a failed submit', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -92,7 +118,7 @@ describe('SignInForm', () => {
   })
 
   it('submits valid credentials and redirects to the portal', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -100,7 +126,7 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
-      expect(postAuthLogin).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         body: {
           username: 'name@example.com',
           password: 'secure-password',
@@ -108,12 +134,14 @@ describe('SignInForm', () => {
         credentials: 'include',
       })
 
-      expect(router.push).toHaveBeenCalledWith('/portal/organisations/select')
+      expect(replace).toHaveBeenCalledWith('/portal/organisations/select')
     })
   })
 
   it('redirects to the organisation selection page with the returnTo path after successful authentication', async () => {
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />)
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -121,14 +149,14 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
-      expect(router.push).toHaveBeenCalledWith(
+      expect(replace).toHaveBeenCalledWith(
         '/portal/organisations/select?returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
       )
     })
   })
 
   it('submits values that were autofilled without firing an input event', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     const emailInput = screen.getByLabelText('Email address')
     const passwordInput = screen.getByLabelText('Password')
@@ -147,7 +175,7 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
-      expect(postAuthLogin).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         body: {
           username: 'autofilled@example.com',
           password: 'autofilled-password',
@@ -161,7 +189,7 @@ describe('SignInForm', () => {
   })
 
   it('sets and shows an error message if the response is a 401', async () => {
-    vi.mocked(postAuthLogin).mockResolvedValue({
+    vi.mocked(login).mockResolvedValue({
       error: {
         status: 401,
         challengeType: undefined,
@@ -169,7 +197,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'incorrect-password')
@@ -182,7 +210,7 @@ describe('SignInForm', () => {
 
     expect(errors).toHaveLength(2)
 
-    expect(postAuthLogin).toHaveBeenCalledWith({
+    expect(login).toHaveBeenCalledWith({
       body: {
         username: 'name@example.com',
         password: 'incorrect-password',
@@ -191,10 +219,11 @@ describe('SignInForm', () => {
     })
 
     expect(router.push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
   })
 
   it('redirects to the MFA page if there is an MFA challenge', async () => {
-    vi.mocked(postAuthLogin).mockResolvedValue({
+    vi.mocked(login).mockResolvedValue({
       error: {
         challengeType: 'MultiFactorAuthenticationRequired',
         authenticationSession: 'test-authentication-session',
@@ -202,7 +231,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -210,7 +239,7 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
-      expect(postAuthLogin).toHaveBeenCalledWith({
+      expect(login).toHaveBeenCalledWith({
         body: {
           username: 'name@example.com',
           password: 'secure-password',
@@ -218,14 +247,74 @@ describe('SignInForm', () => {
         credentials: 'include',
       })
 
-      expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa?username=name%40example.com&session=test-authentication-session',
-      )
+      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
+        username: 'name@example.com',
+        session: 'test-authentication-session',
+      })
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa')
     })
   })
 
+  it('redirects to the check your phone page if there is an SMS MFA challenge', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'SmsMultiFactorAuthenticationRequired',
+        authenticationSession: 'test-authentication-session',
+      },
+      data: undefined,
+    })
+
+    render(<SignInForm />, { wrapper: PasswordProvider })
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() => {
+      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
+        username: 'name@example.com',
+        session: 'test-authentication-session',
+      })
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/sms')
+    })
+  })
+
+  it('keeps the password in memory if there is an MFA challenge', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'SmsMultiFactorAuthenticationRequired',
+        authenticationSession: 'test-authentication-session',
+      },
+      data: undefined,
+    })
+
+    function StoredPassword() {
+      const { password } = usePassword()
+      return <div data-testid="stored-password">{password ?? 'none'}</div>
+    }
+
+    render(
+      <>
+        <SignInForm />
+        <StoredPassword />
+      </>,
+      { wrapper: PasswordProvider },
+    )
+
+    expect(screen.getByTestId('stored-password')).toHaveTextContent('none')
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('stored-password')).toHaveTextContent('secure-password'),
+    )
+  })
+
   it('passes returnTo to the MFA page if there is an MFA challenge', async () => {
-    vi.mocked(postAuthLogin).mockResolvedValue({
+    vi.mocked(login).mockResolvedValue({
       error: {
         challengeType: 'MultiFactorAuthenticationRequired',
         authenticationSession: 'test-authentication-session',
@@ -233,7 +322,9 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />)
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -242,8 +333,59 @@ describe('SignInForm', () => {
 
     await waitFor(() => {
       expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa?username=name%40example.com&session=test-authentication-session&returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
+        '/auth/sign-in/mfa?returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
       )
     })
+  })
+
+  it('shows the email verification required alert if the email is pending verification', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        code: 'PendingEmailRequiredVerification',
+      },
+      data: undefined,
+    })
+
+    render(<SignInForm />, { wrapper: PasswordProvider })
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledWith({
+        body: {
+          username: 'name@example.com',
+          password: 'secure-password',
+        },
+        credentials: 'include',
+      })
+    })
+
+    expect(await screen.findByTestId('email-verification-required-alert')).toBeInTheDocument()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('shows the pending email expired alert if the pending email has expired', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        code: 'PendingEmailExpired',
+      },
+      data: undefined,
+    })
+
+    render(<SignInForm />, { wrapper: PasswordProvider })
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByTestId('pending-email-expired-alert')).toBeInTheDocument()
+    expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()
+    expect(screen.queryByText('PendingEmailExpired')).toBeNull()
+    expect(router.push).not.toHaveBeenCalled()
   })
 })

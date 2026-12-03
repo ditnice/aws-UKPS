@@ -1,11 +1,15 @@
 using System.Diagnostics;
 using System.Linq.Expressions;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
-using Npgsql;
+using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
@@ -39,42 +43,27 @@ using UpdateUserDetailsResult = UKPS.Api.Application.Common.Result<
 
 namespace UKPS.Api.Application.Users;
 
-internal partial class UserService : IUserService
+internal partial class UserService(
+    AppDbContext dbContext,
+    IOrganisationAuthoriser organisationAuthoriser,
+    IDateTimeProvider timeProvider,
+    IIdentityService identityService,
+    CurrentDbUserEntityService currentDbUserEntityService,
+    ICurrentUserInfoService currentUserInfoService,
+    IEmailService emailService,
+    IEmailVerificationLinkCreator emailVerificationLinkCreator,
+    IOptions<AccountRecoveryOptions> accountRecoveryOptions,
+    IOptions<SecurityOptions> securityOptions,
+    ILogger<UserService> logger
+) : IUserService
 {
-    private readonly AppDbContext _dbContext;
-    private readonly IOrganisationAuthoriser _organisationAuthoriser;
-    private readonly IDateTimeProvider _timeProvider;
-    private readonly IIdentityService _identityService;
-    private readonly CurrentDbUserEntityService _currentDbUserEntityService;
-    private readonly ICurrentUserInfoService _currentUserInfoService;
-    private readonly ILogger<UserService> _logger;
-    private readonly SecurityOptions _securityOptions;
+    private TimeSpan PendingEmailChangeTimeout =>
+        accountRecoveryOptions.Value.PendingEmailChangeTimeout;
 
-    public UserService(
-        AppDbContext dbContext,
-        IOrganisationAuthoriser organisationAuthoriser,
-        IDateTimeProvider timeProvider,
-        IIdentityService identityService,
-        CurrentDbUserEntityService currentDbUserEntityService,
-        ICurrentUserInfoService currentUserInfoService,
-        IOptions<SecurityOptions> securityOptions,
-        ILogger<UserService> logger
-    )
+    public async Task<CurrentUserInformationDto> GetCurrentUser(CancellationToken cancellationToken)
     {
-        _dbContext = dbContext;
-        _organisationAuthoriser = organisationAuthoriser;
-        _timeProvider = timeProvider;
-        _identityService = identityService;
-        _currentDbUserEntityService = currentDbUserEntityService;
-        _currentUserInfoService = currentUserInfoService;
-        _securityOptions = securityOptions.Value;
-        _logger = logger;
-    }
-
-    public async Task<UserInformationDto> GetCurrentUser(CancellationToken cancellationToken)
-    {
-        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        User user = await _currentDbUserEntityService.GetCurrentUser(
+        CurrentUser currentUser = currentUserInfoService.GetCurrentUserInfo();
+        User user = await currentDbUserEntityService.GetCurrentUser(
             x => x.Include(x => x.UserOrgMemberships)!.ThenInclude(x => x.Organisation),
             cancellationToken
         );
@@ -86,27 +75,65 @@ internal partial class UserService : IUserService
                 "Current user did not have the membership as expected."
             );
 
-        return new UserInformationDto
+        var mfaInformation = await GetUserMfaInformation(user.CognitoUsername, cancellationToken);
+
+        // The current user's email and role come from the session token claims,
+        // as those are what the backend authorises against.
+        var userInformationDto = MapUserToUserInformationDto(
+            membership,
+            timeProvider.GetUtcNow(),
+            PendingEmailChangeTimeout
+        ) with
         {
-            UserId = user.Id,
-            FullName = user.FullName,
-            WorkTelephone = user.WorkTelephone ?? string.Empty,
             WorkEmail = currentUser.Email,
-            OrganisationMembershipId = membership.Id,
-            OrganisationId = membership.Organisation!.Id,
-            OrganisationName = membership.Organisation.OrganisationName,
             UserRole = currentUser.UserRole,
-            Status = membership.Status.ConvertToUserOrgStatus(),
-            HasMultipleOrganisations = user.HasMultipleSelectableOrganisations(),
         };
+        return new CurrentUserInformationDto(
+            mfaInformation.MfaMethod,
+            mfaInformation.MfaPhoneNumber,
+            user.HasMultipleSelectableOrganisations(),
+            userInformationDto
+        );
     }
+
+    private async Task<MfaInformation> GetUserMfaInformation(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        string mfaMethod = "Unknown";
+        string mfaPhoneNumber = string.Empty;
+        try
+        {
+            UserMfaDetails? mfaDetails = await identityService.GetUserMfaDetails(
+                cognitoUsername,
+                cancellationToken
+            );
+            if (mfaDetails is not null)
+            {
+                mfaMethod = mfaDetails.MfaMethod;
+                mfaPhoneNumber = mfaDetails.MfaPhoneNumber;
+            }
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogGettingUserMfaDetailsCognitoServiceFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogGettingUserMfaDetailsAwsClientFailed(ex);
+        }
+        return new(mfaMethod, mfaPhoneNumber);
+    }
+
+    private record MfaInformation(string MfaMethod, string MfaPhoneNumber);
 
     public async Task<UpdateCurrentOrganisationResult> UpdateCurrentOrganisation(
         UpdateCurrentOrganisationCommand command,
         CancellationToken cancellationToken
     )
     {
-        User user = await _currentDbUserEntityService.GetCurrentUser(
+        User user = await currentDbUserEntityService.GetCurrentUser(
             q => q.Include(x => x.UserOrgMemberships)!.ThenInclude(x => x.Organisation),
             cancellationToken
         );
@@ -119,14 +146,14 @@ internal partial class UserService : IUserService
         }
 
         // Disposing the transaction without committing rolls back any changes.
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
             cancellationToken
         );
 
         // Needs to be done in two separate operations so that the unique index on the
         // selected organisation is not violated while the selection is changed.
         user.ResetCurrentOrganisation();
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         if (!user.TryUpdateCurrentOrganisation(command.OrganisationId))
         {
@@ -134,7 +161,7 @@ internal partial class UserService : IUserService
                 "The organisation was validated as selectable but could not be selected."
             );
         }
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return UpdateCurrentOrganisationResult.Ok();
@@ -144,7 +171,7 @@ internal partial class UserService : IUserService
         CancellationToken cancellationToken
     )
     {
-        User user = await _currentDbUserEntityService.GetCurrentUser(
+        User user = await currentDbUserEntityService.GetCurrentUser(
             q => q.Include(x => x.UserOrgMemberships)!.ThenInclude(x => x.Organisation),
             cancellationToken
         );
@@ -164,7 +191,7 @@ internal partial class UserService : IUserService
         CancellationToken cancellationToken
     )
     {
-        User user = await _currentDbUserEntityService.GetCurrentUser(
+        User user = await currentDbUserEntityService.GetCurrentUser(
             q => q.Include(x => x.UserOrgMemberships),
             cancellationToken
         );
@@ -195,7 +222,7 @@ internal partial class UserService : IUserService
             );
         }
 
-        List<string> championEmails = await _dbContext
+        List<string> championEmails = await dbContext
             .UserOrgMemberships.EnabledChampions(organisationId.Value)
             .Select(x => x.User!.WorkEmail)
             .Distinct()
@@ -220,7 +247,7 @@ internal partial class UserService : IUserService
             return GetUsersResult.Err(organisationError);
         }
 
-        var permittedOrganisationIds = _organisationAuthoriser.GetAuthorisedOrganisations(
+        var permittedOrganisationIds = organisationAuthoriser.GetAuthorisedOrganisations(
             Operation.ElevatedRead
         );
         IQueryable<UserInformationTrackingProjection> unionQuery = GetProjectedUserInformation();
@@ -283,31 +310,60 @@ internal partial class UserService : IUserService
             return GetUserInformationResult.Err(organisationError);
         }
 
-        UserInformationDto? user = await _dbContext
-            .UserOrgMemberships.AsNoTracking()
+        var membership = await dbContext
+            .UserOrgMemberships.AsNoTrackingWithIdentityResolution()
+            .Include(x => x.Organisation)
+            .Include(x => x.User!)
+                .ThenInclude(x => x.UserOrgMemberships!)
+                    .ThenInclude(x => x.Organisation)
             .Where(m => m.UserId == userId && m.OrganisationId == organisationId)
-            .Select(m => new UserInformationDto
-            {
-                UserId = m.User!.Id,
-                FullName = m.User.FullName,
-                WorkTelephone = m.User.WorkTelephone ?? string.Empty,
-                WorkEmail = m.User.WorkEmail,
-                OrganisationMembershipId = m.Id,
-                OrganisationId = m.OrganisationId,
-                OrganisationName = m.Organisation!.OrganisationName,
-                UserRole = m.UserRole,
-                Status = (UserOrgStatus)m.Status,
-            })
             .FirstOrDefaultAsync(cancellationToken);
 
-        return user is null
-            ? GetUserInformationResult.Err(new GetUsersError.UserNotFound(userId, organisationId))
-            : GetUserInformationResult.Ok(user);
+        if (membership is null)
+        {
+            return GetUserInformationResult.Err(
+                new GetUsersError.UserNotFound(userId, organisationId)
+            );
+        }
+        var dto = MapUserToUserInformationDto(
+            membership,
+            timeProvider.GetUtcNow(),
+            PendingEmailChangeTimeout
+        );
+
+        return GetUserInformationResult.Ok(dto);
+    }
+
+    private static UserInformationDto MapUserToUserInformationDto(
+        UserOrgMembership membership,
+        DateTime currentTime,
+        TimeSpan pendingEmailChangeTimeout
+    )
+    {
+        User user = membership.User!;
+        return new UserInformationDto
+        {
+            UserId = user.Id,
+            FullName = user.FullName,
+            WorkTelephone = user.WorkTelephone ?? string.Empty,
+            WorkEmail = user.WorkEmail,
+            OrganisationMembershipId = membership.Id,
+            OrganisationId = membership.Organisation!.Id,
+            OrganisationName = membership.Organisation.OrganisationName,
+            UserRole = membership.UserRole,
+            Status = membership.Status.ConvertToUserOrgStatus(),
+            AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+            PendingWorkEmail = user
+                .PendingEmail.TryGetData(currentTime, pendingEmailChangeTimeout)
+                .TryGetSuccessValue(out var data)
+                ? new() { Value = data.WorkEmail, VerifiedByEmail = data.Verified }
+                : null,
+        };
     }
 
     private IQueryable<UserInformationTrackingProjection> GetProjectedUserInformation()
     {
-        var userOrgMembershipProjection = _dbContext.UserOrgMemberships.Select(x => new
+        var userOrgMembershipProjection = dbContext.UserOrgMemberships.Select(x => new
         {
             UserId = (int?)x.User!.Id,
             RegistrationRequestId = (int?)null,
@@ -339,7 +395,7 @@ internal partial class UserService : IUserService
         return userOrgMembershipProjection
             .Union(userRegistrationRequestsProjections)
             .GroupJoin(
-                _dbContext.Users,
+                dbContext.Users,
                 x => x.UserId,
                 x => x.Id,
                 (x, matches) => new { x, matches }
@@ -365,9 +421,9 @@ internal partial class UserService : IUserService
     private IQueryable<UserRegistrationRequest> GetMostRecentActiveRegistrationRequests()
     {
         IQueryable<UserRegistrationRequest> mostRecentValues =
-            _dbContext.UserRegistrationRequests.Where(x =>
+            dbContext.UserRegistrationRequests.Where(x =>
                 x.CreatedAt
-                == _dbContext
+                == dbContext
                     .UserRegistrationRequests.Where(y =>
                         y.WorkEmail == x.WorkEmail && y.OrganisationId == x.OrganisationId
                     )
@@ -381,7 +437,7 @@ internal partial class UserService : IUserService
 
     private UserMembershipAction[] GetPermittedActions(UserInformationTrackingProjection m)
     {
-        var currentUserInfo = _currentUserInfoService.GetCurrentUserInfo();
+        var currentUserInfo = currentUserInfoService.GetCurrentUserInfo();
 
         if (m.CognitoUsername is not null && currentUserInfo.CognitoUsername == m.CognitoUsername)
         {
@@ -425,8 +481,20 @@ internal partial class UserService : IUserService
             GetUsersQuerySortValue.LastActive => m =>
                 m.LastActive == null ? DateTime.MinValue : m.LastActive.Value,
             GetUsersQuerySortValue.Email => m => m.WorkEmail,
-            GetUsersQuerySortValue.Role => m => m.UserRole,
-            GetUsersQuerySortValue.Status => m => m.Status,
+            // Role and Status are ranked by the alphabetical order of the labels the frontend
+            // shows for them (userLabels.ts), not by their enum values.
+            GetUsersQuerySortValue.Role => m =>
+                m.UserRole == UserRole.Champion ? 0 // Champion user
+                : m.UserRole == UserRole.Standard ? 1 // Standard user
+                : 2, // Super user
+            GetUsersQuerySortValue.Status => m =>
+                m.Status == UserOrgStatus.Active ? 0 // Active
+                : m.Status == UserOrgStatus.Deactivated ? 1 // Deactivated
+                : m.Status == UserOrgStatus.Inactive ? 2 // Inactive
+                : m.Status == UserOrgStatus.AwaitingSetup ? 3 // Pending
+                : m.Status == UserOrgStatus.Rejected ? 4 // Rejected
+                : m.Status == UserOrgStatus.Removed ? 5 // Removed
+                : 6, // Requested
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sortBy),
                 $"Unexpected value: {sortBy}"
@@ -457,14 +525,14 @@ internal partial class UserService : IUserService
         {
             // No specific organisation requested, so the caller must be permitted the
             // operation on at least one organisation.
-            return _organisationAuthoriser.GetAuthorisedOrganisations(operation).IsNone
+            return organisationAuthoriser.GetAuthorisedOrganisations(operation).IsNone
                 ? new GetUsersError.NotAllowed(null)
                 : null;
         }
 
-        _currentUserInfoService.ThrowIfOrganisationNotSelected(organisationId.Value);
+        currentUserInfoService.ThrowIfOrganisationNotSelected(organisationId.Value);
 
-        bool actionPermitted = _organisationAuthoriser.CanPerformOperationOnOrganisation(
+        bool actionPermitted = organisationAuthoriser.CanPerformOperationOnOrganisation(
             operation,
             organisationId.Value
         );
@@ -473,7 +541,7 @@ internal partial class UserService : IUserService
             return new GetUsersError.NotAllowed(organisationId.Value);
         }
 
-        bool organisationExists = await _dbContext.Organisations.AnyAsync(
+        bool organisationExists = await dbContext.Organisations.AnyAsync(
             o => o.Id == organisationId.Value,
             cancellationToken
         );
@@ -552,46 +620,46 @@ internal partial class UserService : IUserService
     )
     {
         await using IDbContextTransaction transaction =
-            await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
-            User? user = await _dbContext.Users.FindAsync([userId], cancellationToken);
+            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
             if (user is null)
             {
                 return UpdateUserDetailsResult.Err(new UpdateUserDetailsError.UserDoesNotExist());
             }
-            UpdateUserDetailsError? error = CheckUserDetailsUpdateIsValid(user, command);
-            if (error is not null)
+
+            bool isTheCurrentUserModifyingTheirOwnDetails = currentUserInfoService.IsCurrentUser(
+                user
+            );
+
+            if (!isTheCurrentUserModifyingTheirOwnDetails)
             {
-                return UpdateUserDetailsResult.Err(error);
+                return UpdateUserDetailsResult.Err(new UpdateUserDetailsError.Unauthorised());
+            }
+
+            var validationError = ValidateUserDetails(command);
+            if (validationError is not null)
+            {
+                return UpdateUserDetailsResult.Err(validationError);
             }
 
             user.UpdateDetails(
-                command.FullName,
-                command.WorkTelephone,
-                command.WorkEmail,
-                _timeProvider.GetUtcNow()
+                command.Property == EditableUserDetail.FullName ? command.Value : user.FullName,
+                command.Property == EditableUserDetail.WorkPhone
+                    ? command.Value
+                    : user.WorkTelephone,
+                timeProvider.GetUtcNow()
             );
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
             await HandleUserEvents(user, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
             UserDetailsDto output = MapToDto(user);
             return UpdateUserDetailsResult.Ok(output);
-        }
-        catch (DbUpdateException updateException)
-            when (updateException.InnerException is PostgresException postgresException
-                && string.Equals(
-                    postgresException.ConstraintName,
-                    ConstraintNames.UserUniqueEmail,
-                    StringComparison.Ordinal
-                )
-            )
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return UpdateUserDetailsResult.Err(new UpdateUserDetailsError.ConflictingEmail());
         }
         catch (Exception ex)
         {
@@ -601,9 +669,322 @@ internal partial class UserService : IUserService
         }
     }
 
+    public async Task<Result<UpdateUserEmailError>> UpdateUserEmail(
+        int userId,
+        UpdateUserEmailCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                cancellationToken
+            );
+
+            try
+            {
+                // Advisory xact lock is released when whichever transaction is in use ends.
+                await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT pg_advisory_xact_lock(hashtextextended(ukps.normalise_email({command.Value}), 0))",
+                    cancellationToken
+                );
+
+                User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+                var error = await ValidateEmailUpdatePermitted(user, command, cancellationToken);
+                if (error is not null)
+                {
+                    return Result<UpdateUserEmailError>.Err(error);
+                }
+
+                user!.UpdateEmail(
+                    command.Value,
+                    VerificationTokenGenerator.Generate(),
+                    timeProvider.GetUtcNow()
+                );
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+                await HandleUserEvents(user, cancellationToken);
+
+                await transaction.CommitAsync(cancellationToken);
+
+                return Result<UpdateUserEmailError>.Ok();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return Result<UpdateUserEmailError>.Err(
+                    new UpdateUserEmailError.ConcurrentChangeDetected()
+                );
+            }
+            catch (Exception ex)
+            {
+                LogUpdatingUserDetailsFailed(ex);
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+        });
+    }
+
+    public async Task<UpdateEmailToCompletePendingEmailChangeResult> UpdateEmailToCompletePendingEmailChange(
+        int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        await using IDbContextTransaction transaction =
+            await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        try
+        {
+            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+            if (user is null)
+            {
+                return UpdateEmailToCompletePendingEmailChangeResult.Err(
+                    new UpdateEmailToCompletePendingEmailError.NotFound()
+                );
+            }
+
+            var result = user.CompletePendingEmail(
+                timeProvider.GetUtcNow(),
+                PendingEmailChangeTimeout
+            );
+
+            return await result.Match(
+                async _ =>
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await HandleUserEvents(user, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return UpdateEmailToCompletePendingEmailChangeResult.Ok();
+                },
+                err =>
+                    Task.FromResult(
+                        UpdateEmailToCompletePendingEmailChangeResult.Err(
+                            MapEmailCompletionError(err)
+                        )
+                    )
+            );
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueEmailException(updateException))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return UpdateEmailToCompletePendingEmailChangeResult.Err(
+                new UpdateEmailToCompletePendingEmailError.ConflictingEmail()
+            );
+        }
+    }
+
+    private static UpdateEmailToCompletePendingEmailError MapEmailCompletionError(
+        PendingEmailChange.CompletionError err
+    )
+    {
+        return err.Match<UpdateEmailToCompletePendingEmailError>(
+            noPendingEmailToComplete: _ => new UpdateEmailToCompletePendingEmailError.NotFound(),
+            notVerified: _ => new UpdateEmailToCompletePendingEmailError.NotVerified(),
+            pendingEmailTimedOut: _ => new UpdateEmailToCompletePendingEmailError.PendingEmailExpired()
+        );
+    }
+
+    public async Task<ResendVerificationEmailResult> ResendVerificationEmail(
+        int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+        if (user is null)
+        {
+            return ResendVerificationEmailResult.Err(new ResendVerificationEmailError.NotFound());
+        }
+
+        if (!currentUserInfoService.IsCurrentUser(user))
+        {
+            return ResendVerificationEmailResult.Err(new ResendVerificationEmailError.Forbidden());
+        }
+
+        var token = VerificationTokenGenerator.Generate();
+        var result = user.TryRefreshVerificationToken(
+            token,
+            timeProvider.GetUtcNow(),
+            PendingEmailChangeTimeout
+        );
+
+        return await result.Match<Task<ResendVerificationEmailResult>>(
+            async (pendingWorkEmail) =>
+            {
+                try
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await SendEmailVerificationEmail(
+                        pendingWorkEmail,
+                        token,
+                        user.CognitoUsername,
+                        cancellationToken
+                    );
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    return ResendVerificationEmailResult.Err(
+                        new ResendVerificationEmailError.ConcurrencyDetected()
+                    );
+                }
+                return ResendVerificationEmailResult.Ok();
+            },
+            err =>
+                Task.FromResult(
+                    ResendVerificationEmailResult.Err(MapRefreshVerificationTokenError(err))
+                )
+        );
+    }
+
+    private static ResendVerificationEmailError MapRefreshVerificationTokenError(
+        PendingEmailChange.RefreshVerificationTokenError err
+    )
+    {
+        return err.Match<ResendVerificationEmailError>(
+            noPendingEmailToRefresh: _ => new ResendVerificationEmailError.NoPendingVerification(),
+            alreadyVerified: _ => new ResendVerificationEmailError.PendingEmailAlreadyVerified(),
+            // An expired change can no longer be verified, so there is nothing to resend.
+            pendingEmailTimedOut: _ => new ResendVerificationEmailError.NoPendingVerification()
+        );
+    }
+
+    public async Task<VerifyPendingEmailAddressResult> VerifyPendingEmailAddress(
+        int userId,
+        VerifyPendingEmailAddressCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+            var error = ValidatePendingEmailVerificationPermitted(user);
+            if (error is not null)
+            {
+                return VerifyPendingEmailAddressResult.Err(error);
+            }
+
+            var result = user!.TryMarkPendingEmailAsVerified(
+                command.VerificationToken,
+                timeProvider.GetUtcNow(),
+                PendingEmailChangeTimeout
+            );
+            return await result.Match<Task<VerifyPendingEmailAddressResult>>(
+                async () =>
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await HandleUserEvents(user, cancellationToken);
+
+                    return VerifyPendingEmailAddressResult.Ok();
+                },
+                err =>
+                    Task.FromResult(
+                        VerifyPendingEmailAddressResult.Err(MapPendingEmailAsVerifiedError(err))
+                    )
+            );
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return VerifyPendingEmailAddressResult.Err(
+                new VerifyPendingEmailAddressError.ConcurrentChangeDetected()
+            );
+        }
+        catch (Exception ex)
+        {
+            LogUpdatePendingEmailAsVerifiedFailed(ex);
+            throw;
+        }
+    }
+
+    private static VerifyPendingEmailAddressError MapPendingEmailAsVerifiedError(
+        PendingEmailChange.VerificationError error
+    )
+    {
+        return error.Match<VerifyPendingEmailAddressError>(
+            noPendingEmailToVerify: _ => new VerifyPendingEmailAddressError.NoPendingEmailToVerify(),
+            invalidVerificationToken: _ => new VerifyPendingEmailAddressError.InvalidTokenProvided(),
+            alreadyVerified: _ => new VerifyPendingEmailAddressError.EmailAlreadyVerified(),
+            pendingEmailTimedOut: _ => new VerifyPendingEmailAddressError.PendingEmailExpired()
+        );
+    }
+
+    public async Task<Result<CancelPendingEmailChangeError>> CancelPendingEmailChange(
+        int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+            if (user is null)
+            {
+                return Result<CancelPendingEmailChangeError>.Err(
+                    new CancelPendingEmailChangeError.UserDoesNotExist()
+                );
+            }
+
+            if (!currentUserInfoService.IsCurrentUser(user))
+            {
+                return Result<CancelPendingEmailChangeError>.Err(
+                    new CancelPendingEmailChangeError.Unauthorised()
+                );
+            }
+
+            var result = user.TryCancelPendingEmailChange(
+                timeProvider.GetUtcNow(),
+                PendingEmailChangeTimeout
+            );
+            return await result.Match(
+                async () =>
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    return Result<CancelPendingEmailChangeError>.Ok();
+                },
+                err =>
+                {
+                    // An expired change is no longer pending, so there is nothing to cancel.
+                    var r = Result<CancelPendingEmailChangeError>.Err(
+                        err.Match<CancelPendingEmailChangeError>(
+                            noPendingEmailToCancel: _ => new CancelPendingEmailChangeError.NoPendingEmailToCancel(),
+                            pendingEmailTimedOut: _ => new CancelPendingEmailChangeError.NoPendingEmailToCancel()
+                        )
+                    );
+                    return Task.FromResult(r);
+                }
+            );
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<CancelPendingEmailChangeError>.Err(
+                new CancelPendingEmailChangeError.ConcurrentChangeDetected()
+            );
+        }
+    }
+
+    private VerifyPendingEmailAddressError? ValidatePendingEmailVerificationPermitted(User? user)
+    {
+        if (user is null)
+        {
+            return new VerifyPendingEmailAddressError.UserNotFound();
+        }
+
+        bool isTheCurrentUserModifyingTheirOwnDetails = currentUserInfoService.IsCurrentUser(user);
+        if (!isTheCurrentUserModifyingTheirOwnDetails)
+        {
+            return new VerifyPendingEmailAddressError.Unauthorised();
+        }
+
+        return null;
+    }
+
     public async Task<RemoveUserResult> RemoveUser(int userId, CancellationToken cancellationToken)
     {
-        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        CurrentUser currentUser = currentUserInfoService.GetCurrentUserInfo();
 
         // Removal is global across all organisations, so only Super users may perform it.
         if (currentUser.UserRole is not UserRole.Super)
@@ -612,11 +993,11 @@ internal partial class UserService : IUserService
         }
 
         await using IDbContextTransaction transaction =
-            await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+            await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
         try
         {
-            User? user = await _dbContext.Users.FindAsync([userId], cancellationToken);
+            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
 
             if (user is null)
             {
@@ -639,7 +1020,7 @@ internal partial class UserService : IUserService
             // A Cognito failure rolls back the DB changes. If deletion succeeds but commit fails,
             // DB changes roll back and retry tolerates the absent Cognito user. Committing first
             // blocks endpoint retries because Removed is terminal; reordering needs durable retries.
-            await _identityService.DeleteUser(user.CognitoUsername, cancellationToken);
+            await identityService.DeleteUser(user.CognitoUsername, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
             return RemoveUserResult.Ok(new RemovedUserDto { DisplayName = user.FullName });
@@ -652,31 +1033,18 @@ internal partial class UserService : IUserService
         }
     }
 
-    private UpdateUserDetailsError? CheckUserDetailsUpdateIsValid(
-        User user,
+    private static UpdateUserDetailsError.ValidationError? ValidateUserDetails(
         UpdateUserDetailsCommand command
     )
     {
-        bool isTheCurrentUserModifyingTheirOwnDetails = _currentUserInfoService.IsCurrentUser(
-            user.WorkEmail
-        );
-        if (!isTheCurrentUserModifyingTheirOwnDetails)
-        {
-            return new UpdateUserDetailsError.Unauthorised();
-        }
-        bool modifyingEmail = !user
-            .WorkEmail.Trim()
-            .Equals(command.WorkEmail.Trim(), StringComparison.OrdinalIgnoreCase);
-        TimeSpan timeSinceLastAuthentication = _currentUserInfoService
-            .GetCurrentUserInfo()
-            .TimeSinceLastAuthentication;
         if (
-            modifyingEmail
-            && timeSinceLastAuthentication
-                > _securityOptions.MaximumTimeSinceLastAuthenticationToChangeEmail
+            command.Property == EditableUserDetail.WorkPhone
+            && !PhoneNumberValidator.IsValid(command.Value)
         )
         {
-            return new UpdateUserDetailsError.ReauthenticationRequired();
+            return new UpdateUserDetailsError.ValidationError(
+                "Value must be a valid phone number."
+            );
         }
         return null;
     }
@@ -686,7 +1054,7 @@ internal partial class UserService : IUserService
         CancellationToken cancellationToken
     )
     {
-        List<UserOrgMembership> memberships = await _dbContext
+        List<UserOrgMembership> memberships = await dbContext
             .UserOrgMemberships.Where(m => m.UserId == userId)
             .ToListAsync(cancellationToken);
 
@@ -709,6 +1077,67 @@ internal partial class UserService : IUserService
         return null;
     }
 
+    private async Task<UpdateUserEmailError?> ValidateEmailUpdatePermitted(
+        User? user,
+        UpdateUserEmailCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        if (user is null)
+        {
+            return new UpdateUserEmailError.UserDoesNotExist();
+        }
+
+        bool isTheCurrentUserModifyingTheirOwnDetails = currentUserInfoService.IsCurrentUser(user);
+
+        if (!isTheCurrentUserModifyingTheirOwnDetails)
+        {
+            return new UpdateUserEmailError.Unauthorised();
+        }
+
+        bool emailHasNotChanged = command.Value.Equals(user.WorkEmail, StringComparison.Ordinal);
+        if (emailHasNotChanged)
+        {
+            return new UpdateUserEmailError.MatchesCurrentEmail();
+        }
+
+        TimeSpan timeSinceLastAuthentication = currentUserInfoService
+            .GetCurrentUserInfo()
+            .TimeSinceLastAuthentication;
+        if (
+            timeSinceLastAuthentication
+            > securityOptions.Value.MaximumTimeSinceLastAuthenticationToChangeEmail
+        )
+        {
+            return new UpdateUserEmailError.ReauthenticationRequired();
+        }
+
+        IQueryable<User> otherUsers = dbContext.Users.Where(x => x.Id != user.Id);
+        bool emailAlreadyExistInTheDatabase =
+            await otherUsers.AnyAsync(
+                x => x.NormalisedWorkEmail == EmailDbFunctions.Normalise(command.Value),
+                cancellationToken
+            )
+            || await otherUsers
+                .Where(
+                    PendingEmailChange.HasActivePendingEmail(
+                        timeProvider.GetUtcNow(),
+                        PendingEmailChangeTimeout
+                    )
+                )
+                .AnyAsync(
+                    x => x.NormalisedPendingWorkEmail == EmailDbFunctions.Normalise(command.Value),
+                    cancellationToken
+                );
+
+        if (emailAlreadyExistInTheDatabase)
+        {
+            return new UpdateUserEmailError.ConflictingEmail();
+        }
+
+        return null;
+    }
+
     private async Task<bool> WouldRemoveLastChampion(
         IReadOnlyCollection<UserOrgMembership> memberships,
         CancellationToken cancellationToken
@@ -725,7 +1154,7 @@ internal partial class UserService : IUserService
 
         foreach (int organisationId in championOrganisationIds)
         {
-            bool hasAnotherChampion = await _dbContext.UserOrgMemberships.AnyOtherEnabledChampion(
+            bool hasAnotherChampion = await dbContext.UserOrgMemberships.AnyOtherEnabledChampion(
                 organisationId,
                 removedMembershipIds,
                 cancellationToken
@@ -746,9 +1175,9 @@ internal partial class UserService : IUserService
         CancellationToken cancellationToken
     )
     {
-        DateTime now = _timeProvider.GetUtcNow();
+        DateTime now = timeProvider.GetUtcNow();
         user.Anonymise(now);
-        List<UserRegistrationRequest> registrationRequests = await _dbContext
+        List<UserRegistrationRequest> registrationRequests = await dbContext
             .UserRegistrationRequests.Where(x =>
                 x.ResultingUserId == user.Id && x.ApprovedAt != null && x.RejectedAt == null
             )
@@ -758,17 +1187,17 @@ internal partial class UserService : IUserService
             registrationRequest.Anonymise(user.Id);
         }
 
-        UserOnboardingRecord? onboardingRecord = await _dbContext
+        UserOnboardingRecord? onboardingRecord = await dbContext
             .UserOnboardingRecords.Where(x => x.ResultingUserId == user.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
         if (onboardingRecord is not null)
         {
-            _dbContext.UserOnboardingRecords.Remove(onboardingRecord);
+            dbContext.UserOnboardingRecords.Remove(onboardingRecord);
         }
 
         await AddUserRemovedAudit(user.Id, currentUser, now, cancellationToken);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         await AnonymiseUserAuditHistory(user, cancellationToken);
     }
@@ -780,12 +1209,12 @@ internal partial class UserService : IUserService
         CancellationToken cancellationToken
     )
     {
-        int currentUserId = await _dbContext
+        int currentUserId = await dbContext
             .Users.Where(u => u.CognitoUsername == currentUser.CognitoUsername)
             .Select(u => u.Id)
             .FirstAsync(cancellationToken);
 
-        _dbContext.UserAudits.Add(
+        dbContext.UserAudits.Add(
             new UserAudit
             {
                 UserId = removedUserId,
@@ -798,7 +1227,7 @@ internal partial class UserService : IUserService
 
     private async Task AnonymiseUserAuditHistory(User user, CancellationToken cancellationToken)
     {
-        await _dbContext
+        await dbContext
             .UserAudits.Where(x =>
                 x.UserId == user.Id
                 && x.FieldPath != null
@@ -821,8 +1250,25 @@ internal partial class UserService : IUserService
                 case User.EmailUpdatedEvent emailUpdatedEvent:
                     await HandleUserEvent(user, emailUpdatedEvent, cancellationToken);
                     break;
+                case User.PendingEmailUpdatedEvent pendingEmailUpdatedEvent:
+                    await HandleUserEvent(user, pendingEmailUpdatedEvent, cancellationToken);
+                    break;
             }
         }
+    }
+
+    private Task HandleUserEvent(
+        User user,
+        User.PendingEmailUpdatedEvent pendingEmailUpdatedEvent,
+        CancellationToken cancellationToken
+    )
+    {
+        return SendEmailVerificationEmail(
+            pendingEmailUpdatedEvent.RequestedEmail,
+            pendingEmailUpdatedEvent.VerificationToken,
+            user.CognitoUsername,
+            cancellationToken
+        );
     }
 
     private async Task HandleUserEvent(
@@ -831,9 +1277,41 @@ internal partial class UserService : IUserService
         CancellationToken cancellationToken
     )
     {
-        await _identityService.UpdateUserEmail(
+        await identityService.UpdateUserEmail(
             user.CognitoUsername,
             emailUpdatedEvent.NewWorkEmail,
+            cancellationToken
+        );
+        await emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                Email = new SecurityNotificationEmail() { ChangedValue = ChangedUserData.Email },
+                PersonIdentifier = user.CognitoUsername,
+                RecipientAddress = emailUpdatedEvent.PreviousWorkEmail,
+            },
+            cancellationToken
+        );
+    }
+
+    private async Task SendEmailVerificationEmail(
+        string newEmailAddress,
+        string verificationToken,
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        var link = emailVerificationLinkCreator.GetVerificationLink(verificationToken);
+        await emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                RecipientAddress = newEmailAddress,
+                PersonIdentifier = cognitoUsername,
+                Email = new EmailChangeVerificationRequestEmail()
+                {
+                    EmailVerificationLink = link,
+                    ExpiryTimespan = PendingEmailChangeTimeout,
+                },
+            },
             cancellationToken
         );
     }
@@ -857,8 +1335,23 @@ internal partial class UserService : IUserService
     )]
     private partial void LogUpdatingUserDetailsFailed(Exception ex);
 
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "An error occur whilst attempting to mark the pending email as verified."
+    )]
+    private partial void LogUpdatePendingEmailAsVerifiedFailed(Exception ex);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "An error occurred whilst removing a user.")]
     private partial void LogRemovingUserFailed(Exception ex);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Cognito service error retrieving MFA details."
+    )]
+    private partial void LogGettingUserMfaDetailsCognitoServiceFailed(Exception ex);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "AWS client error retrieving MFA details.")]
+    private partial void LogGettingUserMfaDetailsAwsClientFailed(Exception ex);
 
     public record UserInformationTrackingProjection()
     {

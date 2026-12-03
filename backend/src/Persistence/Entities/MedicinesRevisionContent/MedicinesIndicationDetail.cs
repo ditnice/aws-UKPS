@@ -3,7 +3,7 @@ using UKPS.Api.Persistence.FormAnnotations;
 
 namespace UKPS.Api.Persistence.Entities.MedicinesRevisionContent;
 
-[FormSection(RecordType.Medicine, "indication-details", "Indication details", Order = 10)]
+[FormEntity]
 internal sealed class MedicinesIndicationDetail
 {
     [FormIgnore("Database identity")]
@@ -12,32 +12,21 @@ internal sealed class MedicinesIndicationDetail
     [FormIgnore("Revision ownership is supplied by the server")]
     public int RevisionId { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("indication", "Indication", Order = 10)]
+    [FormPage(MedicineFormLayout.Indication)]
     [FormField(
         "medicines_indication_detail.indication",
         "What is the indication this product is seeking a licence for?",
         FormControl.Textarea,
-        Hint = "Describe the indication as you intend to apply for licensing in the UK. When you know them, include specific details such as line of therapy and subgroups.\n\nYou can edit these details at any time throughout product development."
+        Hint = "Describe the indication as you intend to apply for licensing in the UK. When you know them, include specific details such as line of therapy and subgroups. You can edit these details at any time throughout product development."
     )]
-    [FormRequired("Enter the indication this product is seeking a licence for")]
-    [FormMaxLength(2000, "Indication must be 2000 characters or fewer")]
+    [FormRequired("Enter the indication")]
     public string? Indication { get; set; }
 
     /// <summary>
     /// The most specific BNF entry chosen: a subchapter when one is picked, otherwise the
     /// top-level chapter.
     /// </summary>
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("bnf-chapter", "BNF chapter", Order = 20)]
+    [FormPage(MedicineFormLayout.BnfChapter)]
     [FormField(
         "medicines_indication_detail.bnf_chapter_id",
         "Select the BNF chapter for this product",
@@ -49,55 +38,37 @@ internal sealed class MedicinesIndicationDetail
     [FormRequired("Choose a BNF chapter")]
     public int? BnfChapterId { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("paediatric", "Treating children", Order = 40)]
+    [FormPage(MedicineFormLayout.Paediatric)]
     [FormField(
         "medicines_indication_detail.indication_is_paediatric",
         "Is this product intended to treat children?",
         FormControl.Radio
     )]
-    [FormRequired("Select whether this product is intended to treat children")]
+    [FormRequired("Select an option")]
     public IndicationPaediatricStatus? IndicationIsPaediatric { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("cancer", "Treating cancer", Order = 50)]
+    [FormPage(MedicineFormLayout.Cancer)]
     [FormField(
         "medicines_indication_detail.indication_is_cancer",
         "Is this a product intended to treat cancer?",
         FormControl.Radio
     )]
-    [FormRequired("Select whether this product is intended to treat cancer")]
+    [FormRequired("Select an option")]
+    [FormOptions(OptionKeys.YesNoUnknown)]
     public YesNoUnknown? IndicationIsCancer { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("rare-disease", "Treating a rare disease", Order = 60)]
+    [FormPage(MedicineFormLayout.RareDisease)]
     [FormField(
         "medicines_indication_detail.indication_is_rare_disease",
         "Is this a product intended to treat a rare disease?",
         FormControl.Radio,
         Hint = "A disease is considered rare if fewer than 5 in 10,000 people have it. Select yes if this medicine is intended to treat a rare disease, even if you have not applied for orphan status."
     )]
-    [FormRequired("Select whether this product treats a rare disease")]
+    [FormRequired("Select an option")]
+    [FormOptions(OptionKeys.YesNoUnknown)]
     public YesNoUnknown? IndicationIsRareDisease { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("formulation", "Formulation", Order = 70)]
+    [FormPage(MedicineFormLayout.Formulation)]
     [FormField(
         "medicines_indication_detail.formulation_type_id",
         "What is the formulation?",
@@ -108,12 +79,7 @@ internal sealed class MedicinesIndicationDetail
     [FormRequired("Choose a formulation")]
     public int? FormulationTypeId { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("presentation", "Presentation", Order = 80)]
+    [FormPage(MedicineFormLayout.Presentation)]
     [FormField(
         "medicines_indication_detail.presentation",
         "Describe the presentation of this product (optional)",
@@ -122,12 +88,7 @@ internal sealed class MedicinesIndicationDetail
     )]
     public string? Presentation { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("mode-of-action", "Mode of action", Order = 90)]
+    [FormPage(MedicineFormLayout.ModeOfAction)]
     [FormField(
         "medicines_indication_detail.mode_of_action",
         "What is the mode of action of this product? (optional)",
@@ -136,42 +97,28 @@ internal sealed class MedicinesIndicationDetail
     )]
     public string? ModeOfAction { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("dose-regimen", "Proposed dose regimen", Order = 100)]
+    [FormPage(MedicineFormLayout.DoseRegimen)]
     [FormField(
         "medicines_indication_detail.proposed_dose_regimen",
         "What is the proposed dose regimen for this product? (optional)",
         FormControl.Textarea,
-        Hint = "Enter the intended dosing schedule. You can include the dose amount, dose frequency, route and duration.\n\nIf in early stages of development, you can enter high-level or indicative information and update this later."
+        Hint = "Enter the intended dosing schedule. You can include the dose amount, dose frequency, route and duration. If in early stages of development, you can enter high-level or indicative information and update this later."
     )]
     public string? ProposedDoseRegimen { get; set; }
 
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("personalised-medicine", "Personalised medicine", Order = 110)]
+    [FormPage(MedicineFormLayout.PersonalisedMedicine)]
     [FormField(
         "medicines_indication_detail.is_personalised_medicine",
         "Is this product a personalised medicine?",
         FormControl.Radio,
         Hint = "Personalised medicines are treatments chosen or adjusted to suit a person's genetic, biomarker, molecular or clinical characteristics. This can improve how well the treatment works and reduce side effects."
     )]
-    [FormRequired("Select yes if the product is a personalised medicine")]
+    [FormRequired("Select an option")]
+    [FormOptions(OptionKeys.YesNoUnknown)]
     public YesNoUnknown? IsPersonalisedMedicine { get; set; }
 
     /// <summary>Multi-select technology status types for this record.</summary>
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("technology-status", "Technology status", Order = 120)]
+    [FormPage(MedicineFormLayout.TechnologyStatus)]
     [FormField(
         "medicines_indication_detail.medicine_technology_status",
         "What is the technology status for this product?",
@@ -193,12 +140,7 @@ internal sealed class MedicinesIndicationDetail
     /// or condition when one is picked, otherwise the top-level area.
     /// See MedicinesIndicationDetailTherapeuticArea junction table.
     /// </summary>
-    [FormTask(
-        MedicineFormTasks.IndicationDetails,
-        MedicineFormTasks.IndicationDetailsTitle,
-        Order = MedicineFormTasks.IndicationDetailsOrder
-    )]
-    [FormPage("therapeutic-area", "Therapeutic area", Order = 30)]
+    [FormPage(MedicineFormLayout.TherapeuticArea)]
     [FormField(
         "medicines_indication_detail_therapeutic_area",
         "Select the most appropriate therapeutic area(s) for this product (optional)",
@@ -208,7 +150,9 @@ internal sealed class MedicinesIndicationDetail
         Placeholder = "Choose a therapeutic area",
         ChildLabel = "Select the disease or condition (optional)",
         ChildPlaceholder = "Choose a disease or condition",
-        AddAnotherLabel = "Add another therapy area"
+        AddAnotherLabel = "Add another therapy area",
+        ItemLabel = "Therapeutic area",
+        RemoveLabel = "Remove therapeutic area"
     )]
     [FormMaxItems(3, "Select up to 3 therapeutic areas")]
     public ICollection<MedicinesIndicationDetailTherapeuticArea> TherapeuticAreas { get; set; } =

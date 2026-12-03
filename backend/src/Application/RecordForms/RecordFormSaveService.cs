@@ -112,8 +112,9 @@ internal sealed class RecordFormSaveService(
 
         var (parsed, errors) = PageAnswerValidator.Parse(page, command.Answers);
         Dictionary<string, FormAnswer> submitted = Overlay(before, parsed);
-        Applicability applicability = FormApplicability.Evaluate(model, submitted);
-        PageAnswerValidator.Check(page, parsed, options, applicability, errors);
+        Applicability applicability = FormApplicability.Evaluate(model, submitted, saved.Codes);
+        DateOnly today = DateAnswer.Today(dateTimeProvider.GetOffsetUtcNow());
+        PageAnswerValidator.Check(page, parsed, options, applicability, today, errors);
 
         // Answers that no longer apply, on this page or any page that depends on it, are cleared
         // in the same save, so stored answers always match what applies.
@@ -123,12 +124,13 @@ internal sealed class RecordFormSaveService(
             applicability
         );
 
-        // Answers that failed to parse or validate are left out, so a page with errors never
-        // matches the stored answers and its errors are reported.
+        // Answers that failed to parse or validate, including those with an error on an entry or
+        // item, are left out, so a page with errors never matches the stored answers and its
+        // errors are reported.
         PageAnswers pageAfter = PageAnswers.For(
             page,
             after
-                .Where(a => parsed.ContainsKey(a.Key) && !errors.ContainsKey(a.Key))
+                .Where(a => parsed.ContainsKey(a.Key) && !HasError(errors, a.Key))
                 .ToDictionary(StringComparer.Ordinal)
         );
         if (pageBefore.PageHashIsEqual(pageAfter))
@@ -198,6 +200,13 @@ internal sealed class RecordFormSaveService(
             {
                 NextPageId = currentPage.Model.NextPage(currentPage.Page, applicability)?.Id,
             }
+        );
+
+    /// <summary>Whether the question, or one of its text list entries or group items, has an error.</summary>
+    private static bool HasError(Dictionary<string, string> errors, string questionId) =>
+        errors.Keys.Any(key =>
+            key.StartsWith(questionId, StringComparison.Ordinal)
+            && (key.Length == questionId.Length || key[questionId.Length] == '[')
         );
 
     private static Dictionary<string, FormAnswer> Overlay(
@@ -286,8 +295,8 @@ internal sealed class RecordFormSaveService(
                 RecordId = loaded.Record.Id,
                 RevisionId = revision.Id,
                 FieldPath = q.Id,
-                OldValue = before[q.Id].ToAuditText(),
-                NewValue = after[q.Id].ToAuditText(),
+                OldValue = q.Binding.AuditText(before[q.Id]),
+                NewValue = q.Binding.AuditText(after[q.Id]),
                 ChangedBy = user.Id,
                 ChangedAt = time,
             })

@@ -32,8 +32,6 @@ internal partial class RecordService(
 
     private readonly IOrganisationAuthoriser _organisationAuthoriser = organisationAuthoriser;
 
-    private const int PublishedRecordUpdateDueMonths = 3;
-
     public async Task<GetRecordsResult> GetOrganisationRecords(
         int organisationId,
         GetRecordsQueryDto getRecordsQuery,
@@ -99,6 +97,64 @@ internal partial class RecordService(
         );
     }
 
+    public async Task<
+        Result<CompanyCodeSuggestionsDto, GetRecordsError>
+    > GetOrganisationCompanyCodes(
+        int organisationId,
+        GetCompanyCodeSuggestionsQueryDto query,
+        CancellationToken cancellationToken
+    )
+    {
+        GetRecordsError? organisationError = await ValidateOrganisationAsync(
+            organisationId,
+            Operation.Read,
+            cancellationToken
+        );
+
+        if (organisationError is not null)
+        {
+            return Result<CompanyCodeSuggestionsDto, GetRecordsError>.Err(organisationError);
+        }
+
+        string search = query.Search?.Trim() ?? string.Empty;
+
+        if (search.Length == 0)
+        {
+            return Result<CompanyCodeSuggestionsDto, GetRecordsError>.Ok(
+                new CompanyCodeSuggestionsDto { Items = [] }
+            );
+        }
+
+        string pattern = $"%{Helpers.EscapeLikePattern(search)}%";
+
+        // Discarded records are hidden by the records query filter. An organisation has one code
+        // per record, so the matches are few enough to rank in memory.
+        // TODO: when vaccine records are built, only suggest codes from records of the same type
+        // (medicine or vaccine) as the one being populated, still scoped to the organisation.
+        List<string> matches = await JoinProductDetails(GetBaseRecordProjection())
+            .Where(x =>
+                x.OrganisationId == organisationId
+                && EF.Functions.ILike(x.CompanyCode, pattern, "\\")
+            )
+            .Select(x => x.CompanyCode)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        string[] items = matches
+            .Select(code => code.Trim())
+            .Where(code => code.Length > 0)
+            .DistinctBy(code => code, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(code => code.StartsWith(search, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(code => code, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(code => code, StringComparer.Ordinal)
+            .Take(query.Limit)
+            .ToArray();
+
+        return Result<CompanyCodeSuggestionsDto, GetRecordsError>.Ok(
+            new CompanyCodeSuggestionsDto { Items = items }
+        );
+    }
+
     private async Task<GetRecordsError?> ValidateOrganisationAsync(
         int organisationId,
         Operation operation,
@@ -139,14 +195,10 @@ internal partial class RecordService(
             return Result<DiscardRecordError>.Err(new DiscardRecordError.RecordNotFound());
         }
 
-        if (
-            !_organisationAuthoriser.CanPerformOperationOnOrganisation(
-                Operation.Create,
-                record.OrganisationId
-            )
-        )
+        DiscardRecordError? authorisationError = AuthoriseDiscard(record);
+        if (authorisationError is not null)
         {
-            return Result<DiscardRecordError>.Err(new DiscardRecordError.NotAllowed());
+            return Result<DiscardRecordError>.Err(authorisationError);
         }
 
         var latest = await dbContext
@@ -185,6 +237,27 @@ internal partial class RecordService(
             return Result<DiscardRecordError>.Err(new DiscardRecordError.ConcurrencyError());
         }
         return Result<DiscardRecordError>.Ok();
+    }
+
+    /// <summary>Why the caller may not discard the record, or null when they may.</summary>
+    private DiscardRecordError? AuthoriseDiscard(Record record)
+    {
+        if (
+            !_organisationAuthoriser.CanPerformOperationOnOrganisation(
+                Operation.Read,
+                record.OrganisationId
+            )
+        )
+        {
+            return new DiscardRecordError.NotAllowed();
+        }
+
+        return _organisationAuthoriser.CanPerformOperationOnOrganisation(
+            Operation.DiscardRecord,
+            record.OrganisationId
+        )
+            ? null
+            : new DiscardRecordError.CannotDiscard();
     }
 
     private IQueryable<RecordInformationTrackingProjection> ApplyFilters(
@@ -308,10 +381,7 @@ internal partial class RecordService(
                 ReviewedAt = x.Record.ReviewedAt,
                 LatestRevisionId = x.LatestRevisionId,
                 DisplayStatus = x.DisplayStatus,
-                NextUpdateDue =
-                    x.Record.ReviewedAt == null
-                        ? null
-                        : x.Record.ReviewedAt.Value.AddMonths(PublishedRecordUpdateDueMonths), // TODO rules around this need to be reviewed, requires wider-team discussion
+                NextUpdateDue = x.NextUpdateDue,
             });
 
     private IQueryable<RecordInformationTrackingProjection> JoinProductDetails(

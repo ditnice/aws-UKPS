@@ -1,18 +1,22 @@
+// The default limit of a single-line record form answer; mirrors ControlRules.DefaultMaxLength.
+export const maxRecordTextLength = 2000
+
 export const errorMessages = {
   // Authentication
-  incorrectMfaCode: 'The code is incorrect. Try again.',
+  incorrectMfaCode: 'The code is incorrect',
 
   // Required
   organisationNameRequired: 'Enter the organisation name',
   addressRequired: 'Enter organisation address',
   organisationEmailRequired: 'Enter an email address',
+  organisationPhoneRequired: 'Enter the head office phone number',
 
   //// Setup
   personalFullNameRequired: 'Enter your full name',
   personalEmailRequired: 'Enter your email address',
   workEmailRequired: 'Enter your work email address',
+  personalContactNumberRequired: 'Enter your contact number',
   personalPhoneRequired: 'Enter your phone number',
-  phoneRequired: 'Enter a phone number',
   passwordRequired: 'Enter your password',
   securityCodeRequired: 'Enter your security code',
   organisationRequired: 'Select an organisation',
@@ -20,12 +24,12 @@ export const errorMessages = {
   //// Onboarding
   userNameRequired: 'Enter their full name',
   userEmailRequired: 'Enter an email address',
-  userPhoneNumberRequired: 'Enter their phone number',
+  userContactNumberRequired: 'Enter their contact number',
 
   //// Records
   companyCodeRequired: 'Enter company code',
   genericNameRequired: 'Enter generic name',
-  recordTitleRequired: 'Enter record title',
+  recordTitleRequired: 'Enter a record title',
 
   // Formatting
   emailFormat: 'Enter an email address in the correct format, like name@example.com',
@@ -37,7 +41,11 @@ export const errorMessages = {
   passwordWhitespace: 'Your password cannot contain spaces',
 
   genericNamesDistinct: 'Generic names must be distinct',
-  recordTitleTooLong: 'Record title cannot be greater than 100 characters',
+  companyCodeTooLong: `Company code must be ${maxRecordTextLength} characters or fewer`,
+  brandedNameTooLong: `Branded name must be ${maxRecordTextLength} characters or fewer`,
+  genericNameTooLong: `Generic name must be ${maxRecordTextLength} characters or fewer`,
+  otherIdentifierTooLong: `Identifier must be ${maxRecordTextLength} characters or fewer`,
+  recordTitleTooLong: 'Record title must be between 1 and 100 characters',
 
   // Data retrieval
   failedToRetrieveCurrentUser: 'Failed to retrieve the current user.',
@@ -46,4 +54,6 @@ export const errorMessages = {
 
   updatingUserDetailsError: 'An error occurred when updating user details.',
   creatingNewRecordError: 'An error occurred when creating a new medicine record.',
+
+  genericWithRetry: 'An unexpected error occurred. Please try again.',
 } as const

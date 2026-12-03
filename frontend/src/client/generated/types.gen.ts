@@ -13,6 +13,9 @@ export const AuthenticationFailCode = {
     MEMBERSHIP_NOT_IN_VALID_STATE: 'MembershipNotInValidState',
     ORGANISATION_NOT_ACTIVE: 'OrganisationNotActive',
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
+    PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
+    PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
+    TOKEN_REVOKED: 'TokenRevoked',
     REAUTHENTICATION_REQUIRED: 'ReauthenticationRequired'
 } as const;
 
@@ -40,13 +43,19 @@ export type AuthenticationProblemDetails = {
     authenticationSession?: null | string;
 };
 
-export const BiomarkerType = {
-    UNKNOWN: 'Unknown',
-    NON_GENOMIC_BIOMARKER: 'NonGenomicBiomarker',
-    GENOMIC_BIOMARKER: 'GenomicBiomarker'
-} as const;
-
-export type BiomarkerType = typeof BiomarkerType[keyof typeof BiomarkerType];
+/**
+ * Represents a command for an authenticated user to change their password.
+ */
+export type ChangePasswordCommand = {
+    /**
+     * Gets the user's current password.
+     */
+    currentPassword: string;
+    /**
+     * Gets the new password.
+     */
+    newPassword: string;
+};
 
 /**
  * Contains why a record is being put on hold, resumed or archived.
@@ -61,10 +70,22 @@ export type ChangeRecordStatusCommand = {
 };
 
 /**
+ * The company codes already used on an organisation's records, offered as suggestions while a
+ * user types a company code.
+ */
+export type CompanyCodeSuggestionsDto = {
+    /**
+     * Gets the distinct matching company codes, those starting with the search first, then
+     * alphabetically.
+     */
+    items: Array<string>;
+};
+
+/**
  * The kind of a condition that decides whether a question applies. Part of the HTTP API
  * contract: the member names are sent to the frontend, so never rename or remove one.
  */
-export const ConditionKind = { ANSWER_IN: 'AnswerIn' } as const;
+export const ConditionKind = { ANSWER_IN: 'AnswerIn', ANSWER_NOT_IN: 'AnswerNotIn' } as const;
 
 /**
  * The kind of a condition that decides whether a question applies. Part of the HTTP API
@@ -162,32 +183,74 @@ export type CreateRecordDto = {
 };
 
 /**
- * Represents the level of precision for a date.
+ * Represents the information for the currently authenticated user, including
+ * their multi-factor authentication (MFA) settings.
  */
-export const DatePrecision = {
-    ESTIMATED_QUARTER: 'EstimatedQuarter',
-    ESTIMATED_MONTH: 'EstimatedMonth',
-    ACTUAL_DATE: 'ActualDate'
-} as const;
+export type CurrentUserInformationDto = {
+    /**
+     * Gets the MFA method in use for the current user.
+     */
+    mfaMethod: string;
+    /**
+     * Gets the obfuscated phone number used for SMS MFA, if applicable.
+     */
+    mfaPhoneNumber: string;
+    /**
+     * Gets whether the user can select more than one organisation.
+     */
+    hasMultipleOrganisations: boolean;
+    /**
+     * Gets the unique identifier of the user.
+     */
+    userId: number;
+    /**
+     * Gets the full name of the user.
+     */
+    fullName: string;
+    /**
+     * Gets the user's work telephone number.
+     */
+    workTelephone: string;
+    /**
+     * Gets the user's email address.
+     */
+    workEmail: string;
+    /**
+     * Gets the unique identifier of the user's organisation membership.
+     */
+    organisationMembershipId: number;
+    /**
+     * Gets the unique identifier of the user's organisation.
+     */
+    organisationId: number;
+    /**
+     * Gets the name of the user's organisation.
+     */
+    organisationName: string;
+    /**
+     * Gets the role assigned to the user within the organisation.
+     */
+    userRole: UserRole;
+    /**
+     * Gets the user's membership status within the organisation.
+     */
+    status: UserOrgStatus;
+    /**
+     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     */
+    allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+};
 
 /**
- * Represents the level of precision for a date.
+ * Specifies the user details that can be edited.
  */
-export type DatePrecision = typeof DatePrecision[keyof typeof DatePrecision];
+export const EditableUserDetail = { FULL_NAME: 'FullName', WORK_PHONE: 'WorkPhone' } as const;
 
-export const DesignationStatus = {
-    GRANTED: 'Granted',
-    NOT_GRANTED: 'NotGranted',
-    DECISION_TO_SUBMIT_ONGOING: 'DecisionToSubmitOngoing',
-    APPLICATION_SUBMITTED_DECISION_PENDING: 'ApplicationSubmittedDecisionPending',
-    NO_SUBMISSION_INTENDED: 'NoSubmissionIntended'
-} as const;
-
-export type DesignationStatus = typeof DesignationStatus[keyof typeof DesignationStatus];
-
-export const EamsOpinionDecision = { NEGATIVE: 'Negative', POSITIVE: 'Positive' } as const;
-
-export type EamsOpinionDecision = typeof EamsOpinionDecision[keyof typeof EamsOpinionDecision];
+/**
+ * Specifies the user details that can be edited.
+ */
+export type EditableUserDetail = typeof EditableUserDetail[keyof typeof EditableUserDetail];
 
 /**
  * The input a record content question is rendered with. Part of the HTTP API contract: the
@@ -199,7 +262,13 @@ export const FormControl = {
     RADIO: 'Radio',
     SELECT: 'Select',
     CHECKBOX: 'Checkbox',
-    HIERARCHICAL_SELECT: 'HierarchicalSelect'
+    HIERARCHICAL_SELECT: 'HierarchicalSelect',
+    PRECISION_DATE: 'PrecisionDate',
+    ACTUAL_MONTH: 'ActualMonth',
+    PREFIXED_NUMBER: 'PrefixedNumber',
+    ACTUAL_DATE: 'ActualDate',
+    GROUP: 'Group',
+    TEXT_LIST: 'TextList'
 } as const;
 
 /**
@@ -208,23 +277,40 @@ export const FormControl = {
  */
 export type FormControl = typeof FormControl[keyof typeof FormControl];
 
-export const GenomicTestMandatoryStatus = {
-    UNKNOWN: 'Unknown',
-    RECOMMENDED_NOT_REQUIRED: 'RecommendedNotRequired',
-    MANDATORY_ALTERNATIVES_MAY_EXIST: 'MandatoryAlternativesMayExist',
-    MANDATORY_NO_ALTERNATIVES: 'MandatoryNoAlternatives'
+export const FormInputWidth = {
+    DEFAULT: 'Default',
+    FULL: 'Full',
+    THREE_QUARTERS: 'ThreeQuarters',
+    TWO_THIRDS: 'TwoThirds',
+    ONE_HALF: 'OneHalf',
+    ONE_THIRD: 'OneThird',
+    ONE_QUARTER: 'OneQuarter',
+    CHARS2: 'Chars2',
+    CHARS3: 'Chars3',
+    CHARS4: 'Chars4',
+    CHARS5: 'Chars5',
+    CHARS10: 'Chars10',
+    CHARS20: 'Chars20',
+    CHARS30: 'Chars30'
 } as const;
 
-export type GenomicTestMandatoryStatus = typeof GenomicTestMandatoryStatus[keyof typeof GenomicTestMandatoryStatus];
+export type FormInputWidth = typeof FormInputWidth[keyof typeof FormInputWidth];
 
-export const GenomicTestNgtdRelationship = {
-    UNKNOWN: 'Unknown',
-    NEW_TEST: 'NewTest',
-    EXISTING_TEST_NEW_INDICATION: 'ExistingTestNewIndication',
-    EXISTING_TEST_SAME_INDICATION: 'ExistingTestSameIndication'
+/**
+ * Specifies the fields by which the QA worklist can be sorted.
+ */
+export const GetQaWorklistSortValue = {
+    ID: 'Id',
+    ORGANISATION: 'Organisation',
+    GENERIC_NAMES: 'GenericNames',
+    SUBMITTED_TO_QA: 'SubmittedToQa',
+    QA_RECORD_TYPE: 'QaRecordType'
 } as const;
 
-export type GenomicTestNgtdRelationship = typeof GenomicTestNgtdRelationship[keyof typeof GenomicTestNgtdRelationship];
+/**
+ * Specifies the fields by which the QA worklist can be sorted.
+ */
+export type GetQaWorklistSortValue = typeof GetQaWorklistSortValue[keyof typeof GetQaWorklistSortValue];
 
 /**
  * Specifies the fields by which records can be sorted.
@@ -257,15 +343,6 @@ export const GetUsersQuerySortValue = {
  */
 export type GetUsersQuerySortValue = typeof GetUsersQuerySortValue[keyof typeof GetUsersQuerySortValue];
 
-export const IndicationPaediatricStatus = {
-    UNKNOWN: 'Unknown',
-    EXCLUSIVELY_CHILDREN: 'ExclusivelyChildren',
-    EXCLUSIVELY_ADULTS: 'ExclusivelyAdults',
-    BOTH_CHILDREN_AND_ADULTS: 'BothChildrenAndAdults'
-} as const;
-
-export type IndicationPaediatricStatus = typeof IndicationPaediatricStatus[keyof typeof IndicationPaediatricStatus];
-
 /**
  * Represents a request to start the forgotten password flow for a user.
  */
@@ -274,6 +351,29 @@ export type InitiateForgottenPasswordProcedureCommand = {
      * Gets the email address of the user who has forgotten their password.
      */
     email: string;
+};
+
+/**
+ * The problems that stop a record being submitted. `errors` is keyed by question ID;
+ * `fields` adds each problem's page and task.
+ */
+export type InvalidRecordProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number;
+    detail?: null | string;
+    instance?: null | string;
+    /**
+     * Identifies the problem; always `record_invalid`.
+     */
+    code: string;
+    /**
+     * Each problem with its page and task, in form order.
+     */
+    fields: Array<SubmissionErrorDto>;
+    errors: {
+        [key: string]: Array<string>;
+    };
 };
 
 /**
@@ -291,289 +391,6 @@ export type LoginRequest = {
 };
 
 /**
- * Bodies a medicine may be submitted to for health technology assessment.
- * Multi-select — see RecordHta.MedicineHtaBodies. Only populated when
- * RecordHta.MedicineHtaSubmissionIntended is Yes.
- */
-export const MedicineHtaAssessor = {
-    NICE: 'Nice',
-    SMC: 'Smc',
-    AWMSG: 'Awmsg'
-} as const;
-
-/**
- * Bodies a medicine may be submitted to for health technology assessment.
- * Multi-select — see RecordHta.MedicineHtaBodies. Only populated when
- * RecordHta.MedicineHtaSubmissionIntended is Yes.
- */
-export type MedicineHtaAssessor = typeof MedicineHtaAssessor[keyof typeof MedicineHtaAssessor];
-
-/**
- * Represents the budget impact section of a medicine record.
- */
-export type MedicinesBudgetImpactDto = {
-    /**
-     * Gets the estimated uptake.
-     */
-    estimatedUptake?: null | string;
-    compassionateAccessAvailable?: null | YesNoUnknown;
-    /**
-     * Gets details of compassionate access.
-     */
-    compassionateAccessDetails?: null | string;
-    patientAccessSchemePlanned?: null | YesNoUnknown;
-    /**
-     * Gets the patient access scheme regions, or `null` if unanswered.
-     */
-    patientAccessSchemeRegions?: null | Array<PatientAccessSchemeRegion>;
-    indicationSpecificPricingPlanned?: null | YesNoUnknown;
-    /**
-     * Gets details of the indication-specific pricing.
-     */
-    indicationSpecificPricingDetails?: null | string;
-    netUkBudgetImpactBand?: null | NetUkBudgetImpactBand;
-};
-
-/**
- * Represents the development background section of a medicine record.
- */
-export type MedicinesDevelopmentBackgroundDto = {
-    isRepurposedMedicine?: null | YesNoUnknown;
-    /**
-     * Gets the differences from the current licensed indications.
-     */
-    repurposedMedicineDetails?: null | string;
-    isOriginatorCompany?: null | YesNoUnknown;
-    /**
-     * Gets the originator company name.
-     */
-    originatorCompanyName?: null | string;
-    isCoMarketed?: null | YesNoUnknown;
-    /**
-     * Gets the co-marketing company name.
-     */
-    coMarketingCompanyName?: null | string;
-};
-
-/**
- * Represents the Early Access to Medicines Scheme and Promising Innovative Medicine section of a
- * medicine record.
- */
-export type MedicinesEamsPimDto = {
-    pimDesignationStatus?: null | DesignationStatus;
-    willSubmitToEams?: null | YesNoUnknown;
-    eamsSubmissionDate?: null | RegulatoryDateDto;
-    eamsOpinionDate?: null | RegulatoryDateDto;
-    eamsOpinionDecision?: null | EamsOpinionDecision;
-};
-
-/**
- * Represents the EU status section of a medicine record.
- */
-export type MedicinesEuStatusDto = {
-    euOrphanStatus?: null | DesignationStatus;
-    /**
-     * Gets the EU orphan designation number.
-     */
-    euOrphanStatusNumber?: null | string;
-    euOrphanGrantedDate?: null | RegulatoryDateDto;
-    euAtmpClassificationStatus?: null | DesignationStatus;
-    atmpRecommendationDate?: null | RegulatoryDateDto;
-    atmpClassification?: null | ReferenceDataDto;
-};
-
-/**
- * Represents the global submission section of a medicine record.
- */
-export type MedicinesGlobalSubmissionDto = {
-    /**
-     * Gets the region of the first global submission.
-     */
-    globalFirstSubmissionRegion?: null | string;
-    globalSubmissionActualDate?: null | RegulatoryDateDto;
-};
-
-/**
- * Represents the indication details section of a medicine record.
- */
-export type MedicinesIndicationDetailDto = {
-    /**
-     * Gets the indication.
-     */
-    indication?: null | string;
-    bnfChapter?: null | ReferenceDataDto;
-    /**
-     * Gets the therapeutic areas, in display order.
-     */
-    therapeuticAreas: Array<ReferenceDataDto>;
-    indicationIsPaediatric?: null | IndicationPaediatricStatus;
-    indicationIsCancer?: null | YesNoUnknown;
-    indicationIsRareDisease?: null | YesNoUnknown;
-    formulationType?: null | ReferenceDataDto;
-    /**
-     * Gets the presentation.
-     */
-    presentation?: null | string;
-    /**
-     * Gets the mode of action.
-     */
-    modeOfAction?: null | string;
-    /**
-     * Gets the proposed dose regimen.
-     */
-    proposedDoseRegimen?: null | string;
-    isPersonalisedMedicine?: null | YesNoUnknown;
-    /**
-     * Gets the selected technology statuses, or `null` if unanswered.
-     */
-    medicineTechnologyStatus?: null | Array<MedicineTechnologyStatus>;
-};
-
-/**
- * Represents the international recognition section of a medicine record.
- */
-export type MedicinesIntlRecognitionDto = {
-    irpRoute?: null | ReferenceDataDto;
-    intlSubmissionDate?: null | RegulatoryDateDto;
-    intlLicenceDate?: null | RegulatoryDateDto;
-    intlConditionalApprovalAnticipated?: null | YesNoUnknown;
-};
-
-/**
- * Represents the laboratory testing section of a medicine record.
- */
-export type MedicinesLaboratoryTestingDto = {
-    diagnosticTestRequired?: null | YesNoUnknown;
-    biomarkerType?: null | BiomarkerType;
-    /**
-     * Gets the description of a non-genomic biomarker.
-     */
-    nonGenomicBiomarkerDescription?: null | string;
-    /**
-     * Gets the genomic target.
-     */
-    genomicTarget?: null | string;
-    genomicTestNgtdRelationship?: null | GenomicTestNgtdRelationship;
-    /**
-     * Gets the genomic sample type.
-     */
-    genomicSampleType?: null | string;
-    /**
-     * Gets the genomic test turnaround time details.
-     */
-    genomicTurnaroundTimeDetails?: null | string;
-    patientPathwayPoint?: null | ReferenceDataDto;
-    /**
-     * Gets the pathway point when not covered by the listed options.
-     */
-    genomicTestPathwayPointOther?: null | string;
-    /**
-     * Gets the genomic alterations.
-     */
-    genomicAlterations?: null | string;
-    /**
-     * Gets additional genomic factors.
-     */
-    additionalGenomicFactors?: null | string;
-    /**
-     * Gets the genomic test used in trials.
-     */
-    genomicTestUsedInTrials?: null | string;
-    /**
-     * Gets the genomic test specificity and sensitivity.
-     */
-    genomicTestSpecificitySensitivity?: null | string;
-    genomicTestMandatoryStatus?: null | GenomicTestMandatoryStatus;
-    /**
-     * Gets additional notes on the genomic test.
-     */
-    genomicTestNotes?: null | string;
-    /**
-     * Gets details of monitoring tests.
-     */
-    monitoringTestsDetails?: null | string;
-    /**
-     * Gets details of safety tests.
-     */
-    safetyTestsDetails?: null | string;
-};
-
-/**
- * Represents the patient identification section of a medicine record.
- */
-export type MedicinesPatientIdentificationDto = {
-    screeningRequired?: null | YesNoUnknown;
-    /**
-     * Gets details of the screening required.
-     */
-    screeningDetails?: null | string;
-    urgentIdentificationRequired?: null | YesNoUnknown;
-    /**
-     * Gets details of the urgent identification required.
-     */
-    urgentIdentificationDetails?: null | string;
-};
-
-/**
- * Represents the NHS service impact section of a medicine record.
- */
-export type MedicinesServiceImpactDto = {
-    nhsServiceChangesRequired?: null | NhsServiceChangesRequired;
-    /**
-     * Gets details of the NHS service changes.
-     */
-    nhsServiceChangesDetails?: null | string;
-    handlingStorageRequirements?: null | YesNoUnknown;
-    /**
-     * Gets details of the handling or storage requirements.
-     */
-    handlingStorageDetails?: null | string;
-    ukPatientPopulationRange?: null | ReferenceDataDto;
-    /**
-     * Gets notes on the UK patient population.
-     */
-    ukPatientPopulationNotes?: null | string;
-    /**
-     * Gets the estimated eligible patient population.
-     */
-    estimatedEligiblePatientPopulation?: null | string;
-};
-
-/**
- * Represents the treatment detail section of a medicine record.
- */
-export type MedicinesTreatmentDetailDto = {
-    /**
-     * Gets the proposed place in therapy.
-     */
-    proposedPlaceInTherapy?: null | string;
-    /**
-     * Gets the estimated duration of treatment.
-     */
-    estimatedDurationOfTreatment?: null | string;
-};
-
-/**
- * Technology status types selected for a medicine record. Multi-select —
- * see MedicinesIndicationDetail.MedicineTechnologyStatus.
- */
-export const MedicineTechnologyStatus = {
-    BIOSIMILAR: 'Biosimilar',
-    NEW_CHEMICAL_OR_BIOLOGICAL_ENTITY: 'NewChemicalOrBiologicalEntity',
-    NEW_DOSING_REGIMEN: 'NewDosingRegimen',
-    NEW_FORMULATION: 'NewFormulation',
-    NEW_INDICATION: 'NewIndication',
-    NEW_PRESENTATION: 'NewPresentation',
-    SPC_AMENDMENT_WITHOUT_INDICATION_CHANGE: 'SpcAmendmentWithoutIndicationChange'
-} as const;
-
-/**
- * Technology status types selected for a medicine record. Multi-select —
- * see MedicinesIndicationDetail.MedicineTechnologyStatus.
- */
-export type MedicineTechnologyStatus = typeof MedicineTechnologyStatus[keyof typeof MedicineTechnologyStatus];
-
-/**
  * Represents the details required for a user to complete multi-factor authentication setup.
  */
 export type MultiFactorAuthenticationSetupDto = {
@@ -589,32 +406,14 @@ export type MultiFactorAuthenticationSetupDto = {
 };
 
 /**
- * The type of a product name or identifier. See RecordNameAndIdentifier.NameType.
+ * Represents the details required for a user to complete multi-factor authentication update.
  */
-export const NameAndIdentifierType = { GENERIC_NAME: 'GenericName', OTHER_IDENTIFIER: 'OtherIdentifier' } as const;
-
-/**
- * The type of a product name or identifier. See RecordNameAndIdentifier.NameType.
- */
-export type NameAndIdentifierType = typeof NameAndIdentifierType[keyof typeof NameAndIdentifierType];
-
-export const NetUkBudgetImpactBand = {
-    UNKNOWN: 'Unknown',
-    LESS_THAN5M: 'LessThan5M',
-    BETWEEN5M_AND40M: 'Between5MAnd40M',
-    FORTY_M_OR_MORE: 'FortyMOrMore'
-} as const;
-
-export type NetUkBudgetImpactBand = typeof NetUkBudgetImpactBand[keyof typeof NetUkBudgetImpactBand];
-
-export const NhsServiceChangesRequired = {
-    UNKNOWN: 'Unknown',
-    NO_CHANGES: 'NoChanges',
-    SOME_CHANGE: 'SomeChange',
-    COMPLETE_TRANSFORMATION: 'CompleteTransformation'
-} as const;
-
-export type NhsServiceChangesRequired = typeof NhsServiceChangesRequired[keyof typeof NhsServiceChangesRequired];
+export type MultiFactorAuthenticationUpdateDto = {
+    /**
+     * Gets the OTP authentication URI used to configure an authenticator application.
+     */
+    otpAuthUri: string;
+};
 
 /**
  * Represents the outcome of onboarding a new user.
@@ -764,6 +563,28 @@ export type OrganisationType = typeof OrganisationType[keyof typeof Organisation
 /**
  * Represents a paginated response containing a collection of items and pagination metadata.
  */
+export type PaginatedResponseDtoOfQaWorklistItemDto = {
+    /**
+     * Gets the collection of items in the current page.
+     */
+    items: Array<QaWorklistItemDto>;
+    /**
+     * Gets the total number of items across all pages.
+     */
+    totalCount: number;
+    /**
+     * Gets the current page number (1-based index).
+     */
+    page: number;
+    /**
+     * Gets the number of items per page.
+     */
+    pageSize: number;
+};
+
+/**
+ * Represents a paginated response containing a collection of items and pagination metadata.
+ */
 export type PaginatedResponseDtoOfRecordListItemDto = {
     /**
      * Gets the collection of items in the current page.
@@ -806,21 +627,18 @@ export type PaginatedResponseDtoOfUserListItemDto = {
 };
 
 /**
- * Patient Access Scheme regions selected for a medicine record.
- * Multi-select — see MedicinesBudgetImpact.PatientAccessSchemeRegions.
+ * Represents a requested change to a user's work email address that is awaiting completion.
  */
-export const PatientAccessSchemeRegion = {
-    ENGLAND: 'England',
-    WALES: 'Wales',
-    SCOTLAND: 'Scotland',
-    NORTHERN_IRELAND: 'NorthernIreland'
-} as const;
-
-/**
- * Patient Access Scheme regions selected for a medicine record.
- * Multi-select — see MedicinesBudgetImpact.PatientAccessSchemeRegions.
- */
-export type PatientAccessSchemeRegion = typeof PatientAccessSchemeRegion[keyof typeof PatientAccessSchemeRegion];
+export type PendingWorkEmailChangeDto = {
+    /**
+     * Gets the new work email address that has been requested.
+     */
+    value: string;
+    /**
+     * Gets whether the new work email address has been verified by email.
+     */
+    verifiedByEmail: boolean;
+};
 
 /**
  * Flags enum stored as integer. Only Organisation uses Both;
@@ -849,6 +667,42 @@ export type ProblemDetails = {
 };
 
 /**
+ * Whether a record waiting in the QA worklist is being reviewed for the first time.
+ */
+export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
+
+/**
+ * Whether a record waiting in the QA worklist is being reviewed for the first time.
+ */
+export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
+
+/**
+ * A record waiting for QA review, as shown in a row of the QA worklist.
+ */
+export type QaWorklistItemDto = {
+    /**
+     * Gets the record identifier.
+     */
+    id: number;
+    /**
+     * Gets the name of the organisation that owns the record.
+     */
+    organisationName: string;
+    /**
+     * Gets the generic names of the medicine.
+     */
+    genericNames: Array<string>;
+    /**
+     * Gets when the latest revision was submitted to QA.
+     */
+    submittedToQaAt: string;
+    /**
+     * Gets whether this is a first submission or a change to a published record.
+     */
+    qaRecordType: QaRecordType;
+};
+
+/**
  * Defines the actions a user can take on a record.
  */
 export const RecordAction = {
@@ -866,33 +720,178 @@ export const RecordAction = {
 export type RecordAction = typeof RecordAction[keyof typeof RecordAction];
 
 /**
- * Represents a clinical trial on a record.
+ * One item of a group answer, such as a clinical trial.
  */
-export type RecordClinicalTrialDto = {
+export type RecordAnswersGroupItemDto = {
     /**
-     * Gets the study name.
+     * The answer to each of the group's questions, in order.
      */
-    studyName: string;
-    /**
-     * Gets the ClinicalTrials.gov number.
-     */
-    clinicalTrialsGovNumber: string;
-    /**
-     * Gets other registry numbers for the trial, e.g. ISRCTN or EudraCT, in display order.
-     */
-    otherClinicalTrialNumbers: Array<string>;
-    trialPhase?: null | TrialPhase;
-    /**
-     * Gets the brief description of key findings.
-     */
-    briefDescription?: null | string;
+    questions: Array<RecordAnswersQuestionDto>;
 };
 
 /**
- * Represents the answers about a record's clinical trials as a whole.
+ * An option chosen in an answer.
  */
-export type RecordClinicalTrialInformationDto = {
-    recruitingInUk?: null | YesNoUnknown;
+export type RecordAnswersOptionDto = {
+    /**
+     * The answer value: an enum member name or a reference ID.
+     */
+    value: string;
+    /**
+     * The text shown for the option.
+     */
+    label: string;
+    /**
+     * The label of the option's parent in a hierarchical select, or null.
+     */
+    parentLabel: null | string;
+};
+
+/**
+ * A question that applies and its answer, shown as a summary row.
+ */
+export type RecordAnswersQuestionDto = {
+    /**
+     * The question ID, which errors are keyed by. A group's question has an ID local to the group.
+     */
+    id: string;
+    /**
+     * The page the question is on, for its Change link.
+     */
+    pageId: string;
+    /**
+     * The question text.
+     */
+    label: string;
+    /**
+     * The control the question uses, which says how to format the answer.
+     */
+    type: FormControl;
+    /**
+     * True when the question takes several values rather than one.
+     */
+    multiple: boolean;
+    /**
+     * The saved values: at most one for a single-value question, and none when not yet provided
+     * or for a group.
+     */
+    values: Array<string>;
+    /**
+     * For a choice question, the chosen options in the order offered, so values can be shown by
+     * label; null for any other question.
+     */
+    selectedOptions: null | Array<RecordAnswersOptionDto>;
+    /**
+     * For a group, the heading of each item, numbered from 1, such as "Clinical trial"; null for
+     * any other question.
+     */
+    itemLabel: null | string;
+    /**
+     * For a group, its items in order; null for any other question.
+     */
+    items: null | Array<RecordAnswersGroupItemDto>;
+    /**
+     * For a group, the text of the button that adds an item from check your answers, such as
+     * "Add clinical trial"; null for any other question.
+     */
+    checkAnswersAddLabel: null | string;
+};
+
+/**
+ * A section of a record's answers.
+ */
+export type RecordAnswersSectionDto = {
+    /**
+     * The section ID.
+     */
+    id: string;
+    /**
+     * The section title.
+     */
+    title: string;
+    /**
+     * The section is optional: its tasks are marked "(optional)", and no question in it is
+     * required, so an unanswered one raises no error and does not block submitting.
+     */
+    optional: boolean;
+    /**
+     * The section's tasks, in order. Check your answers also keeps tasks that do not apply;
+     * viewing a record leaves them out.
+     */
+    tasks: Array<RecordAnswersTaskDto>;
+};
+
+/**
+ * A task of a record's answers.
+ */
+export type RecordAnswersTaskDto = {
+    /**
+     * The task ID.
+     */
+    id: string;
+    /**
+     * The task title.
+     */
+    title: string;
+    /**
+     * The questions that apply, in page order, including optional questions with no answer.
+     * Empty when bool RecordAnswersTaskDto.NotApplicable.
+     */
+    questions: Array<RecordAnswersQuestionDto>;
+    /**
+     * No question in the task applies to this record, for example Promising Innovative Medicine
+     * (PIM) and Early Access to Medicines Scheme (EAMS) on a biosimilar. Check your answers says
+     * why; the task list shows "Cannot start yet".
+     */
+    notApplicable: boolean;
+};
+
+/**
+ * The whole of a record's latest revision for check your answers: every question that applies,
+ * grouped by section and task, and every error that would stop it being submitted.
+ */
+export type RecordCheckAnswersDto = {
+    /**
+     * The form's version. Send it back on submit.
+     */
+    formVersion: string;
+    /**
+     * The record the answers belong to.
+     */
+    recordId: number;
+    /**
+     * The organisation that owns the record; used for links back to the records list.
+     */
+    organisationId: number;
+    /**
+     * A hash of the whole revision. Send it back on submit; if anything in the revision has
+     * changed since, the submission is rejected.
+     */
+    revisionHash: string;
+    /**
+     * The sections with a question that applies, in form order.
+     */
+    sections: Array<RecordAnswersSectionDto>;
+    /**
+     * The problems that would stop the record being submitted, in form order, each on a question
+     * in IReadOnlyList&lt;RecordAnswersSectionDto&gt; RecordCheckAnswersDto.Sections. The record can be submitted when this is empty.
+     */
+    errors: Array<SubmissionErrorDto>;
+};
+
+/**
+ * A record's overview and every answer that applies on its latest revision.
+ */
+export type RecordDetailDto = {
+    /**
+     * Gets the record's status, permitted actions and identifying details.
+     */
+    overview: RecordOverviewDto;
+    /**
+     * Gets the sections with a question that applies, in form order; empty when the record type
+     * has no content form.
+     */
+    sections: Array<RecordAnswersSectionDto>;
 };
 
 /**
@@ -912,131 +911,6 @@ export const RecordDisplayStatus = {
  * record status; otherwise the workflow status of the latest revision is shown.
  */
 export type RecordDisplayStatus = typeof RecordDisplayStatus[keyof typeof RecordDisplayStatus];
-
-/**
- * Represents the data held on the latest revision of a record, whatever its workflow status.
- * The `recordType` property identifies the concrete type.
- */
-export type RecordDto = ({
-    recordType: 'Medicine';
-} & RecordDtoMedicineRecordDto) | ({
-    recordType: 'Vaccine';
-} & RecordDtoVaccineRecordDto);
-
-/**
- * Represents the data held on the latest revision of a medicine record.
- */
-export type RecordDtoMedicineRecordDto = {
-    recordType?: 'Medicine';
-    recordProductDetail?: null | RecordProductDetailDto;
-    medicinesIndicationDetail?: null | MedicinesIndicationDetailDto;
-    medicinesDevelopmentBackground?: null | MedicinesDevelopmentBackgroundDto;
-    recordClinicalTrialInformation?: null | RecordClinicalTrialInformationDto;
-    /**
-     * Gets the clinical trials.
-     */
-    recordClinicalTrials: Array<RecordClinicalTrialDto>;
-    recordMhraProcedure?: null | RecordMhraProcedureDto;
-    recordMhraDate?: null | RecordMhraDateDto;
-    medicinesGlobalSubmission?: null | MedicinesGlobalSubmissionDto;
-    medicinesIntlRecognition?: null | MedicinesIntlRecognitionDto;
-    recordHta?: null | RecordHtaDto;
-    medicinesEuStatus?: null | MedicinesEuStatusDto;
-    medicinesEamsPim?: null | MedicinesEamsPimDto;
-    medicinesLaboratoryTesting?: null | MedicinesLaboratoryTestingDto;
-    medicinesPatientIdentification?: null | MedicinesPatientIdentificationDto;
-    medicinesTreatmentDetail?: null | MedicinesTreatmentDetailDto;
-    medicinesServiceImpact?: null | MedicinesServiceImpactDto;
-    medicinesBudgetImpact?: null | MedicinesBudgetImpactDto;
-    /**
-     * Gets the record identifier.
-     */
-    recordId: number;
-    /**
-     * Gets the identifier of the organisation that owns the record.
-     */
-    organisationId: number;
-    /**
-     * Gets the record status.
-     */
-    recordStatus: RecordStatus;
-    /**
-     * Gets the status shown to users for the record.
-     */
-    displayStatus: RecordDisplayStatus;
-    /**
-     * Gets the date the record was last reviewed, when available.
-     */
-    reviewedAt?: null | string;
-    /**
-     * Gets whether the record type has a content form and the caller can edit it. When true,
-     * Update record links to the record's task list, which edits the latest revision.
-     */
-    canEditContent: boolean;
-    /**
-     * Gets the actions the user can take on the record, given its status and the workflow status
-     * of its latest revision.
-     */
-    actions: Array<RecordAction>;
-};
-
-/**
- * Represents the data held on the latest revision of a vaccine record.
- */
-export type RecordDtoVaccineRecordDto = {
-    recordType?: 'Vaccine';
-    /**
-     * Gets the record identifier.
-     */
-    recordId: number;
-    /**
-     * Gets the identifier of the organisation that owns the record.
-     */
-    organisationId: number;
-    /**
-     * Gets the record status.
-     */
-    recordStatus: RecordStatus;
-    /**
-     * Gets the status shown to users for the record.
-     */
-    displayStatus: RecordDisplayStatus;
-    /**
-     * Gets the date the record was last reviewed, when available.
-     */
-    reviewedAt?: null | string;
-    /**
-     * Gets whether the record type has a content form and the caller can edit it. When true,
-     * Update record links to the record's task list, which edits the latest revision.
-     */
-    canEditContent: boolean;
-    /**
-     * Gets the actions the user can take on the record, given its status and the workflow status
-     * of its latest revision.
-     */
-    actions: Array<RecordAction>;
-};
-
-/**
- * Represents the health technology assessment and launch section of a record.
- */
-export type RecordHtaDto = {
-    medicineHtaSubmissionIntended?: null | YesNoUnknown;
-    /**
-     * Gets the HTA bodies the medicine will be submitted to, or `null` if unanswered.
-     */
-    medicineHtaBodies?: null | Array<MedicineHtaAssessor>;
-    /**
-     * Gets additional HTA details.
-     */
-    htaAdditionalDetails?: null | string;
-    htaNiceAlignedPathway?: null | YesNoUnknown;
-    /**
-     * Gets the NICE technology appraisal development identifier.
-     */
-    niceTaDevelopmentId?: null | string;
-    ukLaunchDate?: null | RegulatoryDateDto;
-};
 
 /**
  * Represents the record summary returned by the record list endpoint.
@@ -1077,38 +951,56 @@ export type RecordListItemDto = {
 };
 
 /**
- * Represents the MHRA dates section of a record.
+ * A record's status, permitted actions and identifying details, from its latest revision,
+ * whatever its workflow status.
  */
-export type RecordMhraDateDto = {
-    ukSubmissionDate?: null | RegulatoryDateDto;
-    ukLicenceDate?: null | RegulatoryDateDto;
-    ukConditionalApprovalAnticipated?: null | YesNoUnknown;
-};
-
-/**
- * Represents the MHRA procedure section of a record.
- */
-export type RecordMhraProcedureDto = {
-    mhraProcedureType?: null | ReferenceDataDto;
-    irpReferenceRegulator?: null | ReferenceDataDto;
+export type RecordOverviewDto = {
     /**
-     * Gets the procedure details.
+     * Gets the record identifier.
      */
-    procedureDetails?: null | string;
-};
-
-/**
- * Represents a name or identifier for a product.
- */
-export type RecordNameAndIdentifierDto = {
+    recordId: number;
     /**
-     * Gets the name or identifier.
+     * Gets the identifier of the organisation that owns the record.
      */
-    name: string;
+    organisationId: number;
     /**
-     * Gets the type of the name or identifier.
+     * Gets the record type.
      */
-    nameType: NameAndIdentifierType;
+    recordType: RecordType;
+    /**
+     * Gets the record status.
+     */
+    recordStatus: RecordStatus;
+    /**
+     * Gets the status shown to users for the record.
+     */
+    displayStatus: RecordDisplayStatus;
+    /**
+     * Gets the date the record was last reviewed, when available.
+     */
+    reviewedAt: null | string;
+    /**
+     * Gets whether the record type has a content form and the caller can edit it. When true,
+     * Update record links to the record's task list, which edits the latest revision.
+     */
+    canEditContent: boolean;
+    /**
+     * Gets the actions the user can take on the record, given its status and the workflow status
+     * of its latest revision.
+     */
+    actions: Array<RecordAction>;
+    /**
+     * Gets the date of when the next update is due.
+     */
+    nextUpdateDue: null | string;
+    /**
+     * Gets the latest revision's company code; null when it has no product details.
+     */
+    companyCode: null | string;
+    /**
+     * Gets the latest revision's record title; null when it has no product details.
+     */
+    recordTitle: null | string;
 };
 
 /**
@@ -1143,6 +1035,11 @@ export type RecordPageDto = {
      */
     recordId: number;
     /**
+     * The organisation that owns the record; used to look up suggestions such as the
+     * organisation's existing company codes.
+     */
+    organisationId: number;
+    /**
      * The section the page belongs to.
      */
     section: RecordPageSectionDto;
@@ -1160,7 +1057,8 @@ export type RecordPageDto = {
     previousPageId: null | string;
     /**
      * The page after this one in its task, or null on the task's last page, where saving returns
-     * to the task list.
+     * to the task list. When a later page depends on this page's own answers it is offered even
+     * if those answers do not yet lead to it, and saving then decides where to go.
      */
     nextPageId: null | string;
     /**
@@ -1234,7 +1132,9 @@ export type RecordPageQuestionDto = {
      */
     type: FormControl;
     /**
-     * True when the answer is an array of strings rather than a string or null.
+     * True when the answer is an array of strings rather than a string or null, as for a
+     * checkbox, a multi-value hierarchical select or a text list. False for a group, whose answer
+     * is an array of objects.
      */
     multiple: boolean;
     /**
@@ -1249,6 +1149,7 @@ export type RecordPageQuestionDto = {
      * A rendering hint, for example `combobox`.
      */
     display: null | string;
+    width?: null | FormInputWidth;
     /**
      * The empty option text of a dropdown.
      */
@@ -1262,9 +1163,49 @@ export type RecordPageQuestionDto = {
      */
     childPlaceholder: null | string;
     /**
-     * The button text that adds another entry to a multi-value hierarchical select.
+     * The button text that adds another entry to a multi-value hierarchical select, a group or a
+     * text list.
      */
     addAnotherLabel: null | string;
+    /**
+     * The heading of each item of a group or entry of a multi-value hierarchical select, numbered
+     * from 1, or the label of each entry of a text list, numbered from 1 once there are
+     * several; null for other controls.
+     */
+    itemLabel?: null | string;
+    /**
+     * The button text that removes an item of a group, or an entry of a text list or multi-value
+     * hierarchical select.
+     */
+    removeLabel?: null | string;
+    /**
+     * The questions asked of each item of a group, in order, or null for other controls. Each
+     * item of the answer is an object keyed by these questions' IDs, and their errors are keyed
+     * `{group id}[{item index}].{child id}`.
+     */
+    children?: null | Array<RecordPageQuestionDto>;
+    /**
+     * The prefixes a `PrefixedNumber` question offers before its digits, in order, or
+     * null for any other control. Not `required`, so existing clients and fixtures are
+     * unaffected.
+     */
+    prefixes?: null | Array<string>;
+    /**
+     * The exact number of digits a `PrefixedNumber` needs after its prefix, or null when up
+     * to 5 are allowed.
+     */
+    prefixDigits?: null | number;
+    /**
+     * What a `PrefixedNumber`'s number is, as its error messages name it at the start of a
+     * sentence, for example `Trial number`; null for any other control. Not `required`,
+     * so existing clients and fixtures are unaffected.
+     */
+    numberName?: null | string;
+    /**
+     * What a FormControl.PrecisionDate question's date is of, for its error
+     * messages, for example `submission`; null for other questions.
+     */
+    dateName: null | string;
     showWhen: null | RecordPageConditionDto;
     /**
      * The rules, in evaluation order.
@@ -1323,28 +1264,6 @@ export type RecordPageTaskDto = {
 };
 
 /**
- * Represents the names and identifiers section of a record.
- */
-export type RecordProductDetailDto = {
-    /**
-     * Gets the company code.
-     */
-    companyCode: string;
-    /**
-     * Gets the generic names and other identifiers, in display order.
-     */
-    namesAndIdentifiers: Array<RecordNameAndIdentifierDto>;
-    /**
-     * Gets the branded name.
-     */
-    brandedName?: null | string;
-    /**
-     * Gets the short human-readable label identifying the record.
-     */
-    recordTitle: string;
-};
-
-/**
  * Represents the status of a record in the system.
  */
 export const RecordStatus = {
@@ -1398,6 +1317,15 @@ export type RecordTaskListDto = {
      */
     recordTitle: null | string;
     /**
+     * The record's type; needed to link to the record's discard page.
+     */
+    recordType: RecordType;
+    /**
+     * Whether the caller may discard the record: it has never been submitted and their role
+     * allows it.
+     */
+    canDiscard: boolean;
+    /**
      * Sections and their ordered tasks.
      */
     sections: Array<RecordTaskListSectionDto>;
@@ -1415,6 +1343,16 @@ export type RecordTaskListSectionDto = {
      * The section title.
      */
     title: string;
+    /**
+     * The section is optional: it is marked "(optional)" and does not count towards the tasks
+     * that must be completed before the record can be reviewed and submitted.
+     */
+    optional: boolean;
+    /**
+     * Text shown under the section heading, or null for none. A blank line starts a new
+     * paragraph.
+     */
+    subText: null | string;
     /**
      * The ordered tasks in the section.
      */
@@ -1434,6 +1372,10 @@ export type RecordTaskListTaskDto = {
      */
     title: string;
     /**
+     * Hint text shown under the task link, or null for none. A blank line starts a new paragraph.
+     */
+    hint: null | string;
+    /**
      * The task's status, derived from the saved answers.
      */
     status: RecordTaskStatus;
@@ -1450,7 +1392,9 @@ export type RecordTaskListTaskDto = {
 export const RecordTaskStatus = {
     NOT_STARTED: 'NotStarted',
     IN_PROGRESS: 'InProgress',
-    COMPLETED: 'Completed'
+    COMPLETED: 'Completed',
+    NOT_APPLICABLE: 'NotApplicable',
+    CANNOT_START: 'CannotStart'
 } as const;
 
 /**
@@ -1468,20 +1412,6 @@ export const RecordType = { MEDICINE: 'Medicine', VACCINE: 'Vaccine' } as const;
  * Represents the type of a record, such as Medicine or Vaccine.
  */
 export type RecordType = typeof RecordType[keyof typeof RecordType];
-
-/**
- * Represents a selected reference data value.
- */
-export type ReferenceDataDto = {
-    /**
-     * Gets the reference data identifier.
-     */
-    id: number;
-    /**
-     * Gets the display label.
-     */
-    label: string;
-};
 
 /**
  * Represents the information required to register a new user.
@@ -1543,24 +1473,6 @@ export type RegisterUserDetailsDto = {
      * Gets the user phone number.
      */
     phoneNumber: string;
-};
-
-/**
- * Represents a regulatory milestone date.
- */
-export type RegulatoryDateDto = {
-    /**
-     * Gets the date. Quarter and month precision dates are stored as the first day of the period.
-     */
-    dateValue: string;
-    /**
-     * Gets the precision of the date.
-     */
-    datePrecision: DatePrecision;
-    /**
-     * Gets a value indicating whether the date is confidential.
-     */
-    isConfidential: boolean;
 };
 
 /**
@@ -1634,7 +1546,8 @@ export type RespondToMultiFactorAuthenticationChallengeCommand = {
 export const RuleKind = {
     REQUIRED: 'Required',
     MAX_LENGTH: 'MaxLength',
-    MAX_ITEMS: 'MaxItems'
+    MAX_ITEMS: 'MaxItems',
+    DISTINCT: 'Distinct'
 } as const;
 
 /**
@@ -1677,6 +1590,25 @@ export type SaveRecordPageDto = {
 
 /**
  * Represents the command used to complete user setup by validating a setup token
+ * and assigning a phone number to the user for SMS MFA.
+ */
+export type SetupSmsMfaCommand = {
+    /**
+     * Gets the unique token used to identify and validate the pending user setup request.
+     */
+    setupToken: string;
+    /**
+     * Gets the phone number to assign to the user account.
+     */
+    phoneNumber: string;
+    /**
+     * Gets the password used to authenticate with the identity provider.
+     */
+    password: string;
+};
+
+/**
+ * Represents the command used to complete user setup by validating a setup token
  * and assigning a new password to the user.
  */
 export type SetupUserCommand = {
@@ -1691,6 +1623,17 @@ export type SetupUserCommand = {
 };
 
 /**
+ * Represents the details required for a user to complete SMS multi-factor authentication setup.
+ */
+export type SmsMultiFactorAuthenticationSetupDto = {
+    /**
+     * Gets the authentication session identifier required to complete the
+     * multi-factor authentication setup flow.
+     */
+    authenticationSession: string;
+};
+
+/**
  * Specifies the direction in which query results are sorted.
  */
 export const SortDirection = { ASCENDING: 'Ascending', DESCENDING: 'Descending' } as const;
@@ -1700,19 +1643,69 @@ export const SortDirection = { ASCENDING: 'Ascending', DESCENDING: 'Descending' 
  */
 export type SortDirection = typeof SortDirection[keyof typeof SortDirection];
 
-export const TrialPhase = {
-    PRECLINICAL: 'Preclinical',
-    PHASE_I: 'PhaseI',
-    PHASE_I_AND_II: 'PhaseIAndII',
-    PHASE_II: 'PhaseII',
-    PHASE_III: 'PhaseIII',
-    PHASE_III_AND_IV: 'PhaseIIIAndIV',
-    PHASE_IV: 'PhaseIV'
+/**
+ * A record submission or check answers conflict, or a selected-organisation conflict. Schema only: runtime responses use the
+ * problem details factory and extensions to preserve tracing metadata.
+ */
+export type SubmissionConflictProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number;
+    detail?: null | string;
+    instance?: null | string;
+    /**
+     * The domain code (record_not_submittable, form_version_changed or record_changed),
+     * or the authentication code SelectedOrganisationMismatch.
+     */
+    code: string;
+    /**
+     * The organisation requested, when it differs from the selected organisation.
+     */
+    organisationId?: null | number;
+};
+
+/**
+ * A problem that stops a record being submitted, and the question it is on.
+ */
+export type SubmissionErrorDto = {
+    /**
+     * The question to highlight, which is also its key in `errors`.
+     */
+    questionId: string;
+    /**
+     * The page the question is on, to link to.
+     */
+    pageId: string;
+    /**
+     * The task the page belongs to.
+     */
+    taskId: string;
+    /**
+     * What is wrong and how to fix it.
+     */
+    message: string;
+};
+
+/**
+ * Submits a record's draft revision, as it was when check your answers loaded.
+ */
+export type SubmitRecordCommand = {
+    /**
+     * The form version check your answers was loaded with.
+     */
+    formVersion: string;
+    /**
+     * The hash of the whole revision check your answers was loaded with. If anything in the
+     * revision has changed since, the submission is rejected.
+     */
+    revisionHash: string;
+};
+
+export const UkpsChallengeType = {
+    MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'MultiFactorAuthenticationRequired',
+    MULTI_FACTOR_AUTHENTICATION_SETUP_REQUIRED: 'MultiFactorAuthenticationSetupRequired',
+    SMS_MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'SmsMultiFactorAuthenticationRequired'
 } as const;
-
-export type TrialPhase = typeof TrialPhase[keyof typeof TrialPhase];
-
-export const UkpsChallengeType = { MULTI_FACTOR_AUTHENTICATION_REQUIRED: 'MultiFactorAuthenticationRequired', MULTI_FACTOR_AUTHENTICATION_SETUP_REQUIRED: 'MultiFactorAuthenticationSetupRequired' } as const;
 
 export type UkpsChallengeType = typeof UkpsChallengeType[keyof typeof UkpsChallengeType];
 
@@ -1761,6 +1754,16 @@ export type UpdateOrgMembershipUserRoleCommandDto = {
 };
 
 /**
+ * Represents a command to update the phone number used for SMS multi-factor authentication.
+ */
+export type UpdateSmsMultiFactorAuthenticationCommand = {
+    /**
+     * Gets the new phone number to use for SMS multi-factor authentication.
+     */
+    phoneNumber: string;
+};
+
+/**
  * Represents the update status filter for records.
  */
 export const UpdateStatus = { OVERDUE: 'Overdue', NOT_OVERDUE: 'NotOverdue' } as const;
@@ -1775,17 +1778,23 @@ export type UpdateStatus = typeof UpdateStatus[keyof typeof UpdateStatus];
  */
 export type UpdateUserDetailsCommand = {
     /**
-     * Gets the user's full name.
+     * Gets the user detail that should be updated.
      */
-    fullName: string;
+    property: EditableUserDetail;
     /**
-     * Gets the user's work email address.
+     * Gets the new value to assign to the specified EditableUserDetail UpdateUserDetailsCommand.Property.
      */
-    workEmail: string;
+    value: string;
+};
+
+/**
+ * Represents the command to update the email address of an existing user.
+ */
+export type UpdateUserEmailCommand = {
     /**
-     * Gets the user's work telephone number.
+     * Gets the new email address for the user.
      */
-    workTelephone: string;
+    value: string;
 };
 
 /**
@@ -1859,9 +1868,10 @@ export type UserInformationDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets whether the user can select more than one organisation. Only set for the current user.
+     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
      */
-    hasMultipleOrganisations: boolean;
+    allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    pendingWorkEmail?: null | PendingWorkEmailChangeDto;
 };
 
 /**
@@ -1984,6 +1994,46 @@ export type VerifyMultiFactorAuthenticationCommand = {
      */
     setupToken: string;
     /**
+     * Gets the authentication session identifier required to complete the
+     * multi-factor authentication verification flow.
+     */
+    authenticationSession: string;
+    /**
+     * Gets the verification code generated by the user's authenticator application.
+     */
+    code: string;
+};
+
+/**
+ * Represents a command to verify a multi-factor authentication update by supplying
+ * a verification code from the user's authenticator application.
+ */
+export type VerifyMultiFactorAuthenticationUpdateCommand = {
+    /**
+     * Gets the verification code generated by the user's authenticator application.
+     */
+    code: string;
+};
+
+/**
+ * Command to verify a user's pending email address using a previously issued verification token.
+ */
+export type VerifyPendingEmailAddressCommand = {
+    /**
+     * The verification token that was sent to the pending email address.
+     */
+    verificationToken: string;
+};
+
+/**
+ * Represents the details required to verify a user's SMS multi-factor authentication setup.
+ */
+export type VerifySmsMultiFactorAuthenticationCommand = {
+    /**
+     * Gets the unique token associated with the user onboarding record.
+     */
+    setupToken: string;
+    /**
      * Gets the verification code generated by the user's authenticator application.
      */
     code: string;
@@ -1994,15 +2044,17 @@ export type VerifyMultiFactorAuthenticationCommand = {
     authenticationSession: string;
 };
 
-export const YesNoUnknown = {
-    UNKNOWN: 'Unknown',
-    NO: 'No',
-    YES: 'Yes'
-} as const;
+/**
+ * Represents a command to verify an SMS multi-factor authentication phone number update.
+ */
+export type VerifySmsMultiFactorAuthenticationUpdateCommand = {
+    /**
+     * Gets the verification code sent to the new phone number.
+     */
+    code: string;
+};
 
-export type YesNoUnknown = typeof YesNoUnknown[keyof typeof YesNoUnknown];
-
-export type PostAuthLoginData = {
+export type LoginData = {
     /**
      * A token to monitor for cancellation requests.
      */
@@ -2012,7 +2064,7 @@ export type PostAuthLoginData = {
     url: '/auth/login';
 };
 
-export type PostAuthLoginErrors = {
+export type LoginErrors = {
     /**
      * The supplied request was invalid.
      */
@@ -2023,23 +2075,23 @@ export type PostAuthLoginErrors = {
     401: AuthenticationProblemDetails;
 };
 
-export type PostAuthLoginError = PostAuthLoginErrors[keyof PostAuthLoginErrors];
+export type LoginError = LoginErrors[keyof LoginErrors];
 
-export type PostAuthLoginResponses = {
+export type LoginResponses = {
     /**
      * The user was successfully authenticated and an authentication cookie was created.
      */
     200: unknown;
 };
 
-export type PostAuthRefreshData = {
+export type RefreshTokenData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/auth/refresh';
 };
 
-export type PostAuthRefreshErrors = {
+export type RefreshTokenErrors = {
     /**
      * The refresh token request was invalid or could not be processed.
      */
@@ -2050,39 +2102,39 @@ export type PostAuthRefreshErrors = {
     401: AuthenticationProblemDetails;
 };
 
-export type PostAuthRefreshError = PostAuthRefreshErrors[keyof PostAuthRefreshErrors];
+export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];
 
-export type PostAuthRefreshResponses = {
+export type RefreshTokenResponses = {
     /**
      * The refresh token was successfully exchanged for new authentication credentials.
      */
     200: unknown;
 };
 
-export type PostAuthSignOutData = {
+export type SignOutData = {
     body?: never;
     path?: never;
     query?: never;
     url: '/auth/sign-out';
 };
 
-export type PostAuthSignOutErrors = {
+export type SignOutErrors = {
     /**
      * The CSRF token was missing or invalid.
      */
     401: ProblemDetails;
 };
 
-export type PostAuthSignOutError = PostAuthSignOutErrors[keyof PostAuthSignOutErrors];
+export type SignOutError = SignOutErrors[keyof SignOutErrors];
 
-export type PostAuthSignOutResponses = {
+export type SignOutResponses = {
     /**
      * The user was signed out and authentication cookies were cleared.
      */
     200: unknown;
 };
 
-export type PostAuthMfaData = {
+export type RespondToMultiFactorAuthenticationChallengeData = {
     /**
      * A token to monitor for cancellation requests.
      */
@@ -2092,7 +2144,7 @@ export type PostAuthMfaData = {
     url: '/auth/mfa';
 };
 
-export type PostAuthMfaErrors = {
+export type RespondToMultiFactorAuthenticationChallengeErrors = {
     /**
      * The supplied request was invalid.
      */
@@ -2103,9 +2155,9 @@ export type PostAuthMfaErrors = {
     401: AuthenticationProblemDetails;
 };
 
-export type PostAuthMfaError = PostAuthMfaErrors[keyof PostAuthMfaErrors];
+export type RespondToMultiFactorAuthenticationChallengeError = RespondToMultiFactorAuthenticationChallengeErrors[keyof RespondToMultiFactorAuthenticationChallengeErrors];
 
-export type PostAuthMfaResponses = {
+export type RespondToMultiFactorAuthenticationChallengeResponses = {
     /**
      * The multi-factor authentication challenge was successfully completed and an
      * authentication cookie was created.
@@ -2113,7 +2165,71 @@ export type PostAuthMfaResponses = {
     200: unknown;
 };
 
-export type GetAuthValidateSetupTokenData = {
+export type SetupSmsMfaData = {
+    body: SetupSmsMfaCommand;
+    path?: never;
+    query?: never;
+    url: '/auth/setup-sms-mfa';
+};
+
+export type SetupSmsMfaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Gone
+     */
+    410: ProblemDetails;
+};
+
+export type SetupSmsMfaError = SetupSmsMfaErrors[keyof SetupSmsMfaErrors];
+
+export type SetupSmsMfaResponses = {
+    /**
+     * OK
+     */
+    200: SmsMultiFactorAuthenticationSetupDto;
+};
+
+export type SetupSmsMfaResponse = SetupSmsMfaResponses[keyof SetupSmsMfaResponses];
+
+export type VerifySmsMultiFactorAuthenticationData = {
+    body: VerifySmsMultiFactorAuthenticationCommand;
+    path?: never;
+    query?: never;
+    url: '/auth/verify-sms-mfa';
+};
+
+export type VerifySmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type VerifySmsMultiFactorAuthenticationError = VerifySmsMultiFactorAuthenticationErrors[keyof VerifySmsMultiFactorAuthenticationErrors];
+
+export type VerifySmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type ValidateSetupTokenData = {
     body?: never;
     path?: never;
     query: {
@@ -2125,7 +2241,7 @@ export type GetAuthValidateSetupTokenData = {
     url: '/auth/validate-setup-token';
 };
 
-export type GetAuthValidateSetupTokenErrors = {
+export type ValidateSetupTokenErrors = {
     /**
      * The setupToken query parameter was missing or was not a valid GUID.
      */
@@ -2144,16 +2260,16 @@ export type GetAuthValidateSetupTokenErrors = {
     410: ProblemDetails;
 };
 
-export type GetAuthValidateSetupTokenError = GetAuthValidateSetupTokenErrors[keyof GetAuthValidateSetupTokenErrors];
+export type ValidateSetupTokenError = ValidateSetupTokenErrors[keyof ValidateSetupTokenErrors];
 
-export type GetAuthValidateSetupTokenResponses = {
+export type ValidateSetupTokenResponses = {
     /**
      * The setup token is valid and can be used.
      */
     200: unknown;
 };
 
-export type PostAuthResendSetupTokenData = {
+export type ResendSetupTokenData = {
     /**
      * A token to monitor for cancellation requests.
      */
@@ -2163,7 +2279,7 @@ export type PostAuthResendSetupTokenData = {
     url: '/auth/resend-setup-token';
 };
 
-export type PostAuthResendSetupTokenErrors = {
+export type ResendSetupTokenErrors = {
     /**
      * The request body was missing or malformed, or did not supply exactly one of
      * a setup token or a correlation id.
@@ -2183,9 +2299,9 @@ export type PostAuthResendSetupTokenErrors = {
     409: ProblemDetails;
 };
 
-export type PostAuthResendSetupTokenError = PostAuthResendSetupTokenErrors[keyof PostAuthResendSetupTokenErrors];
+export type ResendSetupTokenError = ResendSetupTokenErrors[keyof ResendSetupTokenErrors];
 
-export type PostAuthResendSetupTokenResponses = {
+export type ResendSetupTokenResponses = {
     /**
      * A new setup link was generated and emailed to the user's registered email address.
      * The response body contains the correlation id for the new setup token.
@@ -2193,9 +2309,9 @@ export type PostAuthResendSetupTokenResponses = {
     200: ResendSetupTokenResponse;
 };
 
-export type PostAuthResendSetupTokenResponse = PostAuthResendSetupTokenResponses[keyof PostAuthResendSetupTokenResponses];
+export type ResendSetupTokenResponse2 = ResendSetupTokenResponses[keyof ResendSetupTokenResponses];
 
-export type PostAuthSetupUserData = {
+export type SetupUserData = {
     /**
      * A token that can be used to cancel the asynchronous operation.
      */
@@ -2205,7 +2321,7 @@ export type PostAuthSetupUserData = {
     url: '/auth/setup-user';
 };
 
-export type PostAuthSetupUserErrors = {
+export type SetupUserErrors = {
     /**
      * Bad Request
      */
@@ -2228,18 +2344,18 @@ export type PostAuthSetupUserErrors = {
     410: ProblemDetails;
 };
 
-export type PostAuthSetupUserError = PostAuthSetupUserErrors[keyof PostAuthSetupUserErrors];
+export type SetupUserError = SetupUserErrors[keyof SetupUserErrors];
 
-export type PostAuthSetupUserResponses = {
+export type SetupUserResponses = {
     /**
      * OK
      */
     200: MultiFactorAuthenticationSetupDto;
 };
 
-export type PostAuthSetupUserResponse = PostAuthSetupUserResponses[keyof PostAuthSetupUserResponses];
+export type SetupUserResponse = SetupUserResponses[keyof SetupUserResponses];
 
-export type PostAuthVerifyMfaData = {
+export type VerifyMultiFactorAuthenticationData = {
     /**
      * The token used to cancel the operation.
      */
@@ -2249,7 +2365,7 @@ export type PostAuthVerifyMfaData = {
     url: '/auth/verify-mfa';
 };
 
-export type PostAuthVerifyMfaErrors = {
+export type VerifyMultiFactorAuthenticationErrors = {
     /**
      * The request contained invalid data or the multi-factor authentication
      * verification could not be completed.
@@ -2261,9 +2377,9 @@ export type PostAuthVerifyMfaErrors = {
     404: ProblemDetails;
 };
 
-export type PostAuthVerifyMfaError = PostAuthVerifyMfaErrors[keyof PostAuthVerifyMfaErrors];
+export type VerifyMultiFactorAuthenticationError = VerifyMultiFactorAuthenticationErrors[keyof VerifyMultiFactorAuthenticationErrors];
 
-export type PostAuthVerifyMfaResponses = {
+export type VerifyMultiFactorAuthenticationResponses = {
     /**
      * The multi-factor authentication setup was successfully verified.
      */
@@ -2413,6 +2529,174 @@ export type UpdateCurrentOrganisationError = UpdateCurrentOrganisationErrors[key
 export type UpdateCurrentOrganisationResponses = {
     /**
      * The current organisation was successfully updated.
+     */
+    200: unknown;
+};
+
+export type InitiateUpdateMultiFactorAuthenticationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/mfa/update';
+};
+
+export type InitiateUpdateMultiFactorAuthenticationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type InitiateUpdateMultiFactorAuthenticationError = InitiateUpdateMultiFactorAuthenticationErrors[keyof InitiateUpdateMultiFactorAuthenticationErrors];
+
+export type InitiateUpdateMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: MultiFactorAuthenticationUpdateDto;
+};
+
+export type InitiateUpdateMultiFactorAuthenticationResponse = InitiateUpdateMultiFactorAuthenticationResponses[keyof InitiateUpdateMultiFactorAuthenticationResponses];
+
+export type VerifyMultiFactorAuthenticationUpdateData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: VerifyMultiFactorAuthenticationUpdateCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/verify';
+};
+
+export type VerifyMultiFactorAuthenticationUpdateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type VerifyMultiFactorAuthenticationUpdateError = VerifyMultiFactorAuthenticationUpdateErrors[keyof VerifyMultiFactorAuthenticationUpdateErrors];
+
+export type VerifyMultiFactorAuthenticationUpdateResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationData = {
+    body: UpdateSmsMultiFactorAuthenticationCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/update';
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationError = InitiateUpdateSmsMultiFactorAuthenticationErrors[keyof InitiateUpdateSmsMultiFactorAuthenticationErrors];
+
+export type InitiateUpdateSmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify/resend';
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeError = ResendUpdateSmsMultiFactorAuthenticationCodeErrors[keyof ResendUpdateSmsMultiFactorAuthenticationCodeErrors];
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationData = {
+    body: VerifySmsMultiFactorAuthenticationUpdateCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify';
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationError = VerifyUpdateSmsMultiFactorAuthenticationErrors[keyof VerifyUpdateSmsMultiFactorAuthenticationErrors];
+
+export type VerifyUpdateSmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
      */
     200: unknown;
 };
@@ -2711,6 +2995,112 @@ export type GetOrganisationsPublicOptionsResponses = {
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
 
+export type ChangePasswordData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: ChangePasswordCommand;
+    path?: never;
+    query?: never;
+    url: '/password/change';
+};
+
+export type ChangePasswordErrors = {
+    /**
+     * The request failed validation. This occurs when the current password is incorrect,
+     * or when the new password does not meet the password requirements.
+     * The response body is a ValidationProblemDetails identifying the invalid field.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too many requests were made. The response body is a ProblemDetails.
+     * The client should wait before retrying.
+     */
+    429: ProblemDetails;
+};
+
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
+
+export type ChangePasswordResponses = {
+    /**
+     * The password was changed, every session was ended and the authentication cookies were
+     * cleared.
+     */
+    200: unknown;
+};
+
+export type GetQaWorklistData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.
+         */
+        Search?: string;
+        /**
+         * Gets or initialises the record types to include. When empty, all types are returned.
+         */
+        QaRecordType?: Array<QaRecordType>;
+        /**
+         * Gets or initialises the 1-based page number.
+         */
+        Page?: number;
+        /**
+         * Gets or initialises the number of records per page.
+         */
+        PageSize?: number;
+        /**
+         * Gets or initialises the field by which records are sorted. Defaults to the record type,
+         * which lists new records before updated ones. Sorting by record type always orders
+         * records of the same type by the time submitted to QA, newest first.
+         */
+        SortBy?: GetQaWorklistSortValue;
+        /**
+         * Gets or initialises the sort direction. Defaults to ascending.
+         */
+        SortDirection?: SortDirection;
+    };
+    url: '/records/qa-worklist';
+};
+
+export type GetQaWorklistErrors = {
+    /**
+     * The query parameters are invalid.
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller is not a super user.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetQaWorklistError = GetQaWorklistErrors[keyof GetQaWorklistErrors];
+
+export type GetQaWorklistResponses = {
+    /**
+     * Returns the matching records.
+     */
+    200: PaginatedResponseDtoOfQaWorklistItemDto;
+};
+
+export type GetQaWorklistResponse = GetQaWorklistResponses[keyof GetQaWorklistResponses];
+
 export type GetOrganisationRecordsData = {
     body?: never;
     path: {
@@ -2791,7 +3181,114 @@ export type GetOrganisationRecordsResponses = {
 
 export type GetOrganisationRecordsResponse = GetOrganisationRecordsResponses[keyof GetOrganisationRecordsResponses];
 
-export type GetRecordData = {
+export type GetOrganisationCompanyCodesData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the organisation.
+         */
+        organisationId: number;
+    };
+    query?: {
+        /**
+         * Gets or initialises the text the company codes must contain, ignoring case. A blank search
+         * returns no suggestions.
+         */
+        Search?: string;
+        /**
+         * Gets or initialises the maximum number of suggestions to return.
+         */
+        Limit?: number;
+    };
+    url: '/records/organisations/{organisationId}/company-codes';
+};
+
+export type GetOrganisationCompanyCodesErrors = {
+    /**
+     * The query parameters are invalid.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller is not authorised to view the organisation's records.
+     */
+    403: ProblemDetails;
+    /**
+     * The specified organisation does not exist.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetOrganisationCompanyCodesError = GetOrganisationCompanyCodesErrors[keyof GetOrganisationCompanyCodesErrors];
+
+export type GetOrganisationCompanyCodesResponses = {
+    /**
+     * Returns the matching company codes.
+     */
+    200: CompanyCodeSuggestionsDto;
+};
+
+export type GetOrganisationCompanyCodesResponse = GetOrganisationCompanyCodesResponses[keyof GetOrganisationCompanyCodesResponses];
+
+export type GetRecordOverviewData = {
+    body?: never;
+    path: {
+        /**
+         * The identifier of the record to retrieve.
+         */
+        id: number;
+    };
+    query: {
+        /**
+         * The expected type of the record.
+         */
+        recordType: RecordType;
+        /**
+         * The organisation the record is expected to belong to.
+         */
+        organisationId: number;
+    };
+    url: '/records/{id}/overview';
+};
+
+export type GetRecordOverviewErrors = {
+    /**
+     * The record type or organisation is missing or invalid.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The requested record was not found in the organisation or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetRecordOverviewError = GetRecordOverviewErrors[keyof GetRecordOverviewErrors];
+
+export type GetRecordOverviewResponses = {
+    /**
+     * Returns the record's overview.
+     */
+    200: RecordOverviewDto;
+};
+
+export type GetRecordOverviewResponse = GetRecordOverviewResponses[keyof GetRecordOverviewResponses];
+
+export type GetRecordDetailData = {
     body?: never;
     path: {
         /**
@@ -2812,7 +3309,7 @@ export type GetRecordData = {
     url: '/records/{id}';
 };
 
-export type GetRecordErrors = {
+export type GetRecordDetailErrors = {
     /**
      * The record type or organisation is missing or invalid.
      */
@@ -2831,16 +3328,16 @@ export type GetRecordErrors = {
     409: AuthenticationProblemDetails;
 };
 
-export type GetRecordError = GetRecordErrors[keyof GetRecordErrors];
+export type GetRecordDetailError = GetRecordDetailErrors[keyof GetRecordDetailErrors];
 
-export type GetRecordResponses = {
+export type GetRecordDetailResponses = {
     /**
-     * Returns the record data.
+     * Returns the record's overview and answers.
      */
-    200: RecordDto;
+    200: RecordDetailDto;
 };
 
-export type GetRecordResponse = GetRecordResponses[keyof GetRecordResponses];
+export type GetRecordDetailResponse = GetRecordDetailResponses[keyof GetRecordDetailResponses];
 
 export type CreateRecordData = {
     /**
@@ -2903,6 +3400,10 @@ export type DiscardRecordErrors = {
      * Unauthorized
      */
     401: AuthenticationProblemDetails;
+    /**
+     * The caller can read the record but cannot discard it.
+     */
+    403: ProblemDetails;
     /**
      * The record was not found, has already been discarded, or is not accessible to the caller.
      */
@@ -3180,6 +3681,104 @@ export type SaveRecordFormPageResponses = {
 
 export type SaveRecordFormPageResponse = SaveRecordFormPageResponses[keyof SaveRecordFormPageResponses];
 
+export type GetRecordCheckAnswersData = {
+    body?: never;
+    path: {
+        /**
+         * The record to check.
+         */
+        recordId: number;
+    };
+    query?: never;
+    url: '/records/{recordId}/check-answers';
+};
+
+export type GetRecordCheckAnswersErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller can read the record but not submit it.
+     */
+    403: ProblemDetails;
+    /**
+     * The record was not found or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * The record can't be submitted in its current state, or the selected organisation differs.
+     * The `code` member says which.
+     */
+    409: SubmissionConflictProblemDetails;
+};
+
+export type GetRecordCheckAnswersError = GetRecordCheckAnswersErrors[keyof GetRecordCheckAnswersErrors];
+
+export type GetRecordCheckAnswersResponses = {
+    /**
+     * Returns the record's answers and errors.
+     */
+    200: RecordCheckAnswersDto;
+};
+
+export type GetRecordCheckAnswersResponse = GetRecordCheckAnswersResponses[keyof GetRecordCheckAnswersResponses];
+
+export type SubmitRecordData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: SubmitRecordCommand;
+    path: {
+        /**
+         * The record to submit.
+         */
+        recordId: number;
+    };
+    query?: never;
+    url: '/records/{recordId}/submit';
+};
+
+export type SubmitRecordErrors = {
+    /**
+     * The request body is missing or malformed.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller can read the record but not submit it.
+     */
+    403: ProblemDetails;
+    /**
+     * The record was not found or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * The record can't be submitted in its current state, or the form or revision changed since
+     * check your answers loaded, or the selected organisation differs. The `code` member says which.
+     */
+    409: SubmissionConflictProblemDetails;
+    /**
+     * The revision has problems to fix first. `errors` is keyed by question ID, and
+     * `fields` lists each problem with its page and task, in form order.
+     */
+    422: InvalidRecordProblemDetails;
+};
+
+export type SubmitRecordError = SubmitRecordErrors[keyof SubmitRecordErrors];
+
+export type SubmitRecordResponses = {
+    /**
+     * The record was submitted.
+     */
+    204: void;
+};
+
+export type SubmitRecordResponse = SubmitRecordResponses[keyof SubmitRecordResponses];
+
 export type GetRecordTaskListData = {
     body?: never;
     path: {
@@ -3197,6 +3796,10 @@ export type GetRecordTaskListErrors = {
      * Unauthorized
      */
     401: AuthenticationProblemDetails;
+    /**
+     * The caller can read the record but not edit it.
+     */
+    403: ProblemDetails;
     /**
      * The record is not found or is not accessible to the caller.
      */
@@ -3242,7 +3845,7 @@ export type GetUsersMeResponses = {
     /**
      * Returns the information for the currently authenticated user.
      */
-    200: UserInformationDto;
+    200: CurrentUserInformationDto;
 };
 
 export type GetUsersMeResponse = GetUsersMeResponses[keyof GetUsersMeResponses];
@@ -3420,7 +4023,7 @@ export type RemoveUserResponses = {
 
 export type RemoveUserResponse = RemoveUserResponses[keyof RemoveUserResponses];
 
-export type PatchUsersByUserIdData = {
+export type UpdateUserDetailsData = {
     /**
      * A token to monitor for cancellation requests.
      */
@@ -3435,7 +4038,7 @@ export type PatchUsersByUserIdData = {
     url: '/users/{userId}';
 };
 
-export type PatchUsersByUserIdErrors = {
+export type UpdateUserDetailsErrors = {
     /**
      * The supplied user details are invalid.
      */
@@ -3454,16 +4057,183 @@ export type PatchUsersByUserIdErrors = {
     409: AuthenticationProblemDetails;
 };
 
-export type PatchUsersByUserIdError = PatchUsersByUserIdErrors[keyof PatchUsersByUserIdErrors];
+export type UpdateUserDetailsError = UpdateUserDetailsErrors[keyof UpdateUserDetailsErrors];
 
-export type PatchUsersByUserIdResponses = {
+export type UpdateUserDetailsResponses = {
     /**
      * The user's details were successfully updated.
      */
     200: UserDetailsDto;
 };
 
-export type PatchUsersByUserIdResponse = PatchUsersByUserIdResponses[keyof PatchUsersByUserIdResponses];
+export type UpdateUserDetailsResponse = UpdateUserDetailsResponses[keyof UpdateUserDetailsResponses];
+
+export type UpdateUserEmailData = {
+    /**
+     * A token that can be used to cancel the request.
+     */
+    body: UpdateUserEmailCommand;
+    path: {
+        /**
+         * The unique identifier of the user whose email address is to be updated.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/email';
+};
+
+export type UpdateUserEmailErrors = {
+    /**
+     * Bad Request
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type UpdateUserEmailError = UpdateUserEmailErrors[keyof UpdateUserEmailErrors];
+
+export type UpdateUserEmailResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type ResendVerificationEmailData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user to resend the verification email to.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/email/resend';
+};
+
+export type ResendVerificationEmailErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * No user exists with the specified userId.
+     */
+    404: ProblemDetails;
+    /**
+     * The request could not be completed because there is no pending verification for the user,
+     * or because a concurrent modification was detected. Retry may succeed in the latter case.
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type ResendVerificationEmailError = ResendVerificationEmailErrors[keyof ResendVerificationEmailErrors];
+
+export type ResendVerificationEmailResponses = {
+    /**
+     * The verification email was successfully resent.
+     */
+    200: unknown;
+};
+
+export type VerifyPendingEmailAddressData = {
+    /**
+     * A token to cancel the operation.
+     */
+    body: VerifyPendingEmailAddressCommand;
+    path: {
+        /**
+         * The ID of the user whose pending email address is being verified.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/email/verify';
+};
+
+export type VerifyPendingEmailAddressErrors = {
+    /**
+     * The verification token provided is invalid.
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller is not authorised to verify the email address for this user.
+     */
+    403: ProblemDetails;
+    /**
+     * The user does not exist.
+     */
+    404: ProblemDetails;
+    /**
+     * The user has no pending email address, or the pending email address has already been verified.
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * The pending email address has expired and can no longer be verified.
+     */
+    410: ProblemDetails;
+};
+
+export type VerifyPendingEmailAddressError = VerifyPendingEmailAddressErrors[keyof VerifyPendingEmailAddressErrors];
+
+export type VerifyPendingEmailAddressResponses = {
+    /**
+     * The pending email address was verified successfully.
+     */
+    200: unknown;
+};
+
+export type CancelPendingEmailChangeData = {
+    body?: never;
+    path: {
+        /**
+         * The ID of the user whose pending email change is being cancelled.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/email/pending';
+};
+
+export type CancelPendingEmailChangeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The specified user does not exist or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * The user has no pending email change or a concurrent change was detected.
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type CancelPendingEmailChangeError = CancelPendingEmailChangeErrors[keyof CancelPendingEmailChangeErrors];
+
+export type CancelPendingEmailChangeResponses = {
+    /**
+     * The pending email change was cancelled successfully.
+     */
+    200: unknown;
+};
 
 export type PostUsersOnboardData = {
     /**

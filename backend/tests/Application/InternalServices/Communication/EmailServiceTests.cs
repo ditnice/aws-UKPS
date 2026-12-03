@@ -24,6 +24,7 @@ public class EmailServiceTests
     public MockLoggerProvider Logs { get; } = new();
 
     private readonly string _fromAddress = "examplefromaddress@email.com";
+    private readonly string _helpDeskAddress = "examplehelpdesk@email.com";
 
     private readonly SendEmailCommand _validEmailCommand = new SendEmailCommandFaker().Generate();
 
@@ -40,6 +41,7 @@ public class EmailServiceTests
                     new EmailOptions()
                     {
                         FromAddress = _fromAddress,
+                        HelpDeskAddress = _helpDeskAddress,
                         QueueUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/my-queue",
                     }
                 )
@@ -57,7 +59,9 @@ public class EmailServiceTests
     [Fact]
     public async Task SendEmail_ShouldSendAnEmailViaSes()
     {
-        var htmlContent = _validEmailCommand.Email.GetHtmlContent(new EmailContextData());
+        var htmlContent = _validEmailCommand.Email.GetHtmlContent(
+            new EmailContextData { HelpDeskEmail = _helpDeskAddress }
+        );
         await _sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
         await _processor.ProcessEmailQueue(TestContext.Current.CancellationToken);
 
@@ -99,6 +103,42 @@ public class EmailServiceTests
         _mockAwsSqs.Messages.Count().ShouldBe(1);
 
         AssertUserEmailNotLogged(_validEmailCommand.RecipientAddress);
+    }
+
+    [Fact]
+    public async Task SendEmails_ShouldQueueOneMessagePerCommandInASingleBatch()
+    {
+        List<SendEmailCommand> commands = new SendEmailCommandFaker().Generate(3);
+
+        await _sut.SendEmails(commands, TestContext.Current.CancellationToken);
+
+        _mockAwsSqs.BatchRequestCount.ShouldBe(1);
+        _mockAwsSqs.Messages.Count().ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task SendEmails_WhenThereAreMoreThanTenCommands_ShouldSendSeveralBatches()
+    {
+        List<SendEmailCommand> commands = new SendEmailCommandFaker().Generate(25);
+
+        await _sut.SendEmails(commands, TestContext.Current.CancellationToken);
+
+        _mockAwsSqs.BatchRequestCount.ShouldBe(3);
+        _mockAwsSqs.Messages.Count().ShouldBe(25);
+    }
+
+    [Fact]
+    public async Task SendEmails_WhenSqsReportsFailedEntries_ShouldThrowAfterTryingEveryBatch()
+    {
+        _mockAwsSqs.FailBatchEntries = true;
+        List<SendEmailCommand> commands = new SendEmailCommandFaker().Generate(25);
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            _sut.SendEmails(commands, TestContext.Current.CancellationToken)
+        );
+
+        _mockAwsSqs.BatchRequestCount.ShouldBe(3);
+        _mockAwsSqs.Messages.ShouldBeEmpty();
     }
 
     private void AssertUserEmailNotLogged(string userEmail)

@@ -35,7 +35,7 @@ services:
   floci:
     # Local AWS emulator for the backend's Cognito and SQS calls. The -compat variant includes the
     # AWS CLI, which the init script and healthcheck use. Pinned by digest.
-    image: floci/floci:2.4.0-compat@sha256:954ea3f472c85c569569ab81d8e79a28dd15a769c10ab8374c106537aa45fc1d
+    image: floci/floci:2.5.0-compat@sha256:e84b1be922a9406852d88d5c7cdf9f76cdf83045bcf21a39d35b80473e433f39
     environment:
       FLOCI_DEFAULT_REGION: eu-west-2
       # Service URLs Floci returns (such as queue URLs) use this host, so other containers can reach them.
@@ -86,6 +86,7 @@ services:
       Cognito__ClientId: e2e
       Cognito__ClientSecret: e2e
       Email__FromAddress: no-reply@ukps.invalid
+      Email__HelpDeskAddress: helpdesk@ukps.invalid
       # Created by scripts/floci/init-aws.sh. 000000000000 is Floci's default account ID.
       Email__QueueUrl: http://floci:4566/000000000000/ukps-e2e-email
       # Off, so queued emails stay on the queue rather than going to SES.
@@ -112,6 +113,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/ukps_payload
       PAYLOAD_SECRET: e2e-not-a-secret
+      QA_SUPPORT_EMAIL: support@example.test
       BACKEND_API_BASE_URL: http://backend:8080
       # The proxy only accepts unsafe requests from this origin. The Playwright runner always uses
       # http://localhost:3000; `just stack-up` sets UKPS_FRONTEND_ORIGIN to match UKPS_FRONTEND_PORT.

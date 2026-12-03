@@ -6,17 +6,20 @@ namespace UKPS.Api.Persistence.FormAnnotations;
 /// every answer on it is cleared.
 /// </summary>
 /// <param name="pageId">
-/// The page's ID. The entity must declare it with <see cref="FormPageAttribute"/>; a page that
-/// spans entities takes its condition from one of them only.
+/// The page's ID; use the layout's constant, such as <c>MedicineFormLayout.CoMarketing</c>. The
+/// entity must have a question on the page; a page that spans entities takes its condition from
+/// one of them only.
 /// </param>
 /// <param name="questionId">
 /// The ID of the trigger question. It must be on an earlier page of the same form, and be a
 /// <see cref="FormControl.Radio"/>, <see cref="FormControl.Select"/> or
-/// <see cref="FormControl.Checkbox"/> on an enum or flags enum property.
+/// <see cref="FormControl.Checkbox"/> on an enum, flags enum or reference data with a string
+/// <c>Code</c>, or a <see cref="FormControl.PrecisionDate"/>.
 /// </param>
 /// <param name="values">
-/// Members of the trigger's enum, for example <c>YesNoUnknown.Yes</c>. The condition is met when
-/// the trigger's answer includes any of them. At least one, with no duplicates.
+/// Members of the trigger's enum, for example <c>YesNoUnknown.Yes</c>; reference data codes; or
+/// <see cref="Enums.DatePrecision"/> members for a date. The condition is met when the trigger's
+/// answer includes any of them. At least one, with no duplicates.
 /// </param>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 internal sealed class FormPageShowWhenAttribute(
@@ -33,4 +36,10 @@ internal sealed class FormPageShowWhenAttribute(
 
     /// <summary>The trigger answers that make the page apply.</summary>
     public IReadOnlyList<object> Values { get; } = values;
+
+    /// <summary>
+    /// Inverts the condition: the page applies when the trigger's answer includes none of
+    /// <see cref="Values"/>. An unanswered trigger includes none, so the page applies.
+    /// </summary>
+    public bool NoneOf { get; set; }
 }
