@@ -379,7 +379,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
