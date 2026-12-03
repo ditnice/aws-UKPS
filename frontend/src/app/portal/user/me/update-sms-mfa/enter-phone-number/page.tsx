@@ -13,6 +13,7 @@ import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { buildMyDetailsHref } from '../../navigation'
@@ -34,7 +35,7 @@ export default function EnterPhoneNumber() {
 
   const form = useForm({
     defaultValues: { phoneNumber: '' } satisfies FormValues,
-    validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'blur' }),
+    validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' }),
     validators: { onDynamic: phoneSchema },
     onSubmit: async ({ value, formApi }) => {
       const { phoneNumber } = phoneSchema.parse(value)
@@ -87,7 +88,7 @@ export default function EnterPhoneNumber() {
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          void form.handleSubmit()
+          void submitForm(form)
         }}
       >
         <form.Field name="phoneNumber">
