@@ -7,9 +7,9 @@ import {
   type RegistrationPageSearchParams,
 } from '../_lib/registrationLinks'
 
-import { YourEmailAddressForm } from './_components/YourEmailAddressForm'
+import { YourDetailsForm } from './_components/YourDetailsForm'
 
-export default async function YourEmailAddress({
+export default async function YourDetails({
   searchParams,
 }: {
   searchParams: RegistrationPageSearchParams
@@ -23,10 +23,10 @@ export default async function YourEmailAddress({
     <>
       <PageHeader
         backLink={<BackLink href={backHref}>Back</BackLink>}
-        heading="Enter your email address"
+        heading="Enter your details"
       />
 
-      <YourEmailAddressForm continueHref={continueHref} />
+      <YourDetailsForm continueHref={continueHref} />
     </>
   )
 }
