@@ -52,6 +52,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     private readonly IEmailService _emailService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly EmailOptions _configuration;
+    private readonly ILogger<IdentityAdministrationService> _logger;
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
@@ -61,7 +62,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         ISetupLinkCreator setupLinkCreator,
         IEmailService emailService,
         ICurrentUserInfoService currentUserInfoService,
-        IOptions<EmailOptions> configuration
+        IOptions<EmailOptions> configuration,
+        ILogger<IdentityAdministrationService> logger
     )
     {
         _appDbContext = appDbContext;
@@ -72,6 +74,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         _emailService = emailService;
         _currentUserInfoService = currentUserInfoService;
         _configuration = configuration.Value;
+        _logger = logger;
     }
 
     public async Task<SetupUserResult> SetupUser(
@@ -126,7 +129,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            return VerifyMultiFactorAuthenticationUpdateResult.Ok();
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -140,6 +142,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationUpdateError.InvalidCode()
             );
         }
+
+        await SendSecurityNotificationAsync(
+            _currentUserInfoService.GetCurrentUserInfo(),
+            ChangedUserData.AuthenticatorApp
+        );
+
+        return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
 
     public async Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
@@ -375,6 +384,11 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+
+        await SendSecurityNotificationAsync(
+            _currentUserInfoService.GetCurrentUserInfo(),
+            ChangedUserData.PhoneNumber
+        );
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -413,18 +427,50 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
-        await _emailService.SendEmail(
-            new SendEmailCommand()
-            {
-                RecipientAddress = currentUser.Email,
-                PersonIdentifier = currentUser.CognitoUsername,
-                Email = new SecurityNotificationEmail() { ChangedValue = ChangedUserData.Password },
-            },
-            cancellationToken
-        );
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
 
         return result;
     }
+
+    /// <summary>
+    /// Tells the user that a security setting on their account changed. The change has already
+    /// been made when this runs, so the email ignores cancellation (a dropped request must not
+    /// stop the user hearing about a change they may not have made) and a failure to send is
+    /// logged rather than thrown (the caller must still report the change as successful).
+    /// </summary>
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task SendSecurityNotificationAsync(
+        CurrentUser currentUser,
+        ChangedUserData changedValue
+    )
+    {
+        try
+        {
+            await _emailService.SendEmail(
+                new SendEmailCommand()
+                {
+                    RecipientAddress = currentUser.Email,
+                    PersonIdentifier = currentUser.CognitoUsername,
+                    Email = new SecurityNotificationEmail() { ChangedValue = changedValue },
+                },
+                CancellationToken.None
+            );
+        }
+        catch (Exception ex)
+        {
+            LogSecurityNotificationFailed(ex, changedValue);
+        }
+    }
+#pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to send security notification email for changed {ChangedValue}."
+    )]
+    private partial void LogSecurityNotificationFailed(
+        Exception exception,
+        ChangedUserData changedValue
+    );
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
