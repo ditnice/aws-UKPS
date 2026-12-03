@@ -467,6 +467,23 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task ClearStepUpToken_ShouldClearOnlyTheCurrentUsersToken()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        _harness.UpdateCurrentUser(x => x with { CognitoUsername = otherUser.CognitoUsername });
+        await _harness.Service.ClearStepUpToken();
+        _harness.UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername });
+
+        (await ReloadUser()).StepUpTokenHash.ShouldNotBeNull();
+
+        await _harness.Service.ClearStepUpToken();
+
+        (await ReloadUser()).StepUpTokenExpiresAt.ShouldBeNull();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
     // Leaves a tracked User in the shared context, then changes the row behind it, so its row
     // version (xmin) is stale: as when another request updates the user mid-flight.
     private async Task TrackStaleCopyOfUser()

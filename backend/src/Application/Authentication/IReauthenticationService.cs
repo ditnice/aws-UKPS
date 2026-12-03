@@ -63,4 +63,13 @@ public interface IReauthenticationService
     /// failed action would still cost the user their token.
     /// </remarks>
     Task RestoreStepUpToken(ConsumedStepUpToken consumed);
+
+    /// <summary>
+    /// Clears the signed-in user's step-up token, for an action that keeps the token through
+    /// several requests and uses it up only once the change is complete.
+    /// </summary>
+    /// <remarks>
+    /// This always runs to completion, even if the request has been cancelled.
+    /// </remarks>
+    Task ClearStepUpToken();
 }

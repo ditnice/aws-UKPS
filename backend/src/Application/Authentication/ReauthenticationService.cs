@@ -225,6 +225,20 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         }
     }
 
+    public async Task ClearStepUpToken()
+    {
+        CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
+
+        await _appDbContext
+            .Users.Where(x => x.CognitoUsername == username)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.StepUpTokenHash, (string?)null)
+                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
+                CancellationToken.None
+            );
+    }
+
     private async Task<StepUpTokenDto> IssueStepUpToken(
         CognitoUsername username,
         CancellationToken cancellationToken
