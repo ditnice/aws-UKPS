@@ -232,6 +232,39 @@ describe('CreateMedicineRecordForm', () => {
 
       expect(mocks.createRecord).not.toHaveBeenCalled()
     })
+
+    it('does not report blank generic names as repeats', async () => {
+      renderComponent()
+
+      setFieldValue('Company code', validFormValues.companyCode)
+      fireEvent.click(screen.getByText('Add another active substance'))
+      clickSubmitButton()
+
+      await waitFor(() => {
+        expect(screen.getAllByText(errorMessages.genericNameRequired)).toHaveLength(2)
+      })
+
+      expect(screen.queryByText(errorMessages.genericNamesDistinct)).toBeNull()
+      expect(mocks.createRecord).not.toHaveBeenCalled()
+    })
+
+    it('reports a repeated generic name on the repeat, alongside the other errors', async () => {
+      renderComponent()
+
+      fillArrayField('Add another active substance', 'Generic name', ['duplicate', 'DUPLICATE'])
+      clickSubmitButton()
+
+      await waitFor(() => {
+        expect(screen.getByText(errorMessages.genericNamesDistinct)).toBeDefined()
+      })
+
+      expect(screen.getByText(errorMessages.companyCodeRequired)).toBeDefined()
+      expect(screen.getByText(errorMessages.recordTitleRequired)).toBeDefined()
+      expect(screen.getByLabelText('Generic name 1').getAttribute('aria-invalid')).not.toBe('true')
+      expect(screen.getByLabelText('Generic name 2').getAttribute('aria-invalid')).toBe('true')
+      expect(mocks.createRecord).not.toHaveBeenCalled()
+    })
+
     it('rejects a generic name that is too long', async () => {
       renderComponent()
       fillInForm({

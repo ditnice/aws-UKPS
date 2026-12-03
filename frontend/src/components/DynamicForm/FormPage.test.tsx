@@ -2176,14 +2176,13 @@ describe('FormPage names and identifiers', () => {
     expect(screen.getByLabelText('Active substance 2')).toHaveValue('velpatasvir')
   })
 
-  it('adds an entry, focusing it, and sends the entries in order without blanks', async () => {
+  it('adds an entry, focusing it, and sends the entries in order', async () => {
     const user = userEvent.setup()
     render(<FormPage page={namesPage(['sofosbuvir'])} />)
 
     await user.click(screen.getByRole('button', { name: 'Add another active substance' }))
     expect(screen.getByLabelText('Active substance 2')).toHaveFocus()
-    await user.click(screen.getByRole('button', { name: 'Add another active substance' }))
-    await user.type(screen.getByLabelText('Active substance 3'), 'voxilaprevir')
+    await user.type(screen.getByLabelText('Active substance 2'), 'voxilaprevir')
     saveAndReturn()
 
     await waitFor(() => expect(mocks.saveRecordFormPage).toHaveBeenCalledTimes(1))
@@ -2306,7 +2305,7 @@ describe('FormPage names and identifiers', () => {
       error: { errors: { [`${genericNames.id}[1]`]: ['Server says this one is repeated'] } },
       response: { ok: false, status: 400 },
     })
-    render(<FormPage page={namesPage(['sofosbuvir', '', 'velpatasvir'])} />)
+    render(<FormPage page={namesPage(['sofosbuvir', 'velpatasvir', 'voxilaprevir'])} />)
 
     saveAndReturn()
 
