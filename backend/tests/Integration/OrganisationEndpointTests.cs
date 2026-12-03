@@ -481,12 +481,9 @@ public class OrganisationEndpointTests : DatabaseTestBase
     {
         // Both FKs are Restrict, so the parent User and Organisation rows must exist first.
         User user = new UserFaker()
-            .Generate()
-            .Update(x =>
-            {
-                x.Id = 1;
-                x.WorkEmail = "member@example.com";
-            });
+            .RuleFor(x => x.Id, _ => 1)
+            .RuleFor(x => x.WorkEmail, _ => "member@example.com")
+            .Generate();
         Context.Users.Add(user);
         Organisation organisation = new OrganisationFaker().Generate().Update(x => x.Id = 1);
         Context.Organisations.Add(organisation);
