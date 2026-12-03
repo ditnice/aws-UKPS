@@ -63,10 +63,16 @@ vi.mock('@/components/Button/Button', () => ({
   Button: ({
     children,
     buttonType,
+    elementType,
+    href,
   }: {
     children: React.ReactNode
-    buttonType: 'submit' | 'button'
-  }) => <button type={buttonType}>{children}</button>,
+    buttonType?: 'submit' | 'button'
+    elementType?: unknown
+    href?: string
+  }) =>
+    elementType ? <a href={href}>{children}</a> : <button type={buttonType}>{children}</button>,
+  ButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
 vi.mock('@/components/Placeholder/ErrorState', () => ({
@@ -98,7 +104,7 @@ describe('Setup MFA page', () => {
       await renderPage()
 
       expect(
-        screen.getByRole('heading', { level: 1, name: 'Update two-factor authentication' }),
+        screen.getByRole('heading', { level: 1, name: 'Reset your authenticator' }),
       ).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/my-details')
     })
@@ -114,9 +120,17 @@ describe('Setup MFA page', () => {
     it('renders a submit button to generate the OTP', async () => {
       const { container } = await renderPage()
 
-      const button = screen.getByRole('button', { name: 'Generate OTP' })
+      const button = screen.getByRole('button', { name: 'Confirm' })
       expect(button).toHaveAttribute('type', 'submit')
       expect(container.querySelector('form')).toContainElement(button)
+    })
+
+    it('renders a cancel link back to My Details alongside the submit button', async () => {
+      await renderPage()
+
+      const cancel = screen.getByRole('link', { name: 'Cancel' })
+      expect(cancel).toHaveAttribute('href', '/my-details')
+      expect(cancel.parentElement).toContainElement(screen.getByRole('button', { name: 'Confirm' }))
     })
 
     it('does not render the MFA setup form or look up the OTP cookie', async () => {
@@ -158,7 +172,7 @@ describe('Setup MFA page', () => {
     it('still renders the generate form alongside the error', async () => {
       await renderPage({ error: 'generate-failed' })
 
-      expect(screen.getByRole('button', { name: 'Generate OTP' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
     })
   })
 
@@ -181,9 +195,7 @@ describe('Setup MFA page', () => {
 
       await renderPage({ verify: '1' })
 
-      expect(
-        screen.getByRole('heading', { name: 'Update two-factor authentication' }),
-      ).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Reset your authenticator' })).toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/my-details')
     })
 
@@ -192,7 +204,8 @@ describe('Setup MFA page', () => {
 
       await renderPage({ verify: '1' })
 
-      expect(screen.queryByRole('button', { name: 'Generate OTP' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Cancel' })).not.toBeInTheDocument()
       expect(screen.queryByText(/we will first generate/i)).not.toBeInTheDocument()
     })
 
