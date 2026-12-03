@@ -151,14 +151,20 @@ describe('RegistrationAnswersSummary', () => {
         signingAuthorityName: 'Jane Smith',
         signingAuthorityRole: 'Director',
         signingAuthorityEmail: 'jane.smith@example.com',
+        championFullName: 'Jo Bloggs',
         championEmail: 'jo.bloggs@example.com',
+        championTelephone: '07845 796 824',
       },
     })
     expect(router.push).toHaveBeenCalledWith(
       '/register-organisation/registration-submitted?action=submitted',
     )
     expect(sessionStorage.getItem(registrationAnswersStorageKey)).toBeNull()
-    expect(rowsOf(getSection('Your details'))).toEqual([['Email address', 'jo.bloggs@example.com']])
+    expect(rowsOf(getSection('Your details'))).toEqual([
+      ['Full name', 'Jo Bloggs'],
+      ['Email address', 'jo.bloggs@example.com'],
+      ['Phone number', '07845 796 824'],
+    ])
   })
 
   it('lists missing answers instead of sending', async () => {
@@ -174,7 +180,7 @@ describe('RegistrationAnswersSummary', () => {
       ],
       [
         'Enter your email address',
-        '/register-organisation/your-email-address?returnTo=check-your-answers',
+        '/register-organisation/your-details?returnTo=check-your-answers',
       ],
     ])
     expect(registerOrganisation).not.toHaveBeenCalled()
