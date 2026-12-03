@@ -57,14 +57,6 @@ export const fakeCompanyCodeSuggestionsDto = (options?: Options): CompanyCodeSug
     };
 };
 
-export const fakeCompleteReauthenticationCommand = (options?: Options): CompleteReauthenticationCommand => {
-    const f = options?.faker ?? faker;
-    return {
-        authenticationSession: f.string.sample(),
-        code: f.string.sample()
-    };
-};
-
 export const fakeConditionKind = (options?: Options): ConditionKind => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement(['AnswerIn', 'AnswerNotIn']);
@@ -757,6 +749,15 @@ export const fakeAuthenticationProblemDetails = (options?: Options): Authenticat
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { organisationId: f.datatype.boolean() ? f.number.int() : null },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { challengeType: f.datatype.boolean() ? fakeUkpsChallengeType(options) : null },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { authenticationSession: f.datatype.boolean() ? f.string.sample() : null }
+    };
+};
+
+export const fakeCompleteReauthenticationCommand = (options?: Options): CompleteReauthenticationCommand => {
+    const f = options?.faker ?? faker;
+    return {
+        authenticationSession: f.string.sample(),
+        code: f.string.sample(),
+        challengeType: fakeUkpsChallengeType(options)
     };
 };
 

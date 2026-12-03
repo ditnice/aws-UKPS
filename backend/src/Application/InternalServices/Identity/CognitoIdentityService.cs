@@ -336,6 +336,26 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     {
         UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
         bool useSms = details?.MfaMethod.Equals("Sms", StringComparison.Ordinal) ?? false;
+        return await RespondToMultiFactorAuthenticationChallenge(
+            cognitoUsername,
+            authenticationSession,
+            code,
+            useSms
+                ? UkpsChallengeType.SmsMultiFactorAuthenticationRequired
+                : UkpsChallengeType.MultiFactorAuthenticationRequired,
+            cancellationToken
+        );
+    }
+
+    public async Task<InitiatedAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
+        CognitoUsername cognitoUsername,
+        string authenticationSession,
+        string code,
+        UkpsChallengeType challengeType,
+        CancellationToken cancellationToken
+    )
+    {
+        bool useSms = challengeType == UkpsChallengeType.SmsMultiFactorAuthenticationRequired;
         ChallengeNameType challengeName = useSms
             ? ChallengeNameType.SMS_MFA
             : ChallengeNameType.SOFTWARE_TOKEN_MFA;

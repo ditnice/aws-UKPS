@@ -61,7 +61,8 @@ internal sealed partial class User
     /// <summary>
     /// SHA-256 hash (lower-case hex) of the single-use step-up token issued after the user
     /// last re-authenticated with their password and current MFA method. Only one token is live
-    /// at a time; it is cleared when consumed, when it fails to match, or when sessions are revoked.
+    /// at a time. Consuming it (or a failed match) clears only <see cref="StepUpTokenExpiresAt"/>,
+    /// so the hash still identifies the token that was used; revoking sessions clears both.
     /// </summary>
     public string? StepUpTokenHash { get; private set; }
 
@@ -253,7 +254,7 @@ internal sealed partial class User
         && now < expiresAt
         && CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(storedHash),
-            Encoding.UTF8.GetBytes(tokenHash ?? string.Empty)
+            Encoding.UTF8.GetBytes(tokenHash)
         );
 
     private void ClearStepUpToken()

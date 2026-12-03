@@ -92,6 +92,10 @@ export type CompleteReauthenticationCommand = {
      * Gets the code from the user's current authenticator app or text message.
      */
     code: string;
+    /**
+     * Gets the challenge type returned by the start of re-authentication.
+     */
+    challengeType: UkpsChallengeType;
 };
 
 /**

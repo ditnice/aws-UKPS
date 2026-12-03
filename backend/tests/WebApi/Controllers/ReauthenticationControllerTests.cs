@@ -45,6 +45,7 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
     {
         AuthenticationSession = "session",
         Code = "123456",
+        ChallengeType = UkpsChallengeType.MultiFactorAuthenticationRequired,
     };
 
     public ReauthenticationControllerTests(WebApplicationFactory<Program> factory)

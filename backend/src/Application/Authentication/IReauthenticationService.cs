@@ -56,11 +56,22 @@ public interface IReauthenticationService
     /// <summary>
     /// Puts back a step-up token this request consumed, for when the protected action failed
     /// without making its change (for example, Cognito refused the request). The token keeps
-    /// its original expiry. Nothing is restored if another token has been issued since.
+    /// its original expiry. Nothing is restored if another token has been issued since, even
+    /// if that token has itself been consumed.
     /// </summary>
     /// <remarks>
     /// This always runs to completion, even if the request has been cancelled: otherwise a
     /// failed action would still cost the user their token.
     /// </remarks>
     Task RestoreStepUpToken(ConsumedStepUpToken consumed);
+
+    /// <summary>
+    /// Clears a step-up token this action consumed (and restored), for an action that keeps the
+    /// token through several requests and uses it up only once the change is complete. Nothing
+    /// is cleared if another token has been issued since.
+    /// </summary>
+    /// <remarks>
+    /// This always runs to completion, even if the request has been cancelled.
+    /// </remarks>
+    Task ClearStepUpToken(ConsumedStepUpToken consumed);
 }

@@ -9,7 +9,7 @@ namespace UKPS.Api.Application.Authentication;
 /// Only <see cref="ReauthenticationService"/> creates one, so a token can only be restored by
 /// the request that consumed it.
 /// </remarks>
-public sealed class ConsumedStepUpToken
+public sealed record ConsumedStepUpToken
 {
     internal ConsumedStepUpToken(
         int userId,

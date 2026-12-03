@@ -7170,7 +7170,8 @@
       "CompleteReauthenticationCommand": {
         "required": [
           "authenticationSession",
-          "code"
+          "code",
+          "challengeType"
         ],
         "type": "object",
         "properties": {
@@ -7181,6 +7182,10 @@
           "code": {
             "type": "string",
             "description": "Gets the code from the user's current authenticator app or text message."
+          },
+          "challengeType": {
+            "description": "Gets the challenge type returned by the start of re-authentication.",
+            "$ref": "#/components/schemas/UkpsChallengeType"
           }
         },
         "description": "Completes re-authentication by answering the MFA challenge returned when it was started."

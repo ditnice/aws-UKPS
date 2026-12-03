@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using UKPS.Api.Application.Authentication.Errors;
 
 namespace UKPS.Api.Application.Authentication.Dtos;
 
@@ -18,4 +19,10 @@ public record CompleteReauthenticationCommand
     /// </summary>
     [Required(AllowEmptyStrings = false)]
     public required string Code { get; init; }
+
+    /// <summary>
+    /// Gets the challenge type returned by the start of re-authentication.
+    /// </summary>
+    [EnumDataType(typeof(UkpsChallengeType))]
+    public required UkpsChallengeType ChallengeType { get; init; }
 }

@@ -1,4 +1,5 @@
 using UKPS.Api.Application.Authentication.Dtos;
+using UKPS.Api.Application.Authentication.Errors;
 using UKPS.Api.Persistence.Entities.Identity;
 using CreateNewUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.CreateNewUserError>;
 using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
@@ -42,6 +43,14 @@ internal interface IIdentityService
         CognitoUsername cognitoUsername,
         string authenticationSession,
         string code,
+        CancellationToken cancellationToken
+    );
+
+    Task<InitiatedAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
+        CognitoUsername cognitoUsername,
+        string authenticationSession,
+        string code,
+        UkpsChallengeType challengeType,
         CancellationToken cancellationToken
     );
 

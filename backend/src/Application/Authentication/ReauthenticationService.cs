@@ -75,32 +75,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             return StartReauthenticationResult.Err(error);
         }
 
-        if (!result.IsErr)
-        {
-            return await FailClosedOnUnchallengedSignIn(result.Value!);
-        }
-
-        return result.Error.Match(
-            unauthorised: () =>
-                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
-            verificationRequired: () =>
-                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
-            pendingEmailExpired: () =>
-                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
-            challenge: challenge =>
-                challenge.ChallengeType
-                    is UkpsChallengeType.MultiFactorAuthenticationRequired
-                        or UkpsChallengeType.SmsMultiFactorAuthenticationRequired
-                    ? StartReauthenticationResult.Ok(
-                        new ReauthenticationChallengeDto
-                        {
-                            ChallengeType = challenge.ChallengeType,
-                            AuthenticationSession = challenge.AuthenticationSession,
-                        }
-                    )
-                    : StartReauthenticationResult.Err(
-                        new StartReauthenticationError.MultiFactorAuthenticationNotConfigured()
-                    )
+        return await result.Match(
+            onOk: FailClosedOnUnchallengedSignIn,
+            onErr: error => Task.FromResult(ToStartResult(error))
         );
     }
 
@@ -111,17 +88,33 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        if (
+            command.ChallengeType
+            is not (
+                UkpsChallengeType.MultiFactorAuthenticationRequired
+                or UkpsChallengeType.SmsMultiFactorAuthenticationRequired
+            )
+        )
+        {
+            return CompleteReauthenticationResult.Err(
+                new CompleteReauthenticationError.InvalidCode()
+            );
+        }
+
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
         InitiatedAuthenticationResult result;
         try
         {
-            // Cognito checks the session against USERNAME, so a session started by another
-            // user cannot be completed here.
+            // Answer the challenge Start was given rather than working it out again from
+            // AdminGetUser, which misses TOTP devices enrolled through MFA_SETUP. Cognito checks
+            // the session against USERNAME, so a session started by another user cannot be
+            // completed here.
             result = await _identityService.RespondToMultiFactorAuthenticationChallenge(
                 username,
                 command.AuthenticationSession,
                 command.Code,
+                command.ChallengeType,
                 cancellationToken
             );
         }
@@ -130,21 +123,24 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             return CompleteReauthenticationResult.Err(error);
         }
 
-        if (result.IsErr)
-        {
-            return CompleteReauthenticationResult.Err(
-                new CompleteReauthenticationError.InvalidCode()
-            );
-        }
-
-        // The user already has a session; the one Cognito just created is never used.
-        await _identityService.RevokeRefreshToken(
-            result.Value!.RefreshToken,
-            CancellationToken.None
-        );
-
-        return CompleteReauthenticationResult.Ok(
-            await IssueStepUpToken(username, cancellationToken)
+        return await result.Match(
+            onOk: async credentials =>
+            {
+                // The user already has a session; the one Cognito just created is never used.
+                await _identityService.RevokeRefreshToken(
+                    credentials.RefreshToken,
+                    CancellationToken.None
+                );
+                return CompleteReauthenticationResult.Ok(
+                    await IssueStepUpToken(username, cancellationToken)
+                );
+            },
+            onErr: _ =>
+                Task.FromResult(
+                    CompleteReauthenticationResult.Err(
+                        new CompleteReauthenticationError.InvalidCode()
+                    )
+                )
         );
     }
 
@@ -175,16 +171,20 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         bool isValid = user.IsStepUpTokenValid(Hash(stepUpToken), _dateTimeProvider.GetUtcNow());
 
-        // Clear the token we read whatever the outcome, so a token is presented at most once and
-        // a wrong guess burns the real one. The update is conditional on the stored hash rather
-        // than the row version, so unrelated changes to the user do not refuse a valid token;
-        // if no row matches, another request consumed or replaced the token first.
+        // Use up the token we read whatever the outcome, so a token is presented at most once and
+        // a wrong guess burns the real one. Only the expiry is cleared: the hash stays to mark
+        // which token was used, so Restore and Clear can tell it from one issued since. The
+        // update is conditional on the stored token rather than the row version, so unrelated
+        // changes to the user do not refuse a valid token; if no row matches, another request
+        // consumed or replaced the token first.
         int cleared = await _appDbContext
-            .Users.Where(x => x.Id == user.Id && x.StepUpTokenHash == storedHash)
+            .Users.Where(x =>
+                x.Id == user.Id
+                && x.StepUpTokenHash == storedHash
+                && x.StepUpTokenExpiresAt == storedExpiresAt
+            )
             .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(x => x.StepUpTokenHash, (string?)null)
-                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
+                s => s.SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
                 cancellationToken
             );
 
@@ -203,19 +203,19 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
     {
         ArgumentNullException.ThrowIfNull(consumed);
 
-        // Only into an empty slot, so a token issued since (the user re-authenticated) stands.
-        // And only if the user's sessions have not been revoked since (RevokeIssuedTokens moves
+        // Only while the consumed token is still the user's latest and still used up, so a token
+        // issued since (the user re-authenticated) stands even if it too has been consumed. And
+        // only if the user's sessions have not been revoked since (RevokeIssuedTokens moves
         // TokensValidAfter and clears the token), so a revocation is never undone.
         int restored = await _appDbContext
             .Users.Where(x =>
                 x.Id == consumed.UserId
-                && x.StepUpTokenHash == null
+                && x.StepUpTokenHash == consumed.TokenHash
+                && x.StepUpTokenExpiresAt == null
                 && x.TokensValidAfter == consumed.TokensValidAfter
             )
             .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(x => x.StepUpTokenHash, consumed.TokenHash)
-                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)consumed.ExpiresAt),
+                s => s.SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)consumed.ExpiresAt),
                 CancellationToken.None
             );
 
@@ -223,6 +223,21 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         {
             LogStepUpTokenRestoreSkipped();
         }
+    }
+
+    public async Task ClearStepUpToken(ConsumedStepUpToken consumed)
+    {
+        ArgumentNullException.ThrowIfNull(consumed);
+
+        // Only the token the action started with, so one issued since stands.
+        await _appDbContext
+            .Users.Where(x => x.Id == consumed.UserId && x.StepUpTokenHash == consumed.TokenHash)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.StepUpTokenHash, (string?)null)
+                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
+                CancellationToken.None
+            );
     }
 
     private async Task<StepUpTokenDto> IssueStepUpToken(
@@ -273,6 +288,30 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             new StartReauthenticationError.MultiFactorAuthenticationNotConfigured()
         );
     }
+
+    private static StartReauthenticationResult ToStartResult(InitiateAuthenticationError error) =>
+        error.Match(
+            unauthorised: () =>
+                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
+            verificationRequired: () =>
+                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
+            pendingEmailExpired: () =>
+                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
+            challenge: challenge =>
+                challenge.ChallengeType
+                    is UkpsChallengeType.MultiFactorAuthenticationRequired
+                        or UkpsChallengeType.SmsMultiFactorAuthenticationRequired
+                    ? StartReauthenticationResult.Ok(
+                        new ReauthenticationChallengeDto
+                        {
+                            ChallengeType = challenge.ChallengeType,
+                            AuthenticationSession = challenge.AuthenticationSession,
+                        }
+                    )
+                    : StartReauthenticationResult.Err(
+                        new StartReauthenticationError.MultiFactorAuthenticationNotConfigured()
+                    )
+        );
 
     // Cognito exceptions that are expected outcomes rather than faults. Anything else propagates.
     private static StartReauthenticationError? ToStartError(Exception ex) =>
