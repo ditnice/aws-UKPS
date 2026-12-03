@@ -6,8 +6,8 @@ import { verifyMultiFactorAuthentication } from '@/client/generated/sdk.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { fillInput } from '@/test-utils/userInteractions'
 
+import { PasswordProvider } from '../../_lib/PasswordContext'
 import { signUpMfaSetupStorageKey } from '../_lib/mfaSetupStorage'
-import { SignUpPasswordProvider } from '../_lib/SignUpPasswordContext'
 
 import SignUpSetMfa from './page'
 
@@ -41,9 +41,9 @@ afterEach(() => {
 
 function renderPage() {
   render(
-    <SignUpPasswordProvider>
+    <PasswordProvider>
       <SignUpSetMfa />
-    </SignUpPasswordProvider>,
+    </PasswordProvider>,
   )
 }
 

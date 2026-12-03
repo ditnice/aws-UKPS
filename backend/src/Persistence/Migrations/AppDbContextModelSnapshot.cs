@@ -328,6 +328,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("title");
 
+                    b.Property<DateTime?>("TokensValidAfter")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("tokens_valid_after");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");

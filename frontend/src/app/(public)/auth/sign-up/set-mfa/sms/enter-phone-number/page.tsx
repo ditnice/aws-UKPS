@@ -15,9 +15,9 @@ import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { usePassword } from '../../../../_lib/PasswordContext'
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
 import { useSmsMfaSetupStore } from '../../../_lib/mfaSmsSetupStorage'
-import { useSignUpPassword } from '../../../_lib/SignUpPasswordContext'
 
 const phoneSchema = z.object({
   phoneNumber: z
@@ -32,7 +32,7 @@ type FormValues = z.input<typeof phoneSchema>
 
 export default function EnterPhoneNumber() {
   const router = useRouter()
-  const { clearPassword, password, setPassword } = useSignUpPassword()
+  const { clearPassword, password, setPassword } = usePassword()
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const mfaSetup = useMfaSetupStore()

@@ -130,4 +130,10 @@ internal interface IIdentityService
         string newPassword,
         CancellationToken cancellationToken
     );
+
+    /// <summary>
+    /// Signs the user out of every device by revoking all of their refresh tokens in Cognito.
+    /// Failures are logged rather than thrown.
+    /// </summary>
+    Task GlobalSignOut(string accessToken, CancellationToken cancellationToken);
 }
