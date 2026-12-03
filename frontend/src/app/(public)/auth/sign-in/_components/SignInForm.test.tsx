@@ -7,6 +7,7 @@ import { login } from '@/client/generated'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
+import { PasswordProvider, usePassword } from '../../_lib/PasswordContext'
 import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
 
 import { SignInForm } from './SignInForm'
@@ -41,7 +42,7 @@ beforeEach(() => {
 
 describe('SignInForm', () => {
   it('renders the sign-in controls', () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     expect(screen.getByLabelText('Email address')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
@@ -58,7 +59,7 @@ describe('SignInForm', () => {
   })
 
   it('shows required validation errors when submitted empty', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -67,7 +68,7 @@ describe('SignInForm', () => {
   })
 
   it('shows an email format validation error', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'not-an-email-address')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -81,7 +82,7 @@ describe('SignInForm', () => {
   })
 
   it('does not show validation errors for valid values', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -97,7 +98,7 @@ describe('SignInForm', () => {
   })
 
   it('revalidates fields on blur after a failed submit', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -117,7 +118,7 @@ describe('SignInForm', () => {
   })
 
   it('submits valid credentials and redirects to the portal', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -138,7 +139,9 @@ describe('SignInForm', () => {
   })
 
   it('redirects to the organisation selection page with the returnTo path after successful authentication', async () => {
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />)
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -153,7 +156,7 @@ describe('SignInForm', () => {
   })
 
   it('submits values that were autofilled without firing an input event', async () => {
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     const emailInput = screen.getByLabelText('Email address')
     const passwordInput = screen.getByLabelText('Password')
@@ -194,7 +197,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'incorrect-password')
@@ -228,7 +231,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -261,7 +264,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -277,6 +280,39 @@ describe('SignInForm', () => {
     })
   })
 
+  it('keeps the password in memory if there is an MFA challenge', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'SmsMultiFactorAuthenticationRequired',
+        authenticationSession: 'test-authentication-session',
+      },
+      data: undefined,
+    })
+
+    function StoredPassword() {
+      const { password } = usePassword()
+      return <div data-testid="stored-password">{password ?? 'none'}</div>
+    }
+
+    render(
+      <>
+        <SignInForm />
+        <StoredPassword />
+      </>,
+      { wrapper: PasswordProvider },
+    )
+
+    expect(screen.getByTestId('stored-password')).toHaveTextContent('none')
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('stored-password')).toHaveTextContent('secure-password'),
+    )
+  })
+
   it('passes returnTo to the MFA page if there is an MFA challenge', async () => {
     vi.mocked(login).mockResolvedValue({
       error: {
@@ -286,7 +322,9 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />)
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -308,7 +346,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -338,7 +376,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')

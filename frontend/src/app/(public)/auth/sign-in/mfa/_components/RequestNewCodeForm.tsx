@@ -12,6 +12,7 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 
+import { usePassword } from '../../../_lib/PasswordContext'
 import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
 
@@ -29,16 +30,19 @@ type RequestNewCodeFormProps = {
 
 // Cognito cannot resend the code for a sign-in challenge already in progress, so a new code is
 // requested by starting authentication again with the password, which sends a new text message and
-// returns a new authentication session.
+// returns a new authentication session. The password entered on the sign-in page is reused from
+// client-side memory when available, so the password field is only shown if it is not.
 export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormProps) {
   const router = useRouter()
-  const [password, setPassword] = useState('')
+  const { clearPassword, password, setPassword } = usePassword()
+  const [enteredPassword, setEnteredPassword] = useState('')
   const [passwordError, setPasswordError] = useState('')
   const [formError, setFormError] = useState<FormError>('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   async function requestNewCode() {
-    if (!password) {
+    const submittedPassword = password ?? enteredPassword
+    if (!submittedPassword) {
       setPasswordError(errorMessages.passwordRequired)
       return
     }
@@ -49,7 +53,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
 
     try {
       const result = await login({
-        body: { username, password },
+        body: { username, password: submittedPassword },
         credentials: 'include',
       })
 
@@ -77,12 +81,14 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
             ? signInSmsMfaPath
             : signInMfaPath
         await setSignInMfaChallengeAction({ username, session: authenticationSession })
+        setPassword(submittedPassword)
         router.push(buildSignInMfaHref(mfaPath, returnTo))
         return
       }
 
       if (result.error.status === 401) {
-        setPassword('')
+        clearPassword()
+        setEnteredPassword('')
         setPasswordError('The password you entered is incorrect')
         return
       }
@@ -121,16 +127,18 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
           void requestNewCode()
         }}
       >
-        <PasswordInput
-          autoComplete="current-password"
-          name="password"
-          label="Password"
-          width="one-third"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          error={Boolean(passwordError)}
-          errorMessage={passwordError}
-        />
+        {password === null ? (
+          <PasswordInput
+            autoComplete="current-password"
+            name="password"
+            label="Password"
+            width="one-third"
+            value={enteredPassword}
+            onChange={(event) => setEnteredPassword(event.target.value)}
+            error={Boolean(passwordError)}
+            errorMessage={passwordError}
+          />
+        ) : null}
         <Button variant="cta" type="submit" disabled={isSubmitting}>
           Request a new code
         </Button>

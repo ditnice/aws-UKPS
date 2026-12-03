@@ -7,6 +7,8 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
+import { PasswordProvider } from '../../../_lib/PasswordContext'
+
 import { RequestNewCodeForm } from './RequestNewCodeForm'
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 
@@ -36,8 +38,12 @@ beforeEach(() => {
   user = userEvent.setup()
 })
 
-const renderForm = (returnTo?: string) =>
-  render(<RequestNewCodeForm username="user@email.com" returnTo={returnTo} />)
+const renderForm = (returnTo?: string, initialPassword: null | string = null) =>
+  render(
+    <PasswordProvider initialPassword={initialPassword}>
+      <RequestNewCodeForm username="user@email.com" returnTo={returnTo} />
+    </PasswordProvider>,
+  )
 
 const submitWithPassword = async (password = 'Password1!') => {
   await fillInput(user, screen.getByLabelText('Password'), password)
@@ -176,5 +182,41 @@ describe('RequestNewCodeForm', () => {
     await submitWithPassword()
 
     expect(await screen.findByTestId(testId)).toBeInTheDocument()
+  })
+
+  describe('when the password from sign-in is held in memory', () => {
+    it('hides the password field', () => {
+      renderForm(undefined, 'Stored1!')
+
+      expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Request a new code' })).toBeInTheDocument()
+    })
+
+    it('signs in again with the stored password', async () => {
+      mockLoginError({
+        challengeType: 'SmsMultiFactorAuthenticationRequired',
+        authenticationSession: 'new-session',
+        status: 401,
+      })
+      renderForm(undefined, 'Stored1!')
+
+      await user.click(screen.getByRole('button', { name: 'Request a new code' }))
+
+      expect(login).toHaveBeenCalledWith({
+        body: { username: 'user@email.com', password: 'Stored1!' },
+        credentials: 'include',
+      })
+      await waitFor(() => expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/sms'))
+    })
+
+    it('shows the password field with an error if the stored password is incorrect', async () => {
+      mockLoginError({ status: 401 })
+      renderForm(undefined, 'Stored1!')
+
+      await user.click(screen.getByRole('button', { name: 'Request a new code' }))
+
+      expect(await screen.findByText('The password you entered is incorrect')).toBeInTheDocument()
+      expect(screen.getByLabelText('Password')).toHaveValue('')
+    })
   })
 })

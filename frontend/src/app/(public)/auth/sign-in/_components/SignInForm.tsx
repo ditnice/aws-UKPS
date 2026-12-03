@@ -16,6 +16,7 @@ import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { usePassword } from '../../_lib/PasswordContext'
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
@@ -42,6 +43,7 @@ type SignInFormProps = {
 
 export function SignInForm({ returnTo }: SignInFormProps) {
   const router = useRouter()
+  const { setPassword } = usePassword()
   const form = useForm({
     defaultValues: {
       email: '',
@@ -100,6 +102,9 @@ export function SignInForm({ returnTo }: SignInFormProps) {
           username: value.email,
           session: authenticationSession,
         })
+
+        // Kept in memory only, so the user is not asked for it again to request a new SMS code.
+        setPassword(value.password)
 
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'
