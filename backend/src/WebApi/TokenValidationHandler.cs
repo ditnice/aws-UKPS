@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,12 @@ internal class TokenValidationHandler : ITokenValidationHandler
             return;
         }
 
+        if (IsRevoked(user, context))
+        {
+            context.Fail(AuthenticationFailCode.TokenRevoked.ToString());
+            return;
+        }
+
         var identity = context.Principal?.Identity as ClaimsIdentity;
 
         MembershipSelection selection = GetSelectedMembership(user, context);
@@ -82,6 +89,26 @@ internal class TokenValidationHandler : ITokenValidationHandler
                 new Claim(UkpsClaimTypes.SelectableOrganisationId, $"{selectable.OrganisationId}")
             );
         }
+    }
+
+    private static bool IsRevoked(User user, TokenValidatedContext context)
+    {
+        string? issuedAtClaim = context.Principal?.FindFirst("iat")?.Value;
+
+        // Cognito always sets iat. A token without one cannot be shown to postdate a revocation.
+        if (
+            !long.TryParse(
+                issuedAtClaim,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out long issuedAt
+            )
+        )
+        {
+            return user.TokensValidAfter is not null;
+        }
+
+        return user.IsTokenRevoked(DateTimeOffset.FromUnixTimeSeconds(issuedAt));
     }
 
     private static MembershipSelection GetSelectedMembership(

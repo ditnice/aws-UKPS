@@ -6,14 +6,31 @@ internal sealed record EmailChangeVerificationRequestEmail : IEmail
 {
     public string Subject => "New Email Verification Required";
     public required Uri EmailVerificationLink { get; init; }
+    public required TimeSpan ExpiryTimespan { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)
     {
         return $"""
-            <p>We received a request to change the email address on your account to this address.</p>
-            <p>To confirm this change, please verify your new email address by clicking the link below:</p>
-            <p><a href="{EmailVerificationLink}">Verify my new email address</a></p>
-            <p>If you didn't request this change, you can safely ignore this email and your email address will not be changed. If you're concerned about the security of your account, please contact support at {contextData.HelpDeskEmailLink}.</p>
+            <p>Hello,</p>
+            <p>You have requested to change the email address associated with your UK PharmaScan account. Please follow the link below to confirm your new email address.</p>
+            <p>You might be required to sign in to the service using your original email address.</p>
+            <p><a href="{EmailVerificationLink}">Update email</a></p>
+            <p>This link will expire in {FormatExpiry(ExpiryTimespan)}.</p>
+            <p>If you have not requested this change then please contact the UK PharmaScan helpdesk by emailing {contextData.HelpDeskEmailLink}.</p>
+            <p>Kind regards,</p>
+            <p>UKPS team</p>
             """;
+    }
+
+    private static string FormatExpiry(TimeSpan expiry)
+    {
+        var totalMinutes = (int)Math.Round(expiry.TotalMinutes);
+        if (totalMinutes >= 60 && totalMinutes % 60 == 0)
+        {
+            var hours = totalMinutes / 60;
+            return hours == 1 ? "1 hour" : $"{hours} hours";
+        }
+
+        return totalMinutes == 1 ? "1 minute" : $"{totalMinutes} minutes";
     }
 }
