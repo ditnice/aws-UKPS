@@ -6325,7 +6325,7 @@
         "tags": [
           "User"
         ],
-        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,\nand not for themselves.",
+        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves.",
         "operationId": "ResetUserMfa",
         "parameters": [
           {
@@ -6341,7 +6341,24 @@
         ],
         "responses": {
           "200": {
-            "description": "The user's MFA devices were reset."
+            "description": "The user's MFA devices were reset. `RecoveryEmailSent` says whether the recovery email\nwent out. When it is false the reset has still happened, so the user can sign in and set up\na new authenticator.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUserMfaResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUserMfaResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUserMfaResponse"
+                }
+              }
+            }
           },
           "403": {
             "description": "The caller attempted to reset their own MFA devices.",
@@ -9053,6 +9070,19 @@
           }
         },
         "description": "Represents the outcome of a successful setup token resend."
+      },
+      "ResetUserMfaResponse": {
+        "required": [
+          "recoveryEmailSent"
+        ],
+        "type": "object",
+        "properties": {
+          "recoveryEmailSent": {
+            "type": "boolean",
+            "description": "Gets a value indicating whether the recovery email was sent to the user. When false, the\nreset has still happened, so the user can sign in and set up a new authenticator."
+          }
+        },
+        "description": "Represents the outcome of a successful reset of a user's multi-factor authentication."
       },
       "RespondToMultiFactorAuthenticationChallengeCommand": {
         "required": [

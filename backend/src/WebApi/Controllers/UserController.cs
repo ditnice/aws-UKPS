@@ -538,15 +538,19 @@ public class UserController(IUserService userService) : ControllerBase
 
     /// <summary>
     /// Resets the specified user's multi-factor authentication devices and signs them out
-    /// everywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,
-    /// and not for themselves.
+    /// everywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA
+    /// setup challenge. Only Super users may do this, and not for themselves.
     /// </summary>
     /// <param name="userId">The unique identifier of the user whose MFA devices are to be reset.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <response code="200">The user's MFA devices were reset.</response>
+    /// <response code="200">
+    /// The user's MFA devices were reset. <c>RecoveryEmailSent</c> says whether the recovery email
+    /// went out. When it is false the reset has still happened, so the user can sign in and set up
+    /// a new authenticator.
+    /// </response>
     /// <response code="403">The caller attempted to reset their own MFA devices.</response>
     /// <response code="404">The specified user does not exist or is not accessible to the caller.</response>
-    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ResetUserMfaResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [HttpPost("{userId:int}/mfa/reset", Name = nameof(ResetUserMfa))]
@@ -561,7 +565,7 @@ public class UserController(IUserService userService) : ControllerBase
         );
 
         return result.Match(
-            Ok,
+            () => Ok(new ResetUserMfaResponse { RecoveryEmailSent = true }),
             err =>
                 err.Match<ActionResult>(
                     // Conceal inaccessible users using the same response as missing users (ADR-004).
@@ -572,7 +576,9 @@ public class UserController(IUserService userService) : ControllerBase
                             statusCode: StatusCodes.Status403Forbidden,
                             title: "Forbidden",
                             detail: "You cannot reset your own MFA devices."
-                        )
+                        ),
+                    recoveryEmailNotSent: () =>
+                        Ok(new ResetUserMfaResponse { RecoveryEmailSent = false })
                 )
         );
     }

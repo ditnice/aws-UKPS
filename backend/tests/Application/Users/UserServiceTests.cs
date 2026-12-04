@@ -7,11 +7,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations.Dtos;
@@ -58,6 +60,8 @@ public class UserServiceTests : DatabaseTestBase
     private IUserService Service => _harness.Service;
     private readonly IEmailVerificationLinkCreator _mockEmailVerificationLinkCreator =
         Substitute.For<IEmailVerificationLinkCreator>();
+    private readonly ISignInLinkCreator _mockSignInLinkCreator =
+        Substitute.For<ISignInLinkCreator>();
 
     private readonly DateTime _currentDateTime = new DateTime(
         2003,
@@ -117,7 +121,9 @@ public class UserServiceTests : DatabaseTestBase
                         options.PendingEmailChangeTimeoutSeconds = (int)
                             _pendingEmailTimeout.TotalSeconds
                     );
-                return services.AddSingleton(_mockEmailVerificationLinkCreator);
+                return services
+                    .AddSingleton(_mockEmailVerificationLinkCreator)
+                    .AddSingleton(_mockSignInLinkCreator);
             });
 
         var organisations = _organisationFaker.Generate(3);
@@ -4376,6 +4382,56 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldSendAnMfaRecoveryEmailToTheUser()
+    {
+        var signInLink = new Uri("https://example.com/auth/sign-in");
+        _mockSignInLinkCreator.GetSignInLink().Returns(signInLink);
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        var command = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        command.RecipientAddress.ShouldBe(target.WorkEmail);
+        command.PersonIdentifier.ShouldBe(target.CognitoUsername);
+        command.Email.ShouldBeOfType<MfaRecoveryEmail>().SignInLink.ShouldBe(signInLink);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheEmailCannotBeSent_ShouldReturnRecoveryEmailNotSent()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.RecoveryEmailNotSent>();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheEmailCannotBeSent_ShouldStillResetTheUsersMfa()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError();
+        (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
+        _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
+    }
+
+    [Fact]
     public async Task ResetUserMfa_WhenUserOnlyUsesSms_ShouldRemoveTheirMfaPhoneNumberAndSignThemOut()
     {
         await AddCallerUser();
@@ -4414,6 +4470,7 @@ public class UserServiceTests : DatabaseTestBase
         var result = await Service.ResetUserMfa(999, TestContext.Current.CancellationToken);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
+        _harness.Emails.Sent.ShouldBeEmpty();
     }
 
     [Fact]
@@ -4425,6 +4482,7 @@ public class UserServiceTests : DatabaseTestBase
         var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
+        _harness.Emails.Sent.ShouldBeEmpty();
     }
 
     [Fact]
@@ -4438,6 +4496,7 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.CannotResetSelf>();
         _harness.Cognito.GetUser(caller.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        _harness.Emails.Sent.ShouldBeEmpty();
         User databaseUser = await Context
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == caller.Id, TestContext.Current.CancellationToken);
@@ -4461,6 +4520,7 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.NotAllowed>();
         _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        _harness.Emails.Sent.ShouldBeEmpty();
         User databaseUser = await Context
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);

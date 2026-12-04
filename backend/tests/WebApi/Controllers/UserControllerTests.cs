@@ -756,6 +756,40 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldReturnOkWithRecoveryEmailSent()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ResetUserMfaError>.Ok());
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<ResetUserMfaResponse>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheRecoveryEmailWasNotSent_ShouldReturnOkWithRecoveryEmailNotSent()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1)));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<ResetUserMfaResponse>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task VerifyPendingEmailAddress_OnSuccess_ShouldReturn200()
     {
         MockVerifyPendingEmailAddressResponse(Result<VerifyPendingEmailAddressError>.Ok());
@@ -1140,6 +1174,16 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             url,
             command,
             options: TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+    }
+
+    private async Task<HttpResponseMessage> PostResetUserMfa()
+    {
+        using StringContent content = new(string.Empty);
+        return await _client.PostAsync(
+            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative),
+            content,
             TestContext.Current.CancellationToken
         );
     }
