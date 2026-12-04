@@ -12,7 +12,7 @@ internal sealed record MfaRecoveryEmail : IEmail
         return $"""
             <p>Hello,</p>
             <p>You have requested to reset your authenticator for UK PharmaScan. Please follow the link below to set up your authenticator.</p>
-            <p><a href="{SignInLink}">Set up authenticator</a></p>
+            <p><a href="{SignInLink.AbsoluteUri}">Set up authenticator</a></p>
             <p>If you have not requested this, please contact the UK PharmaScan helpdesk by emailing {contextData.HelpDeskEmailLink}.</p>
             <p>Kind regards,</p>
             <p>UKPS team</p>
