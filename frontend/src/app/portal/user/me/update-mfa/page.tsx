@@ -6,6 +6,7 @@ import { Button, ButtonGroup } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
+import { NewAuthenticationAlert } from '../_components/NewAuthenticationAlert'
 import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
@@ -26,6 +27,7 @@ const errorMessages: Record<string, string> = {
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
   return (
     <>
+      <NewAuthenticationAlert />
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()} />}
         heading="Reset your authenticator"
