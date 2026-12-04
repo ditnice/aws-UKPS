@@ -16,9 +16,16 @@ import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { usePassword } from '../../_lib/PasswordContext'
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
+import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
+import {
+  buildSignInMfaHref,
+  signInMfaPath,
+  signInSmsMfaPath,
+} from '../mfa/_components/signInMfaHref'
 import { useSignInMfaSetupStore } from '../mfa/setup/_lib/signInMfaSetupStorage'
 
 const signInSchema = z.object({
@@ -38,6 +45,7 @@ type SignInFormProps = {
 export function SignInForm({ returnTo }: SignInFormProps) {
   const router = useRouter()
   const mfaSetupStorage = useSignInMfaSetupStore()
+  const { setPassword } = usePassword()
   const form = useForm({
     defaultValues: {
       email: '',
@@ -119,17 +127,21 @@ export function SignInForm({ returnTo }: SignInFormProps) {
           throw new Error('Expected authentication session to be set.')
         }
 
-        const params = new URLSearchParams({
+        // Kept in a cookie rather than the URL, so the email address and session are not exposed in
+        // the browser history or server logs.
+        await setSignInMfaChallengeAction({
           username: value.email,
           session: authenticationSession,
         })
-        if (returnTo) params.set('returnTo', returnTo)
+
+        // Kept in memory only, so the user is not asked for it again to request a new SMS code.
+        setPassword(value.password)
 
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'
-            ? '/auth/sign-in/mfa/sms'
-            : '/auth/sign-in/mfa'
-        router.push(`${mfaPath}?${params.toString()}`)
+            ? signInSmsMfaPath
+            : signInMfaPath
+        router.push(buildSignInMfaHref(mfaPath, returnTo))
         return
       }
 

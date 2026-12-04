@@ -1,0 +1,42 @@
+using System.Diagnostics;
+
+namespace UKPS.Api.Application.Users.Errors;
+
+/// <summary>
+/// Represents an error that can occur when resetting a user's multi-factor authentication devices.
+/// </summary>
+public abstract record ResetUserMfaError
+{
+    /// <summary>
+    /// Indicates that the current user is not authorised to reset the specified user's MFA.
+    /// </summary>
+    /// <param name="UserId">The identifier of the user whose MFA the caller attempted to reset.</param>
+    internal sealed record NotAllowed(int UserId) : ResetUserMfaError;
+
+    /// <summary>
+    /// Indicates that the user does not exist.
+    /// </summary>
+    /// <param name="UserId">The identifier of the user that was not found.</param>
+    public sealed record UserNotFound(int UserId) : ResetUserMfaError;
+
+    /// <summary>
+    /// Indicates that the current user attempted to reset their own MFA devices.
+    /// </summary>
+    /// <param name="UserId">The identifier of the caller's own user.</param>
+    public sealed record CannotResetSelf(int UserId) : ResetUserMfaError;
+
+    internal TResult Match<TResult>(
+        Func<TResult> notAllowed,
+        Func<TResult> userNotFound,
+        Func<TResult> cannotResetSelf
+    )
+    {
+        return this switch
+        {
+            NotAllowed => notAllowed(),
+            UserNotFound => userNotFound(),
+            CannotResetSelf => cannotResetSelf(),
+            _ => throw new UnreachableException($"Unrecognised {nameof(ResetUserMfaError)}"),
+        };
+    }
+}

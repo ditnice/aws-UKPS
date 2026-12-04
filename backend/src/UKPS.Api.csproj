@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <PackageReference Include="Amazon.AspNetCore.Identity.Cognito" Version="4.0.2" />
+    <PackageReference Include="AWSSDK.CognitoIdentityProvider" Version="4.1.4.1" />
     <PackageReference Include="Amazon.Extensions.Configuration.SystemsManager" Version="7.1.1" />
     <PackageReference Include="AWSSDK.SQS" Version="4.1.0.3" />
     <PackageReference Include="AWSSDK.SimpleEmailV2" Version="4.1.1.1" />
@@ -54,12 +55,6 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <!-- TODO URP 411: This overrides the dependency (marked as vulnerable) from the Microsoft.AspNetCore.OpenApi.
-    Once this package is updated to not have a vulnerable dependency this can be removed. -->
-    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.23.0" />
-    <!-- TODO URP 300: This overrides the dependency (marked as vulnerable) from the Microsoft.AspNetCore.OpenApi.
-    Once this package is updated to not have a vulnerable dependency this can be removed. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="NSubstitute" Version="6.2.0" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.21.0" />

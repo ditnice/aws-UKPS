@@ -3,7 +3,7 @@ export const maxRecordTextLength = 2000
 
 export const errorMessages = {
   // Authentication
-  incorrectMfaCode: 'The code is incorrect. Try again.',
+  incorrectMfaCode: 'The code is incorrect',
 
   // Required
   organisationNameRequired: 'Enter the organisation name',
@@ -49,6 +49,7 @@ export const errorMessages = {
 
   // Data retrieval
   failedToRetrieveCurrentUser: 'Failed to retrieve the current user.',
+  failedToRetrieveUser: 'Failed to retrieve the user.',
   anErrorOccurredWhenTryingToRetrieveTheUserMembershipRequest:
     'An error occurred when trying to retrieve the user membership request',
 
@@ -56,4 +57,8 @@ export const errorMessages = {
   creatingNewRecordError: 'An error occurred when creating a new medicine record.',
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
+
+  //Changing password
+  currentPasswordRequired: 'Enter your current password',
+  newPasswordRequired: 'Enter your new password',
 } as const

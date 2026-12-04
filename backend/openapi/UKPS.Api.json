@@ -1543,6 +1543,308 @@
         }
       }
     },
+    "/mfa/sms/update": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.",
+        "operationId": "InitiateUpdateSmsMultiFactorAuthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSmsMultiFactorAuthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSmsMultiFactorAuthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSmsMultiFactorAuthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/sms/verify/resend": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Sends a new verification code to the phone number awaiting confirmation.",
+        "operationId": "ResendUpdateSmsMultiFactorAuthenticationCode",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/mfa/sms/verify": {
+      "post": {
+        "tags": [
+          "MultiFactorAuthentication"
+        ],
+        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.",
+        "operationId": "VerifyUpdateSmsMultiFactorAuthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationUpdateCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationUpdateCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationUpdateCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organisations/{id}": {
       "get": {
         "tags": [
@@ -2451,6 +2753,292 @@
                   "items": {
                     "$ref": "#/components/schemas/OrganisationListDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/password/change": {
+      "post": {
+        "tags": [
+          "Password"
+        ],
+        "summary": "Changes the authenticated user's password.",
+        "description": "A successful change signs the user out everywhere, including this browser: the\nauthentication cookies are cleared and the user must sign in with the new password.",
+        "operationId": "ChangePassword",
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password was changed, every session was ended and the authentication cookies were\ncleared."
+          },
+          "400": {
+            "description": "The request failed validation. This occurs when the current password is incorrect,\nor when the new password does not meet the password requirements.\nThe response body is a ValidationProblemDetails identifying the invalid field.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made. The response body is a ProblemDetails.\nThe client should wait before retrying.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/qa-worklist": {
+      "get": {
+        "tags": [
+          "QaWorklist"
+        ],
+        "summary": "Retrieves a paginated list of medicine records waiting for QA review.",
+        "operationId": "GetQaWorklist",
+        "parameters": [
+          {
+            "name": "Search",
+            "in": "query",
+            "description": "Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "QaRecordType",
+            "in": "query",
+            "description": "Gets or initialises the record types to include. When empty, all types are returned.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/QaRecordType"
+              }
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "description": "Gets or initialises the 1-based page number.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "description": "Gets or initialises the number of records per page.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SortBy",
+            "in": "query",
+            "description": "Gets or initialises the field by which records are sorted. Defaults to the record type,\nwhich lists new records before updated ones. Sorting by record type always orders\nrecords of the same type by the time submitted to QA, newest first.",
+            "schema": {
+              "$ref": "#/components/schemas/GetQaWorklistSortValue"
+            }
+          },
+          {
+            "name": "SortDirection",
+            "in": "query",
+            "description": "Gets or initialises the sort direction. Defaults to ascending.",
+            "schema": {
+              "$ref": "#/components/schemas/SortDirection"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the matching records.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfQaWorklistItemDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfQaWorklistItemDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfQaWorklistItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query parameters are invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not a super user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
                 }
               }
             }
@@ -4943,6 +5531,119 @@
         }
       }
     },
+    "/users/{userId}/organisations/{organisationId}/admin-view": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Retrieves the administrator's view of a user's details, including their MFA settings,\nalong with their role within the specified organisation. Only super users may use this.",
+        "operationId": "GetUserDetailsWithinOrganisationAdminView",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user to retrieve.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "organisationId",
+            "in": "path",
+            "description": "The unique identifier of the organisation to read the user's membership from. A user may\nbelong to several organisations, so their role is resolved against this organisation.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the administrator's view of the user's details.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInformationAdminViewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInformationAdminViewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInformationAdminViewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user does not exist in this organisation or is not accessible to the caller (ADR-004).",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/{userId}": {
       "patch": {
         "tags": [
@@ -5694,6 +6395,112 @@
         }
       }
     },
+    "/users/{userId}/mfa/reset": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,\nand not for themselves.",
+        "operationId": "ResetUserMfa",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user whose MFA devices are to be reset.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The user's MFA devices were reset."
+          },
+          "403": {
+            "description": "The caller attempted to reset their own MFA devices.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The specified user does not exist or is not accessible to the caller.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/onboard": {
       "post": {
         "tags": [
@@ -6229,6 +7036,7 @@
           "SelectedOrganisationMismatch",
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
+          "TokenRevoked",
           "AuthenticationSessionExpired",
           null
         ],
@@ -6315,6 +7123,27 @@
           }
         },
         "description": "Represents problem details returned when authentication fails or\nadditional authentication is required."
+      },
+      "ChangePasswordCommand": {
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "currentPassword": {
+            "maxLength": 256,
+            "type": "string",
+            "description": "Gets the user's current password."
+          },
+          "newPassword": {
+            "maxLength": 256,
+            "minLength": 8,
+            "type": "string",
+            "description": "Gets the new password."
+          }
+        },
+        "description": "Represents a command for an authenticated user to change their password."
       },
       "ChangeRecordStatusCommand": {
         "required": [
@@ -6631,6 +7460,17 @@
           null
         ],
         "type": "string"
+      },
+      "GetQaWorklistSortValue": {
+        "enum": [
+          "Id",
+          "Organisation",
+          "GenericNames",
+          "SubmittedToQa",
+          "QaRecordType"
+        ],
+        "type": "string",
+        "description": "Specifies the fields by which the QA worklist can be sorted."
       },
       "GetRecordsQuerySortValue": {
         "enum": [
@@ -6972,6 +7812,40 @@
         "type": "string",
         "description": "Represents the different types of organisations within the system."
       },
+      "PaginatedResponseDtoOfQaWorklistItemDto": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QaWorklistItemDto"
+            },
+            "description": "Gets the collection of items in the current page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "Gets the total number of items across all pages.",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Gets the current page number (1-based index).",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Gets the number of items per page.",
+            "format": "int32"
+          }
+        },
+        "description": "Represents a paginated response containing a collection of items and pagination metadata."
+      },
       "PaginatedResponseDtoOfRecordListItemDto": {
         "required": [
           "items",
@@ -7102,6 +7976,52 @@
             ]
           }
         }
+      },
+      "QaRecordType": {
+        "enum": [
+          "New",
+          "Updated"
+        ],
+        "type": "string",
+        "description": "Whether a record waiting in the QA worklist is being reviewed for the first time."
+      },
+      "QaWorklistItemDto": {
+        "required": [
+          "id",
+          "organisationName",
+          "genericNames",
+          "submittedToQaAt",
+          "qaRecordType"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Gets the record identifier.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the organisation that owns the record."
+          },
+          "genericNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gets the generic names of the medicine."
+          },
+          "submittedToQaAt": {
+            "type": "string",
+            "description": "Gets when the latest revision was submitted to QA.",
+            "format": "date-time"
+          },
+          "qaRecordType": {
+            "description": "Gets whether this is a first submission or a change to a published record.",
+            "$ref": "#/components/schemas/QaRecordType"
+          }
+        },
+        "description": "A record waiting for QA review, as shown in a row of the QA worklist."
       },
       "RecordAction": {
         "enum": [
@@ -8351,6 +9271,8 @@
             "format": "uuid"
           },
           "newPassword": {
+            "maxLength": 256,
+            "minLength": 8,
             "type": "string",
             "description": "Gets the new password to assign to the user account."
           }
@@ -8540,6 +9462,19 @@
         },
         "description": "Represents a Data Transfer Object (DTO) for updating the user role\nin an organisation membership."
       },
+      "UpdateSmsMultiFactorAuthenticationCommand": {
+        "required": [
+          "phoneNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "phoneNumber": {
+            "type": "string",
+            "description": "Gets the new phone number to use for SMS multi-factor authentication."
+          }
+        },
+        "description": "Represents a command to update the phone number used for SMS multi-factor authentication."
+      },
       "UpdateStatus": {
         "enum": [
           "Overdue",
@@ -8626,6 +9561,93 @@
           }
         },
         "description": "Represents the details of a user."
+      },
+      "UserInformationAdminViewDto": {
+        "required": [
+          "mfaMethod",
+          "mfaPhoneNumber",
+          "userId",
+          "fullName",
+          "workTelephone",
+          "workEmail",
+          "organisationMembershipId",
+          "organisationId",
+          "organisationName",
+          "userRole",
+          "status",
+          "allowedPharmaceuticalEntity",
+          "hasMultipleOrganisations"
+        ],
+        "type": "object",
+        "properties": {
+          "mfaMethod": {
+            "type": "string",
+            "description": "Gets the MFA method in use for the current user."
+          },
+          "mfaPhoneNumber": {
+            "type": "string",
+            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          },
+          "hasMultipleOrganisations": {
+            "type": "boolean",
+            "description": "Gets whether the user can select more than one organisation."
+          },
+          "userId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user.",
+            "format": "int32"
+          },
+          "fullName": {
+            "type": "string",
+            "description": "Gets the full name of the user."
+          },
+          "workTelephone": {
+            "type": "string",
+            "description": "Gets the user's work telephone number."
+          },
+          "workEmail": {
+            "type": "string",
+            "description": "Gets the user's email address."
+          },
+          "organisationMembershipId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user's organisation membership.",
+            "format": "int32"
+          },
+          "organisationId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user's organisation.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the user's organisation."
+          },
+          "userRole": {
+            "description": "Gets the role assigned to the user within the organisation.",
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "status": {
+            "description": "Gets the user's membership status within the organisation.",
+            "$ref": "#/components/schemas/UserOrgStatus"
+          },
+          "allowedPharmaceuticalEntity": {
+            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "$ref": "#/components/schemas/PharmaceuticalEntity"
+          },
+          "pendingWorkEmail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the details of a requested change to the user's work email address that has not yet been\ncompleted, or `null` if there is no pending change.",
+                "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
+              }
+            ]
+          }
+        },
+        "description": "Represents the information about a user within an organisation as viewed by a super user,\nincluding their multi-factor authentication (MFA) settings."
       },
       "UserInformationDto": {
         "required": [
@@ -8924,6 +9946,19 @@
           }
         },
         "description": "Represents the details required to verify a user's SMS multi-factor authentication setup."
+      },
+      "VerifySmsMultiFactorAuthenticationUpdateCommand": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Gets the verification code sent to the new phone number."
+          }
+        },
+        "description": "Represents a command to verify an SMS multi-factor authentication phone number update."
       }
     }
   },
@@ -8945,6 +9980,12 @@
     },
     {
       "name": "OrganisationPublic"
+    },
+    {
+      "name": "Password"
+    },
+    {
+      "name": "QaWorklist"
     },
     {
       "name": "Record"

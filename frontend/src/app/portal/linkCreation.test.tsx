@@ -21,8 +21,8 @@ describe('createLinks', () => {
     expect(createLinks(undefined)).toEqual([])
   })
 
-  it('returns all three links for non-Standard users', () => {
-    const links = createLinks(buildContext({ userRole: 'Super' }))
+  it('returns all three links for Champion users', () => {
+    const links = createLinks(buildContext({ userRole: 'Champion' }))
 
     expect(links.map((l) => l.href)).toEqual([
       `/portal/organisations/${defaultOrganisationId}/records`,
@@ -36,6 +36,32 @@ describe('createLinks', () => {
     ])
   })
 
+  it('adds the "Worklist" link first for Super users', () => {
+    const links = createLinks(buildContext({ userRole: 'Super' }))
+
+    expect(links.map((l) => l.href)).toEqual([
+      '/portal/worklist',
+      `/portal/organisations/${defaultOrganisationId}/records`,
+      `/portal/organisations/${defaultOrganisationId}`,
+      '/portal/user/me',
+    ])
+    expect(links.map((l) => l.label)).toEqual([
+      'Worklist',
+      'View and manage records',
+      'Manage my organisation',
+      'Manage my details',
+    ])
+  })
+
+  it.each(['Champion', 'Standard'] as const)(
+    'omits the "Worklist" link for %s users',
+    (userRole) => {
+      const links = createLinks(buildContext({ userRole }))
+
+      expect(links.map((l) => l.label)).not.toContain('Worklist')
+    },
+  )
+
   it('omits the "Manage my organisation" link for Standard users', () => {
     const links = createLinks(buildContext({ userRole: 'Standard' }))
 
@@ -47,7 +73,7 @@ describe('createLinks', () => {
   })
 
   it('builds hrefs from the organisation id', () => {
-    const links = createLinks(buildContext({ organisationId: 999 }))
+    const links = createLinks(buildContext({ organisationId: 999, userRole: 'Champion' }))
 
     expect(links[0].href).toBe('/portal/organisations/999/records')
     expect(links[1].href).toBe('/portal/organisations/999')

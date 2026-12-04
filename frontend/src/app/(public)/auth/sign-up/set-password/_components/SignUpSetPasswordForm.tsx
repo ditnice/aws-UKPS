@@ -11,8 +11,8 @@ import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { usePassword } from '../../../_lib/PasswordContext'
 import { useMfaSetupStore } from '../../_lib/mfaSetupStorage'
-import { useSignUpPassword } from '../../_lib/SignUpPasswordContext'
 
 const signUpSetPasswordSchema = z.object({
   password: z
@@ -32,7 +32,7 @@ type SignUpSetPasswordFormProps = {
 export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps) {
   const mfaSetupStorage = useMfaSetupStore()
   const router = useRouter()
-  const { setPassword } = useSignUpPassword()
+  const { setPassword } = usePassword()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const form = useForm({
     defaultValues: {
@@ -85,7 +85,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
           formApi.setErrorMap({
             onSubmit: {
               fields: {
-                password: 'The password does not meet the expected standards.',
+                password: 'The password does not meet the expected standards',
               },
             },
           })

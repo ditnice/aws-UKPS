@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
@@ -51,6 +52,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     private readonly IEmailService _emailService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly EmailOptions _configuration;
+    private readonly ILogger<IdentityAdministrationService> _logger;
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
@@ -60,7 +62,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         ISetupLinkCreator setupLinkCreator,
         IEmailService emailService,
         ICurrentUserInfoService currentUserInfoService,
-        IOptions<EmailOptions> configuration
+        IOptions<EmailOptions> configuration,
+        ILogger<IdentityAdministrationService> logger
     )
     {
         _appDbContext = appDbContext;
@@ -71,6 +74,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         _emailService = emailService;
         _currentUserInfoService = currentUserInfoService;
         _configuration = configuration.Value;
+        _logger = logger;
     }
 
     public async Task<SetupUserResult> SetupUser(
@@ -125,7 +129,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            return VerifyMultiFactorAuthenticationUpdateResult.Ok();
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -139,6 +142,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationUpdateError.InvalidCode()
             );
         }
+
+        await SendSecurityNotificationAsync(
+            _currentUserInfoService.GetCurrentUserInfo(),
+            ChangedUserData.AuthenticatorApp
+        );
+
+        return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
 
     public async Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
@@ -167,10 +177,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     command.Code,
                     cancellationToken
                 );
-            await _identityService.MarkEmailAsVerified(
-                userRecord.ResultingUser.CognitoUsername,
-                cancellationToken
-            );
             userRecord.ResultingUser.FinaliseSetup();
             userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
             await _appDbContext.SaveChangesAsync(cancellationToken);
@@ -349,6 +355,122 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             OtpAuthUri = new OptAuthUri(currentUserInfo.Email, result.Secret).ToUri(),
         };
     }
+
+    public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    )
+    {
+        return _identityService.UpdateUserPhoneNumberWithAccessToken(
+            accessToken,
+            phoneNumber,
+            cancellationToken
+        );
+    }
+
+    public Task<SendSmsVerificationCodeResult> ResendSmsMultiFactorAuthenticationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    )
+    {
+        return _identityService.SendUserPhoneNumberVerificationCode(accessToken, cancellationToken);
+    }
+
+    public async Task VerifyUpdateSmsMultiFactorAuthentication(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    )
+    {
+        await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+
+        await SendSecurityNotificationAsync(
+            _currentUserInfoService.GetCurrentUserInfo(),
+            ChangedUserData.PhoneNumber
+        );
+    }
+
+    public async Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        ChangePasswordCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        ChangePasswordResult result = await _identityService.ChangePassword(
+            accessToken,
+            command.CurrentPassword,
+            command.NewPassword,
+            cancellationToken
+        );
+
+        if (result.IsErr)
+        {
+            return result;
+        }
+
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+
+        // A password change must end every existing session. Recording the cutoff makes token
+        // validation reject access tokens already issued, which Cognito cannot recall, and the
+        // global sign-out revokes the refresh tokens so no new access tokens can be issued.
+        // The password has already changed, so these steps ignore cancellation: a dropped
+        // request must not leave the old sessions alive.
+        User user = await _appDbContext.Users.SingleAsync(
+            x => x.CognitoUsername == currentUser.CognitoUsername,
+            CancellationToken.None
+        );
+        user.RevokeIssuedTokens(_dateTimeProvider.GetUtcNow());
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+
+        await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
+
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Tells the user that a security setting on their account changed. The change has already
+    /// been made when this runs, so the email ignores cancellation (a dropped request must not
+    /// stop the user hearing about a change they may not have made) and a failure to send is
+    /// logged rather than thrown (the caller must still report the change as successful).
+    /// </summary>
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task SendSecurityNotificationAsync(
+        CurrentUser currentUser,
+        ChangedUserData changedValue
+    )
+    {
+        try
+        {
+            await _emailService.SendEmail(
+                new SendEmailCommand()
+                {
+                    RecipientAddress = currentUser.Email,
+                    PersonIdentifier = currentUser.CognitoUsername,
+                    Email = new SecurityNotificationEmail() { ChangedValue = changedValue },
+                },
+                CancellationToken.None
+            );
+        }
+        catch (Exception ex)
+        {
+            LogSecurityNotificationFailed(ex, changedValue);
+        }
+    }
+#pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to send security notification email for changed {ChangedValue}."
+    )]
+    private partial void LogSecurityNotificationFailed(
+        Exception exception,
+        ChangedUserData changedValue
+    );
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
@@ -664,6 +786,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupUserResult.Err(error);
         }
 
+        // Redeeming the setup link proves ownership of the email address.
+        await _identityService.MarkEmailAsVerified(
+            userRecord.ResultingUser.CognitoUsername,
+            cancellationToken
+        );
+
         return await InitiateAuthenticationAndGetOtp(
             userRecord.ResultingUser.CognitoUsername,
             userRecord.ResultingUser.WorkEmail,
@@ -747,8 +875,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationError.RateLimited()
             );
         }
-
-        await _identityService.MarkEmailAsVerified(cognitoUsername, cancellationToken);
 
         userRecord.ResultingUser!.FinaliseSetup();
         userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());

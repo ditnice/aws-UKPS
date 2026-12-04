@@ -57,8 +57,14 @@ public enum AuthenticationFailCode
     PendingEmailExpired = 9,
 
     /// <summary>
+    /// The access token was issued before the user's sessions were revoked, for example by a
+    /// password change. The user must sign in again.
+    /// </summary>
+    TokenRevoked = 10,
+
+    /// <summary>
     /// The authentication session used to respond to a challenge has expired, so the user must
     /// sign in again.
     /// </summary>
-    AuthenticationSessionExpired = 10,
+    AuthenticationSessionExpired = 11,
 }

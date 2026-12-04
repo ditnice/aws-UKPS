@@ -1,4 +1,6 @@
+global using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
 global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto;
+global using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 global using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
 using UKPS.Api.Application.Authentication.Dtos;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
@@ -91,6 +93,68 @@ public interface IIdentityAdministrationService
     /// </exception>
     Task<InitiateUpdateMultiFactorAuthenticationResult> InitiateUpdateMultiFactorAuthentication(
         string accessToken,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Initiates an update of the phone number used for SMS multi-factor authentication
+    /// for the user identified by the supplied access token.
+    /// </summary>
+    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
+    /// <param name="phoneNumber">The new phone number to use.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A successful result when a verification code has been sent to the new phone number;
+    /// otherwise, an error describing why the code could not be sent.
+    /// </returns>
+    Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Sends a new verification code to the phone number awaiting confirmation for the
+    /// user identified by the supplied access token.
+    /// </summary>
+    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A successful result when a verification code has been sent; otherwise, an error
+    /// describing why the code could not be sent.
+    /// </returns>
+    Task<SendSmsVerificationCodeResult> ResendSmsMultiFactorAuthenticationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Verifies an update of the phone number used for SMS multi-factor authentication
+    /// for the user identified by the supplied access token.
+    /// </summary>
+    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
+    /// <param name="code">The verification code sent to the new phone number.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    Task VerifyUpdateSmsMultiFactorAuthentication(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Changes the password of the user identified by the supplied access token, and
+    /// sends them a security notification email when the change succeeds.
+    /// </summary>
+    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
+    /// <param name="command">The user's current password and the new password.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A successful result when the password has been changed; otherwise, an error
+    /// describing why the password could not be changed.
+    /// </returns>
+    Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        ChangePasswordCommand command,
         CancellationToken cancellationToken
     );
 

@@ -13,7 +13,7 @@ internal class HttpContextAccessTokenProvider : IAccessTokenProvider
         var context = _accessor.HttpContext ?? throw new InvalidOperationException();
 
         return Task.FromResult(
-            context.Request.Cookies[CookieNames.AccessCookieName]
+            context.Request.Cookies[AuthenticationCookies.AccessCookieName]
                 ?? throw new InvalidOperationException()
         );
     }

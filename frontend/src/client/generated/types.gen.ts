@@ -15,6 +15,7 @@ export const AuthenticationFailCode = {
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
     PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
+    TOKEN_REVOKED: 'TokenRevoked',
     AUTHENTICATION_SESSION_EXPIRED: 'AuthenticationSessionExpired'
 } as const;
 
@@ -45,6 +46,20 @@ export type AuthenticationProblemDetails = {
      * authentication must be set up before authentication can continue.
      */
     otpAuthUri?: null | string;
+};
+
+/**
+ * Represents a command for an authenticated user to change their password.
+ */
+export type ChangePasswordCommand = {
+    /**
+     * Gets the user's current password.
+     */
+    currentPassword: string;
+    /**
+     * Gets the new password.
+     */
+    newPassword: string;
 };
 
 /**
@@ -285,6 +300,22 @@ export const FormInputWidth = {
 } as const;
 
 export type FormInputWidth = typeof FormInputWidth[keyof typeof FormInputWidth];
+
+/**
+ * Specifies the fields by which the QA worklist can be sorted.
+ */
+export const GetQaWorklistSortValue = {
+    ID: 'Id',
+    ORGANISATION: 'Organisation',
+    GENERIC_NAMES: 'GenericNames',
+    SUBMITTED_TO_QA: 'SubmittedToQa',
+    QA_RECORD_TYPE: 'QaRecordType'
+} as const;
+
+/**
+ * Specifies the fields by which the QA worklist can be sorted.
+ */
+export type GetQaWorklistSortValue = typeof GetQaWorklistSortValue[keyof typeof GetQaWorklistSortValue];
 
 /**
  * Specifies the fields by which records can be sorted.
@@ -537,6 +568,28 @@ export type OrganisationType = typeof OrganisationType[keyof typeof Organisation
 /**
  * Represents a paginated response containing a collection of items and pagination metadata.
  */
+export type PaginatedResponseDtoOfQaWorklistItemDto = {
+    /**
+     * Gets the collection of items in the current page.
+     */
+    items: Array<QaWorklistItemDto>;
+    /**
+     * Gets the total number of items across all pages.
+     */
+    totalCount: number;
+    /**
+     * Gets the current page number (1-based index).
+     */
+    page: number;
+    /**
+     * Gets the number of items per page.
+     */
+    pageSize: number;
+};
+
+/**
+ * Represents a paginated response containing a collection of items and pagination metadata.
+ */
 export type PaginatedResponseDtoOfRecordListItemDto = {
     /**
      * Gets the collection of items in the current page.
@@ -616,6 +669,42 @@ export type ProblemDetails = {
     status?: null | number;
     detail?: null | string;
     instance?: null | string;
+};
+
+/**
+ * Whether a record waiting in the QA worklist is being reviewed for the first time.
+ */
+export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
+
+/**
+ * Whether a record waiting in the QA worklist is being reviewed for the first time.
+ */
+export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
+
+/**
+ * A record waiting for QA review, as shown in a row of the QA worklist.
+ */
+export type QaWorklistItemDto = {
+    /**
+     * Gets the record identifier.
+     */
+    id: number;
+    /**
+     * Gets the name of the organisation that owns the record.
+     */
+    organisationName: string;
+    /**
+     * Gets the generic names of the medicine.
+     */
+    genericNames: Array<string>;
+    /**
+     * Gets when the latest revision was submitted to QA.
+     */
+    submittedToQaAt: string;
+    /**
+     * Gets whether this is a first submission or a change to a published record.
+     */
+    qaRecordType: QaRecordType;
 };
 
 /**
@@ -1689,6 +1778,16 @@ export type UpdateOrgMembershipUserRoleCommandDto = {
 };
 
 /**
+ * Represents a command to update the phone number used for SMS multi-factor authentication.
+ */
+export type UpdateSmsMultiFactorAuthenticationCommand = {
+    /**
+     * Gets the new phone number to use for SMS multi-factor authentication.
+     */
+    phoneNumber: string;
+};
+
+/**
  * Represents the update status filter for records.
  */
 export const UpdateStatus = { OVERDUE: 'Overdue', NOT_OVERDUE: 'NotOverdue' } as const;
@@ -1750,6 +1849,66 @@ export type UserDetailsDto = {
      * Gets the user's work email address.
      */
     workEmail: string;
+};
+
+/**
+ * Represents the information about a user within an organisation as viewed by a super user,
+ * including their multi-factor authentication (MFA) settings.
+ */
+export type UserInformationAdminViewDto = {
+    /**
+     * Gets the MFA method in use for the current user.
+     */
+    mfaMethod: string;
+    /**
+     * Gets the obfuscated phone number used for SMS MFA, if applicable.
+     */
+    mfaPhoneNumber: string;
+    /**
+     * Gets whether the user can select more than one organisation.
+     */
+    hasMultipleOrganisations: boolean;
+    /**
+     * Gets the unique identifier of the user.
+     */
+    userId: number;
+    /**
+     * Gets the full name of the user.
+     */
+    fullName: string;
+    /**
+     * Gets the user's work telephone number.
+     */
+    workTelephone: string;
+    /**
+     * Gets the user's email address.
+     */
+    workEmail: string;
+    /**
+     * Gets the unique identifier of the user's organisation membership.
+     */
+    organisationMembershipId: number;
+    /**
+     * Gets the unique identifier of the user's organisation.
+     */
+    organisationId: number;
+    /**
+     * Gets the name of the user's organisation.
+     */
+    organisationName: string;
+    /**
+     * Gets the role assigned to the user within the organisation.
+     */
+    userRole: UserRole;
+    /**
+     * Gets the user's membership status within the organisation.
+     */
+    status: UserOrgStatus;
+    /**
+     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     */
+    allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    pendingWorkEmail?: null | PendingWorkEmailChangeDto;
 };
 
 /**
@@ -1967,6 +2126,16 @@ export type VerifySmsMultiFactorAuthenticationCommand = {
      * multi-factor authentication verification flow.
      */
     authenticationSession: string;
+};
+
+/**
+ * Represents a command to verify an SMS multi-factor authentication phone number update.
+ */
+export type VerifySmsMultiFactorAuthenticationUpdateCommand = {
+    /**
+     * Gets the verification code sent to the new phone number.
+     */
+    code: string;
 };
 
 export type LoginData = {
@@ -2546,6 +2715,107 @@ export type VerifyMultiFactorAuthenticationUpdateResponses = {
     200: unknown;
 };
 
+export type InitiateUpdateSmsMultiFactorAuthenticationData = {
+    body: UpdateSmsMultiFactorAuthenticationCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/update';
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type InitiateUpdateSmsMultiFactorAuthenticationError = InitiateUpdateSmsMultiFactorAuthenticationErrors[keyof InitiateUpdateSmsMultiFactorAuthenticationErrors];
+
+export type InitiateUpdateSmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify/resend';
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+};
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeError = ResendUpdateSmsMultiFactorAuthenticationCodeErrors[keyof ResendUpdateSmsMultiFactorAuthenticationCodeErrors];
+
+export type ResendUpdateSmsMultiFactorAuthenticationCodeResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationData = {
+    body: VerifySmsMultiFactorAuthenticationUpdateCommand;
+    path?: never;
+    query?: never;
+    url: '/mfa/sms/verify';
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type VerifyUpdateSmsMultiFactorAuthenticationError = VerifyUpdateSmsMultiFactorAuthenticationErrors[keyof VerifyUpdateSmsMultiFactorAuthenticationErrors];
+
+export type VerifyUpdateSmsMultiFactorAuthenticationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
 export type GetOrganisationByIdData = {
     body?: never;
     path: {
@@ -2839,6 +3109,112 @@ export type GetOrganisationsPublicOptionsResponses = {
 };
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
+
+export type ChangePasswordData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: ChangePasswordCommand;
+    path?: never;
+    query?: never;
+    url: '/password/change';
+};
+
+export type ChangePasswordErrors = {
+    /**
+     * The request failed validation. This occurs when the current password is incorrect,
+     * or when the new password does not meet the password requirements.
+     * The response body is a ValidationProblemDetails identifying the invalid field.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too many requests were made. The response body is a ProblemDetails.
+     * The client should wait before retrying.
+     */
+    429: ProblemDetails;
+};
+
+export type ChangePasswordError = ChangePasswordErrors[keyof ChangePasswordErrors];
+
+export type ChangePasswordResponses = {
+    /**
+     * The password was changed, every session was ended and the authentication cookies were
+     * cleared.
+     */
+    200: unknown;
+};
+
+export type GetQaWorklistData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Gets or initialises the multi-field search term, matched against the record ID, organisation name and generic names.
+         */
+        Search?: string;
+        /**
+         * Gets or initialises the record types to include. When empty, all types are returned.
+         */
+        QaRecordType?: Array<QaRecordType>;
+        /**
+         * Gets or initialises the 1-based page number.
+         */
+        Page?: number;
+        /**
+         * Gets or initialises the number of records per page.
+         */
+        PageSize?: number;
+        /**
+         * Gets or initialises the field by which records are sorted. Defaults to the record type,
+         * which lists new records before updated ones. Sorting by record type always orders
+         * records of the same type by the time submitted to QA, newest first.
+         */
+        SortBy?: GetQaWorklistSortValue;
+        /**
+         * Gets or initialises the sort direction. Defaults to ascending.
+         */
+        SortDirection?: SortDirection;
+    };
+    url: '/records/qa-worklist';
+};
+
+export type GetQaWorklistErrors = {
+    /**
+     * The query parameters are invalid.
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller is not a super user.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetQaWorklistError = GetQaWorklistErrors[keyof GetQaWorklistErrors];
+
+export type GetQaWorklistResponses = {
+    /**
+     * Returns the matching records.
+     */
+    200: PaginatedResponseDtoOfQaWorklistItemDto;
+};
+
+export type GetQaWorklistResponse = GetQaWorklistResponses[keyof GetQaWorklistResponses];
 
 export type GetOrganisationRecordsData = {
     body?: never;
@@ -3716,6 +4092,49 @@ export type GetUserDetailsWithinOrganisationResponses = {
 
 export type GetUserDetailsWithinOrganisationResponse = GetUserDetailsWithinOrganisationResponses[keyof GetUserDetailsWithinOrganisationResponses];
 
+export type GetUserDetailsWithinOrganisationAdminViewData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user to retrieve.
+         */
+        userId: number;
+        /**
+         * The unique identifier of the organisation to read the user's membership from. A user may
+         * belong to several organisations, so their role is resolved against this organisation.
+         */
+        organisationId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/organisations/{organisationId}/admin-view';
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The user does not exist in this organisation or is not accessible to the caller (ADR-004).
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewError = GetUserDetailsWithinOrganisationAdminViewErrors[keyof GetUserDetailsWithinOrganisationAdminViewErrors];
+
+export type GetUserDetailsWithinOrganisationAdminViewResponses = {
+    /**
+     * Returns the administrator's view of the user's details.
+     */
+    200: UserInformationAdminViewDto;
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewResponse = GetUserDetailsWithinOrganisationAdminViewResponses[keyof GetUserDetailsWithinOrganisationAdminViewResponses];
+
 export type RemoveUserData = {
     body?: never;
     path: {
@@ -3970,6 +4389,46 @@ export type CancelPendingEmailChangeError = CancelPendingEmailChangeErrors[keyof
 export type CancelPendingEmailChangeResponses = {
     /**
      * The pending email change was cancelled successfully.
+     */
+    200: unknown;
+};
+
+export type ResetUserMfaData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user whose MFA devices are to be reset.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/mfa/reset';
+};
+
+export type ResetUserMfaErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller attempted to reset their own MFA devices.
+     */
+    403: ProblemDetails;
+    /**
+     * The specified user does not exist or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type ResetUserMfaError = ResetUserMfaErrors[keyof ResetUserMfaErrors];
+
+export type ResetUserMfaResponses = {
+    /**
+     * The user's MFA devices were reset.
      */
     200: unknown;
 };

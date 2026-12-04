@@ -13,15 +13,15 @@ import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 
+import { usePassword } from '../../../../_lib/PasswordContext'
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
 import { useSmsMfaSetupStore } from '../../../_lib/mfaSmsSetupStorage'
-import { useSignUpPassword } from '../../../_lib/SignUpPasswordContext'
 
 export default function RequestNewCode() {
   const router = useRouter()
   const mfaSetup = useMfaSetupStore()
   const smsMfaSetup = useSmsMfaSetupStore()
-  const { clearPassword, password, setPassword } = useSignUpPassword()
+  const { clearPassword, password, setPassword } = usePassword()
 
   const setupToken = mfaSetup.status === 'ready' ? (mfaSetup.data.setupToken ?? '') : ''
   const storedPhoneNumber = smsMfaSetup.status === 'ready' ? smsMfaSetup.data.phoneNumber : ''
@@ -68,7 +68,7 @@ export default function RequestNewCode() {
         if (result.response?.status === 401) {
           clearPassword()
           setEnteredPassword('')
-          setPasswordError('The password you entered is incorrect.')
+          setPasswordError('The password you entered is incorrect')
           return
         }
 

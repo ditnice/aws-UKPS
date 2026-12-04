@@ -40,8 +40,8 @@ public class AuthenticationController : ControllerBase
 {
     private const string CsrfHeaderName = "X-CSRF-Token";
 
-    private const string RootCookiePath = "/";
-    private const string AuthCookiePath = "/auth";
+    private const string RootCookiePath = AuthenticationCookies.RootCookiePath;
+    private const string AuthCookiePath = AuthenticationCookies.AuthCookiePath;
 
     private readonly TimeSpan _accessTokenValidity = TimeSpan.FromMinutes(15);
     private readonly TimeSpan _accessTokenRefreshThreshold = TimeSpan.FromMinutes(5);
@@ -205,7 +205,7 @@ public class AuthenticationController : ControllerBase
         }
         var command = new RefreshAuthenticationTokenCommand
         {
-            RefreshToken = Request.Cookies[CookieNames.RefreshCookieName] ?? string.Empty,
+            RefreshToken = Request.Cookies[AuthenticationCookies.RefreshCookieName] ?? string.Empty,
         };
         return (await _loginService.RefreshAuthenticationToken(command, cancellationToken)).Match(
             HandleLoginSuccess,
@@ -234,7 +234,7 @@ public class AuthenticationController : ControllerBase
 
         ClearAuthenticationCookies();
         await _loginService.SignOut(
-            Request.Cookies[CookieNames.RefreshCookieName] ?? string.Empty,
+            Request.Cookies[AuthenticationCookies.RefreshCookieName] ?? string.Empty,
             cancellationToken
         );
 
@@ -713,25 +713,25 @@ public class AuthenticationController : ControllerBase
                         CreateValidationProblem(
                             "Incorrect confirmation code",
                             nameof(value.ConfirmationCode),
-                            "The confirmation code is incorrect."
+                            "The confirmation code is incorrect"
                         ),
                     codeExpired: _ =>
                         CreateValidationProblem(
                             "Expired confirmation code",
                             nameof(value.ConfirmationCode),
-                            "The confirmation code has expired."
+                            "The confirmation code has expired"
                         ),
                     invalidPassword: _ =>
                         CreateValidationProblem(
                             "Invalid password",
                             nameof(value.NewPassword),
-                            "The new password does not meet the password requirements."
+                            "The new password does not meet the password requirements"
                         ),
                     historyPolicyViolation: _ =>
                         CreateValidationProblem(
                             "Invalid password",
                             nameof(value.NewPassword),
-                            "The new password violates the history policy. Be sure to use a new password."
+                            "Your new password cannot be the same as your old password"
                         ),
                     tooManyRequests: _ =>
                         Problem(
@@ -764,7 +764,7 @@ public class AuthenticationController : ControllerBase
 
     private bool PassesCsrfValidation()
     {
-        string? csrfCookie = Request.Cookies[CookieNames.CsrfCookieName];
+        string? csrfCookie = Request.Cookies[AuthenticationCookies.CsrfCookieName];
         StringValues csrfHeader = Request.Headers[CsrfHeaderName];
 
         return !string.IsNullOrWhiteSpace(csrfCookie)
@@ -775,7 +775,7 @@ public class AuthenticationController : ControllerBase
     {
         TimeSpan accessTokenLifetime = _accessTokenValidity + _accessTokenRefreshThreshold;
         Response.Cookies.Append(
-            CookieNames.AccessCookieName,
+            AuthenticationCookies.AccessCookieName,
             dto.AccessToken,
             new CookieOptions
             {
@@ -788,7 +788,7 @@ public class AuthenticationController : ControllerBase
         );
 
         Response.Cookies.Append(
-            CookieNames.RefreshCookieName,
+            AuthenticationCookies.RefreshCookieName,
             dto.RefreshToken,
             new CookieOptions
             {
@@ -802,7 +802,7 @@ public class AuthenticationController : ControllerBase
 
         var csrfToken = Guid.NewGuid().ToString("N");
         Response.Cookies.Append(
-            CookieNames.CsrfCookieName,
+            AuthenticationCookies.CsrfCookieName,
             csrfToken,
             new CookieOptions
             {
@@ -817,30 +817,8 @@ public class AuthenticationController : ControllerBase
         return Ok();
     }
 
-    private void ClearAuthenticationCookies()
-    {
-        DateTimeOffset expires = _dateTimeProvider.GetOffsetUtcNow().AddDays(-1);
-
-        ExpireCookie(CookieNames.AccessCookieName, RootCookiePath, httpOnly: true, expires);
-        ExpireCookie(CookieNames.RefreshCookieName, AuthCookiePath, httpOnly: true, expires);
-        ExpireCookie(CookieNames.CsrfCookieName, RootCookiePath, httpOnly: false, expires);
-    }
-
-    private void ExpireCookie(string name, string path, bool httpOnly, DateTimeOffset expires)
-    {
-        Response.Cookies.Append(
-            name,
-            string.Empty,
-            new CookieOptions
-            {
-                Path = path,
-                HttpOnly = httpOnly,
-                Secure = true,
-                SameSite = SameSiteMode.Strict,
-                Expires = expires,
-            }
-        );
-    }
+    private void ClearAuthenticationCookies() =>
+        AuthenticationCookies.ClearCookies(Response, _dateTimeProvider.GetOffsetUtcNow());
 
     private ActionResult HandleLoginError(InitiateAuthenticationError error)
     {

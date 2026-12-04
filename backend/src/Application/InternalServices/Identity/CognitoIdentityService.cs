@@ -469,6 +469,13 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 cancellationToken
             );
         }
+        catch (Exception ex) when (ex is NotAuthorizedException or InvalidParameterException)
+        {
+            // A disabled user, or one with no verified email: carry on as if a code was sent, so
+            // the response does not reveal who has an account. Logged, as these exceptions can
+            // also mean a configuration problem.
+            LogForgotPasswordCodeNotSent(username.Value, ex.Message, ex);
+        }
         catch (LimitExceededException)
         {
             return false;
@@ -507,6 +514,12 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
         catch (CodeMismatchException)
         {
+            return ConfirmNewPasswordResult.Err(new ConfirmNewPasswordError.CodeMismatch());
+        }
+        catch (NotAuthorizedException)
+        {
+            // A disabled user: answer as for a wrong code, so the response does not reveal who
+            // has an account.
             return ConfirmNewPasswordResult.Err(new ConfirmNewPasswordError.CodeMismatch());
         }
         catch (InvalidPasswordException)
@@ -559,6 +572,150 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             },
             cancellationToken
         );
+    }
+
+    public async Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
+        string accessToken,
+        string phoneNumber,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.UpdateUserAttributesAsync(
+                new UpdateUserAttributesRequest
+                {
+                    AccessToken = accessToken,
+                    UserAttributes =
+                    [
+                        new AttributeType { Name = "phone_number", Value = phoneNumber },
+                    ],
+                },
+                cancellationToken
+            );
+            return SendSmsVerificationCodeResult.Ok();
+        }
+        catch (AmazonCognitoIdentityProviderException ex)
+            when (ex is TooManyRequestsException or LimitExceededException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.TooManyRequests()
+            );
+        }
+        catch (AmazonCognitoIdentityProviderException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.CodeDeliveryFailed()
+            );
+        }
+    }
+
+    public async Task<SendSmsVerificationCodeResult> SendUserPhoneNumberVerificationCode(
+        string accessToken,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.GetUserAttributeVerificationCodeAsync(
+                new GetUserAttributeVerificationCodeRequest
+                {
+                    AccessToken = accessToken,
+                    AttributeName = "phone_number",
+                },
+                cancellationToken
+            );
+            return SendSmsVerificationCodeResult.Ok();
+        }
+        catch (TooManyRequestsException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.TooManyRequests()
+            );
+        }
+        catch (AmazonCognitoIdentityProviderException)
+        {
+            return SendSmsVerificationCodeResult.Err(
+                new SendSmsVerificationCodeError.CodeDeliveryFailed()
+            );
+        }
+    }
+
+    public async Task VerifyUserPhoneNumber(
+        string accessToken,
+        string code,
+        CancellationToken cancellationToken
+    )
+    {
+        await _cognito.VerifyUserAttributeAsync(
+            new VerifyUserAttributeRequest
+            {
+                AccessToken = accessToken,
+                AttributeName = "phone_number",
+                Code = code,
+            },
+            cancellationToken
+        );
+    }
+
+    public async Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        string currentPassword,
+        string newPassword,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _cognito.ChangePasswordAsync(
+                new ChangePasswordRequest
+                {
+                    AccessToken = accessToken,
+                    PreviousPassword = currentPassword,
+                    ProposedPassword = newPassword,
+                },
+                cancellationToken
+            );
+        }
+        catch (NotAuthorizedException ex)
+        {
+            // Cognito also raises this for a revoked or expired access token, so log the
+            // message to tell that apart from an incorrect current password.
+            LogCognitoChangePasswordNotAuthorized(ex.Message, ex);
+            return ChangePasswordResult.Err(new ChangePasswordError.IncorrectCurrentPassword());
+        }
+        catch (Exception ex) when (ex is InvalidPasswordException or InvalidParameterException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.InvalidPassword());
+        }
+        catch (PasswordHistoryPolicyViolationException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.HistoryPolicyViolation());
+        }
+        catch (Exception ex) when (ex is LimitExceededException or TooManyRequestsException)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.TooManyRequests());
+        }
+
+        return ChangePasswordResult.Ok();
+    }
+
+    public async Task GlobalSignOut(string accessToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _cognito.GlobalSignOutAsync(
+                new GlobalSignOutRequest { AccessToken = accessToken },
+                cancellationToken
+            );
+        }
+        // Callers use this after a change that has already happened, such as a password change,
+        // so a failure here must not undo or hide that change. Token validation still rejects
+        // older access tokens because the user's TokensValidAfter time has been set.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoGlobalSignOutFailed(ex.Message, ex);
+        }
     }
 
     public async Task<UserMfaDetails?> GetUserMfaDetails(
@@ -627,6 +784,71 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             },
             cancellationToken
         );
+    }
+
+    public async Task<bool> ResetUserMfa(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            // Disable the factors first, so SMS MFA is not still enabled once the phone is removed.
+            await SetUserMfaPreference(
+                cognitoUsername,
+                smsEnabled: false,
+                smsPreferred: false,
+                cancellationToken,
+                softwareTokenEnabled: false
+            );
+
+            // Disabling the preference leaves the TOTP registration in place, so Cognito would
+            // still challenge for a code from the old authenticator.
+            try
+            {
+                await _cognito.AdminDeleteSoftwareTokenAsync(
+                    new AdminDeleteSoftwareTokenRequest
+                    {
+                        UserPoolId = _options.Value.UserPoolId,
+                        Username = cognitoUsername.Value,
+                    },
+                    cancellationToken
+                );
+            }
+            catch (ResourceNotFoundException)
+            {
+                // Cognito throws this when the user has no authenticator app, e.g. SMS-only users.
+            }
+
+            // The pool requires MFA and phone numbers are auto-verified. If a verified number
+            // stayed on the user, Cognito would issue SMS_MFA instead of MFA_SETUP.
+            await _cognito.AdminDeleteUserAttributesAsync(
+                new AdminDeleteUserAttributesRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
+                    UserAttributeNames = ["phone_number"],
+                },
+                cancellationToken
+            );
+
+            // The old device may be lost or compromised, so revoke the user's refresh tokens.
+            // Access tokens already issued are rejected by the caller setting TokensValidAfter.
+            await _cognito.AdminUserGlobalSignOutAsync(
+                new AdminUserGlobalSignOutRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
+                },
+                cancellationToken
+            );
+
+            return true;
+        }
+        catch (UserNotFoundException)
+        {
+            return false;
+        }
     }
 
     private static string ObfuscatePhoneNumber(string phoneNumber)
@@ -735,9 +957,25 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
     [LoggerMessage(
         Level = LogLevel.Warning,
+        Message = "Cognito rejected password change as not authorised: {Message}"
+    )]
+    private partial void LogCognitoChangePasswordNotAuthorized(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
         Message = "Cognito user {CognitoUsername} was not found when deleting; treating as already deleted."
     )]
     private partial void LogCognitoUserAlreadyDeleted(string cognitoUsername);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Cognito did not send a password reset code to {CognitoUsername}: {Message}"
+    )]
+    private partial void LogForgotPasswordCodeNotSent(
+        string cognitoUsername,
+        string message,
+        Exception exception
+    );
 
     [LoggerMessage(
         Level = LogLevel.Information,
@@ -750,6 +988,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito token revocation failed: {Message}"
     )]
     private partial void LogCognitoTokenRevocationFailed(string message, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cognito global sign-out failed: {Message}")]
+    private partial void LogCognitoGlobalSignOutFailed(string message, Exception exception);
 
     private record AuthResponse
     {
