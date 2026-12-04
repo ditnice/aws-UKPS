@@ -52,7 +52,7 @@ const PageContent = async ({
       <p>
         You are about to reset multi-factor authentication for <strong>{user.workEmail}</strong>.
       </p>
-      <p>They will need to set up a new authentication method the next time they sign in.</p>
+      <p>They will need to set up a new authenticator when they next sign in.</p>
       <ButtonGroup>
         <Button variant="cta">Reset MFA</Button>
         <Button variant="secondary">Cancel</Button>
