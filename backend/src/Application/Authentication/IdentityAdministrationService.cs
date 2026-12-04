@@ -412,7 +412,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cognitoUsername,
                 cancellationToken
             );
-            bool smsEnabled = IsMfaMethodEnabled(details, "Sms");
+            // Unknown details leave SMS untouched rather than disabling it.
+            bool? smsEnabled = details is null ? null : IsMfaMethodEnabled(details, "Sms");
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
                 smsEnabled,
@@ -442,11 +443,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cognitoUsername,
                 cancellationToken
             );
-            bool authenticatorAppEnabled = IsMfaMethodEnabled(details, "AuthenticatorApp");
+            // Unknown details leave TOTP untouched rather than disabling it.
+            bool? authenticatorAppEnabled = details is null
+                ? null
+                : IsMfaMethodEnabled(details, "AuthenticatorApp");
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
                 smsEnabled: true,
-                smsPreferred: !authenticatorAppEnabled,
+                smsPreferred: authenticatorAppEnabled == false,
                 cancellationToken,
                 softwareTokenEnabled: authenticatorAppEnabled
             );

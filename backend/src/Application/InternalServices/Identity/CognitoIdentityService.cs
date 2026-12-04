@@ -785,10 +785,10 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
     public async Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool smsEnabled,
+        bool? smsEnabled,
         bool smsPreferred,
         CancellationToken cancellationToken,
-        bool softwareTokenEnabled = true
+        bool? softwareTokenEnabled = true
     )
     {
         await _cognito.AdminSetUserMFAPreferenceAsync(
@@ -796,16 +796,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                SMSMfaSettings = new SMSMfaSettingsType
-                {
-                    Enabled = smsEnabled,
-                    PreferredMfa = smsPreferred,
-                },
-                SoftwareTokenMfaSettings = new SoftwareTokenMfaSettingsType
-                {
-                    Enabled = softwareTokenEnabled,
-                    PreferredMfa = softwareTokenEnabled && !smsPreferred,
-                },
+                SMSMfaSettings = smsEnabled is { } sms
+                    ? new SMSMfaSettingsType { Enabled = sms, PreferredMfa = sms && smsPreferred }
+                    : null,
+                SoftwareTokenMfaSettings = softwareTokenEnabled is { } enabled
+                    ? new SoftwareTokenMfaSettingsType
+                    {
+                        Enabled = enabled,
+                        PreferredMfa = enabled && !smsPreferred,
+                    }
+                    : null,
             },
             cancellationToken
         );
