@@ -1,12 +1,12 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
-import { Alert } from '@/components/Alert/Alert'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button, ButtonGroup } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
+import { NewAuthenticationAlert } from '../_components/NewAuthenticationAlert'
 import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
@@ -27,14 +27,7 @@ const errorMessages: Record<string, string> = {
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
   return (
     <>
-      <Alert type="caution">
-        <h3>If you continue, your current authentication device will be removed</h3>
-        <p>
-          Setting up a new authentication device will replace your current method and you cannot
-          undo this. You can change your authentication device at any time in{' '}
-          <Link href={buildMyDetailsHref()}>manage my details</Link>.
-        </p>
-      </Alert>
+      <NewAuthenticationAlert />
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()} />}
         heading="Reset your authenticator"
