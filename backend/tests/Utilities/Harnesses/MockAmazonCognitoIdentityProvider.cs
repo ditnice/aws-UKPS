@@ -478,18 +478,23 @@ internal sealed class MockAmazonCognitoIdentityProvider
             .Returns(callInfo =>
             {
                 var request = callInfo.Arg<AdminSetUserMFAPreferenceRequest>();
+                _ = GetExistingUser(request.Username);
+
+                // Like Cognito, changing the preference does not remove a TOTP registration.
+                return Task.FromResult(new AdminSetUserMFAPreferenceResponse());
+            });
+
+        Mock.AdminDeleteSoftwareTokenAsync(
+                Arg.Any<AdminDeleteSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminDeleteSoftwareTokenRequest>();
                 var user = GetExistingUser(request.Username);
 
-                bool smsDisabled = request.SMSMfaSettings?.Enabled is not true;
-                bool softwareTokenDisabled = request.SoftwareTokenMfaSettings?.Enabled is not true;
-                if (smsDisabled && softwareTokenDisabled)
-                {
-                    _users = _users
-                        .Select(x => x == user ? x with { MfaSetup = false } : x)
-                        .ToList();
-                }
-
-                return Task.FromResult(new AdminSetUserMFAPreferenceResponse());
+                _users = _users.Select(x => x == user ? x with { MfaSetup = false } : x).ToList();
+                return Task.FromResult(new AdminDeleteSoftwareTokenResponse());
             });
 
         Mock.AdminDeleteUserAttributesAsync(

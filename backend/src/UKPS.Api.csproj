@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <PackageReference Include="Amazon.AspNetCore.Identity.Cognito" Version="4.0.2" />
+    <PackageReference Include="AWSSDK.CognitoIdentityProvider" Version="4.1.4.1" />
     <PackageReference Include="Amazon.Extensions.Configuration.SystemsManager" Version="7.1.1" />
     <PackageReference Include="AWSSDK.SQS" Version="4.1.0.3" />
     <PackageReference Include="AWSSDK.SimpleEmailV2" Version="4.1.1.1" />

@@ -4353,7 +4353,7 @@ public class UserServiceTests : DatabaseTestBase
         var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
 
         result.ShouldBeSuccess();
-        _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeFalse();
+        (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
         _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
     }
 
@@ -4387,17 +4387,7 @@ public class UserServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
         _harness.Cognito.HasPhoneNumber(target.CognitoUsername).ShouldBeFalse();
-        AdminInitiateAuthResponse login = await _harness.Cognito.Mock.AdminInitiateAuthAsync(
-            new AdminInitiateAuthRequest
-            {
-                AuthParameters = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["USERNAME"] = target.CognitoUsername.Value,
-                },
-            },
-            TestContext.Current.CancellationToken
-        );
-        login.ChallengeName.ShouldBe(ChallengeNameType.MFA_SETUP);
+        (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
     }
 
     [Fact]
@@ -4474,6 +4464,21 @@ public class UserServiceTests : DatabaseTestBase
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
         databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    private async Task<ChallengeNameType?> SignInChallenge(User user)
+    {
+        AdminInitiateAuthResponse login = await _harness.Cognito.Mock.AdminInitiateAuthAsync(
+            new AdminInitiateAuthRequest
+            {
+                AuthParameters = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["USERNAME"] = user.CognitoUsername.Value,
+                },
+            },
+            TestContext.Current.CancellationToken
+        );
+        return login.ChallengeName;
     }
 
     private void AddCognitoAccount(User user, bool mfaSetup)
