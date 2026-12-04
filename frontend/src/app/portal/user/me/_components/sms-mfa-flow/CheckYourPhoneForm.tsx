@@ -110,7 +110,7 @@ export function CheckYourPhoneForm({ storage, paths }: CheckYourPhoneFormProps) 
                 error={Boolean(errorMessage)}
                 errorMessage={errorMessage}
                 inputMode="numeric"
-                label="Security code!!!"
+                label="Security code"
                 hint="Enter the 6-digit authentication code"
                 name={field.name}
                 onBlur={field.handleBlur}
