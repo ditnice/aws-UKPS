@@ -1,0 +1,47 @@
+import { Alert } from '@/components/Alert/Alert'
+import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { errorMessages } from '@/lib/form/errorMessages'
+import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
+import { UserDetails } from '@/lib/users/UserDetails'
+
+import { getUser } from './dataRetrieval'
+import { PageParams, parseTypedParams, searchParamNames } from './navigation'
+
+const Page = async (params: PageParams) => {
+  const { userId, organisationId, updated, requestedNewEmail } = await parseTypedParams(params)
+  const { user, error } = await getUser(organisationId, userId)
+
+  return (
+    <>
+      {updated && (
+        <Alert type="success" showOnce={searchParamNames.updated}>
+          <h3>User details changed successfully</h3>
+          <p>The user&rsquo;s details have been updated.</p>
+        </Alert>
+      )}
+      {requestedNewEmail && (
+        <Alert type="success" showOnce={searchParamNames.requestedNewEmail}>
+          <h3>Email update requested</h3>
+          <p>
+            We&rsquo;ve sent a verification email to the user&rsquo;s new address. They need to use
+            the link in the email to verify it. Their email address won&rsquo;t change until they
+            verify it and log in with it.
+          </p>
+        </Alert>
+      )}
+      <PageHeader backLink={<BackLinkBrowser />} heading="Manage details" />
+      {!user || error ? (
+        <ErrorState>{errorMessages.failedToRetrieveUser}</ErrorState>
+      ) : (
+        <>
+          <UserAuthenticationDetails currentUser={user} />
+          <UserDetails user={user} />
+        </>
+      )}
+    </>
+  )
+}
+
+export default Page

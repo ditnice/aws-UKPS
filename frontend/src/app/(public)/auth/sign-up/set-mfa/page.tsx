@@ -7,11 +7,11 @@ import { PageHeader } from '@/components/PageHeader/PageHeader'
 import SetupMfaForm from '@/lib/auth/mfa/SetupMfaForm'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 
+import { usePassword } from '../../_lib/PasswordContext'
 import { useMfaSetupStore } from '../_lib/mfaSetupStorage'
-import { useSignUpPassword } from '../_lib/SignUpPasswordContext'
 
 export default function SignUpSetMfa() {
-  const { clearPassword } = useSignUpPassword()
+  const { clearPassword } = usePassword()
   const setupState = useMfaSetupStore()
 
   const [success, setSuccess] = useState(false)
