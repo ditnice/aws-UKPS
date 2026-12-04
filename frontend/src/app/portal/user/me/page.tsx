@@ -8,6 +8,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { UserDetails } from '@/lib/users/UserDetails'
 
+import { buildChangePasswordHref } from './change-password/navigations'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
@@ -20,11 +21,7 @@ const mfaUpdatedMessages = {
 } as const
 
 const authenticationActions = {
-  changePassword: '#change-password',
-  sendRecoveryLink: {
-    primary: '#send-recovery-link',
-    secondary: '#send-backup-method-recovery-link',
-  },
+  changePassword: buildChangePasswordHref(),
   changeMfa: {
     primary: buildUpdateUserMfaLink(),
     secondary: buildUpdateUserSmsMfaLink(),
