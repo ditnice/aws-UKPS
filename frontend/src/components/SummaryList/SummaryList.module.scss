@@ -98,6 +98,11 @@
   overflow-wrap: break-word;
 }
 
+// Keeps the line breaks of an answer entered in a text area, such as an address.
+.summary-list__value {
+  white-space: pre-line;
+}
+
 .summary-list__key {
   font-weight: bold;
   margin-bottom: spacing.$x-small * 1px;
