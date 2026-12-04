@@ -172,8 +172,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 userRecord.ResultingUser.CognitoUsername,
                 cancellationToken
             );
-            userRecord.ResultingUser.FinaliseSetup();
-            userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
+            DateTime now = _dateTimeProvider.GetUtcNow();
+            userRecord.ResultingUser.FinaliseSetup(now);
+            userRecord.ResultingUser.RecordSignIn(now);
             await _appDbContext.SaveChangesAsync(cancellationToken);
             return VerifyMultiFactorAuthenticationResult.Ok(credentials);
         }
@@ -822,8 +823,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         await _identityService.MarkEmailAsVerified(cognitoUsername, cancellationToken);
 
-        userRecord.ResultingUser!.FinaliseSetup();
-        userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        userRecord.ResultingUser!.FinaliseSetup(now);
+        userRecord.ResultingUser.RecordSignIn(now);
         await _appDbContext.SaveChangesAsync(cancellationToken);
 
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);

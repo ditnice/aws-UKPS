@@ -323,7 +323,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
                 x => x.WorkEmail == existing.NewUserEmail,
                 TestContext.Current.CancellationToken
             );
-        existingUser.FinaliseSetup();
+        existingUser.FinaliseSetup(_currentTime);
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         OnboardUserCommandDto command = await GenerateValidOnboardingCommand() with
