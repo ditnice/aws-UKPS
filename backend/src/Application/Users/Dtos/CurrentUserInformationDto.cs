@@ -14,6 +14,12 @@ public sealed record CurrentUserInformationDto : UserInformationDto
     public required string MfaMethod { get; init; }
 
     /// <summary>
+    /// Gets the backup MFA method configured for the current user, if any.
+    /// An authenticator app is always reported as the primary method.
+    /// </summary>
+    public string? BackupMfaMethod { get; init; }
+
+    /// <summary>
     /// Gets the obfuscated phone number used for SMS MFA, if applicable.
     /// </summary>
     public required string MfaPhoneNumber { get; init; }

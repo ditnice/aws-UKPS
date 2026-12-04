@@ -837,6 +837,7 @@ export const fakeCurrentUserInformationDto = (options?: Options): CurrentUserInf
     const f = options?.faker ?? faker;
     return {
         mfaMethod: f.string.sample(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { backupMfaMethod: f.datatype.boolean() ? f.string.sample() : null },
         mfaPhoneNumber: f.string.sample(),
         hasMultipleOrganisations: f.datatype.boolean(),
         userId: f.number.int(),

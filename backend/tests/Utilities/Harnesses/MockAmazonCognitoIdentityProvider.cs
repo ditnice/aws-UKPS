@@ -388,24 +388,28 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 }
 
                 List<AttributeType> attributes = [new() { Name = "email", Value = user.Email }];
-                List<string> mfaSettings;
-                string? preferredMfa;
+                List<string> mfaSettings = [];
+                bool smsEnabled = _phoneNumbers.TryGetValue(user.Username, out string? phoneNumber);
 
-                if (_phoneNumbers.TryGetValue(user.Username, out string? phoneNumber))
+                if (smsEnabled)
                 {
                     attributes.Add(new() { Name = "phone_number", Value = phoneNumber });
-                    mfaSettings = ["SMS_MFA"];
-                    preferredMfa = "SMS_MFA";
+                    mfaSettings.Add("SMS_MFA");
                 }
-                else if (user.MfaSetup)
+
+                if (user.MfaSetup)
                 {
-                    mfaSettings = ["SOFTWARE_TOKEN_MFA"];
+                    mfaSettings.Add("SOFTWARE_TOKEN_MFA");
+                }
+
+                string? preferredMfa = null;
+                if (user.MfaSetup)
+                {
                     preferredMfa = "SOFTWARE_TOKEN_MFA";
                 }
-                else
+                else if (smsEnabled)
                 {
-                    mfaSettings = [];
-                    preferredMfa = null;
+                    preferredMfa = "SMS_MFA";
                 }
 
                 return Task.FromResult(
@@ -418,6 +422,12 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     }
                 );
             });
+
+        Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(Task.FromResult(new AdminSetUserMFAPreferenceResponse()));
 
         Mock.AdminRespondToAuthChallengeAsync(
                 Arg.Any<AdminRespondToAuthChallengeRequest>(),

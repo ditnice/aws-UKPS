@@ -733,21 +733,41 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
 
         var enabledMfas = response.UserMFASettingList ?? [];
-        if (enabledMfas.Count == 0)
+        bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
+        bool authenticatorAppEnabled = enabledMfas.Contains(
+            "SOFTWARE_TOKEN_MFA",
+            StringComparer.Ordinal
+        );
+
+        if (!smsEnabled && !authenticatorAppEnabled)
         {
-            return null;
+            smsEnabled = string.Equals(
+                response.PreferredMfaSetting,
+                "SMS_MFA",
+                StringComparison.Ordinal
+            );
+            authenticatorAppEnabled = string.Equals(
+                response.PreferredMfaSetting,
+                "SOFTWARE_TOKEN_MFA",
+                StringComparison.Ordinal
+            );
+            if (!smsEnabled && !authenticatorAppEnabled)
+            {
+                LogNoRecognizedMfaMethod(
+                    cognitoUsername.Value,
+                    response.PreferredMfaSetting,
+                    string.Join(",", enabledMfas)
+                );
+                return null;
+            }
         }
 
-        bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
-        bool totpPreferred = string.Equals(
-            response.PreferredMfaSetting,
-            "SOFTWARE_TOKEN_MFA",
-            StringComparison.Ordinal
-        );
-        string method = smsEnabled && !totpPreferred ? "Sms" : "AuthenticatorApp";
+        // An authenticator app is always treated as the primary method when it is enabled
+        string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
+        string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
 
         string phoneNumber = string.Empty;
-        if (method.Equals("Sms", StringComparison.Ordinal))
+        if (smsEnabled)
         {
             var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
                 attr.Name.Equals("phone_number", StringComparison.Ordinal)
@@ -755,7 +775,12 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             phoneNumber = ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
         }
 
-        return new UserMfaDetails { MfaMethod = method, MfaPhoneNumber = phoneNumber };
+        return new UserMfaDetails
+        {
+            MfaMethod = method,
+            BackupMfaMethod = secondaryMethod,
+            MfaPhoneNumber = phoneNumber,
+        };
     }
 
     public async Task SetUserMfaPreference(
@@ -923,6 +948,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito token revocation failed: {Message}"
     )]
     private partial void LogCognitoTokenRevocationFailed(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "No recognized MFA method for Cognito user {CognitoUsername}. PreferredMfaSetting={PreferredMfaSetting}, UserMFASettingList={UserMFASettingList}"
+    )]
+    private partial void LogNoRecognizedMfaMethod(
+        string cognitoUsername,
+        string? preferredMfaSetting,
+        string userMfaSettingList
+    );
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Cognito global sign-out failed: {Message}")]
     private partial void LogCognitoGlobalSignOutFailed(string message, Exception exception);

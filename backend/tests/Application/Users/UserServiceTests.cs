@@ -213,6 +213,49 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
+    [InlineData("SMS_MFA", "Sms")]
+    [InlineData("SOFTWARE_TOKEN_MFA", "AuthenticatorApp")]
+    public async Task GetCurrentUser_ShouldFallbackToPreferredMfaSetting_WhenUserMfaSettingListIsEmpty(
+        string preferredMfaSetting,
+        string expectedMfaMethod
+    )
+    {
+        User currentUser = _faker.PickRandom(ViewableUsers);
+        UserOrgMembership currentUserMembership = _faker.PickRandom(currentUser.UserOrgMemberships);
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                OrganisationId = currentUserMembership.OrganisationId,
+                UserRole = currentUserMembership.UserRole,
+                Email = currentUser.WorkEmail,
+                CognitoUsername = currentUser.CognitoUsername,
+            }
+        );
+
+        _harness
+            .Cognito.Mock.AdminGetUserAsync(
+                Arg.Is<AdminGetUserRequest>(r => r.Username == currentUser.CognitoUsername.Value),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                Task.FromResult(
+                    new AdminGetUserResponse
+                    {
+                        Username = currentUser.CognitoUsername.Value,
+                        UserAttributes = [],
+                        UserMFASettingList = [],
+                        PreferredMfaSetting = preferredMfaSetting,
+                    }
+                )
+            );
+
+        CurrentUserInformationDto result = await Service.GetCurrentUser(Ct);
+
+        result.MfaMethod.ShouldBe(expectedMfaMethod);
+        result.BackupMfaMethod.ShouldBeNull();
+    }
+
+    [Theory]
     [InlineData(1, false)]
     [InlineData(2, true)]
     public async Task GetCurrentUser_ShouldReturnWhetherTheUserHasMultipleOrganisations(

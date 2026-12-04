@@ -7047,6 +7047,13 @@
             "type": "string",
             "description": "Gets the MFA method in use for the current user."
           },
+          "backupMfaMethod": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the backup MFA method configured for the current user, if any.\nAn authenticator app is always reported as the primary method."
+          },
           "mfaPhoneNumber": {
             "type": "string",
             "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."

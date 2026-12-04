@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -52,6 +53,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     private readonly IEmailService _emailService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly EmailOptions _configuration;
+    private readonly ILogger<IdentityAdministrationService> _logger;
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
@@ -61,7 +63,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         ISetupLinkCreator setupLinkCreator,
         IEmailService emailService,
         ICurrentUserInfoService currentUserInfoService,
-        IOptions<EmailOptions> configuration
+        IOptions<EmailOptions> configuration,
+        ILogger<IdentityAdministrationService> logger
     )
     {
         _appDbContext = appDbContext;
@@ -72,6 +75,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         _emailService = emailService;
         _currentUserInfoService = currentUserInfoService;
         _configuration = configuration.Value;
+        _logger = logger;
     }
 
     public async Task<SetupUserResult> SetupUser(
@@ -126,6 +130,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
+            CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+            await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
             return VerifyMultiFactorAuthenticationUpdateResult.Ok();
         }
         catch (EnableSoftwareTokenMFAException)
@@ -168,6 +174,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     command.Code,
                     cancellationToken
                 );
+            await ApplyTotpMfaPreferenceAsync(
+                userRecord.ResultingUser.CognitoUsername,
+                cancellationToken
+            );
             await _identityService.MarkEmailAsVerified(
                 userRecord.ResultingUser.CognitoUsername,
                 cancellationToken
@@ -375,6 +385,77 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
+    }
+
+    private async Task ApplyTotpMfaPreferenceAsync(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            UserMfaDetails? details = await _identityService.GetUserMfaDetails(
+                cognitoUsername,
+                cancellationToken
+            );
+            bool smsEnabled = IsMfaMethodEnabled(details, "Sms");
+            await _identityService.SetUserMfaPreference(
+                cognitoUsername,
+                smsEnabled,
+                smsPreferred: false,
+                cancellationToken,
+                softwareTokenEnabled: true
+            );
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+    }
+
+    private async Task ApplySmsMfaPreferenceAsync(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            UserMfaDetails? details = await _identityService.GetUserMfaDetails(
+                cognitoUsername,
+                cancellationToken
+            );
+            bool authenticatorAppEnabled = IsMfaMethodEnabled(details, "AuthenticatorApp");
+            await _identityService.SetUserMfaPreference(
+                cognitoUsername,
+                smsEnabled: true,
+                smsPreferred: !authenticatorAppEnabled,
+                cancellationToken,
+                softwareTokenEnabled: authenticatorAppEnabled
+            );
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+    }
+
+    private static bool IsMfaMethodEnabled(UserMfaDetails? details, string method)
+    {
+        return details is not null
+            && (
+                details.MfaMethod.Equals(method, StringComparison.Ordinal)
+                || string.Equals(details.BackupMfaMethod, method, StringComparison.Ordinal)
+            );
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -829,4 +910,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }
 #pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "An error occurred whilst updating the user's MFA preference."
+    )]
+    private partial void LogMfaPreferenceUpdateFailed(Exception ex);
 }

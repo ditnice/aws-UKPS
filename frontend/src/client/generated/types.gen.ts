@@ -191,6 +191,11 @@ export type CurrentUserInformationDto = {
      */
     mfaMethod: string;
     /**
+     * Gets the backup MFA method configured for the current user, if any.
+     * An authenticator app is always reported as the primary method.
+     */
+    backupMfaMethod?: null | string;
+    /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
     mfaPhoneNumber: string;
