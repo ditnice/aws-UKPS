@@ -20,6 +20,12 @@ const mfaUpdatedMessages = {
   secondary: 'Your backup authentication method has been updated.',
 } as const
 
+const changeMfaLinkFor = (method: string | null | undefined) => {
+  if (method === 'Sms') return buildUpdateUserSmsMfaLink()
+  if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
+  return undefined
+}
+
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { updated, requestedNewEmail, mfaUpdated } = parseTypedParamsFromSearchParams(
     await searchParams,
@@ -68,8 +74,8 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
                 secondary: '#send-backup-method-recovery-link',
               },
               changeMfa: {
-                primary: buildUpdateUserMfaLink(),
-                secondary: buildUpdateUserSmsMfaLink(),
+                primary: changeMfaLinkFor(me.mfaMethod),
+                secondary: changeMfaLinkFor(me.backupMfaMethod),
               },
               addBackupMfa: buildAddBackupMfaLink(me.mfaMethod),
             }}

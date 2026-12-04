@@ -13,6 +13,7 @@ import { buildAddBackupMfaLink } from './add-mfa/navigate'
 import { SearchParams } from './navigation'
 import Me from './page'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
 
 vi.mock('@/client/generated/sdk.gen', () => ({
   getUsersMe: vi.fn(),
@@ -90,6 +91,12 @@ describe('Me (direct invocation)', () => {
 
     await renderPage()
 
+    const changeMfaLinkFor = (method: string | null | undefined) => {
+      if (method === 'Sms') return buildUpdateUserSmsMfaLink()
+      if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
+      return undefined
+    }
+
     expect(vi.mocked(UserAuthenticationDetails)).toHaveBeenCalledWith(
       {
         currentUser: exampleUser,
@@ -100,8 +107,8 @@ describe('Me (direct invocation)', () => {
             secondary: '#send-backup-method-recovery-link',
           },
           changeMfa: {
-            primary: buildUpdateUserMfaLink(),
-            secondary: '/portal/user/me/update-sms-mfa/enter-phone-number',
+            primary: changeMfaLinkFor(exampleUser.mfaMethod),
+            secondary: changeMfaLinkFor(exampleUser.backupMfaMethod),
           },
           addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaMethod),
         },
