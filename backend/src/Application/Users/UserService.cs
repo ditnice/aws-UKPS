@@ -89,13 +89,11 @@ internal partial class UserService(
         };
         return new CurrentUserInformationDto(
             mfaInformation.MfaMethod,
+            mfaInformation.BackupMfaMethod,
             mfaInformation.MfaPhoneNumber,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
-        )
-        {
-            BackupMfaMethod = mfaInformation.BackupMfaMethod,
-        };
+        );
     }
 
     private async Task<MfaInformation> GetUserMfaInformation(
@@ -356,6 +354,7 @@ internal partial class UserService(
                 return Result<UserInformationAdminViewDto, GetUsersError>.Ok(
                     new UserInformationAdminViewDto(
                         mfaInformation.MfaMethod,
+                        mfaInformation.BackupMfaMethod,
                         mfaInformation.MfaPhoneNumber,
                         user.HasMultipleSelectableOrganisations(),
                         MapUserToUserInformationDto(

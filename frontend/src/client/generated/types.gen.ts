@@ -187,13 +187,13 @@ export type CreateRecordDto = {
  */
 export type CurrentUserInformationDto = {
     /**
-     * Gets the backup MFA method configured for the current user, if any.
-     */
-    backupMfaMethod?: null | string;
-    /**
      * Gets the MFA method in use for the current user.
      */
     mfaMethod: string;
+    /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -1839,6 +1839,10 @@ export type UserInformationAdminViewDto = {
      * Gets the MFA method in use for the current user.
      */
     mfaMethod: string;
+    /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */

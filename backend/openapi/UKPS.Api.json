@@ -7141,6 +7141,7 @@
       "CurrentUserInformationDto": {
         "required": [
           "mfaMethod",
+          "backupMfaMethod",
           "mfaPhoneNumber",
           "userId",
           "fullName",
@@ -7156,16 +7157,16 @@
         ],
         "type": "object",
         "properties": {
+          "mfaMethod": {
+            "type": "string",
+            "description": "Gets the MFA method in use for the current user."
+          },
           "backupMfaMethod": {
             "type": [
               "null",
               "string"
             ],
-            "description": "Gets the backup MFA method configured for the current user, if any."
-          },
-          "mfaMethod": {
-            "type": "string",
-            "description": "Gets the MFA method in use for the current user."
+            "description": "Gets the backup MFA method configured for the user."
           },
           "mfaPhoneNumber": {
             "type": "string",
@@ -9359,6 +9360,7 @@
       "UserInformationAdminViewDto": {
         "required": [
           "mfaMethod",
+          "backupMfaMethod",
           "mfaPhoneNumber",
           "userId",
           "fullName",
@@ -9377,6 +9379,13 @@
           "mfaMethod": {
             "type": "string",
             "description": "Gets the MFA method in use for the current user."
+          },
+          "backupMfaMethod": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the backup MFA method configured for the user."
           },
           "mfaPhoneNumber": {
             "type": "string",

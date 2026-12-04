@@ -182,6 +182,7 @@ public class UserServiceTests : DatabaseTestBase
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
                     MfaMethod = "Unknown",
+                    BackupMfaMethod = null,
                     MfaPhoneNumber = string.Empty,
                     AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
                 }
@@ -2519,6 +2520,7 @@ public class UserServiceTests : DatabaseTestBase
         dto.ShouldBe(
             new UserInformationAdminViewDto(
                 mfaMethod: "Unknown",
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 new UserInformationDto()
