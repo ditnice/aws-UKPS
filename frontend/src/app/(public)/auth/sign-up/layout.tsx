@@ -1,7 +1,7 @@
-import { SignUpPasswordProvider } from './_lib/SignUpPasswordContext'
+import { PasswordProvider } from '../_lib/PasswordContext'
 
 import type { ReactNode } from 'react'
 
 export default function SignUpLayout({ children }: { children: ReactNode }) {
-  return <SignUpPasswordProvider>{children}</SignUpPasswordProvider>
+  return <PasswordProvider>{children}</PasswordProvider>
 }

@@ -37,6 +37,14 @@ internal sealed partial class User
     public required DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
     public DateTime? LastActive { get; set; }
+
+    /// <summary>
+    /// Access tokens issued before this time are rejected, even though their signature and
+    /// expiry are still valid. Set when the user's existing sessions must end, such as after a
+    /// password change. Stored truncated to whole seconds to match the precision of a JWT's
+    /// <c>iat</c> claim.
+    /// </summary>
+    public DateTime? TokensValidAfter { get; private set; }
     public UserOnboardingRecord? OnboardingRecord { get; init; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =
@@ -186,6 +194,26 @@ internal sealed partial class User
             membership.RecordActivity();
         }
     }
+
+    /// <summary>
+    /// Ends every session issued up to now, so that access tokens issued before
+    /// <paramref name="dateTime"/> are no longer accepted.
+    /// </summary>
+    internal void RevokeIssuedTokens(DateTime dateTime)
+    {
+        TokensValidAfter = new DateTime(
+            dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
+            DateTimeKind.Utc
+        );
+        UpdatedAt = dateTime;
+    }
+
+    /// <summary>
+    /// Whether an access token issued at <paramref name="issuedAt"/> was issued before the
+    /// user's sessions were last revoked.
+    /// </summary>
+    internal bool IsTokenRevoked(DateTimeOffset issuedAt) =>
+        TokensValidAfter is { } cutoff && issuedAt.UtcDateTime < cutoff;
 
     internal void UpdateDetails(string fullName, string? workTelephone, DateTime dateTime)
     {

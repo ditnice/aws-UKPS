@@ -55,4 +55,10 @@ public enum AuthenticationFailCode
     /// The pending email address used to sign in has expired and can no longer be used.
     /// </summary>
     PendingEmailExpired = 9,
+
+    /// <summary>
+    /// The access token was issued before the user's sessions were revoked, for example by a
+    /// password change. The user must sign in again.
+    /// </summary>
+    TokenRevoked = 10,
 }
