@@ -4376,11 +4376,11 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenUserUsesSms_ShouldRemoveTheirMfaPhoneNumber()
+    public async Task ResetUserMfa_WhenUserOnlyUsesSms_ShouldRemoveTheirMfaPhoneNumberAndSignThemOut()
     {
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
-        AddCognitoAccount(target, mfaSetup: true);
+        AddCognitoAccount(target, mfaSetup: false);
         _harness.Cognito.SetPhoneNumber(target.CognitoUsername, "+447700900123");
 
         var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
@@ -4388,6 +4388,7 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         _harness.Cognito.HasPhoneNumber(target.CognitoUsername).ShouldBeFalse();
         (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
+        _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
     }
 
     [Fact]

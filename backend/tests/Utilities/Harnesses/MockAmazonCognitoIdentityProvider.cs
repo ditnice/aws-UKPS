@@ -493,6 +493,13 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 var request = callInfo.Arg<AdminDeleteSoftwareTokenRequest>();
                 var user = GetExistingUser(request.Username);
 
+                if (!user.MfaSetup)
+                {
+                    throw new ResourceNotFoundException(
+                        $"User '{request.Username}' has no software token."
+                    );
+                }
+
                 _users = _users.Select(x => x == user ? x with { MfaSetup = false } : x).ToList();
                 return Task.FromResult(new AdminDeleteSoftwareTokenResponse());
             });

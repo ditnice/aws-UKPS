@@ -804,14 +804,21 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
             // Disabling the preference leaves the TOTP registration in place, so Cognito would
             // still challenge for a code from the old authenticator.
-            await _cognito.AdminDeleteSoftwareTokenAsync(
-                new AdminDeleteSoftwareTokenRequest
-                {
-                    UserPoolId = _options.Value.UserPoolId,
-                    Username = cognitoUsername.Value,
-                },
-                cancellationToken
-            );
+            try
+            {
+                await _cognito.AdminDeleteSoftwareTokenAsync(
+                    new AdminDeleteSoftwareTokenRequest
+                    {
+                        UserPoolId = _options.Value.UserPoolId,
+                        Username = cognitoUsername.Value,
+                    },
+                    cancellationToken
+                );
+            }
+            catch (ResourceNotFoundException)
+            {
+                // Cognito throws this when the user has no authenticator app, e.g. SMS-only users.
+            }
 
             // The pool requires MFA and phone numbers are auto-verified. If a verified number
             // stayed on the user, Cognito would issue SMS_MFA instead of MFA_SETUP.
