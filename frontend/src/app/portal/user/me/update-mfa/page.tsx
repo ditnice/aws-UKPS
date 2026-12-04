@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 
+import { Alert } from '@/components/Alert/Alert'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
@@ -24,10 +25,17 @@ const errorMessages: Record<string, string> = {
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
   return (
     <>
+      <Alert type="caution">
+        <h3>If you continue, your current authentication device will be removed</h3>
+        <p>
+          Setting up a new authentication device will replace your current method and you cannot
+          undo this. You can change your authentication device at any time in manage my details.
+        </p>
+      </Alert>
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()} />}
         heading="Update two-factor authentication"
-      />
+      ></PageHeader>
       {children}
     </>
   )

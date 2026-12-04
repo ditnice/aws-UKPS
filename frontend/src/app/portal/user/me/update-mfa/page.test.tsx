@@ -136,7 +136,25 @@ describe('Setup MFA page', () => {
     it('does not render an error when there is no error param', async () => {
       await renderPage()
 
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(screen.getByRole('alert')).toHaveAttribute('data-component', 'alert--caution')
+    })
+
+    it('renders the caution alert explaining that the current authentication device will be removed', async () => {
+      await renderPage()
+
+      expect(
+        screen.getByRole('heading', {
+          level: 3,
+          name: 'If you continue, your current authentication device will be removed',
+        }),
+      ).toBeInTheDocument()
+
+      expect(
+        screen.getByText(
+          /Setting up a new authentication device will replace your current method and you cannot undo this/i,
+        ),
+      ).toBeInTheDocument()
     })
   })
 
@@ -144,21 +162,39 @@ describe('Setup MFA page', () => {
     it('shows the specific message for a known error code', async () => {
       await renderPage({ error: 'generate-failed' })
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
-      )
+      expect(
+        screen.getByText(
+          'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
+        ),
+      ).toHaveAttribute('role', 'alert')
     })
 
     it('falls back to a generic message for an unknown error code', async () => {
       await renderPage({ error: 'something-unexpected' })
 
-      expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+      expect(screen.getByText('Something went wrong. Please try again.')).toHaveAttribute(
+        'role',
+        'alert',
+      )
     })
 
     it('still renders the generate form alongside the error', async () => {
       await renderPage({ error: 'generate-failed' })
 
       expect(screen.getByRole('button', { name: 'Generate OTP' })).toBeInTheDocument()
+    })
+
+    it('continues to display the caution alert alongside an error', async () => {
+      await renderPage({ error: 'generate-failed' })
+
+      expect(
+        screen.getByRole('heading', {
+          level: 3,
+          name: 'If you continue, your current authentication device will be removed',
+        }),
+      ).toBeInTheDocument()
+
+      expect(screen.getByText(/We could not generate a one-time passcode/i)).toBeInTheDocument()
     })
   })
 
@@ -211,7 +247,28 @@ describe('Setup MFA page', () => {
       await renderPage({ verify: '1', error: 'generate-failed' })
 
       expect(screen.getByTestId('setup-mfa-form-wrapper')).toBeInTheDocument()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+      expect(screen.getByRole('alert')).toHaveAttribute('data-component', 'alert--caution')
+    })
+
+    it('continues to display the caution alert on the verify step', async () => {
+      getOtpCookieDataMock.mockResolvedValue(setup)
+
+      await renderPage({ verify: '1' })
+
+      expect(
+        screen.getByRole('heading', {
+          level: 3,
+          name: 'If you continue, your current authentication device will be removed',
+        }),
+      ).toBeInTheDocument()
+
+      expect(
+        screen.getByText(
+          /Setting up a new authentication device will replace your current method and you cannot undo this/i,
+        ),
+      ).toBeInTheDocument()
     })
   })
 })
