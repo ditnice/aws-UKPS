@@ -756,6 +756,40 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldReturnOkWithRecoveryEmailSent()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ResetUserMfaError>.Ok());
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<ResetUserMfaResponse>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheRecoveryEmailWasNotSent_ShouldReturnOkWithRecoveryEmailNotSent()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1)));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<ResetUserMfaResponse>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task VerifyPendingEmailAddress_OnSuccess_ShouldReturn200()
     {
         MockVerifyPendingEmailAddressResponse(Result<VerifyPendingEmailAddressError>.Ok());
@@ -1144,6 +1178,16 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
     }
 
+    private async Task<HttpResponseMessage> PostResetUserMfa()
+    {
+        using StringContent content = new(string.Empty);
+        return await _client.PostAsync(
+            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative),
+            content,
+            TestContext.Current.CancellationToken
+        );
+    }
+
     private static Uri UserWithinOrganisationUrl(int userId, int organisationId) =>
         new($"{UsersUrl}/{userId}/organisations/{organisationId}", UriKind.Relative);
 
@@ -1351,6 +1395,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // current-user-only members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new CurrentUserInformationDto(
                 mfaMethod: string.Empty,
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 userInformationDto: userInformationDtoFaker.Generate()
@@ -1359,6 +1404,10 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
 
             RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
+            RuleFor(
+                x => x.BackupMfaMethod,
+                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
+            );
 
             // Rules run in order, so MfaMethod is already set here.
             RuleFor(
@@ -1386,6 +1435,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new UserInformationAdminViewDto(
                 mfaMethod: string.Empty,
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 userInformationDto: new UserInformationDtoFaker().Generate()
@@ -1394,6 +1444,10 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
 
             RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
+            RuleFor(
+                x => x.BackupMfaMethod,
+                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
+            );
 
             // Rules run in order, so MfaMethod is already set here.
             RuleFor(

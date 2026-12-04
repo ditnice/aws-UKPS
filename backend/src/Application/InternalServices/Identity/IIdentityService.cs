@@ -101,10 +101,10 @@ internal interface IIdentityService
 
     Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool smsEnabled,
+        bool? smsEnabled,
         bool smsPreferred,
         CancellationToken cancellationToken,
-        bool softwareTokenEnabled = true
+        bool? softwareTokenEnabled = true
     );
 
     /// <summary>
