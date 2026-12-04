@@ -1,18 +1,25 @@
+import Link from 'next/link'
+
 import { Alert } from '@/components/Alert/Alert'
 import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { UserDetails } from '@/lib/users/UserDetails'
 
+import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigations'
+
 import { getUser } from './dataRetrieval'
 import { PageParams, parseTypedParams, searchParamNames } from './navigation'
+
+const mfaMethodsSetUp = ['Sms', 'AuthenticatorApp']
 
 const Page = async (params: PageParams) => {
   const { userId, organisationId, updated, requestedNewEmail, mfaReset } =
     await parseTypedParams(params)
-  const { user, error } = await getUser(organisationId, userId)
+  const { user, error, viewingCurrentUser } = await getUser(organisationId, userId)
 
   return (
     <>
@@ -56,6 +63,15 @@ const Page = async (params: PageParams) => {
       ) : (
         <>
           <UserAuthenticationDetails currentUser={user} />
+          {!viewingCurrentUser && mfaMethodsSetUp.includes(user.mfaMethod) && (
+            <Button
+              elementType={Link}
+              href={buildConfirmResetUsersMfaHref({ organisationId, userId })}
+              variant="primary"
+            >
+              Reset authenticator
+            </Button>
+          )}
           <UserDetails user={user} />
         </>
       )}
