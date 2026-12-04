@@ -170,6 +170,14 @@ describe('Setup MFA page', () => {
         ),
       ).toBeInTheDocument()
     })
+
+    it('links to the manage my details page from the caution alert', async () => {
+      await renderPage()
+
+      const link = screen.getByRole('link', { name: /manage my details/i })
+
+      expect(link).toHaveAttribute('href', '/my-details')
+    })
   })
 
   describe('error handling', () => {

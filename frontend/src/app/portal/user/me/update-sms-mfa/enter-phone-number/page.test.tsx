@@ -101,6 +101,14 @@ describe('Enter phone number page', () => {
       )
     })
 
+    it('links to the manage my details page from the caution alert', () => {
+      renderPage()
+
+      const link = screen.getByRole('link', { name: /manage my details/i })
+
+      expect(link).toHaveAttribute('href', '/my-details')
+    })
+
     it('renders an empty phone number input', () => {
       const { phoneInput } = renderPage()
 
