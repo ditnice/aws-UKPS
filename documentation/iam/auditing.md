@@ -1,6 +1,6 @@
 # IAM auditing
 
-What `user_audits` and `organisation_audits` should record for each onboarding and access change, and how their columns are filled in. Today only user removal writes an audit row; everything else here is proposed. The [lifecycle](lifecycle.md) shows each row in context.
+What `user_audits` and `organisation_audits` record for each onboarding and access change, and how their columns are filled in. Every built action writes its audit rows; the rows for actions not yet built are proposed. The [lifecycle](lifecycle.md) shows each row in context.
 
 **Contents**
 
@@ -15,12 +15,16 @@ What `user_audits` and `organisation_audits` should record for each onboarding a
 
 ## What is audited today
 
-| Action | Audit row |
-| --- | --- |
-| A super user removes a user | `user_audits` `deleted`, `updated_by` the super user (`UserService.AddUserRemovedAudit`) |
-| Everything else | None |
+| Action | Audit rows | Written by |
+| --- | --- | --- |
+| An organisation registers, or registers again after rejection | `organisation_audits` | `OrganisationRegistrationService` |
+| A user is invited or approved, or an existing user is added to an organisation | `user_audits` | `User.CreateInitialisedUser`, `User.TryAddMembership` |
+| A user completes setup, or signs in to an inactive membership | `user_audits` | `User.FinaliseSetup`, `User.RecordSignIn` |
+| A membership's role changes, or it is deactivated or reactivated | `user_audits` | `UserOrgMembership` `ChangeRole`, `TryDeactivate`, `TryReactivate` |
+| A user changes their details or completes an email change | `user_audits` | `User.UpdateDetails`, `User.CompletePendingEmail` |
+| A super user removes a user | `user_audits` | `UserService.AddUserRemovedAudit` |
 
-`organisation_audits` is never written.
+The reviewer, agreement and signing actions aren't built, so nothing writes their rows yet. Nothing marks a membership inactive, so that has no row either. The [event matrix](#event-matrix) has every action.
 
 <br>
 
@@ -31,9 +35,9 @@ Both tables have the same shape, keyed to the user or the organisation the event
 | Column | Meaning |
 | --- | --- |
 | `user_id` / `organisation_id` | Who or what the event is about |
-| `user_audits.organisation_id` | **Proposed.** A nullable FK to `organisations`: the organisation a user event happened in. Set for membership events and for `created` rows from an invite; NULL for user-level events such as detail changes and removal |
-| `organisation_audits.registration_request_id` | **Proposed.** A nullable FK to `organisation_registration_requests`: the registration attempt an organisation event came from |
-| `organisation_audits.terms_acceptance_id` | **Proposed.** A nullable FK to `terms_acceptances`: the agreement a `terms_*` event, or the status change it caused, is about |
+| `user_audits.organisation_id` | A nullable FK to `organisations`: the organisation a user event happened in. Set for membership events and for `created` rows from an invite; NULL for user-level events such as detail changes and removal |
+| `organisation_audits.registration_request_id` | A nullable FK to `organisation_registration_requests`: the registration attempt an organisation event came from |
+| `organisation_audits.terms_acceptance_id` | A nullable FK to `terms_acceptances`: the agreement a `terms_*` event, or the status change it caused, is about |
 | `event_type` | `IamEventType` |
 | `updated_by` | The user who did it. NULL when nobody is signed in, or the system did it |
 | `updated_at` | When |
@@ -65,9 +69,10 @@ Links to other rows are real FK columns rather than IDs in `notes`, so they're e
 
 ### `field_path`
 
-The C# property name, as `UserAuditFieldPaths` already does for user details (`FullName`, `WorkEmail` and so on). Proposed additions:
+The C# property name, from `UserAuditFieldPaths` and `OrganisationAuditFieldPaths`:
 
-- **`OrganisationAuditFieldPaths`**, for organisation details: `OrganisationName`, `OrganisationType`, `AllowedPharmaceuticalEntity`, `HeadOfficeAddress`, `HeadOfficeEmail`, `HeadOfficeTelephone` and `Status`.
+- **User details**: `FullName`, `WorkTelephone`, `WorkEmail` and so on.
+- **Organisation details**: `OrganisationName`, `OrganisationType`, `AllowedPharmaceuticalEntity`, `HeadOfficeAddress`, `HeadOfficeEmail`, `HeadOfficeTelephone` and `Status`.
 - **Membership changes** in `user_audits`, prefixed with `Membership.`: `Membership.Status` and `Membership.UserRole`.
 
 ### `old_value` and `new_value`
@@ -90,26 +95,26 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 
 | Action | Table | Event and field | `updated_by` | Code | Audit |
 | --- | --- | --- | --- | --- | --- |
-| Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Built | Proposed |
+| Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Built | Built |
 | Reviewer rejects | Organisation | `status_changed` `Status`, `registration_request_id` | Reviewer | Proposed | Proposed |
-| Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Built | Proposed (TODO in code) |
+| Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Built | Built |
 | Reviewer approves; agreement sent | Organisation | `status_changed` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Proposed | Proposed |
 | Agreement resent | Organisation | `terms_requested`, the new `terms_acceptance_id` | Who resent it | Proposed | Proposed |
 | Agreement link expires | Organisation | `terms_expired`, `terms_acceptance_id` | NULL | Deferred | Deferred |
 | Signing authority signs | Organisation | `terms_signed` and `status_changed` `Status`, both with `terms_acceptance_id` | NULL | Proposed | Proposed |
-| Champion invited | User | `created`, with `organisation_id` | NULL | Proposed | Proposed |
-| Champion invites a user | User | `created`, or `status_changed` `Membership.Status` for an existing user, with `organisation_id` | Champion | Built | Proposed |
-| Champion approves a request to join | User | As for an invite | Champion | Built | Proposed |
+| Champion invited | User | `created`, with `organisation_id` | NULL | Proposed | Proposed (TODO in code) |
+| Champion invites a user | User | `created`, or `status_changed` `Membership.Status` for an existing user, with `organisation_id` | Champion | Built | Built |
+| Champion approves a request to join | User | As for an invite | Champion | Built | Built |
 | Champion rejects a request to join | None | Recorded on `user_registration_requests` | | Built | Not needed |
-| User completes setup | User | `status_changed` `Membership.Status`, one per membership | The user | Built | Proposed |
-| Role changed | User | `role_changed` `Membership.UserRole` | Champion or super user | Built | Proposed |
-| Membership deactivated | User | `disabled` `Membership.Status` | Champion or super user | Built | Proposed |
-| Membership reactivated | User | `enabled` `Membership.Status` | Champion or super user | Built | Proposed |
+| User completes setup | User | `status_changed` `Membership.Status`, one per membership | The user | Built | Built |
+| Role changed | User | `role_changed` `Membership.UserRole` | Champion or super user | Built | Built |
+| Membership deactivated | User | `disabled` `Membership.Status` | Champion or super user | Built | Built |
+| Membership reactivated | User | `enabled` `Membership.Status` | Champion or super user | Built | Built |
 | Membership marked inactive | User | `status_changed` `Membership.Status` | NULL | Not triggered | Proposed |
-| Membership marked active on sign-in | User | `status_changed` `Membership.Status` | The user | Built | Proposed |
-| User details changed | User | `field_updated` per field, `organisation_id` NULL | The user, or who edited them | Built | Proposed |
-| Email change completed | User | `field_updated` `WorkEmail`, `organisation_id` NULL | The user | Built | Proposed |
-| User removed | User | `deleted`, `organisation_id` NULL | Super user | Built | **Built** |
+| Membership marked active on sign-in | User | `status_changed` `Membership.Status` | The user | Built | Built |
+| User details changed | User | `field_updated` per field, `organisation_id` NULL | The user | Built | Built |
+| Email change completed | User | `field_updated` `WorkEmail`, `organisation_id` NULL | The user | Built | Built |
+| User removed | User | `deleted`, `organisation_id` NULL | Super user | Built | Built |
 
 <br>
 
@@ -134,7 +139,7 @@ The request rows are the history of each registration attempt: who was named as 
 
 **Built.** When a user is removed, `UserService.AnonymiseUserAuditHistory` sets `old_value` and `new_value` to NULL on that user's rows whose `field_path` is personal (`UserAuditFieldPaths.PersonalFields`: title, full name, job title, work telephone and work email). The rows themselves stay, so the history of what changed and who changed it survives.
 
-Points for the proposed rows:
+Points to note:
 
 - Rows a removed user made about other people keep their `updated_by`. That's an ID, and the user row is anonymised separately.
 - Personal data now also sits outside `app_user`: the champion's and signatory's details on `organisation_registration_requests`, and the signatory and `signed_name` on `terms_acceptances`. Removing the champion doesn't touch those today. Whether it should, as approved `user_registration_requests` are anonymised, is an open question.
