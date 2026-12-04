@@ -15,6 +15,7 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { NewAuthenticationAlert } from '../../_components/NewAuthenticationAlert'
 import { buildMyDetailsHref } from '../../navigation'
 import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
 
@@ -74,6 +75,7 @@ export default function EnterPhoneNumber() {
 
   return (
     <>
+      <NewAuthenticationAlert />
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()} />}
         heading="Change phone number"
