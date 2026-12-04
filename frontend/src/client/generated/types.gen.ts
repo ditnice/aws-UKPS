@@ -4345,6 +4345,46 @@ export type CancelPendingEmailChangeResponses = {
     200: unknown;
 };
 
+export type ResetUserMfaData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user whose MFA devices are to be reset.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/mfa/reset';
+};
+
+export type ResetUserMfaErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller attempted to reset their own MFA devices.
+     */
+    403: ProblemDetails;
+    /**
+     * The specified user does not exist or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type ResetUserMfaError = ResetUserMfaErrors[keyof ResetUserMfaErrors];
+
+export type ResetUserMfaResponses = {
+    /**
+     * The user's MFA devices were reset.
+     */
+    200: unknown;
+};
+
 export type PostUsersOnboardData = {
     /**
      * A token that can be used to cancel the operation.
