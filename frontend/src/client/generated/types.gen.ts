@@ -191,6 +191,10 @@ export type CurrentUserInformationDto = {
      */
     mfaMethod: string;
     /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
+    /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
     mfaPhoneNumber: string;
@@ -1846,6 +1850,10 @@ export type UserInformationAdminViewDto = {
      * Gets the MFA method in use for the current user.
      */
     mfaMethod: string;
+    /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
