@@ -1,4 +1,7 @@
+import Link from 'next/link'
+
 import { CurrentUserInformationDto } from '@/client/generated'
+import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import {
   SummaryList,
@@ -7,8 +10,17 @@ import {
 } from '@/components/SummaryList/SummaryList'
 import { errorMessages } from '@/lib/form/errorMessages'
 
+import { buildAddBackupMfaLink } from '../add-mfa/navigate'
 import { buildUpdateUserMfaLink } from '../update-mfa/navigate'
 import { buildUpdateUserSmsMfaLink } from '../update-sms-mfa/navigate'
+
+const formatMfaMethod = (method: string, phoneNumber: string): string => {
+  if (method === 'Sms') {
+    return phoneNumber ? `Text message (${phoneNumber})` : 'Text message'
+  }
+  if (method === 'AuthenticatorApp') return 'Authenticator app'
+  return method
+}
 
 export const UserAuthenticationDetails = ({
   currentUser,
@@ -22,19 +34,11 @@ export const UserAuthenticationDetails = ({
       </ErrorState>
     )
 
-  const mfaMethodLabel =
-    currentUser.mfaMethod === 'Sms'
-      ? 'Text message'
-      : currentUser.mfaMethod === 'AuthenticatorApp'
-        ? 'Authenticator app'
-        : currentUser.mfaMethod
-  const mfaValue =
-    currentUser.mfaMethod === 'Sms' && currentUser.mfaPhoneNumber
-      ? `${mfaMethodLabel} (${currentUser.mfaPhoneNumber})`
-      : mfaMethodLabel
-  const backupMfaValue = currentUser.mfaPhoneNumber
-    ? `Text message (${currentUser.mfaPhoneNumber})`
-    : 'Text message'
+  const mfaValue = formatMfaMethod(currentUser.mfaMethod, currentUser.mfaPhoneNumber)
+  const backupMfaValue = currentUser.backupMfaMethod
+    ? formatMfaMethod(currentUser.backupMfaMethod, currentUser.mfaPhoneNumber)
+    : undefined
+  const addBackupMfaHref = buildAddBackupMfaLink(currentUser.mfaMethod)
 
   return (
     <div>
@@ -56,24 +60,33 @@ export const UserAuthenticationDetails = ({
             Change
           </SummaryListAction>
         </SummaryListRow>
-        <SummaryListRow label="Backup authentication method" value={backupMfaValue}>
-          <SummaryListAction href="#make-primary-method" visuallyHiddenText="make-primary">
-            Make primary method
-          </SummaryListAction>
-          <SummaryListAction
-            href="#send-backup-method-recovery-link"
-            visuallyHiddenText="backup-recovery-link"
-          >
-            Send recovery link
-          </SummaryListAction>
-          <SummaryListAction
-            href={buildUpdateUserSmsMfaLink()}
-            visuallyHiddenText="update-backup-method"
-          >
-            Change
-          </SummaryListAction>
-        </SummaryListRow>
+        {backupMfaValue !== undefined && (
+          <SummaryListRow label="Backup authentication method" value={backupMfaValue}>
+            <SummaryListAction href="#make-primary-method" visuallyHiddenText="make-primary">
+              Make primary method
+            </SummaryListAction>
+            <SummaryListAction
+              href="#send-backup-method-recovery-link"
+              visuallyHiddenText="backup-recovery-link"
+            >
+              Send recovery link
+            </SummaryListAction>
+            {currentUser.backupMfaMethod === 'Sms' && (
+              <SummaryListAction
+                href={buildUpdateUserSmsMfaLink()}
+                visuallyHiddenText="update-backup-method"
+              >
+                Change
+              </SummaryListAction>
+            )}
+          </SummaryListRow>
+        )}
       </SummaryList>
+      {!backupMfaValue && addBackupMfaHref && (
+        <Button elementType={Link} href={addBackupMfaHref} variant="primary">
+          Add another authentication method
+        </Button>
+      )}
     </div>
   )
 }
