@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
+  respondToMultiFactorAuthenticationSetupChallenge,
   verifyMultiFactorAuthentication,
   verifyMultiFactorAuthenticationUpdate,
 } from '@/client/generated'
@@ -11,6 +12,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import SetupMfaForm from './SetupMfaForm'
 
 vi.mock('@/client/generated', () => ({
+  respondToMultiFactorAuthenticationSetupChallenge: vi.fn(),
   verifyMultiFactorAuthentication: vi.fn(),
   verifyMultiFactorAuthenticationUpdate: vi.fn(),
 }))
@@ -24,6 +26,7 @@ vi.mock('qrcode.react', () => ({
 
 const mockedPostAuthVerifyMfa = vi.mocked(verifyMultiFactorAuthentication)
 const mockedVerifyUpdate = vi.mocked(verifyMultiFactorAuthenticationUpdate)
+const mockedSignInSetup = vi.mocked(respondToMultiFactorAuthenticationSetupChallenge)
 
 const SECRET = 'JBSWY3DPEHPK3PXP'
 const otpAuthUri = `otpauth://totp/Example:user@example.com?secret=${SECRET}&issuer=Example`
@@ -33,6 +36,13 @@ const initialiseSetup = {
   otpAuthUri,
   setupToken: 'setup-token-123',
   authenticationSession: 'auth-session-456',
+}
+
+const signInSetup = {
+  type: 'signIn' as const,
+  otpAuthUri,
+  username: 'user@example.com',
+  authenticationSession: 'auth-session-789',
 }
 
 const updateSetup = {
@@ -216,6 +226,80 @@ describe('SetupMfaForm', () => {
         body: { code: '654321' },
         credentials: 'include',
       })
+    })
+  })
+
+  describe('sign-in flow', () => {
+    it('calls respondToMultiFactorAuthenticationSetupChallenge with the username, session and code', async () => {
+      mockedSignInSetup.mockResolvedValue(asClientResult(successResponse))
+      const onSuccess = vi.fn()
+      render(<SetupMfaForm setup={signInSetup} onSuccess={onSuccess} />)
+
+      await enterCodeAndSubmit('123 456')
+
+      await waitFor(() => expect(mockedSignInSetup).toHaveBeenCalledTimes(1))
+      expect(mockedSignInSetup).toHaveBeenCalledWith({
+        body: {
+          username: 'user@example.com',
+          authenticationSession: 'auth-session-789',
+          code: '123456',
+        },
+        credentials: 'include',
+      })
+      expect(mockedPostAuthVerifyMfa).not.toHaveBeenCalled()
+      expect(mockedVerifyUpdate).not.toHaveBeenCalled()
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
+    })
+
+    it('shows an incorrect code error on a 401 response', async () => {
+      const onSuccess = vi.fn()
+      mockedSignInSetup.mockResolvedValue(
+        asClientResult({ error: { detail: 'Unauthorised' }, response: { status: 401 } }),
+      )
+      render(<SetupMfaForm setup={signInSetup} onSuccess={onSuccess} />)
+
+      await enterCodeAndSubmit('123456')
+
+      expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
+      expect(onSuccess).not.toHaveBeenCalled()
+    })
+
+    it('asks the user to sign in again when the session has expired', async () => {
+      const onSuccess = vi.fn()
+      mockedSignInSetup.mockResolvedValue(
+        asClientResult({
+          error: { code: 'AuthenticationSessionExpired', detail: 'Session expired' },
+          response: { status: 401 },
+        }),
+      )
+      render(<SetupMfaForm setup={signInSetup} onSuccess={onSuccess} />)
+
+      await enterCodeAndSubmit('123456')
+
+      expect(await screen.findByText(/your session has timed out/i)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: /sign in again/i })).toHaveAttribute(
+        'href',
+        '/auth/sign-in',
+      )
+      expect(screen.queryByText(errorMessages.incorrectMfaCode)).not.toBeInTheDocument()
+      expect(onSuccess).not.toHaveBeenCalled()
+    })
+
+    it('shows the server-provided detail on a 400 response', async () => {
+      mockedSignInSetup.mockResolvedValue(
+        asClientResult({
+          error: { detail: 'The pending email change for the account provided has expired' },
+          response: { status: 400 },
+        }),
+      )
+      render(<SetupMfaForm setup={signInSetup} />)
+
+      await enterCodeAndSubmit('123456')
+
+      expect(
+        await screen.findByText('The pending email change for the account provided has expired'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(errorMessages.incorrectMfaCode)).not.toBeInTheDocument()
     })
   })
 

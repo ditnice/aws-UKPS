@@ -284,6 +284,48 @@ public class AuthenticationController : ControllerBase
     }
 
     /// <summary>
+    /// Completes authenticator app setup for a user who was asked to set up multi-factor
+    /// authentication when signing in.
+    /// </summary>
+    /// <param name="command">
+    /// The authentication session returned with the setup challenge and the code from the
+    /// user's authenticator app.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// A token to monitor for cancellation requests.
+    /// </param>
+    /// <returns>
+    /// An <see cref="OkResult"/> when setup is completed, or an
+    /// <see cref="UnauthorizedResult"/> when the authentication session or code is invalid.
+    /// </returns>
+    /// <response code="200">
+    /// Multi-factor authentication was set up and an authentication cookie was created.
+    /// </response>
+    /// <response code="400">
+    /// The supplied request was invalid.
+    /// </response>
+    /// <response code="401">
+    /// The code was invalid, or the authentication session has expired, in which case the
+    /// response code is <see cref="AuthenticationFailCode.AuthenticationSessionExpired"/>.
+    /// </response>
+    [HttpPost("mfa-setup", Name = nameof(RespondToMultiFactorAuthenticationSetupChallenge))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> RespondToMultiFactorAuthenticationSetupChallenge(
+        [FromBody] RespondToMultiFactorAuthenticationSetupChallengeCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        return (
+            await _loginService.RespondToMultiFactorAuthenticationSetupChallenge(
+                command,
+                cancellationToken
+            )
+        ).Match(HandleLoginSuccess, HandleLoginError);
+    }
+
+    /// <summary>
     /// Sets up SMS multi-factor authentication for a user.
     /// </summary>
     /// <param name="command"></param>
@@ -794,7 +836,11 @@ public class AuthenticationController : ControllerBase
                 ),
             challenge: c =>
                 Unauthorized(
-                    AuthenticationProblemDetails.Challenge(c.ChallengeType, c.AuthenticationSession)
+                    AuthenticationProblemDetails.Challenge(
+                        c.ChallengeType,
+                        c.AuthenticationSession,
+                        c.OtpAuthUri
+                    )
                 ),
             pendingEmailExpired: () =>
                 BadRequest(
@@ -804,6 +850,17 @@ public class AuthenticationController : ControllerBase
                         Detail = "The pending email change for the account provided has expired",
                         Status = StatusCodes.Status400BadRequest,
                         Code = AuthenticationFailCode.PendingEmailExpired,
+                    }
+                ),
+            sessionExpired: () =>
+                Unauthorized(
+                    new AuthenticationProblemDetails()
+                    {
+                        Title = "Authentication Session Expired",
+                        Detail =
+                            "The authentication session has expired. Sign in again to continue.",
+                        Status = StatusCodes.Status401Unauthorized,
+                        Code = AuthenticationFailCode.AuthenticationSessionExpired,
                     }
                 )
         );

@@ -273,6 +273,187 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Login_WhenMfaIsNotSetUp_ShouldReturnASetupChallengeWithAnOtpAuthUri()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        challenge.OtpAuthUri.ShouldNotBeNull();
+        challenge.OtpAuthUri.Scheme.ShouldBe("otpauth");
+        challenge.OtpAuthUri.Query.ShouldContain("secret=JBSWY3DPEHPK3PXP");
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AssociateSoftwareTokenAsync(
+                Arg.Any<AssociateSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaIsNotSetUp_ShouldReturnTheSessionFromTheSoftwareTokenAssociation()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        // The setup challenge must be answered with the session from AssociateSoftwareToken,
+        // not the one from the initial authentication.
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AssociateSoftwareTokenAsync(
+                Arg.Is<AssociateSoftwareTokenRequest>(x =>
+                    !string.Equals(
+                        x.Session,
+                        challenge.AuthenticationSession,
+                        StringComparison.Ordinal
+                    )
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeAndSessionAreCorrect_ShouldReturnSuccessfulLogin()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        _harness
+            .Cognito.Users.Single(x =>
+                string.Equals(
+                    x.Username,
+                    _harness.Cognito.TestUser.Username,
+                    StringComparison.Ordinal
+                )
+            )
+            .MfaSetup.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenUserLeftSignUpBeforeSettingUpMfa_ShouldFinaliseSetupAndSelectTheOrganisation()
+    {
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        UserOrgMembership saved = await Context
+            .UserOrgMemberships.AsNoTracking()
+            .SingleAsync(x => x.Id == membership.Id, Ct);
+        saved.Status.ShouldBe(UserOrgMembershipStatus.Active);
+        saved.IsSelectedAsCurrentOrganisation.ShouldBeTrue();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminUpdateUserAttributesAsync(
+                Arg.Is<AdminUpdateUserAttributesRequest>(x =>
+                    x.UserAttributes.Any(a =>
+                        string.Equals(a.Name, "email_verified", StringComparison.Ordinal)
+                    )
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSetupIsAlreadyComplete_ShouldNotMarkEmailAsVerified()
+    {
+        await AddMemberships(UserOrgStatus.Active);
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldRecordLastActive()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge),
+            Ct
+        );
+
+        (await GetLastActive()).ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldReturnUnauthorisedAndNotFinaliseSetup()
+    {
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge) with
+                {
+                    Code = "000000",
+                },
+                Ct
+            );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        UserOrgMembership saved = await Context
+            .UserOrgMemberships.AsNoTracking()
+            .SingleAsync(x => x.Id == membership.Id, Ct);
+        saved.Status.ShouldBe(UserOrgMembershipStatus.AwaitingSetup);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionIsInvalid_ShouldReturnSessionExpired()
+    {
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                new RespondToMultiFactorAuthenticationSetupChallengeCommand
+                {
+                    Username = _user.WorkEmail,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = "invalid-session",
+                },
+                Ct
+            );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.SessionExpired>();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenUserDoesNotExist_ShouldReturnUnauthorised()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge) with
+                {
+                    Username = "nobody@example.com",
+                },
+                Ct
+            );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+    }
+
+    [Fact]
     public async Task RefreshAuthenticationToken_ShouldReturnRefreshedAuthenticationCredentials()
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
@@ -866,6 +1047,33 @@ public class LoginServiceTests : DatabaseTestBase
 
         await AddEntities(memberships, TestContext.Current.CancellationToken);
         return memberships;
+    }
+
+    private RespondToMultiFactorAuthenticationSetupChallengeCommand CreateSetupCommand(
+        InitiateAuthenticationError.Challenge challenge
+    ) =>
+        new()
+        {
+            Username = _user.WorkEmail,
+            Code = _harness.Cognito.ValidMfaCode,
+            AuthenticationSession = challenge.AuthenticationSession,
+        };
+
+    private async Task<UserOrgMembership> AddMembershipAwaitingSetup()
+    {
+        UserOrgMembership membership = new UserOrgMembershipFaker()
+            .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.AwaitingSetup)
+            .Generate()
+            .Update(x =>
+            {
+                x.UserId = _user.Id;
+                x.Organisation = new OrganisationFaker()
+                    .Generate()
+                    .Update(o => o.Status = UserOrgStatus.Active);
+            });
+
+        await AddEntities([membership], Ct);
+        return membership;
     }
 
     private async Task SelectOrganisation(UserOrgMembership membership)

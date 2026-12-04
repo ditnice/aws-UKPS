@@ -7,11 +7,13 @@ import { ChangeEvent, useState } from 'react'
 import z from 'zod'
 
 import {
+  respondToMultiFactorAuthenticationSetupChallenge,
   verifyMultiFactorAuthentication,
   verifyMultiFactorAuthenticationUpdate,
 } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
+import { signInPath } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
@@ -42,7 +44,9 @@ type CommonMfaSetupParameters = {
   otpAuthUri: string
 }
 type MfaSetupParameters = (
-  { type: 'update' } | { type: 'initialise'; setupToken: string; authenticationSession: string }
+  | { type: 'update' }
+  | { type: 'initialise'; setupToken: string; authenticationSession: string }
+  | { type: 'signIn'; username: string; authenticationSession: string }
 ) &
   CommonMfaSetupParameters
 
@@ -61,8 +65,19 @@ const SetupMfaForm = ({
   onSuccess,
 }: Setup2FAFormProps) => {
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [sessionExpired, setSessionExpired] = useState(false)
   const sendRequest = async (securityCode: string) => {
     const normalisedSecurityToken = normaliseSecurityCode(securityCode)
+    if (setup.type === 'signIn') {
+      return await respondToMultiFactorAuthenticationSetupChallenge({
+        body: {
+          username: setup.username,
+          authenticationSession: setup.authenticationSession,
+          code: normalisedSecurityToken,
+        },
+        credentials: 'include',
+      })
+    }
     if (setup.type === 'initialise') {
       return await verifyMultiFactorAuthentication({
         body: {
@@ -92,6 +107,7 @@ const SetupMfaForm = ({
     onSubmit: async ({ value, formApi }) => {
       const { securityCode } = signUpSetMfaSchema.parse(value)
       setSubmitError(null)
+      setSessionExpired(false)
 
       try {
         const result = await sendRequest(securityCode)
@@ -101,7 +117,18 @@ const SetupMfaForm = ({
           return
         }
 
-        if (result.response?.status === 400) {
+        if (
+          setup.type === 'signIn' &&
+          'code' in result.error &&
+          result.error.code === 'AuthenticationSessionExpired'
+        ) {
+          setSessionExpired(true)
+          return
+        }
+
+        // Sign-in setup follows the sign-in MFA challenge, which reports a wrong code as 401.
+        const incorrectCodeStatus = setup.type === 'signIn' ? 401 : 400
+        if (result.response?.status === incorrectCodeStatus) {
           formApi.setErrorMap({
             onSubmit: {
               fields: {
@@ -175,6 +202,12 @@ const SetupMfaForm = ({
         )}
 
         {submitError ? <p>{submitError}</p> : null}
+        {sessionExpired ? (
+          <p>
+            Your session has timed out. <Link href={signInPath}>Sign in again</Link> to set up
+            two-factor authentication.
+          </p>
+        ) : null}
 
         <div className={styles.actions}>
           <Button type="submit" variant="cta">

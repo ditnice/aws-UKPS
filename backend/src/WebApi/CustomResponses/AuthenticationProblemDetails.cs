@@ -30,6 +30,12 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
     public string? AuthenticationSession { get; init; }
 
     /// <summary>
+    /// Gets the OTP auth URI to configure an authenticator app with, when multi-factor
+    /// authentication must be set up before authentication can continue.
+    /// </summary>
+    public Uri? OtpAuthUri { get; init; }
+
+    /// <summary>
     /// Creates an authentication problem details response indicating that
     /// authentication was unsuccessful.
     /// </summary>
@@ -53,13 +59,18 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
     /// <param name="authenticationSession">
     /// The session identifier required to continue the authentication flow.
     /// </param>
+    /// <param name="otpAuthUri">
+    /// The OTP auth URI to set up an authenticator app with, when multi-factor
+    /// authentication must be set up.
+    /// </param>
     /// <returns>
     /// An <see cref="AuthenticationProblemDetails"/> containing the required
     /// authentication challenge information.
     /// </returns>
     public static AuthenticationProblemDetails Challenge(
         UkpsChallengeType challengeType,
-        string authenticationSession
+        string authenticationSession,
+        Uri? otpAuthUri = null
     ) =>
         new()
         {
@@ -67,5 +78,6 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
             Detail = "Additional authentication required.",
             ChallengeType = challengeType,
             AuthenticationSession = authenticationSession,
+            OtpAuthUri = otpAuthUri,
         };
 }

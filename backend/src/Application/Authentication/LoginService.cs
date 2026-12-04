@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -65,7 +66,75 @@ internal class LoginService : ILoginService
             cancellationToken
         );
 
+        if (
+            result.IsErr
+            && result.Error
+                is InitiateAuthenticationError.Challenge
+                {
+                    ChallengeType: UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                } setupChallenge
+        )
+        {
+            return await StartMultiFactorAuthenticationSetup(
+                lookupResult.User,
+                setupChallenge,
+                cancellationToken
+            );
+        }
+
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+    }
+
+    public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationSetupChallenge(
+        RespondToMultiFactorAuthenticationSetupChallengeCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        UserLookupResult? lookupResult = await RetrieveUserToLogin(
+            command.Username,
+            cancellationToken
+        );
+
+        if (lookupResult is null)
+        {
+            return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+
+        User user = lookupResult.User;
+        AuthenticationCredentialsDto credentials;
+        try
+        {
+            credentials = await _identityService.VerifySoftwareTokenWithSession(
+                user.CognitoUsername,
+                command.AuthenticationSession,
+                command.Code,
+                cancellationToken
+            );
+        }
+        catch (Exception ex) when (ex is CodeMismatchException or EnableSoftwareTokenMFAException)
+        {
+            return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+        catch (NotAuthorizedException)
+        {
+            // The session lasts only a few minutes, and retrying with it cannot succeed, so the
+            // user is told to sign in again rather than that their code was wrong.
+            return InitiateAuthenticationResult.Err(
+                new InitiateAuthenticationError.SessionExpired()
+            );
+        }
+
+        // A user who left sign-up before setting up MFA still has memberships awaiting setup.
+        if (user.FinaliseOutstandingSetup())
+        {
+            await _identityService.MarkEmailAsVerified(user.CognitoUsername, cancellationToken);
+        }
+
+        return await HandlePostAuthentication(
+            InitiateAuthenticationResult.Ok(credentials),
+            lookupResult,
+            cancellationToken
+        );
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
@@ -203,6 +272,28 @@ internal class LoginService : ILoginService
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
         return result;
+    }
+
+    private async Task<InitiateAuthenticationResult> StartMultiFactorAuthenticationSetup(
+        User user,
+        InitiateAuthenticationError.Challenge challenge,
+        CancellationToken cancellationToken
+    )
+    {
+        AssociateSoftwareTokenResult association = await _identityService.AssociateSoftwareToken(
+            new SessionIdentifier.AuthenticationSession(challenge.AuthenticationSession),
+            cancellationToken
+        );
+
+        return InitiateAuthenticationResult.Err(
+            new InitiateAuthenticationError.Challenge(
+                UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                association.AuthenticationSession
+            )
+            {
+                OtpAuthUri = new OptAuthUri(user.WorkEmail, association.Secret).ToUri(),
+            }
+        );
     }
 
     private async Task<UserLookupResult?> RetrieveUserToLogin(
