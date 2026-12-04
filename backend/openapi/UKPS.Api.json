@@ -7156,6 +7156,13 @@
         ],
         "type": "object",
         "properties": {
+          "backupMfaMethod": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the backup MFA method configured for the current user, if any."
+          },
           "mfaMethod": {
             "type": "string",
             "description": "Gets the MFA method in use for the current user."

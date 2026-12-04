@@ -257,6 +257,7 @@ public class UserServiceTests : DatabaseTestBase
         CurrentUserInformationDto result = await Service.GetCurrentUser(Ct);
 
         result.MfaMethod.ShouldBe(expectedMfaMethod);
+        result.BackupMfaMethod.ShouldBeNull();
     }
 
     [Theory]
