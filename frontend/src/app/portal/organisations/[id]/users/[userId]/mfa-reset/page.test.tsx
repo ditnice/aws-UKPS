@@ -92,7 +92,7 @@ describe('ConfirmResetUsersMfaPage', () => {
 
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
       'href',
-      '/portal/organisations/12/manage-user-access/34/details',
+      '/portal/organisations/12/users/34/details',
     )
   })
 
