@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { resendVerificationEmail } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { errorMessages } from '@/lib/form/errorMessages'
 
 import { resendWorkEmailVerification } from './actions' // adjust to your file name
 
@@ -73,5 +74,16 @@ describe('resendWorkEmailVerification', () => {
     vi.mocked(createServerApiClient).mockRejectedValue(frameworkError)
 
     await expect(run()).rejects.toBe(frameworkError)
+  })
+
+  it.each([
+    ['a non-integer organisation id', 7.5, 42],
+    ['a non-positive user id', 7, 0],
+    ['a string user id', 7, '42'],
+  ])('returns an error without calling the API for %s', async (_, orgId, uId) => {
+    const result = await resendWorkEmailVerification(orgId, uId, undefined, new FormData())
+
+    expect(result).toEqual({ status: 'error', message: errorMessages.genericWithRetry })
+    expect(resendVerificationEmail).not.toHaveBeenCalled()
   })
 })

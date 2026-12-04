@@ -9,32 +9,41 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { editUserDetailArgsSchema } from '../boundActionArgs'
 import { buildReturnLink, buildSuccessRedirect } from '../navigation'
 
 import { serverValidate } from './shared'
 
 export const updateUserEmailAction = async (
-  organisationId: number,
-  userId: number,
-  viewingCurrentUser: boolean,
+  organisationId: unknown,
+  userId: unknown,
+  viewingCurrentUser: unknown,
   prev: unknown,
   formData: FormData,
 ) => {
+  const parsedArgs = editUserDetailArgsSchema.safeParse({
+    organisationId,
+    userId,
+    viewingCurrentUser,
+  })
+  if (!parsedArgs.success) {
+    return { ...initialFormState, errors: [errorMessages.genericWithRetry] }
+  }
+  const args = parsedArgs.data
+
   try {
     const values = await serverValidate(formData)
     const { error, response } = await updateUserEmail({
       client: await createServerApiClient(),
-      path: { userId },
+      path: { userId: args.userId },
       body: { ...values },
     })
 
     if (response?.ok) {
       redirect(
         buildSuccessRedirect({
-          organisationId,
-          userId,
+          ...args,
           detail: 'email',
-          viewingCurrentUser,
         }),
       )
     }
@@ -71,23 +80,27 @@ export const updateUserEmailAction = async (
 }
 
 export const cancelPendingEmailChangeAction = async (
-  organisationId: number,
-  userId: number,
-  viewingCurrentUser: boolean,
+  organisationId: unknown,
+  userId: unknown,
+  viewingCurrentUser: unknown,
 ) => {
+  const parsedArgs = editUserDetailArgsSchema.safeParse({
+    organisationId,
+    userId,
+    viewingCurrentUser,
+  })
+  if (!parsedArgs.success) {
+    return { errors: [errorMessages.genericWithRetry] }
+  }
+  const args = parsedArgs.data
+
   const { error, response } = await cancelPendingEmailChange({
     client: await createServerApiClient(),
-    path: { userId },
+    path: { userId: args.userId },
   })
 
   if (response?.ok) {
-    redirect(
-      buildReturnLink({
-        organisationId,
-        userId,
-        viewingCurrentUser,
-      }),
-    )
+    redirect(buildReturnLink(args))
   }
 
   if (error || !response?.ok) {

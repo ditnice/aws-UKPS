@@ -9,6 +9,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { editUserDetailArgsSchema } from '../boundActionArgs'
 import { buildSuccessRedirect, UserDetail } from '../navigation'
 
 import { serverValidate } from './shared'
@@ -19,27 +20,35 @@ const detailsByProperty: Record<EditableUserDetail, UserDetail> = {
 }
 
 export const updateUserDetailsAction = async (
-  organisationId: number,
-  userId: number,
-  viewingCurrentUser: boolean,
+  organisationId: unknown,
+  userId: unknown,
+  viewingCurrentUser: unknown,
   prev: unknown,
   formData: FormData,
 ) => {
+  const parsedArgs = editUserDetailArgsSchema.safeParse({
+    organisationId,
+    userId,
+    viewingCurrentUser,
+  })
+  if (!parsedArgs.success) {
+    return { ...initialFormState, errors: [errorMessages.genericWithRetry] }
+  }
+  const args = parsedArgs.data
+
   try {
     const values = await serverValidate(formData)
     const { error, response } = await updateUserDetails({
       client: await createServerApiClient(),
-      path: { userId },
+      path: { userId: args.userId },
       body: { ...values },
     })
 
     if (response?.ok) {
       redirect(
         buildSuccessRedirect({
-          organisationId,
-          userId,
+          ...args,
           detail: detailsByProperty[values.property],
-          viewingCurrentUser,
         }),
       )
     }

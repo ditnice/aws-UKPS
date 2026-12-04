@@ -54,6 +54,22 @@ describe('updateUserDetailsAction', () => {
     })
   })
 
+  describe('bound arguments', () => {
+    it.each([
+      ['a non-integer organisation id', 1.5, userId, false],
+      ['a non-positive user id', organisationId, 0, false],
+      ['a string user id', organisationId, '42', false],
+      ['a non-boolean viewingCurrentUser', organisationId, userId, 'true'],
+    ])('returns a generic error without calling the API for %s', async (_, orgId, uId, viewing) => {
+      const result = await updateUserDetailsAction(orgId, uId, viewing, undefined, formData)
+
+      expect(result).toEqual({ ...initialFormState, errors: [errorMessages.genericWithRetry] })
+      expect(serverValidate).not.toHaveBeenCalled()
+      expect(updateUserDetails).not.toHaveBeenCalled()
+      expect(redirect).not.toHaveBeenCalled()
+    })
+  })
+
   describe('validation', () => {
     it('validates the submitted form data', async () => {
       vi.mocked(updateUserDetails).mockResolvedValue({

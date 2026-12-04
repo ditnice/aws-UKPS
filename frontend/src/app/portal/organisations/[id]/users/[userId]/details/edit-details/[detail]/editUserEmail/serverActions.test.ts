@@ -222,6 +222,20 @@ describe('updateUserEmailAction', () => {
     expect(updateUserEmailMock).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['a non-integer organisation id', 1.5, userId, false],
+    ['a non-positive user id', organisationId, -1, false],
+    ['a string user id', organisationId, '123', false],
+    ['a non-boolean viewingCurrentUser', organisationId, userId, 'true'],
+  ])('returns a generic error without calling the API for %s', async (_, orgId, uId, viewing) => {
+    const result = await updateUserEmailAction(orgId, uId, viewing, undefined, formData)
+
+    expect(result).toEqual({ ...initialFormState, errors: [errorMessages.genericWithRetry] })
+    expect(serverValidateMock).not.toHaveBeenCalled()
+    expect(updateUserEmailMock).not.toHaveBeenCalled()
+    expect(redirectMock).not.toHaveBeenCalled()
+  })
+
   it('rethrows unexpected exceptions', async () => {
     const error = new Error('Something went wrong')
 
@@ -270,6 +284,19 @@ describe('cancelPendingEmailChangeAction', () => {
     const result = await cancelPendingEmailChangeAction(organisationId, userId, false)
 
     expect(result).toEqual({ errors: [errorMessages.genericWithRetry] })
+    expect(redirectMock).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a non-integer organisation id', 1.5, userId, false],
+    ['a non-positive user id', organisationId, 0, false],
+    ['a string user id', organisationId, '123', false],
+    ['a non-boolean viewingCurrentUser', organisationId, userId, 1],
+  ])('returns a generic error without calling the API for %s', async (_, orgId, uId, viewing) => {
+    const result = await cancelPendingEmailChangeAction(orgId, uId, viewing)
+
+    expect(result).toEqual({ errors: [errorMessages.genericWithRetry] })
+    expect(cancelPendingEmailChangeMock).not.toHaveBeenCalled()
     expect(redirectMock).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,3 @@
-'use server'
-
 import { PendingWorkEmailChangeDto } from '@/client/generated'
 import { Alert } from '@/components/Alert/Alert'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
