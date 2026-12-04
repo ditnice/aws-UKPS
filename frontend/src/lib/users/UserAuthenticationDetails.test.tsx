@@ -5,7 +5,7 @@ import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/fake
 
 import { UserAuthenticationDetails } from './UserAuthenticationDetails'
 
-const user = fakeCurrentUserInformationDto()
+const user = { ...fakeCurrentUserInformationDto(), backupMfaMethod: 'Sms' }
 
 const actions = {
   changePassword: '/change-password',
