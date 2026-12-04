@@ -5,6 +5,7 @@ using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 
@@ -120,10 +121,9 @@ internal sealed class OrganisationService : IOrganisationService
             );
         }
 
-        bool OrganisationExists = await _dbContext.Organisations.AnyAsync(
-            x => x.OrganisationName == command.OrganisationName,
-            cancellationToken: cancellationToken
-        );
+        bool OrganisationExists = await _dbContext
+            .Organisations.WithName(command.OrganisationName)
+            .AnyAsync(cancellationToken);
         if (OrganisationExists)
         {
             return Result<OrganisationDetailsDto, CreateOrganisationError>.Err(
@@ -145,7 +145,19 @@ internal sealed class OrganisationService : IOrganisationService
             // last active needs to be added
         };
         _dbContext.Organisations.Add(organisation);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        {
+            return Result<OrganisationDetailsDto, CreateOrganisationError>.Err(
+                new CreateOrganisationError.OrganisationNameConflict()
+            );
+        }
+
         return Result<OrganisationDetailsDto, CreateOrganisationError>.Ok(MapToDto(organisation));
     }
 

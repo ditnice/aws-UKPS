@@ -13,6 +13,28 @@ internal static class ConstraintExceptions
         );
     }
 
+    public static bool IsUniqueOrganisationNameException(DbUpdateException updateException)
+    {
+        return UpdateExceptionMatchesConstraint(
+            updateException,
+            ConstraintNames.OrganisationUniqueNormalisedName
+        );
+    }
+
+    // Onboarding writes a membership and an audit row for the organisation, and either insert
+    // can be the one that finds it missing.
+    public static bool IsMissingOrganisationException(DbUpdateException updateException)
+    {
+        return UpdateExceptionMatchesConstraint(
+                updateException,
+                ConstraintNames.UserMembershipRequiresOrganisation
+            )
+            || UpdateExceptionMatchesConstraint(
+                updateException,
+                ConstraintNames.UserAuditRequiresOrganisation
+            );
+    }
+
     private static bool UpdateExceptionMatchesConstraint(
         DbUpdateException updateException,
         string constraint

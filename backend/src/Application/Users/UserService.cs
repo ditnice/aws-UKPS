@@ -650,6 +650,7 @@ internal partial class UserService(
                 command.Property == EditableUserDetail.WorkPhone
                     ? command.Value
                     : user.WorkTelephone,
+                user.Id,
                 timeProvider.GetUtcNow()
             );
 

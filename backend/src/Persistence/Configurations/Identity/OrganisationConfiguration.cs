@@ -11,6 +11,13 @@ internal sealed class OrganisationConfiguration : IEntityTypeConfiguration<Organ
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).UseIdentityColumn();
         builder.Property(x => x.OrganisationName).IsRequired();
+        builder
+            .Property(x => x.NormalisedOrganisationName)
+            .HasComputedColumnSql("lower(btrim(organisation_name))", stored: true);
+        builder
+            .HasIndex(x => x.NormalisedOrganisationName)
+            .IsUnique()
+            .HasDatabaseName(ConstraintNames.OrganisationUniqueNormalisedName);
         builder.Property(x => x.OrganisationType);
         // PharmaceuticalEntity is a [Flags] integer — stored as int, not a PG enum
         builder.Property(x => x.AllowedPharmaceuticalEntity);

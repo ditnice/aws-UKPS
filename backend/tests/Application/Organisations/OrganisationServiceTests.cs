@@ -285,6 +285,31 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
     }
 
     [Fact]
+    public async Task CreateOrganisation_NameDiffersOnlyInCaseAndSpaces_ReturnsConflict()
+    {
+        Context.Organisations.Add(CreateOrganisation());
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        string existingName = (
+            await Context.Organisations.SingleAsync(TestContext.Current.CancellationToken)
+        ).OrganisationName;
+
+        CreateOrganisationDto createDto = new()
+        {
+            HeadOfficeAddress = "10 Downing Street\nLondon\nSW1A 2AA",
+            OrganisationName = $" {existingName.ToUpperInvariant()} ",
+            HeadOfficeEmail = "info@pharma.gov.uk",
+            HeadOfficeTelephone = "020 1234 5678",
+        };
+
+        CreateOrganisationResult result = await Service.CreateOrganisation(
+            createDto,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<CreateOrganisationError.OrganisationNameConflict>();
+    }
+
+    [Fact]
     public async Task GetAllOrganisation_OrganisationsExist_ReturnsDtos()
     {
         Context.Organisations.AddRange(
