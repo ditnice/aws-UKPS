@@ -192,7 +192,7 @@ public class UserController(IUserService userService) : ControllerBase
     /// so that user identifiers cannot be enumerated (see ADR-004).
     /// </returns>
     /// <response code="200">The user's details were successfully updated.</response>
-    /// <response code="400">The supplied user details are invalid.</response>
+    /// <response code="400">The supplied user details are invalid, or the user's membership state does not allow changes.</response>
     /// <response code="404">The specified user does not exist or is not accessible to the caller.</response>
     /// <response code="409">The request conflicts with the existing data such as another users email.</response>
     [ProducesResponseType<UserDetailsDto>(StatusCodes.Status200OK)]
@@ -228,7 +228,8 @@ public class UserController(IUserService userService) : ControllerBase
                                     [nameof(command.Value)] = [error.ErrorMessage],
                                 }
                             )
-                        )
+                        ),
+                    invalidUserState: () => UserCannotBeModified()
                 );
             }
         );
@@ -244,7 +245,7 @@ public class UserController(IUserService userService) : ControllerBase
     /// An <see cref="ActionResult"/> that is:
     /// <list type="bullet">
     /// <item><description><c>200 OK</c> with the updated <see cref="UserDetailsDto"/> if the email was updated successfully.</description></item>
-    /// <item><description><c>400 Bad Request</c> with a <see cref="ValidationProblemDetails"/> if the request body fails validation.</description></item>
+    /// <item><description><c>400 Bad Request</c> with a <see cref="ValidationProblemDetails"/> if the request body fails validation, or the user's membership state does not allow changes.</description></item>
     /// <item><description><c>404 Not Found</c> if the user does not exist or the caller is not permitted to access it.</description></item>
     /// <item><description><c>409 Conflict</c> if the specified email is already in use by another user.</description></item>
     /// </list>
@@ -291,7 +292,8 @@ public class UserController(IUserService userService) : ControllerBase
                             statusCode: StatusCodes.Status409Conflict,
                             title: "Conflict",
                             detail: "The user was modified by another request. Please retry."
-                        )
+                        ),
+                    invalidUserState: () => UserCannotBeModified()
                 )
         );
     }
@@ -576,6 +578,19 @@ public class UserController(IUserService userService) : ControllerBase
                 )
         );
     }
+
+    private ActionResult UserCannotBeModified() =>
+        ValidationProblem(
+            new ValidationProblemDetails(
+                new Dictionary<string, string[]>(StringComparer.Ordinal)
+                {
+                    [string.Empty] =
+                    [
+                        "The user's organisation memberships are not in a state that allows their details to be changed.",
+                    ],
+                }
+            )
+        );
 
     private ObjectResult UserNotFound() =>
         this.NotFoundProblem("The specified user could not be found.");

@@ -2109,6 +2109,109 @@ public class UserServiceTests : DatabaseTestBase
         }
     }
 
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.AwaitingSetup, EditableUserDetail.FullName)]
+    [InlineData((int)UserOrgMembershipStatus.AwaitingSetup, EditableUserDetail.WorkPhone)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated, EditableUserDetail.FullName)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated, EditableUserDetail.WorkPhone)]
+    [InlineData((int)UserOrgMembershipStatus.Removed, EditableUserDetail.FullName)]
+    [InlineData((int)UserOrgMembershipStatus.Removed, EditableUserDetail.WorkPhone)]
+    public async Task UpdateUserDetails_WhenUserStatusDoesNotPermitChanges_ShouldReturnErrorWithoutChanges(
+        int status,
+        EditableUserDetail property
+    )
+    {
+        await AddCallerUser();
+        (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+
+        Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
+            target.Id,
+            command,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.InvalidUserState>();
+        User databaseUser = (
+            await _harness.GetClearedContext().Users.FindAsync([target.Id], Ct)
+        ).ShouldNotBeNull();
+        databaseUser.FullName.ShouldBe(target.FullName);
+        databaseUser.WorkTelephone.ShouldBe(target.WorkTelephone);
+        databaseUser.UpdatedAt.ShouldBe(target.UpdatedAt);
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.Active, EditableUserDetail.FullName)]
+    [InlineData((int)UserOrgMembershipStatus.Active, EditableUserDetail.WorkPhone)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive, EditableUserDetail.FullName)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive, EditableUserDetail.WorkPhone)]
+    public async Task UpdateUserDetails_WhenUserStatusPermitsChanges_ShouldSucceed(
+        int status,
+        EditableUserDetail property
+    )
+    {
+        await AddCallerUser();
+        (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+
+        Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
+            target.Id,
+            command,
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.AwaitingSetup)]
+    [InlineData((int)UserOrgMembershipStatus.Deactivated)]
+    [InlineData((int)UserOrgMembershipStatus.Removed)]
+    public async Task UpdateUserEmail_WhenUserStatusDoesNotPermitChanges_ShouldReturnErrorWithoutChanges(
+        int status
+    )
+    {
+        await AddCallerUser();
+        (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
+
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            target.Id,
+            new UpdateUserEmailCommand() { Value = "my-new-email@email.com" },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UpdateUserEmailError.InvalidUserState>();
+        User databaseUser = (
+            await _harness.GetClearedContext().Users.FindAsync([target.Id], Ct)
+        ).ShouldNotBeNull();
+        databaseUser
+            .PendingEmail.TryGetData(_currentDateTime, _pendingEmailTimeout)
+            .TryGetSuccessValue(out _)
+            .ShouldBeFalse();
+        databaseUser.UpdatedAt.ShouldBe(target.UpdatedAt);
+        _harness.Emails.Sent.OfType<EmailChangeVerificationRequestEmail>().ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData((int)UserOrgMembershipStatus.Active)]
+    [InlineData((int)UserOrgMembershipStatus.Inactive)]
+    public async Task UpdateUserEmail_WhenUserStatusPermitsChanges_ShouldSucceed(int status)
+    {
+        _mockEmailVerificationLinkCreator
+            .GetVerificationLink(Arg.Any<string>())
+            .Returns(callInfo => new Uri($"http://{callInfo.Arg<string>()}"));
+        await AddCallerUser();
+        (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
+
+        Result<UpdateUserEmailError> result = await Service.UpdateUserEmail(
+            target.Id,
+            new UpdateUserEmailCommand() { Value = "my-new-email@email.com" },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+    }
+
     /// <summary>
     /// Creates a service acting as a different user (not any existing user) with the given role.
     /// </summary>
@@ -2198,18 +2301,20 @@ public class UserServiceTests : DatabaseTestBase
             onboardingUserFaker.Generate(),
             TestContext.Current.CancellationToken
         );
-        return result.Match(
-            x =>
-            {
-                var user =
-                    Context.Users.Find(x)
-                    ?? throw new InvalidOperationException("Could not find created user.");
-                _harness = _harness.UpdateCurrentUser(user);
-
-                return user;
-            },
+        int userId = result.Match(
+            x => x,
             (e) => throw new InvalidOperationException("Failed to create an initial user")
         );
+        User user =
+            await Context
+                .Users.Include(x => x.UserOrgMemberships)
+                .FirstOrDefaultAsync(x => x.Id == userId, TestContext.Current.CancellationToken)
+            ?? throw new InvalidOperationException("Could not find created user.");
+        user.FinaliseSetup();
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _harness = _harness.UpdateCurrentUser(user);
+
+        return user;
     }
 
     [Theory]
