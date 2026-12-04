@@ -28,11 +28,7 @@ export function RadioQuestion({
       legendSize={labelSizeFor(labelStyle)}
       name={name}
       onBlur={onBlur}
-      // A choice is a whole answer, so revalidate straight away rather than waiting for blur.
-      onChange={(next) => {
-        onChange(next)
-        onBlur()
-      }}
+      onChange={onChange}
       value={value ?? null}
     >
       {question.options?.map((option) => (
