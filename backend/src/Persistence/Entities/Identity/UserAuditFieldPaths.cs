@@ -12,6 +12,10 @@ internal static class UserAuditFieldPaths
     public const string WorkTelephone = nameof(User.WorkTelephone);
     public const string WorkEmail = nameof(User.WorkEmail);
 
+    // Membership changes, recorded with the membership's organisation.
+    public const string MembershipStatus = $"Membership.{nameof(UserOrgMembership.Status)}";
+    public const string MembershipUserRole = $"Membership.{nameof(UserOrgMembership.UserRole)}";
+
     public static readonly string[] PersonalFields =
     [
         Title,
