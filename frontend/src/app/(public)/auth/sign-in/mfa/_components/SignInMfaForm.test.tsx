@@ -40,7 +40,7 @@ const submitForm = async () => {
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 const updateForm = async (formValues: FormValues) => {
-  await fillInput(user, screen.getByLabelText('Enter the security code'), formValues.securityCode)
+  await fillInput(user, screen.getByLabelText('Security code'), formValues.securityCode)
 }
 
 let user: ReturnType<typeof userEvent.setup>
@@ -57,7 +57,7 @@ beforeEach(() => {
 describe('SignInMfaForm', () => {
   it('renders the MFA controls', () => {
     renderValidForm()
-    expect(screen.getByLabelText('Enter the security code')).toBeInTheDocument()
+    expect(screen.getByLabelText('Security code')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
