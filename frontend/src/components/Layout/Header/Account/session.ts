@@ -24,7 +24,7 @@ function getServerSnapshot(): boolean {
   return false
 }
 
-function useIsLoggedIn(): boolean {
+export function useIsLoggedIn(): boolean {
   return useSyncExternalStore(subscribe, hasSessionCookie, getServerSnapshot)
 }
 

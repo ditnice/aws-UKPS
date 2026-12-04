@@ -1,0 +1,25 @@
+import { cookies } from 'next/headers'
+import { z } from 'zod'
+
+export const signInMfaChallengeCookieName = 'sign-in-mfa-challenge'
+
+export const signInMfaChallengeSchema = z.object({
+  username: z.string().min(1),
+  session: z.string().min(1),
+})
+
+export type SignInMfaChallenge = z.infer<typeof signInMfaChallengeSchema>
+
+// Set by setSignInMfaChallengeAction, so the username and authentication session are not carried in
+// the URL between the sign-in and MFA pages.
+export async function getSignInMfaChallenge(): Promise<SignInMfaChallenge | null> {
+  const value = (await cookies()).get(signInMfaChallengeCookieName)?.value
+  if (!value) return null
+
+  try {
+    const result = signInMfaChallengeSchema.safeParse(JSON.parse(value))
+    return result.success ? result.data : null
+  } catch {
+    return null
+  }
+}

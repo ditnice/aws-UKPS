@@ -17,6 +17,7 @@ import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAl
 import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
 
 import styles from './SignInMfaForm.module.scss'
+import { buildSignInMfaHref, signInSmsMfaRequestNewCodePath } from './signInMfaHref'
 
 import type { ChangeEvent } from 'react'
 
@@ -153,7 +154,11 @@ export function SignInMfaForm({
       </Button>
 
       <p className={styles.helpLink}>
-        {method === 'sms' && <Link href="/auth/placeholder">Not received a text message?</Link>}
+        {method === 'sms' && (
+          <Link href={buildSignInMfaHref(signInSmsMfaRequestNewCodePath, returnTo)}>
+            Not received a text message?
+          </Link>
+        )}
       </p>
       <p>
         <Link href="/auth/account-recovery">
@@ -165,4 +170,3 @@ export function SignInMfaForm({
     </form>
   )
 }
-// TODO: The link for 'Not recieved a text message?' need to be implemented by URP-761
