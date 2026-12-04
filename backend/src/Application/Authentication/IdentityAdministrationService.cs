@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Amazon.CognitoIdentityProvider.Model;
-using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -130,9 +129,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-            await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
-            return VerifyMultiFactorAuthenticationUpdateResult.Ok();
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -146,6 +142,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationUpdateError.InvalidCode()
             );
         }
+
+        await SendSecurityNotificationAsync(
+            _currentUserInfoService.GetCurrentUserInfo(),
+            ChangedUserData.AuthenticatorApp
+        );
+
+        return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
 
     public async Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
@@ -174,10 +177,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     command.Code,
                     cancellationToken
                 );
-            await ApplyTotpMfaPreferenceAsync(
-                userRecord.ResultingUser.CognitoUsername,
-                cancellationToken
-            );
             await _identityService.MarkEmailAsVerified(
                 userRecord.ResultingUser.CognitoUsername,
                 cancellationToken
@@ -385,77 +384,11 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
-        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
-    }
 
-    private async Task ApplyTotpMfaPreferenceAsync(
-        CognitoUsername cognitoUsername,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            UserMfaDetails? details = await _identityService.GetUserMfaDetails(
-                cognitoUsername,
-                cancellationToken
-            );
-            bool smsEnabled = IsMfaMethodEnabled(details, "Sms");
-            await _identityService.SetUserMfaPreference(
-                cognitoUsername,
-                smsEnabled,
-                smsPreferred: false,
-                cancellationToken,
-                softwareTokenEnabled: true
-            );
-        }
-        catch (AmazonServiceException ex)
-        {
-            LogMfaPreferenceUpdateFailed(ex);
-        }
-        catch (AmazonClientException ex)
-        {
-            LogMfaPreferenceUpdateFailed(ex);
-        }
-    }
-
-    private async Task ApplySmsMfaPreferenceAsync(
-        CognitoUsername cognitoUsername,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            UserMfaDetails? details = await _identityService.GetUserMfaDetails(
-                cognitoUsername,
-                cancellationToken
-            );
-            bool authenticatorAppEnabled = IsMfaMethodEnabled(details, "AuthenticatorApp");
-            await _identityService.SetUserMfaPreference(
-                cognitoUsername,
-                smsEnabled: true,
-                smsPreferred: !authenticatorAppEnabled,
-                cancellationToken,
-                softwareTokenEnabled: authenticatorAppEnabled
-            );
-        }
-        catch (AmazonServiceException ex)
-        {
-            LogMfaPreferenceUpdateFailed(ex);
-        }
-        catch (AmazonClientException ex)
-        {
-            LogMfaPreferenceUpdateFailed(ex);
-        }
-    }
-
-    private static bool IsMfaMethodEnabled(UserMfaDetails? details, string method)
-    {
-        return details is not null
-            && (
-                details.MfaMethod.Equals(method, StringComparison.Ordinal)
-                || string.Equals(details.BackupMfaMethod, method, StringComparison.Ordinal)
-            );
+        await SendSecurityNotificationAsync(
+            _currentUserInfoService.GetCurrentUserInfo(),
+            ChangedUserData.PhoneNumber
+        );
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -494,18 +427,50 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
-        await _emailService.SendEmail(
-            new SendEmailCommand()
-            {
-                RecipientAddress = currentUser.Email,
-                PersonIdentifier = currentUser.CognitoUsername,
-                Email = new SecurityNotificationEmail() { ChangedValue = ChangedUserData.Password },
-            },
-            cancellationToken
-        );
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
 
         return result;
     }
+
+    /// <summary>
+    /// Tells the user that a security setting on their account changed. The change has already
+    /// been made when this runs, so the email ignores cancellation (a dropped request must not
+    /// stop the user hearing about a change they may not have made) and a failure to send is
+    /// logged rather than thrown (the caller must still report the change as successful).
+    /// </summary>
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task SendSecurityNotificationAsync(
+        CurrentUser currentUser,
+        ChangedUserData changedValue
+    )
+    {
+        try
+        {
+            await _emailService.SendEmail(
+                new SendEmailCommand()
+                {
+                    RecipientAddress = currentUser.Email,
+                    PersonIdentifier = currentUser.CognitoUsername,
+                    Email = new SecurityNotificationEmail() { ChangedValue = changedValue },
+                },
+                CancellationToken.None
+            );
+        }
+        catch (Exception ex)
+        {
+            LogSecurityNotificationFailed(ex, changedValue);
+        }
+    }
+#pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to send security notification email for changed {ChangedValue}."
+    )]
+    private partial void LogSecurityNotificationFailed(
+        Exception exception,
+        ChangedUserData changedValue
+    );
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
@@ -910,10 +875,4 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }
 #pragma warning restore CA1031
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "An error occurred whilst updating the user's MFA preference."
-    )]
-    private partial void LogMfaPreferenceUpdateFailed(Exception ex);
 }
