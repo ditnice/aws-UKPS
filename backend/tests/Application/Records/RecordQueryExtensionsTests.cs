@@ -84,4 +84,58 @@ public class RecordQueryExtensionsTests : DatabaseTestBase
             .SingleAsync(TestContext.Current.CancellationToken);
         result.NextUpdateDue.ShouldBe(reviewedAt.AddMonths(3));
     }
+
+    [Fact]
+    public async Task SelectLatestRevision_PublishedRecordWithQaRevision_ReturnsNoDueDate()
+    {
+        var result = await GetPublishedMedicineWithLatestRevision(WorkflowStatus.QAReview);
+
+        result.NextUpdateDue.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SelectLatestRevision_PublishedRecordWithDraftRevision_ReturnsDueDateAfterThreeMonths()
+    {
+        var result = await GetPublishedMedicineWithLatestRevision(WorkflowStatus.Draft);
+
+        result.NextUpdateDue.ShouldBe(_reviewedAt.AddMonths(3));
+    }
+
+    private static readonly DateTime _reviewedAt = new(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc);
+
+    private async Task<RecordWithLatestRevision> GetPublishedMedicineWithLatestRevision(
+        WorkflowStatus workflowStatus
+    )
+    {
+        var organisation = await AddEntity(
+            new OrganisationFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
+        var user = await AddEntity(
+            new UserFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
+        var record = await AddEntity(
+            new RecordFaker()
+                .RuleFor(x => x.OrganisationId, organisation.Id)
+                .RuleFor(x => x.RecordType, RecordType.Medicine)
+                .RuleFor(x => x.RecordStatus, RecordStatus.Published)
+                .RuleFor(x => x.ReviewedAt, _reviewedAt)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
+        await AddEntity(
+            new RecordRevisionFaker()
+                .RuleFor(x => x.RecordId, record.Id)
+                .RuleFor(x => x.CreatedBy, user.Id)
+                .RuleFor(x => x.WorkflowStatus, workflowStatus)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
+
+        return await Context
+            .Records.Where(x => x.Id == record.Id)
+            .SelectLatestRevision()
+            .SingleAsync(TestContext.Current.CancellationToken);
+    }
 }
