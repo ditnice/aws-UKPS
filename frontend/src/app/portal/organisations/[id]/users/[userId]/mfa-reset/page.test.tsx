@@ -1,11 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getUserDetailsWithinOrganisation } from '@/client/generated'
 import { fakeUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 import { createServerApiClient } from '@/client/server-api'
-import { notFoundError, router } from '@/test-utils/nextNavigation'
+import { notFoundError } from '@/test-utils/nextNavigation'
 
 import ConfirmResetUsersMfaPage from './page'
 
@@ -88,12 +87,13 @@ describe('ConfirmResetUsersMfaPage', () => {
     expect(screen.getByRole('link', { name: 'Cancel' })).toBeInTheDocument()
   })
 
-  it('navigates back when the back link is clicked', async () => {
+  it('links back to the user details page', async () => {
     await renderPage()
 
-    await userEvent.setup().click(screen.getByRole('link', { name: 'Back' }))
-
-    expect(router.back).toHaveBeenCalledOnce()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
+      'href',
+      '/portal/organisations/12/users/34/details',
+    )
   })
 
   it('throws not found for invalid params without calling the API', async () => {
