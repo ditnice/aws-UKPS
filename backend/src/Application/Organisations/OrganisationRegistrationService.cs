@@ -4,6 +4,7 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 
@@ -20,11 +21,8 @@ internal sealed class OrganisationRegistrationService(
     )
     {
         string organisationName = command.OrganisationName.Trim();
-        // An exact match, ignoring case: the name is escaped so it has no wildcards.
-        string namePattern = Helpers.EscapeLikePattern(organisationName);
-
         List<Organisation> sameName = await dbContext
-            .Organisations.Where(o => EF.Functions.ILike(o.OrganisationName, namePattern, "\\"))
+            .Organisations.WithName(organisationName)
             .ToListAsync(cancellationToken);
 
         // Only a rejected organisation may request access again under the same name.
@@ -66,7 +64,18 @@ internal sealed class OrganisationRegistrationService(
         organisation.Status = UserOrgStatus.RequestedAccess;
         // The agreement is created from this request, and sent, once it is approved.
         organisation.RegistrationRequests.Add(NewRequest(command, now));
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        {
+            return Result<RegisterOrganisationError>.Err(
+                new RegisterOrganisationError.OrganisationNameConflict()
+            );
+        }
 
         return Result<RegisterOrganisationError>.Ok();
     }

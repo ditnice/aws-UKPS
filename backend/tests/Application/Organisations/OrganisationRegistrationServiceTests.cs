@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Shouldly;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Organisations;
@@ -237,21 +238,27 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RegisterOrganisation_RejectedAndActiveWithSameName_ReturnsConflict()
+    public async Task RegisterOrganisation_NameTakenWhileRegistering_ReturnsConflict()
     {
-        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
-        await SeedOrganisation("acme pharma ltd", UserOrgStatus.Active);
+        await using AppDbContext racingContext = Fixture.CreateContext(
+            new SaveOrganisationFirstInterceptor(Fixture, "acme pharma ltd")
+        );
+        var harness = new ServiceTestHarness<IOrganisationRegistrationService>(
+            racingContext
+        ).UpdateCurrentTime(_currentTime);
 
-        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+        Result<RegisterOrganisationError> result = await harness.Service.RegisterOrganisation(
+            CreateCommand(),
+            TestContext.Current.CancellationToken
+        );
 
         result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
+        AppDbContext context = _harness.GetClearedContext();
+        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
         (
-            await _harness
-                .GetClearedContext()
-                .Organisations.CountAsync(
-                    o => o.Status == UserOrgStatus.RequestedAccess,
-                    TestContext.Current.CancellationToken
-                )
+            await context.OrganisationRegistrationRequests.CountAsync(
+                TestContext.Current.CancellationToken
+            )
         ).ShouldBe(0);
     }
 
@@ -269,5 +276,29 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
+    }
+
+    // Saves another organisation with the given name just before the service's own save, as a
+    // second registration would between the name check and the insert.
+    private sealed class SaveOrganisationFirstInterceptor(
+        PostgresFixture fixture,
+        string organisationName
+    ) : SaveChangesInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await using AppDbContext other = fixture.CreateContext();
+            other.Organisations.Add(
+                new OrganisationFaker()
+                    .RuleFor(o => o.OrganisationName, _ => organisationName)
+                    .Generate()
+            );
+            await other.SaveChangesAsync(cancellationToken);
+            return result;
+        }
     }
 }
