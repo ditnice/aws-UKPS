@@ -1,8 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CreateRecordCommand } from '@/client/generated'
 import { errorMessages, maxRecordTextLength } from '@/lib/form/errorMessages'
+import {
+  clearSessionScenario,
+  sdkThroughFetch,
+  stubSessionScenario,
+  type SessionScenario,
+} from '@/test-utils/sessionScenarios'
 
 import CreateMedicineRecordForm from './CreateMedicineRecordForm'
 
@@ -281,6 +288,7 @@ describe('CreateMedicineRecordForm', () => {
       })
 
       expect(mocks.createRecord).toHaveBeenCalledWith({
+        fetch: expect.any(Function),
         body: { organisationId: 123, ...validFormValues, otherIdentifiers: [] },
       })
     })
@@ -366,6 +374,7 @@ describe('CreateMedicineRecordForm', () => {
       })
 
       expect(mocks.createRecord).toHaveBeenCalledWith({
+        fetch: expect.any(Function),
         body: {
           organisationId: 123,
           ...validFormValues,
@@ -384,6 +393,7 @@ describe('CreateMedicineRecordForm', () => {
       })
 
       expect(mocks.createRecord).toHaveBeenCalledWith({
+        fetch: expect.any(Function),
         body: {
           organisationId: 123,
           ...validFormValues,
@@ -409,6 +419,7 @@ describe('CreateMedicineRecordForm', () => {
       })
 
       expect(mocks.createRecord).toHaveBeenCalledWith({
+        fetch: expect.any(Function),
         body: {
           organisationId: 123,
           companyCode: 'cc1',
@@ -439,6 +450,7 @@ describe('CreateMedicineRecordForm', () => {
         }),
       )
       expect(mocks.createRecord).toHaveBeenCalledWith({
+        fetch: expect.any(Function),
         body: expect.objectContaining({ companyCode: 'CC1-ALPHA' }),
       })
     })
@@ -598,5 +610,128 @@ describe('CreateMedicineRecordForm', () => {
         expect(screen.getByText(/error/i)).toBeDefined()
       })
     })
+  })
+})
+
+describe('CreateMedicineRecordForm when the session needs renewing', () => {
+  const created = { recordId: 9, canEditContent: true }
+
+  beforeEach(() => {
+    mocks.createRecord.mockImplementation(sdkThroughFetch('/backend-api/records'))
+  })
+
+  afterEach(() => {
+    clearSessionScenario()
+  })
+
+  const expectAnswersKept = () => {
+    expect(screen.getByLabelText('Company code')).toHaveValue(validFormValues.companyCode)
+    expect(screen.getByLabelText('Record title')).toHaveValue(validFormValues.recordTitle)
+    expect(screen.getByLabelText('Generic name 3')).toHaveValue('gn3')
+  }
+
+  it('creates the record after renewing the session', async () => {
+    const backend = stubSessionScenario('renewed', created)
+    renderComponent(123)
+
+    fillInForm(validFormValues)
+    clickSubmitButton()
+
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith('/portal/records/9/task-list?action=draft-saved'),
+    )
+    expect(backend.successfulWrites()).toBe(1)
+  })
+
+  it.each<[SessionScenario, RegExp]>([
+    ['expired', /Your session has ended/],
+    ['csrfFailed', /could not confirm you are still signed in/],
+    ['unavailable', /could not confirm you are still signed in/],
+    ['organisationRequired', /you need to choose an organisation/],
+    ['stillUnauthorised', /the request was not allowed/],
+  ])('keeps the answers and stays on the page when renewal ends %s', async (scenario, message) => {
+    stubSessionScenario(scenario, created)
+    renderComponent(123)
+
+    fillInForm(validFormValues)
+    clickSubmitButton()
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expectAnswersKept()
+    expect(mocks.push).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled()
+  })
+
+  it('creates the record exactly once when the user saves again after signing in elsewhere', async () => {
+    const backend = stubSessionScenario('expired', created)
+    renderComponent(123)
+
+    fillInForm(validFormValues)
+    clickSubmitButton()
+    expect(
+      await screen.findByRole('link', { name: /Sign in again \(opens in a new tab\)/ }),
+    ).toHaveAttribute('target', '_blank')
+
+    backend.recover()
+    clickSubmitButton()
+
+    await waitFor(() =>
+      expect(mocks.push).toHaveBeenCalledWith('/portal/records/9/task-list?action=draft-saved'),
+    )
+    expect(backend.successfulWrites()).toBe(1)
+    expect(mocks.createRecord).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['a network error', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 504', () => Promise.resolve(new Response(null, { status: 504 }))],
+  ])('asks the user to check their records, without retrying, after %s', async (_, response) => {
+    const fetchMock = vi.fn<typeof fetch>(response)
+    vi.stubGlobal('fetch', fetchMock)
+    mocks.createRecord.mockImplementation(async (options: { fetch: typeof fetch }) => {
+      try {
+        const result = await options.fetch('/backend-api/records', { method: 'POST' })
+        return { error: {}, response: result }
+      } catch (error) {
+        return { error, response: undefined }
+      }
+    })
+    renderComponent(123)
+
+    fillInForm(validFormValues)
+    clickSubmitButton()
+
+    expect(await screen.findByText(errorMessages.creatingNewRecordOutcomeUnknown)).toBeDefined()
+    expect(screen.getByRole('link', { name: /Check your records/ })).toHaveAttribute(
+      'href',
+      '/portal/organisations/123/records',
+    )
+    expectAnswersKept()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
+  it.each<SessionScenario>([
+    'expired',
+    'csrfFailed',
+    'unavailable',
+    'organisationRequired',
+    'stillUnauthorised',
+  ])('keeps typing in the company code undisturbed when renewal ends %s', async (scenario) => {
+    const backend = stubSessionScenario(scenario)
+    mocks.getOrganisationCompanyCodes.mockImplementation(
+      sdkThroughFetch('/backend-api/records/organisations/123/company-codes'),
+    )
+    const user = userEvent.setup()
+    renderComponent(123)
+
+    const input = screen.getByRole('combobox', { name: 'Company code' })
+    await user.type(input, 'cc')
+    await waitFor(() => expect(backend.refreshCalls()).toBeGreaterThan(0))
+    await user.type(input, '1')
+
+    expect(input).toHaveValue('cc1')
+    expect(input).toHaveFocus()
+    expect(mocks.push).not.toHaveBeenCalled()
   })
 })

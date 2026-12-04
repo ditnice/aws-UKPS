@@ -2500,7 +2500,7 @@ public class UserServiceTests : DatabaseTestBase
     public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsEmptyTelephone_WhenTheUserHasNone()
     {
         (User user, UserOrgMembership membership) = await AddUserWithMembership(configureUser: x =>
-            x.RuleFor(x => x.WorkTelephone, _ => null)
+            x.RuleFor(u => u.WorkTelephone, _ => null)
         );
 
         GetUserInformationAdminViewResult result =

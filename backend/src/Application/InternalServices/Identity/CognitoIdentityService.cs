@@ -13,6 +13,10 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 using UpdatePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.UpdatePasswordError>;
 
 namespace UKPS.Api.Application.InternalServices.Identity;
@@ -167,7 +171,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
     }
 
-    public async Task<InitiatedAuthenticationResult> RefreshAuthenticationToken(
+    public async Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         string refreshToken,
         CancellationToken cancellationToken
     )
@@ -175,34 +179,66 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
         try
         {
-            return await SendCognitoAuthRequest(async () =>
+            var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
+                new GetTokensFromRefreshTokenRequest
+                {
+                    ClientId = _options.Value.ClientId,
+                    ClientSecret = _options.Value.ClientSecret,
+                    RefreshToken = refreshToken,
+                },
+                cancellationToken
+            );
+
+            AuthenticationResultType? auth = cognitoResponse?.AuthenticationResult;
+            if (auth is null)
             {
-                var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
-                    new GetTokensFromRefreshTokenRequest
-                    {
-                        ClientId = _options.Value.ClientId,
-                        ClientSecret = _options.Value.ClientSecret,
-                        RefreshToken = refreshToken,
-                    },
-                    cancellationToken
+                LogCognitoRefreshUnavailable("Cognito returned no authentication result.", null);
+                return RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.Unavailable()
                 );
-                return cognitoResponse is null
-                    ? null
-                    : new()
-                    {
-                        ChallengeName = null,
-                        Session = null,
-                        AuthenticationResult = cognitoResponse.AuthenticationResult,
-                    };
-            });
+            }
+
+            return RefreshAuthenticationTokenResult.Ok(
+                new AuthenticationCredentialsDto
+                {
+                    AccessToken = auth.AccessToken,
+                    RefreshToken = auth.RefreshToken,
+                }
+            );
         }
-        catch (RefreshTokenReuseException)
+        catch (RefreshTokenReuseException ex)
         {
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
+            LogCognitoRefreshTokenRejected(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.CredentialsRejected()
+            );
+        }
+        catch (NotAuthorizedException ex) when (IsRefreshTokenRejection(ex))
+        {
+            LogCognitoRefreshTokenRejected(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.CredentialsRejected()
+            );
+        }
+        // Anything else, including a NotAuthorizedException about the app client (such as a wrong
+        // client secret), throttling or an outage, says nothing about the user's session. Treating
+        // it as a rejection would sign every active user out.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoRefreshUnavailable(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.Unavailable()
             );
         }
     }
+
+    // Cognito reports an invalid, expired or revoked refresh token as a NotAuthorizedException
+    // whose message names the refresh token ("Invalid Refresh Token", "Refresh Token has expired",
+    // "Refresh Token has been revoked"). It uses the same exception for client errors, so only
+    // these are treated as the session ending. If Cognito changes the wording, expired sessions are
+    // reported as unavailable, which keeps the user's work and offers sign-in rather than losing it.
+    private static bool IsRefreshTokenRejection(NotAuthorizedException exception) =>
+        exception.Message.Contains("refresh token", StringComparison.OrdinalIgnoreCase);
 
     public async Task RevokeRefreshToken(string refreshToken, CancellationToken cancellationToken)
     {
@@ -951,6 +987,18 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Refreshing Cognito token. ClientId={ClientId}, RefreshTokenLength={RefreshTokenLength}"
     )]
     private partial void LogRefreshingCognitoToken(string clientId, int refreshTokenLength);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Cognito rejected the refresh token: {Message}"
+    )]
+    private partial void LogCognitoRefreshTokenRejected(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Cognito token refresh could not be completed: {Message}"
+    )]
+    private partial void LogCognitoRefreshUnavailable(string message, Exception? exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito authentication failed: {Message}")]
     private partial void LogCognitoAuthenticationFailed(string message, Exception exception);

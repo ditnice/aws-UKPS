@@ -35,7 +35,8 @@ export const login = <ThrowOnError extends boolean = false>(options: Options<Log
  *
  * The CSRF token must be supplied in the `X-CSRF-Token` request header.
  * The value of this header must match the `csrf_token` cookie sent with the request.
- * Requests with a missing or invalid CSRF token are rejected with an unauthorized response.
+ * A refused refresh returns a `code` saying why. Only `RefreshCredentialsRejected`
+ * means the session has ended; a 503 or any other response means it may still be valid.
  */
 export const refreshToken = <ThrowOnError extends boolean = false>(options?: Options<RefreshTokenData, ThrowOnError>): RequestResult<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError> => (options?.client ?? client).post<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError>({ url: '/auth/refresh', ...options });
 

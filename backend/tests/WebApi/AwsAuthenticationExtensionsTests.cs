@@ -132,6 +132,7 @@ public sealed class AwsAuthenticationExtensionsTests
         options.TokenValidationParameters.ValidIssuer.ShouldBe(expectedAuthority);
         options.TokenValidationParameters.ValidateIssuerSigningKey.ShouldBeTrue();
         options.TokenValidationParameters.ValidateAudience.ShouldBeFalse();
+        options.TokenValidationParameters.ClockSkew.ShouldBe(TimeSpan.FromSeconds(30));
 
         options.Events.ShouldNotBeNull();
         options.Events.OnMessageReceived.ShouldNotBeNull();
