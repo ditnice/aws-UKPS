@@ -52,6 +52,7 @@ internal partial class UserService(
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
     IEmailVerificationLinkCreator emailVerificationLinkCreator,
+    ISignInLinkCreator signInLinkCreator,
     IOptions<AccountRecoveryOptions> accountRecoveryOptions,
     ILogger<UserService> logger
 ) : IUserService
@@ -1134,9 +1135,22 @@ internal partial class UserService(
             cancellationToken
         );
 
-        return cognitoUserExists
-            ? Result<ResetUserMfaError>.Ok()
-            : Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        if (!cognitoUserExists)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        }
+
+        await emailService.SendEmail(
+            new SendEmailCommand()
+            {
+                RecipientAddress = user.WorkEmail,
+                PersonIdentifier = user.CognitoUsername,
+                Email = new MfaRecoveryEmail() { SignInLink = signInLinkCreator.GetSignInLink() },
+            },
+            cancellationToken
+        );
+
+        return Result<ResetUserMfaError>.Ok();
     }
 
     private static UpdateUserDetailsError.ValidationError? ValidateUserDetails(

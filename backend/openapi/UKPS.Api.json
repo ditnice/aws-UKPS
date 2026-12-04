@@ -6325,7 +6325,7 @@
         "tags": [
           "User"
         ],
-        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,\nand not for themselves.",
+        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves.",
         "operationId": "ResetUserMfa",
         "parameters": [
           {

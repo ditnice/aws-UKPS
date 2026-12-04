@@ -240,7 +240,8 @@ public interface IUserService
 
     /// <summary>
     /// Resets the specified user's multi-factor authentication devices, so that they must set up
-    /// MFA again the next time they sign in. Only Super users may do this, and not for themselves.
+    /// MFA again the next time they sign in, and emails them a link to the sign-in page. Only Super
+    /// users may do this, and not for themselves.
     /// </summary>
     /// <param name="userId">The unique identifier of the user whose MFA is to be reset.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>

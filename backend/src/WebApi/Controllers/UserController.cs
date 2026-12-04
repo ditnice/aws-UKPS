@@ -538,8 +538,8 @@ public class UserController(IUserService userService) : ControllerBase
 
     /// <summary>
     /// Resets the specified user's multi-factor authentication devices and signs them out
-    /// everywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,
-    /// and not for themselves.
+    /// everywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA
+    /// setup challenge. Only Super users may do this, and not for themselves.
     /// </summary>
     /// <param name="userId">The unique identifier of the user whose MFA devices are to be reset.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
