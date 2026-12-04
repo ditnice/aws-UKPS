@@ -17,12 +17,13 @@ const record: RecordListItemDto = {
   nextUpdateDue: null,
 }
 
-const renderTable = async (displayStatus: RecordDisplayStatus) => {
+const renderTable = async (displayStatus: RecordDisplayStatus, canManageRecords = true) => {
   render(
     await RecordsTable({
       organisationId: 2,
       data: { items: [{ ...record, displayStatus }], totalCount: 1, page: 1, pageSize: 10 },
       query: { page: 1, pageSize: 10 },
+      canManageRecords,
     }),
   )
 }
@@ -41,4 +42,13 @@ describe('RecordsTable', () => {
       screen.getByRole('link', { name: new RegExp(`^${action}\\s*record 7$`) }),
     ).toHaveAttribute('href', '/portal/organisations/2/records/7?recordType=Medicine')
   })
+
+  it.each<RecordDisplayStatus>(['Draft', 'Published', 'OnHold'])(
+    'shows the %s record action as View when the user cannot manage records',
+    async (displayStatus) => {
+      await renderTable(displayStatus, false)
+
+      expect(screen.getByRole('link', { name: /^View\s*record 7$/ })).toBeVisible()
+    },
+  )
 })

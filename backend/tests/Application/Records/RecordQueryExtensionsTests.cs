@@ -101,6 +101,22 @@ public class RecordQueryExtensionsTests : DatabaseTestBase
         result.NextUpdateDue.ShouldBe(_reviewedAt.AddMonths(3));
     }
 
+    [Fact]
+    public async Task SelectLatestRevision_PublishedRecordWithPublishedRevision_ReturnsDueDateAfterThreeMonths()
+    {
+        var result = await GetPublishedMedicineWithLatestRevision(WorkflowStatus.Published);
+
+        result.NextUpdateDue.ShouldBe(_reviewedAt.AddMonths(3));
+    }
+
+    [Fact]
+    public async Task SelectLatestRevision_PublishedRecordWithRejectedRevision_ReturnsDueDateAfterThreeMonths()
+    {
+        var result = await GetPublishedMedicineWithLatestRevision(WorkflowStatus.Rejected);
+
+        result.NextUpdateDue.ShouldBe(_reviewedAt.AddMonths(3));
+    }
+
     private static readonly DateTime _reviewedAt = new(2026, 1, 15, 0, 0, 0, DateTimeKind.Utc);
 
     private async Task<RecordWithLatestRevision> GetPublishedMedicineWithLatestRevision(
