@@ -7,11 +7,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations.Dtos;
@@ -4395,6 +4397,38 @@ public class UserServiceTests : DatabaseTestBase
         command.RecipientAddress.ShouldBe(target.WorkEmail);
         command.PersonIdentifier.ShouldBe(target.CognitoUsername);
         command.Email.ShouldBeOfType<MfaRecoveryEmail>().SignInLink.ShouldBe(signInLink);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheEmailCannotBeSent_ShouldReturnRecoveryEmailNotSent()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.RecoveryEmailNotSent>();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheEmailCannotBeSent_ShouldStillResetTheUsersMfa()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError();
+        (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
+        _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
     }
 
     [Fact]

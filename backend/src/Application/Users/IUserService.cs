@@ -244,11 +244,15 @@ public interface IUserService
     /// users may do this, and not for themselves.
     /// </summary>
     /// <param name="userId">The unique identifier of the user whose MFA is to be reset.</param>
-    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <param name="cancellationToken">
+    /// A token to monitor for cancellation requests. It stops the reset before the user's MFA is
+    /// changed, but not the recovery email once the reset has happened.
+    /// </param>
     /// <returns>
     /// A task that represents the asynchronous operation. The task result contains a
     /// <see cref="Result{TError}"/> that is successful, or an error of type
-    /// <see cref="ResetUserMfaError"/>.
+    /// <see cref="ResetUserMfaError"/>. <see cref="ResetUserMfaError.RecoveryEmailNotSent"/> means
+    /// the reset happened but the email could not be sent.
     /// </returns>
     Task<Result<ResetUserMfaError>> ResetUserMfa(int userId, CancellationToken cancellationToken);
 }

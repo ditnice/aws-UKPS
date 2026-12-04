@@ -1517,6 +1517,17 @@ export type ResendSetupTokenResponse = {
 };
 
 /**
+ * Represents the outcome of a successful reset of a user's multi-factor authentication.
+ */
+export type ResetUserMfaResponse = {
+    /**
+     * Gets a value indicating whether the recovery email was sent to the user. When false, the
+     * reset has still happened, so the user can sign in and set up a new authenticator.
+     */
+    recoveryEmailSent: boolean;
+};
+
+/**
  * Represents the information required to respond to a multi-factor
  * authentication challenge.
  */
@@ -4372,10 +4383,14 @@ export type ResetUserMfaError = ResetUserMfaErrors[keyof ResetUserMfaErrors];
 
 export type ResetUserMfaResponses = {
     /**
-     * The user's MFA devices were reset.
+     * The user's MFA devices were reset. `RecoveryEmailSent` says whether the recovery email
+     * went out. When it is false the reset has still happened, so the user can sign in and set up
+     * a new authenticator.
      */
-    200: unknown;
+    200: ResetUserMfaResponse;
 };
+
+export type ResetUserMfaResponse2 = ResetUserMfaResponses[keyof ResetUserMfaResponses];
 
 export type PostUsersOnboardData = {
     /**
