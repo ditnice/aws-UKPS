@@ -661,8 +661,7 @@ public class UserServiceTests : DatabaseTestBase
         string[] emails = ["100%off@example.com", "jane_doe@example.com", "john.smith@example.com"];
         var data = emails.Select(e =>
         {
-            var user = _userFaker.Generate();
-            user.Update(x => x.WorkEmail = e);
+            var user = new UserFaker().RuleFor(x => x.WorkEmail, _ => e).Generate();
             var membership = _userOrgMembershipFaker.Generate();
             membership.User = user;
             membership.Organisation = organisation;
@@ -2028,7 +2027,7 @@ public class UserServiceTests : DatabaseTestBase
     public async Task GetUserDetailsWithinOrganisation_ReturnsEmptyTelephone_WhenTheUserHasNone()
     {
         (User user, UserOrgMembership membership) = await AddUserWithMembership(configureUser: x =>
-            x.WorkTelephone = null
+            x.RuleFor(u => u.WorkTelephone, _ => null)
         );
 
         GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
@@ -2791,7 +2790,7 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     private async Task<(User User, UserOrgMembership Membership)> AddUserWithMembership(
-        Action<User>? configureUser = null,
+        Action<Faker<User>>? configureUser = null,
         UserOrgMembershipStatus status = UserOrgMembershipStatus.Active
     )
     {
@@ -2805,12 +2804,14 @@ public class UserServiceTests : DatabaseTestBase
 
     private async Task<(User User, UserOrgMembership[] Memberships)> AddUserWithManyMemberships(
         int numberOfMemberships,
-        Action<User>? configureUser = null,
+        Action<Faker<User>>? configureUser = null,
         UserOrgMembershipStatus status = UserOrgMembershipStatus.Active,
         UserOrgStatus? organisationStatus = null
     )
     {
-        User user = _userFaker.Generate().Update(x => configureUser?.Invoke(x));
+        Faker<User> userFaker = new UserFaker();
+        configureUser?.Invoke(userFaker);
+        User user = userFaker.Generate();
         UserOrgMembership[] memberships = new UserOrgMembershipFaker()
             .RuleFor(x => x.Status, _ => status)
             .RuleFor(x => x.UserRole, _ => UserRole.Standard)
@@ -2873,8 +2874,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         DateTime lastActive = _currentDateTime.AddDays(-1);
-        User target = _userFaker.Generate();
-        target.LastActive = lastActive;
+        User target = new UserFaker().RuleFor(x => x.LastActive, _ => lastActive).Generate();
         await AddEntity(target, TestContext.Current.CancellationToken);
 
         _ = await Service.RemoveUser(target.Id, TestContext.Current.CancellationToken);

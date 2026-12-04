@@ -56,4 +56,8 @@ export const errorMessages = {
   creatingNewRecordError: 'An error occurred when creating a new medicine record.',
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
+
+  //Changing password
+  currentPasswordRequired: 'Enter your current password',
+  newPasswordRequired: 'Enter your new password',
 } as const
