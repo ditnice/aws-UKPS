@@ -8,6 +8,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { UserDetails } from '@/lib/users/UserDetails'
 
+import { buildAddBackupMfaLink } from './add-mfa/navigate'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
@@ -18,18 +19,6 @@ const mfaUpdatedMessages = {
   primary: 'Your primary authentication method has been updated.',
   secondary: 'Your backup authentication method has been updated.',
 } as const
-
-const authenticationActions = {
-  changePassword: '#change-password',
-  sendRecoveryLink: {
-    primary: '#send-recovery-link',
-    secondary: '#send-backup-method-recovery-link',
-  },
-  changeMfa: {
-    primary: buildUpdateUserMfaLink(),
-    secondary: buildUpdateUserSmsMfaLink(),
-  },
-}
 
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { updated, requestedNewEmail, mfaUpdated } = parseTypedParamsFromSearchParams(
@@ -70,7 +59,21 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
         <ErrorState>{errorMessages.failedToRetrieveCurrentUser}</ErrorState>
       ) : (
         <>
-          <UserAuthenticationDetails currentUser={me} actions={authenticationActions} />
+          <UserAuthenticationDetails
+            currentUser={me}
+            actions={{
+              changePassword: '#change-password',
+              sendRecoveryLink: {
+                primary: '#send-recovery-link',
+                secondary: '#send-backup-method-recovery-link',
+              },
+              changeMfa: {
+                primary: buildUpdateUserMfaLink(),
+                secondary: buildUpdateUserSmsMfaLink(),
+              },
+              addBackupMfa: buildAddBackupMfaLink(me.mfaMethod),
+            }}
+          />
           <UserDetails user={me} />
         </>
       )}

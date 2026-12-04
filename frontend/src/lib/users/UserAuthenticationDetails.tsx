@@ -1,6 +1,5 @@
 import Link from 'next/link'
 
-import { buildAddBackupMfaLink } from '@/app/portal/user/me/add-mfa/navigate'
 import { CurrentUserInformationDto } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
@@ -23,6 +22,7 @@ type UserAuthenticationDetailsProps = {
       primary?: string
       secondary?: string
     }
+    addBackupMfa?: string
   }
 }
 
@@ -49,7 +49,6 @@ export const UserAuthenticationDetails = ({
   const backupMfaValue = currentUser.backupMfaMethod
     ? formatMfaMethod(currentUser.backupMfaMethod, currentUser.mfaPhoneNumber)
     : undefined
-  const addBackupMfaHref = buildAddBackupMfaLink(currentUser.mfaMethod)
 
   return (
     <div>
@@ -101,8 +100,8 @@ export const UserAuthenticationDetails = ({
           </SummaryListRow>
         )}
       </SummaryList>
-      {!backupMfaValue && addBackupMfaHref && (
-        <Button elementType={Link} href={addBackupMfaHref} variant="primary">
+      {!backupMfaValue && actions?.addBackupMfa && (
+        <Button elementType={Link} href={actions.addBackupMfa} variant="primary">
           Add another authentication method
         </Button>
       )}
