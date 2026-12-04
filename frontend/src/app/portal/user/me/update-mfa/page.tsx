@@ -31,7 +31,8 @@ const PageWrapper = ({ children }: React.PropsWithChildren) => {
         <h3>If you continue, your current authentication device will be removed</h3>
         <p>
           Setting up a new authentication device will replace your current method and you cannot
-          undo this. You can change your authentication device at any time in manage my details.
+          undo this. You can change your authentication device at any time in{' '}
+          <Link href={buildMyDetailsHref()}>manage my details</Link>.
         </p>
       </Alert>
       <PageHeader

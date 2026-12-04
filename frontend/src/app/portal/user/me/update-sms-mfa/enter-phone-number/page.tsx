@@ -2,6 +2,7 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { isValidPhoneNumber } from 'libphonenumber-js/max'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
@@ -79,7 +80,8 @@ export default function EnterPhoneNumber() {
         <h3>If you continue, your current authentication device will be removed</h3>
         <p>
           Setting up a new authentication device will replace your current method and you cannot
-          undo this. You can change your authentication device at any time in manage my details.
+          undo this. You can change your authentication device at any time in{' '}
+          <Link href={buildMyDetailsHref()}>manage my details</Link>.
         </p>
       </Alert>
       <PageHeader
