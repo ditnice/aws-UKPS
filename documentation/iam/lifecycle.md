@@ -7,7 +7,7 @@ Each stage is marked:
 - **Built**: the rows are what the code writes today.
 - **Proposed**: the intended design, agreed but not yet built.
 
-Audit rows are almost all proposed, even in built stages, because only user removal writes one today. [Auditing](auditing.md) covers the conventions and lists every event in one place.
+Audit rows are written in every built stage. [Auditing](auditing.md) covers the conventions and lists every event in one place.
 
 **Contents**
 
@@ -127,8 +127,6 @@ Each table shows one row per database row written, with every column.
 
 Enum columns store integers, but the tables show the member name in snake_case (for example `status` `requested_access` = 0). Audit values are text, so audit rows show them exactly as stored (see [Auditing](auditing.md#column-conventions)).
 
-`organisation_audits.registration_request_id`, `organisation_audits.terms_acceptance_id` and `user_audits.organisation_id` are proposed columns.
-
 Email sends are listed under each stage. Only Cognito and the application log record them today: `email_audits` exists, but nothing writes to it.
 
 <br>
@@ -139,7 +137,7 @@ Email sends are listed under each stage. Only Cognito and the application log re
 
 ## Stage 1: Organisation registers
 
-**Built**, audit proposed. `POST /organisations/registrations`, `OrganisationRegistrationService.RegisterOrganisation`.
+**Built.** `POST /organisations/registrations`, `OrganisationRegistrationService.RegisterOrganisation`.
 
 Jo, without signing in, works through the registration journey and selects **Agree and send** on check your answers (4 January, 10:15). The your details page asks for Jo's full name, email address and phone number. The organisation is created awaiting review, with a registration request holding Jo's and Jane's details.
 
@@ -151,6 +149,8 @@ The request is refused with a 409 if any organisation with the same name (ignori
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | `Acme pharma ltd` | `pharma_company` | `medicines` | NULL | `1 High Street`<br>`London`<br>`SW1A 1AA` | `office@acme.example` | `01632 960 001` | `requested_access` | NULL | 2027-01-04 10:15 |
 
+The database also generates `normalised_organisation_name` (`acme pharma ltd`: lower case and trimmed). Its unique index stops two registrations under the same name both being saved at once; the second gets the 409.
+
 **`organisation_registration_requests`: inserted**
 
 | `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `approved_at` | `approved_by_user_id` | `rejected_at` | `rejected_by_user_id` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
@@ -159,7 +159,7 @@ The request is refused with a 409 if any organisation with the same name (ignori
 
 No agreement is written yet.
 
-**`organisation_audits`: inserted (proposed)**
+**`organisation_audits`: inserted**
 
 | `id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `registration_request_id` | `terms_acceptance_id` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -203,7 +203,7 @@ The reason lives on the request, which the audit row links to through `registrat
 
 ## Stage 3: Rejected organisation requests access again
 
-**Built**, audit proposed. Same endpoint as stage 1.
+**Built.** Same endpoint as stage 1.
 
 Jo registers again under the same name (11 January, 09:30), this time typed as `Acme Pharma Ltd`, with a corrected address. Because the existing organisation is rejected, the same row is reopened rather than a new one created:
 
@@ -226,15 +226,13 @@ Every answered column is written, even when unchanged. Only the changed ones get
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-11 09:30 |
 
-**`organisation_audits`: inserted (proposed)**
+**`organisation_audits`: inserted**
 
 | `id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `registration_request_id` | `terms_acceptance_id` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 3 | 42 | `status_changed` | NULL | 2027-01-11 09:30 | `Status` | `Rejected` | `RequestedAccess` | 2 | NULL | NULL | NULL |
 | 4 | 42 | `field_updated` | NULL | 2027-01-11 09:30 | `OrganisationName` | `Acme pharma ltd` | `Acme Pharma Ltd` | 2 | NULL | NULL | NULL |
 | 5 | 42 | `field_updated` | NULL | 2027-01-11 09:30 | `HeadOfficeAddress` | `1 High Street`<br>`London`<br>`SW1A 1AA` | `2 Market Square`<br>`Leeds`<br>`LS1 1AA` | 2 | NULL | NULL | NULL |
-
-The code has a TODO in `OrganisationRegistrationService` where these rows belong.
 
 <br>
 
@@ -353,6 +351,8 @@ The name, email and phone come from the approved request. Pending email columns 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 31 | 42 | `created` | NULL | 2027-01-15 16:20 | NULL | NULL | NULL | NULL | NULL |
 
+`updated_by` is NULL, although the onboarding record's `created_by_user_id` is the reviewer. `CreateInitialisedUser` uses one ID for both today, so it needs a separate, nullable audit actor (TODO in code). The membership should also be created as `champion`: changing the role afterwards would add a `role_changed` row.
+
 **Emails:** Jo receives the account setup link.
 
 <br>
@@ -387,7 +387,7 @@ Jo opens the setup link, sets a password and sets up MFA (15 January, 16:45). Th
 | --- | --- | --- |
 | 42 | ... | ~~NULL~~ 2027-01-15 16:45 |
 
-**`user_audits`: inserted (proposed)**
+**`user_audits`: inserted**
 
 | `id` | `user_id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -399,7 +399,7 @@ A user mid-setup with several memberships gets one row per membership, each with
 
 ## Stage 8: Champion invites a user
 
-**Built**, audit proposed. `UserAdministrationService.OnboardUser`, then `UserOnboardingService.OnboardUserToOrganisation` with `OnboardingFlow.Invite`.
+**Built.** `UserAdministrationService.OnboardUser`, then `UserOnboardingService.OnboardUserToOrganisation` with `OnboardingFlow.Invite`.
 
 Jo invites Sam (18 January, 09:00). A Cognito user is created first, then the rows below. If Sam already has an account, only a membership is added, active straight away unless Sam is still mid-setup elsewhere (`User.TryAddMembership`).
 
@@ -421,13 +421,13 @@ Jo invites Sam (18 January, 09:00). A Cognito user is created first, then the ro
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 502 | 32 | 42 | `standard` | `awaiting_setup` | `both` | false | 2027-01-18 09:00 |
 
-**`user_audits`: inserted (proposed)**
+**`user_audits`: inserted**
 
 | `id` | `user_id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 3 | 32 | 42 | `created` | 31 | 2027-01-18 09:00 | NULL | NULL | NULL | NULL | NULL |
 
-For an existing user, the row would be `status_changed` on `Membership.Status`, with `old_value` NULL and `new_value` `AwaitingSetup` or `Active` instead.
+For an existing user, the row is `status_changed` on `Membership.Status`, with `old_value` NULL and `new_value` `AwaitingSetup` or `Active` instead.
 
 **Emails:** Sam receives the setup link, or, as an existing user, a notice of being added to the organisation.
 
@@ -437,7 +437,7 @@ Sam's setup then writes the same rows as [stage 7](#stage-7-champion-sets-up-the
 
 ## Stage 9: A user asks to join, and the champion approves
 
-**Built**, audit proposed. `UserRegistrationService` `RegisterUser`, then `ApproveRequest` or `RejectRequest`.
+**Built.** `UserRegistrationService` `RegisterUser`, then `ApproveRequest` or `RejectRequest`.
 
 Alex finds Acme in the list of active organisations and asks to join (20 January, 08:30). Only active organisations accept requests.
 
@@ -457,7 +457,7 @@ Jo approves the request (21 January, 10:00). In one transaction, the request is 
 
 A rejection instead sets `rejected_at` and `rejected_by_user_id`, and creates no user.
 
-**Audit (proposed):** the request row already records who decided and when, so approval needs only the `created` row for user 33 from stage 8. A rejection has no user to audit, and the request row is its record. Organisation registration requests link to their audit rows the other way, through `organisation_audits.registration_request_id` (see [Auditing](auditing.md#requests-record-their-own-decisions)).
+**Audit:** the request row already records who decided and when, so approval needs only the `created` row for user 33 from stage 8. A rejection has no user to audit, and the request row is its record. Organisation registration requests link to their audit rows the other way, through `organisation_audits.registration_request_id` (see [Auditing](auditing.md#requests-record-their-own-decisions)).
 
 **Emails:** Alex receives a confirmation of the request. Once it's decided, Alex receives either a setup link (or, as an existing user, a notice of being added) or a rejection notice.
 
@@ -465,20 +465,20 @@ A rejection instead sets `rejected_at` and `rejected_by_user_id`, and creates no
 
 ## Stage 10: Membership changes
 
-**Built**, audit proposed except for removal. `OrganisationMembershipService` and `UserService.RemoveUser`.
+**Built.** `OrganisationMembershipService` and `UserService.RemoveUser`.
 
-Each change updates one `user_org_memberships` row, and the proposed audit is one `user_audits` row with that membership's `organisation_id`.
+Each change updates one `user_org_memberships` row and inserts one `user_audits` row with that membership's `organisation_id`. `updated_by` is the user who made the change. No row is written when nothing changes, such as a role change to the same role.
 
-| Action | Who | Membership change | Proposed audit row |
+| Action | Who | Membership change | Audit row |
 | --- | --- | --- | --- |
 | Change role | Champion or super user, not their own; the last champion can't be demoted | `user_role` ~~`standard`~~ `champion` | `role_changed`, `Membership.UserRole`, `Standard` → `Champion` |
 | Deactivate | Champion or super user, not themselves; not the last champion | `status` ~~`active`~~ `deactivated` | `disabled`, `Membership.Status`, `Active` → `Deactivated` |
 | Reactivate | Champion or super user | `status` ~~`deactivated`~~ `active` | `enabled`, `Membership.Status`, `Deactivated` → `Active` |
-| Marked inactive | System, after no sign-in for a while | `status` ~~`active`~~ `inactive` | `status_changed`, `updated_by` NULL |
-| Marked active | System, on the next sign-in | `status` ~~`inactive`~~ `active` | `status_changed`, `updated_by` the user |
-| Remove user | Super user only, never themselves; across every organisation | Every membership becomes `removed` | **Built:** one `deleted` row, `updated_by` the super user, `organisation_id` NULL because removal covers every organisation |
+| Marked inactive | System, after no sign-in for a while | `status` ~~`active`~~ `inactive` | Proposed: `status_changed`, `updated_by` NULL |
+| Marked active | System, on the next sign-in | `status` ~~`inactive`~~ `active` | `status_changed`, `Membership.Status`, `Inactive` → `Active`, `updated_by` the user |
+| Remove user | Super user only, never themselves; across every organisation | Every membership becomes `removed` | One `deleted` row, `updated_by` the super user, `organisation_id` NULL because removal covers every organisation |
 
-Marking a membership inactive is in the state machine, but nothing triggers it yet.
+Marking a membership inactive is in the state machine, but nothing triggers it yet, so its audit row is proposed.
 
 Removing a user also anonymises them:
 
@@ -494,18 +494,18 @@ It also deletes their `user_onboarding_records` row and their Cognito user. The 
 
 ## Stage 11: A user changes their details or email
 
-**Built**, audit proposed. `UserService` `UpdateUserDetails` and the pending email methods.
+**Built.** `UserService` `UpdateUserDetails` and the pending email methods.
 
 Name and phone changes update `app_user` and `updated_at`. An email change is held as a pending email until the new address is verified, then replaces `work_email`.
 
-**`user_audits`: inserted (proposed)**, for Sam changing their phone number, then their email:
+**`user_audits`: inserted**, for Sam changing their phone number, then their email:
 
 | `id` | `user_id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 10 | 32 | NULL | `field_updated` | 32 | 2027-02-01 09:00 | `WorkTelephone` | `07700 900 982` | `07700 900 456` | NULL | NULL |
 | 11 | 32 | NULL | `field_updated` | 32 | 2027-02-03 12:10 | `WorkEmail` | `sam.patel@acme.example` | `sam.patel@acmepharma.example` | NULL | NULL |
 
-`organisation_id` is NULL because a user's details aren't tied to one organisation. The email row is written when the change completes, not when it's requested. A request that's cancelled or expires changes nothing, so it gets no row. These field paths are personal, so removal blanks the values.
+Only the user can change their own details, so `updated_by` is always them. `organisation_id` is NULL because a user's details aren't tied to one organisation. The email row is written when the change completes, not when it's requested. A request that's cancelled or expires changes nothing, so it gets no row. These field paths are personal, so removal blanks the values.
 
 <br>
 
@@ -515,7 +515,7 @@ Name and phone changes update `app_user` and `updated_at`. An email change is he
 
 ## Gotchas index
 
-- **Organisation audits are never written** today, and `user_audits` only records removal. Every other audit row in this document is proposed. [Stages 1-11](#stage-1-organisation-registers)
+- **User audit rows are written by the `User` and `UserOrgMembership` methods**, which take the acting user's ID. Setting a membership's status or role directly skips the audit. [Stages 7-11](#stage-7-champion-sets-up-their-account)
 - **`email_audits` is never written.** Email sends are only logged. [Conventions](#reading-the-tables)
 - **Each registration attempt is its own request row, but the organisation row is reused.** A rejected organisation is reopened, including taking the new capitalisation of its name. The old details survive only in `organisation_audits`. [Stage 3](#stage-3-rejected-organisation-requests-access-again)
 - **There is no agreement until a request is approved**, so rejecting closes nothing. [Stage 2](#stage-2-reviewer-rejects-the-registration)
