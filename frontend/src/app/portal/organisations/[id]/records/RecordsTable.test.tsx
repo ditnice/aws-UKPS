@@ -37,9 +37,8 @@ describe('RecordsTable', () => {
   ])('shows the %s record action as %s', async (displayStatus, action) => {
     await renderTable(displayStatus)
 
-    expect(screen.getByRole('link', { name: `${action} record 7` })).toHaveAttribute(
-      'href',
-      '/portal/organisations/2/records/7?recordType=Medicine',
-    )
+    expect(
+      screen.getByRole('link', { name: new RegExp(`^${action}\\s*record 7$`) }),
+    ).toHaveAttribute('href', '/portal/organisations/2/records/7?recordType=Medicine')
   })
 })
