@@ -12,6 +12,12 @@ internal sealed record UserMfaDetails
     public required string MfaMethod { get; init; }
 
     /// <summary>
+    /// The backup MFA method in use, when more than one method is enabled.
+    /// "Sms" or "AuthenticatorApp", or <see langword="null"/> when there is no backup method.
+    /// </summary>
+    public string? BackupMfaMethod { get; init; }
+
+    /// <summary>
     /// The user's phone number, obfuscated for display (e.g. "07** ***89").
     /// Empty when no phone number is stored or SMS is not the method.
     /// </summary>

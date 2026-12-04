@@ -1395,6 +1395,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // current-user-only members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new CurrentUserInformationDto(
                 mfaMethod: string.Empty,
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 userInformationDto: userInformationDtoFaker.Generate()
@@ -1403,6 +1404,10 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
 
             RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
+            RuleFor(
+                x => x.BackupMfaMethod,
+                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
+            );
 
             // Rules run in order, so MfaMethod is already set here.
             RuleFor(
@@ -1430,6 +1435,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new UserInformationAdminViewDto(
                 mfaMethod: string.Empty,
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 userInformationDto: new UserInformationDtoFaker().Generate()
@@ -1438,6 +1444,10 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
 
             RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
+            RuleFor(
+                x => x.BackupMfaMethod,
+                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
+            );
 
             // Rules run in order, so MfaMethod is already set here.
             RuleFor(

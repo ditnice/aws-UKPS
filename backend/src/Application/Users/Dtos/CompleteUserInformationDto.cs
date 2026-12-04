@@ -19,6 +19,11 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     public required string MfaMethod { get; init; }
 
     /// <summary>
+    /// Gets the backup MFA method configured for the user.
+    /// </summary>
+    public required string? BackupMfaMethod { get; init; }
+
+    /// <summary>
     /// Gets the obfuscated phone number used for SMS MFA, if applicable.
     /// </summary>
     public required string MfaPhoneNumber { get; init; }
@@ -43,6 +48,7 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     /// current user's MFA details and organisation selection information.
     /// </summary>
     /// <param name="mfaMethod">The MFA method in use for the current user.</param>
+    /// <param name="backupMfaMethod">The backup MFA method configured.</param>
     /// <param name="mfaPhoneNumber">
     /// The obfuscated phone number used for SMS MFA, if applicable.
     /// </param>
@@ -55,6 +61,7 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     [SetsRequiredMembers]
     protected CompleteUserInformationDto(
         string mfaMethod,
+        string? backupMfaMethod,
         string mfaPhoneNumber,
         bool hasMultipleOrganisations,
         UserInformationDto userInformationDto
@@ -62,6 +69,7 @@ public abstract record CompleteUserInformationDto : UserInformationDto
         : base(userInformationDto)
     {
         MfaMethod = mfaMethod;
+        BackupMfaMethod = backupMfaMethod;
         MfaPhoneNumber = mfaPhoneNumber;
         HasMultipleOrganisations = hasMultipleOrganisations;
     }

@@ -90,6 +90,7 @@ internal partial class UserService(
         };
         return new CurrentUserInformationDto(
             mfaInformation.MfaMethod,
+            mfaInformation.BackupMfaMethod,
             mfaInformation.MfaPhoneNumber,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
@@ -102,6 +103,7 @@ internal partial class UserService(
     )
     {
         string mfaMethod = "Unknown";
+        string? backupMfaMethod = null;
         string mfaPhoneNumber = string.Empty;
         try
         {
@@ -112,6 +114,7 @@ internal partial class UserService(
             if (mfaDetails is not null)
             {
                 mfaMethod = mfaDetails.MfaMethod;
+                backupMfaMethod = mfaDetails.BackupMfaMethod;
                 mfaPhoneNumber = mfaDetails.MfaPhoneNumber;
             }
         }
@@ -123,10 +126,10 @@ internal partial class UserService(
         {
             LogGettingUserMfaDetailsAwsClientFailed(ex);
         }
-        return new(mfaMethod, mfaPhoneNumber);
+        return new(mfaMethod, backupMfaMethod, mfaPhoneNumber);
     }
 
-    private record MfaInformation(string MfaMethod, string MfaPhoneNumber);
+    private record MfaInformation(string MfaMethod, string? BackupMfaMethod, string MfaPhoneNumber);
 
     public async Task<UpdateCurrentOrganisationResult> UpdateCurrentOrganisation(
         UpdateCurrentOrganisationCommand command,
@@ -352,6 +355,7 @@ internal partial class UserService(
                 return Result<UserInformationAdminViewDto, GetUsersError>.Ok(
                     new UserInformationAdminViewDto(
                         mfaInformation.MfaMethod,
+                        mfaInformation.BackupMfaMethod,
                         mfaInformation.MfaPhoneNumber,
                         user.HasMultipleSelectableOrganisations(),
                         MapUserToUserInformationDto(

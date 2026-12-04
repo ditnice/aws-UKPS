@@ -189,6 +189,7 @@ public class UserServiceTests : DatabaseTestBase
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
                     MfaMethod = "Unknown",
+                    BackupMfaMethod = null,
                     MfaPhoneNumber = string.Empty,
                     AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
                 }
@@ -222,6 +223,49 @@ public class UserServiceTests : DatabaseTestBase
 
         result.UserRole.ShouldBe(claimRole);
         result.WorkEmail.ShouldBe(claimEmail);
+    }
+
+    [Theory]
+    [InlineData("SMS_MFA", "Sms")]
+    [InlineData("SOFTWARE_TOKEN_MFA", "AuthenticatorApp")]
+    public async Task GetCurrentUser_ShouldFallbackToPreferredMfaSetting_WhenUserMfaSettingListIsEmpty(
+        string preferredMfaSetting,
+        string expectedMfaMethod
+    )
+    {
+        User currentUser = _faker.PickRandom(ViewableUsers);
+        UserOrgMembership currentUserMembership = _faker.PickRandom(currentUser.UserOrgMemberships);
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                OrganisationId = currentUserMembership.OrganisationId,
+                UserRole = currentUserMembership.UserRole,
+                Email = currentUser.WorkEmail,
+                CognitoUsername = currentUser.CognitoUsername,
+            }
+        );
+
+        _harness
+            .Cognito.Mock.AdminGetUserAsync(
+                Arg.Is<AdminGetUserRequest>(r => r.Username == currentUser.CognitoUsername.Value),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                Task.FromResult(
+                    new AdminGetUserResponse
+                    {
+                        Username = currentUser.CognitoUsername.Value,
+                        UserAttributes = [],
+                        UserMFASettingList = [],
+                        PreferredMfaSetting = preferredMfaSetting,
+                    }
+                )
+            );
+
+        CurrentUserInformationDto result = await Service.GetCurrentUser(Ct);
+
+        result.MfaMethod.ShouldBe(expectedMfaMethod);
+        result.BackupMfaMethod.ShouldBeNull();
     }
 
     [Theory]
@@ -2483,6 +2527,7 @@ public class UserServiceTests : DatabaseTestBase
         dto.ShouldBe(
             new UserInformationAdminViewDto(
                 mfaMethod: "Unknown",
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 new UserInformationDto()

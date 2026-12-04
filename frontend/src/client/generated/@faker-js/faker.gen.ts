@@ -844,6 +844,7 @@ export const fakeCurrentUserInformationDto = (options?: Options): CurrentUserInf
     const f = options?.faker ?? faker;
     return {
         mfaMethod: f.string.sample(),
+        backupMfaMethod: f.datatype.boolean() ? f.string.sample() : null,
         mfaPhoneNumber: f.string.sample(),
         hasMultipleOrganisations: f.datatype.boolean(),
         userId: f.number.int(),
@@ -881,6 +882,7 @@ export const fakeUserInformationAdminViewDto = (options?: Options): UserInformat
     const f = options?.faker ?? faker;
     return {
         mfaMethod: f.string.sample(),
+        backupMfaMethod: f.datatype.boolean() ? f.string.sample() : null,
         mfaPhoneNumber: f.string.sample(),
         hasMultipleOrganisations: f.datatype.boolean(),
         userId: f.number.int(),
