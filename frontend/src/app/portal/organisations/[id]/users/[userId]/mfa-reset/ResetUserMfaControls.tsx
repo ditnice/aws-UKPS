@@ -32,7 +32,7 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
         setHasError(true)
         return
       }
-      router.push(
+      router.replace(
         buildViewUserDetailsHref({
           userId,
           organisationId,
