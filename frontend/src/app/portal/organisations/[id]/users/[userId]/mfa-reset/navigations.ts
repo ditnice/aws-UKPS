@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation'
-import { z } from 'zod'
 
-import { positiveIdSchema } from '@/lib/validation/positiveId'
+import { parsePositiveInteger } from '@/lib/valueParsing'
 
 type PageParams = {
   id: string
@@ -13,19 +12,11 @@ type TypedPageProps = {
   userId: number
 }
 
-const pageParamsSchema = z
-  .object({
-    id: z.coerce.number().pipe(positiveIdSchema),
-    userId: z.coerce.number().pipe(positiveIdSchema),
-  })
-  .transform(({ id, userId }): TypedPageProps => ({ organisationId: id, userId }))
-
-export const parseTypedProps = (params: PageParams): TypedPageProps => {
-  const result = pageParamsSchema.safeParse(params)
-  if (!result.success) {
-    notFound()
+export const parseTypedProps = ({ id, userId: userIdParam }: PageParams): TypedPageProps => {
+  return {
+    organisationId: parsePositiveInteger(id) ?? notFound(),
+    userId: parsePositiveInteger(userIdParam) ?? notFound(),
   }
-  return result.data
 }
 
 export const buildConfirmResetUsersMfaHref = ({ organisationId, userId }: TypedPageProps) =>

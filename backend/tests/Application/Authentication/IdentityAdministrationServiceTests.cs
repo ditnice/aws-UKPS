@@ -578,6 +578,44 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldMarkEmailAsVerified()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        CognitoUsername cognitoUsername = await GetCognitoUsername(entity);
+        _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeFalse();
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenProvidingInvalidPassword_ShouldNotMarkEmailAsVerified()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        CognitoUsername cognitoUsername = await GetCognitoUsername(entity);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+                NewPassword = _harness.Cognito.InvalidPassword,
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UserSetupError.InvalidPassword>();
+        _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task SetupUser_WhenNoUserOnboardingRecordExistsInTheDatabase_ReturnsDoesNotExistError()
     {
         Guid noneExistentToken = Guid.CreateVersion7();
@@ -1623,6 +1661,19 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         return result.ShouldBeSuccess();
+    }
+
+    private async Task<CognitoUsername> GetCognitoUsername(UserOnboardingRecord record)
+    {
+        User user =
+            await _harness
+                .GetClearedContext()
+                .Users.FirstOrDefaultAsync(
+                    x => x.OnboardingRecord!.SetupToken == record.SetupToken,
+                    TestContext.Current.CancellationToken
+                )
+            ?? throw new InvalidOperationException("Could not find expected user.");
+        return user.CognitoUsername;
     }
 
     private async Task<UserOnboardingRecord> CreateUserOnboardingRecord(

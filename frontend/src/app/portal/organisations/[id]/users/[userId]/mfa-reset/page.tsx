@@ -2,32 +2,26 @@ import { notFound } from 'next/navigation'
 
 import { getUserDetailsWithinOrganisation } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { BackLink } from '@/components/BackLink/BackLink'
-import { Button, ButtonGroup } from '@/components/Button/Button'
+import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
+import { buildViewUserDetailsHref } from '../details/navigation'
+
 import { parseTypedProps } from './navigations'
+import ResetUserMfaControls from './ResetUserMfaControls'
 
 type ConfirmResetUsersMfaPageProps = {
   params: Promise<{ id: string; userId: string }>
 }
 
 const ConfirmResetUsersMfaPage = async ({ params }: ConfirmResetUsersMfaPageProps) => {
-  const { organisationId, userId } = parseTypedProps(await params)
+  const typesParams = parseTypedProps(await params)
+  const { organisationId, userId } = typesParams
 
   return (
     <>
-      <PageHeader
-        heading="Reset multi-factor authentication"
-        backLink={
-          <BackLink
-            href={`/portal/organisations/${organisationId}/manage-user-access/${userId}/details`}
-          >
-            Back
-          </BackLink>
-        }
-      />
+      <PageHeader heading="Reset multi-factor authentication" backLink={<BackLinkBrowser />} />
       <PageContent organisationId={organisationId} userId={userId} />
     </>
   )
@@ -62,10 +56,7 @@ const PageContent = async ({
         You are about to reset multi-factor authentication for <strong>{user.workEmail}</strong>.
       </p>
       <p>They will need to set up a new authenticator when they next sign in.</p>
-      <ButtonGroup>
-        <Button variant="cta">Reset MFA</Button>
-        <Button variant="secondary">Cancel</Button>
-      </ButtonGroup>
+      <ResetUserMfaControls organisationId={organisationId} userId={userId} />
     </>
   )
 }

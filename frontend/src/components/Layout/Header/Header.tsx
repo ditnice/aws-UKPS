@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useState, type ReactElement } from 'react'
 
 import { Account } from './Account/Account'
+import { useIsLoggedIn } from './Account/session'
 import styles from './Header.module.scss'
 import { Nav } from './Nav/Nav'
 import { NavLinkItem } from './Nav/NavLinks/NavLinks'
@@ -18,6 +19,8 @@ export type HeaderProps = {
 
 export function Header({ skipLinkId, links, headerExtension }: HeaderProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+  // Signed-in users go to /portal, which sends them to the landing page for their role.
+  const homeHref = useIsLoggedIn() ? '/portal' : '/'
 
   const handleMobileMenuBtnClick = () => {
     setIsExpanded((currentIsExpanded) => !currentIsExpanded)
@@ -36,7 +39,7 @@ export function Header({ skipLinkId, links, headerExtension }: HeaderProps) {
             </li>
           </ul>
           <div className={styles.container}>
-            <Link href="/" aria-label="UK PharmaScan homepage" className={styles.home}>
+            <Link href={homeHref} aria-label="UK PharmaScan homepage" className={styles.home}>
               <Image
                 src="/assets/ukps-logo.svg"
                 alt=""

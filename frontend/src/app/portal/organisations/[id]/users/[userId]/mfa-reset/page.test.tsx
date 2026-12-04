@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/client/generated', () => ({
   getUserDetailsWithinOrganisation: vi.fn(),
+  resetUserMfa: vi.fn(),
 }))
 
 vi.mock('@/client/server-api', () => ({
@@ -79,11 +80,11 @@ describe('ConfirmResetUsersMfaPage', () => {
     expect(screen.getByText(user.workEmail).tagName).toBe('STRONG')
   })
 
-  it('renders the reset and cancel buttons', async () => {
+  it('renders the reset button and cancel link', async () => {
     await renderPage()
 
     expect(screen.getByRole('button', { name: 'Reset MFA' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Cancel' })).toBeInTheDocument()
   })
 
   it('links back to the user details page', async () => {

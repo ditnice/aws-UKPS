@@ -101,11 +101,18 @@ internal interface IIdentityService
 
     Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool smsEnabled,
+        bool? smsEnabled,
         bool smsPreferred,
         CancellationToken cancellationToken,
-        bool softwareTokenEnabled = true
+        bool? softwareTokenEnabled = true
     );
+
+    /// <summary>
+    /// Disables every MFA factor for the user, removes their MFA phone number and signs them out
+    /// everywhere, so their next sign-in returns the MFA setup challenge.
+    /// </summary>
+    /// <returns><c>false</c> when the user does not exist in the identity provider.</returns>
+    Task<bool> ResetUserMfa(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
 
     Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
         string accessToken,
