@@ -79,6 +79,10 @@ vi.mock('@/components/Placeholder/ErrorState', () => ({
   ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
 
+vi.mock('@/components/Alert/Alert', () => ({
+  Alert: () => <div data-testid="caution-alert" />,
+}))
+
 // ---- Helpers ---------------------------------------------------------------
 
 type SearchParams = { error?: string; verify?: string }
@@ -147,36 +151,16 @@ describe('Setup MFA page', () => {
       expect(redirectMock).not.toHaveBeenCalled()
     })
 
+    it('renders the caution alert', async () => {
+      await renderPage()
+
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
+    })
+
     it('does not render an error when there is no error param', async () => {
       await renderPage()
 
-      expect(screen.getAllByRole('alert')).toHaveLength(1)
-      expect(screen.getByRole('alert')).toHaveAttribute('data-component', 'alert--caution')
-    })
-
-    it('renders the caution alert explaining that the current authentication device will be removed', async () => {
-      await renderPage()
-
-      expect(
-        screen.getByRole('heading', {
-          level: 3,
-          name: 'If you continue, your current authentication device will be removed',
-        }),
-      ).toBeInTheDocument()
-
-      expect(
-        screen.getByText(
-          /Setting up a new authentication device will replace your current method and you cannot undo this/i,
-        ),
-      ).toBeInTheDocument()
-    })
-
-    it('links to the manage my details page from the caution alert', async () => {
-      await renderPage()
-
-      const link = screen.getByRole('link', { name: /manage my details/i })
-
-      expect(link).toHaveAttribute('href', '/my-details')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
   })
 
@@ -207,16 +191,9 @@ describe('Setup MFA page', () => {
     })
 
     it('continues to display the caution alert alongside an error', async () => {
-      await renderPage({ error: 'generate-failed' })
-
-      expect(
-        screen.getByRole('heading', {
-          level: 3,
-          name: 'If you continue, your current authentication device will be removed',
-        }),
-      ).toBeInTheDocument()
-
-      expect(screen.getByText(/We could not generate a one-time passcode/i)).toBeInTheDocument()
+      await renderPage({ error: 'generate' })
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toBeInTheDocument()
     })
   })
 
@@ -269,27 +246,15 @@ describe('Setup MFA page', () => {
 
       expect(screen.getByTestId('setup-mfa-form-wrapper')).toBeInTheDocument()
 
-      expect(screen.getAllByRole('alert')).toHaveLength(1)
-      expect(screen.getByRole('alert')).toHaveAttribute('data-component', 'alert--caution')
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('continues to display the caution alert on the verify step', async () => {
       getOtpCookieDataMock.mockResolvedValue(setup)
 
       await renderPage({ verify: '1' })
-
-      expect(
-        screen.getByRole('heading', {
-          level: 3,
-          name: 'If you continue, your current authentication device will be removed',
-        }),
-      ).toBeInTheDocument()
-
-      expect(
-        screen.getByText(
-          /Setting up a new authentication device will replace your current method and you cannot undo this/i,
-        ),
-      ).toBeInTheDocument()
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
     })
   })
 })

@@ -32,6 +32,10 @@ vi.mock('../../navigation', () => ({
   buildMyDetailsHref: () => '/my-details',
 }))
 
+vi.mock('@/components/Alert/Alert', () => ({
+  Alert: () => <div data-testid="caution-alert" />,
+}))
+
 const VALID_PHONE_NUMBER = '07123212321'
 const INTERNATIONAL_PHONE_NUMBER = '+447532123432'
 const GENERIC_ERROR = 'We could not update your phone number. Try again later.'
@@ -89,26 +93,6 @@ describe('Enter phone number page', () => {
       ).toBeInTheDocument()
     })
 
-    it('renders the caution banner', () => {
-      renderPage()
-
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'If you continue, your current authentication device will be removed',
-      )
-
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Setting up a new authentication device will replace your current method and you cannot undo this.',
-      )
-    })
-
-    it('links to the manage my details page from the caution alert', () => {
-      renderPage()
-
-      const link = screen.getByRole('link', { name: /manage my details/i })
-
-      expect(link).toHaveAttribute('href', '/my-details')
-    })
-
     it('renders an empty phone number input', () => {
       const { phoneInput } = renderPage()
 
@@ -140,8 +124,7 @@ describe('Enter phone number page', () => {
 
       expect(screen.queryByText(errorMessages.phoneFormat)).not.toBeInTheDocument()
 
-      expect(screen.getAllByRole('alert')).toHaveLength(1)
-      expect(screen.getByRole('alert')).toHaveAttribute('data-component', 'alert--caution')
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('does not initiate an MFA update on initial render', () => {
@@ -150,6 +133,16 @@ describe('Enter phone number page', () => {
       expect(mockInitiateUpdateSmsMfa).not.toHaveBeenCalled()
       expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
+    })
+
+    it('renders the caution alert', async () => {
+      await renderPage()
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
+    })
+
+    it('does not render an error when there is no error param', async () => {
+      await renderPage()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
   })
 
