@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Bogus;
 using Microsoft.EntityFrameworkCore;
@@ -4340,6 +4341,156 @@ public class UserServiceTests : DatabaseTestBase
         _ = await Service.RemoveUser(target.Id, TestContext.Current.CancellationToken);
 
         _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenUserUsesAnAuthenticatorApp_ShouldRequireMfaSetupAndSignThemOut()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
+        _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldRevokeAccessTokensAlreadyIssued()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness.UpdateCurrentTime(_currentDateTime.AddMilliseconds(750));
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
+        // Truncated to whole seconds to match the precision of a JWT's iat claim.
+        databaseUser.TokensValidAfter.ShouldBe(_currentDateTime);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenUserOnlyUsesSms_ShouldRemoveTheirMfaPhoneNumberAndSignThemOut()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: false);
+        _harness.Cognito.SetPhoneNumber(target.CognitoUsername, "+447700900123");
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        _harness.Cognito.HasPhoneNumber(target.CognitoUsername).ShouldBeFalse();
+        (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
+        _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_ShouldNotChangeTheUsersWorkTelephone()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        _ = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
+        databaseUser.WorkTelephone.ShouldBe(target.WorkTelephone);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenUserDoesNotExist_ShouldReturnUserNotFoundError()
+    {
+        await AddCallerUser();
+
+        var result = await Service.ResetUserMfa(999, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnUserNotFound()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenSuperUserTargetsThemselves_ShouldReturnCannotResetSelfAndLeaveMfaIntact()
+    {
+        User caller = await AddCallerUser();
+        AddCognitoAccount(caller, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(caller.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.CannotResetSelf>();
+        _harness.Cognito.GetUser(caller.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
+        _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == caller.Id, TestContext.Current.CancellationToken);
+        databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(UserRole.Standard)]
+    [InlineData(UserRole.Champion)]
+    public async Task ResetUserMfa_WhenCallerIsNotSuper_ShouldReturnNotAllowedAndLeaveMfaIntact(
+        UserRole callerRole
+    )
+    {
+        await AddCallerUser();
+        _harness = _harness.UpdateCurrentUser(x => x with { UserRole = callerRole });
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.NotAllowed>();
+        _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
+        _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
+        databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    private async Task<ChallengeNameType?> SignInChallenge(User user)
+    {
+        AdminInitiateAuthResponse login = await _harness.Cognito.Mock.AdminInitiateAuthAsync(
+            new AdminInitiateAuthRequest
+            {
+                AuthParameters = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["USERNAME"] = user.CognitoUsername.Value,
+                },
+            },
+            TestContext.Current.CancellationToken
+        );
+        return login.ChallengeName;
+    }
+
+    private void AddCognitoAccount(User user, bool mfaSetup)
+    {
+        _harness.Cognito.AddCurrentUser(
+            _mockUserFaker.Generate() with
+            {
+                Username = user.CognitoUsername.Value,
+                MfaSetup = mfaSetup,
+            }
+        );
     }
 
     private void AddCognitoAccount(User user)

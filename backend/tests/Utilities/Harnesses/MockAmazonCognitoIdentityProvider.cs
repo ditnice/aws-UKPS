@@ -35,6 +35,9 @@ internal sealed class MockAmazonCognitoIdentityProvider
     private readonly HashSet<string> _mfaSessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _phoneNumbers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _revokedRefreshTokens = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _globallySignedOutUsers = new(StringComparer.Ordinal);
+
+    public IReadOnlyCollection<string> GloballySignedOutUsers => _globallySignedOutUsers;
 
     public MockAmazonCognitoIdentityProvider()
     {
@@ -468,6 +471,69 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 );
             });
 
+        Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminSetUserMFAPreferenceRequest>();
+                _ = GetExistingUser(request.Username);
+
+                // Like Cognito, changing the preference does not remove a TOTP registration.
+                return Task.FromResult(new AdminSetUserMFAPreferenceResponse());
+            });
+
+        Mock.AdminDeleteSoftwareTokenAsync(
+                Arg.Any<AdminDeleteSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminDeleteSoftwareTokenRequest>();
+                var user = GetExistingUser(request.Username);
+
+                if (!user.MfaSetup)
+                {
+                    throw new ResourceNotFoundException(
+                        $"User '{request.Username}' has no software token."
+                    );
+                }
+
+                _users = _users.Select(x => x == user ? x with { MfaSetup = false } : x).ToList();
+                return Task.FromResult(new AdminDeleteSoftwareTokenResponse());
+            });
+
+        Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminDeleteUserAttributesRequest>();
+                _ = GetExistingUser(request.Username);
+
+                if (request.UserAttributeNames.Contains("phone_number", StringComparer.Ordinal))
+                {
+                    _phoneNumbers.Remove(request.Username);
+                }
+
+                return Task.FromResult(new AdminDeleteUserAttributesResponse());
+            });
+
+        Mock.AdminUserGlobalSignOutAsync(
+                Arg.Any<AdminUserGlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminUserGlobalSignOutRequest>();
+                _ = GetExistingUser(request.Username);
+
+                _globallySignedOutUsers.Add(request.Username);
+                return Task.FromResult(new AdminUserGlobalSignOutResponse());
+            });
+
         Mock.ForgotPasswordAsync(Arg.Any<ForgotPasswordRequest>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
@@ -532,6 +598,23 @@ internal sealed class MockAmazonCognitoIdentityProvider
     {
         return string.Equals(ValidAuthenticationSession, session, StringComparison.Ordinal)
             || _mfaSessions.Contains(session);
+    }
+
+    private MockUser GetExistingUser(string username)
+    {
+        return _users.SingleOrDefault(x =>
+                string.Equals(x.Username, username, StringComparison.Ordinal)
+            ) ?? throw new UserNotFoundException($"User '{username}' not found.");
+    }
+
+    internal bool HasPhoneNumber(CognitoUsername username)
+    {
+        return _phoneNumbers.ContainsKey(username.Value);
+    }
+
+    internal void SetPhoneNumber(CognitoUsername username, string phoneNumber)
+    {
+        _phoneNumbers[username.Value] = phoneNumber;
     }
 
     internal void AddCurrentUser(MockUser mockUser)

@@ -50,6 +50,9 @@ sequenceDiagram
     Note over B,P: If a later Cognito operation fails,<br/>a new setup link must be issued.
     B->>C: AdminSetUserPassword (permanent=true)
     C-->>B: OK (user CONFIRMED)
+    B->>C: AdminUpdateUserAttributes (email_verified=true)
+    Note over B,C: Redeeming the setup link proves ownership of the email address.
+    C-->>B: OK
     B->>C: AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH)
     C-->>B: Challenge MFA_SETUP + Session
     B->>C: AssociateSoftwareToken (Session)
@@ -60,8 +63,6 @@ sequenceDiagram
     F->>B: POST /auth/verify-mfa (code + Session)
     B->>C: VerifySoftwareToken (code, Session)
     C-->>B: SUCCESS + new Session
-    B->>C: AdminUpdateUserAttributes (email_verified=true)
-    C-->>B: OK
     B->>C: AdminRespondToAuthChallenge MFA_SETUP (USERNAME + SECRET_HASH + new Session)
     C-->>B: ID, access, refresh tokens (email_verified=true)
     B-->>F: Set access cookie (Path=/) + refresh cookie (Path=/auth, served as /backend-api/auth)
