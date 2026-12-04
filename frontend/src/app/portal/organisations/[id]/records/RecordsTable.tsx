@@ -8,6 +8,7 @@ import { ApplicationTableWithPagination } from '../_components/ApplicationTable'
 import { buildRecordHref } from './[recordId]/_lib/recordLinks'
 import {
   organisationRecordsTableHeaders,
+  recordActionLabels,
   recordStatusLabels,
   recordStatusTagColours,
 } from './labels'
@@ -61,7 +62,8 @@ const RecordsTable = async ({ organisationId, data: records, query }: RecordsTab
             case 'actions':
               return (
                 <Link href={buildRecordHref(organisationId, data.id, data.recordType)}>
-                  View<span className="visually-hidden"> record {data.id}</span>
+                  {recordActionLabels[data.displayStatus]}
+                  <span className="visually-hidden"> record {data.id}</span>
                 </Link>
               )
           }
