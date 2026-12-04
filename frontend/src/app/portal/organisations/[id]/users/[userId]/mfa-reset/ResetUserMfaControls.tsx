@@ -44,12 +44,6 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
     }
   }
 
-  const cancel = (event: MouseEvent) => {
-    event.preventDefault()
-    if (loading) return
-    router.back()
-  }
-
   return (
     <>
       {hasError && (
@@ -66,7 +60,6 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
           href={buildViewUserDetailsHref({ userId, organisationId })}
           variant="secondary"
           aria-disabled={loading}
-          onClick={cancel}
         >
           Cancel
         </Button>
