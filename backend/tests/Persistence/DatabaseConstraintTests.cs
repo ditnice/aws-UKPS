@@ -75,6 +75,30 @@ public class DatabaseConstraintTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SaveChangesAsync_DuplicateOrganisationNameWithCaseAndSpaceDifferences_ThrowsDbUpdateException()
+    {
+        Context.Organisations.Add(
+            _organisationFaker
+                .Clone()
+                .RuleFor(x => x.OrganisationName, _ => "Acme Pharma Ltd")
+                .Generate()
+        );
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Context.Organisations.Add(
+            _organisationFaker
+                .Clone()
+                .RuleFor(x => x.OrganisationName, _ => " ACME pharma ltd ")
+                .Generate()
+        );
+
+        DbUpdateException exception = await Should.ThrowAsync<DbUpdateException>(() =>
+            Context.SaveChangesAsync()
+        );
+        ConstraintExceptions.IsUniqueOrganisationNameException(exception).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task SaveChangesAsync_DuplicateWorkEmail_ThrowsDbUpdateException()
     {
         var duplicateEmail = "duplicate@example.com";
