@@ -35,7 +35,7 @@ public sealed class MfaRecoveryEmailTests
         var html = CreateEmail().GetHtmlContent(CreateContextData());
 
         html.ShouldContain(
-            $"<p>If you have not requested this change then please contact the UK PharmaScan helpdesk by emailing {HelpDeskLink}.</p>"
+            $"<p>If you have not requested this, please contact the UK PharmaScan helpdesk by emailing {HelpDeskLink}.</p>"
         );
     }
 
@@ -50,11 +50,11 @@ public sealed class MfaRecoveryEmailTests
     }
 
     [Fact]
-    public void GetHtmlContent_ReturnsSevenParagraphs()
+    public void GetHtmlContent_ReturnsSixParagraphs()
     {
         var html = CreateEmail().GetHtmlContent(CreateContextData());
 
-        Regex.Count(html, "<p>").ShouldBe(7);
-        Regex.Count(html, "</p>").ShouldBe(7);
+        Regex.Count(html, "<p>").ShouldBe(6);
+        Regex.Count(html, "</p>").ShouldBe(6);
     }
 }
