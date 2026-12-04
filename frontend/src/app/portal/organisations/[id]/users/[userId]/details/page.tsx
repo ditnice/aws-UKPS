@@ -10,7 +10,8 @@ import { getUser } from './dataRetrieval'
 import { PageParams, parseTypedParams, searchParamNames } from './navigation'
 
 const Page = async (params: PageParams) => {
-  const { userId, organisationId, updated, requestedNewEmail } = await parseTypedParams(params)
+  const { userId, organisationId, updated, requestedNewEmail, mfaReset } =
+    await parseTypedParams(params)
   const { user, error } = await getUser(organisationId, userId)
 
   return (
@@ -28,6 +29,24 @@ const Page = async (params: PageParams) => {
             We&rsquo;ve sent a verification email to the user&rsquo;s new address. They need to use
             the link in the email to verify it. Their email address won&rsquo;t change until they
             verify it and log in with it.
+          </p>
+        </Alert>
+      )}
+      {mfaReset === 'emailSent' && (
+        <Alert type="success" showOnce={searchParamNames.mfaReset}>
+          <h3>Multi-factor authentication reset</h3>
+          <p>
+            We&rsquo;ve emailed the user to let them know. They&rsquo;ll need to set up a new
+            authenticator when they next sign in.
+          </p>
+        </Alert>
+      )}
+      {mfaReset === 'emailNotSent' && (
+        <Alert type="caution" showOnce={searchParamNames.mfaReset}>
+          <h3>Multi-factor authentication reset, but we couldn&rsquo;t email the user</h3>
+          <p>
+            The reset was successful, but we couldn&rsquo;t send the user an email about it. Let
+            them know they&rsquo;ll need to set up a new authenticator when they next sign in.
           </p>
         </Alert>
       )}
