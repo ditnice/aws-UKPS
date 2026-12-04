@@ -17,6 +17,14 @@ export const recordStatusTagColours: Record<RecordDisplayStatus, TagColour> = {
   Archived: 'grey',
 }
 
+export const recordActionLabels: Record<RecordDisplayStatus, 'View' | 'Manage'> = {
+  Draft: 'Manage',
+  QAReview: 'View',
+  Published: 'Manage',
+  OnHold: 'Manage',
+  Archived: 'View',
+}
+
 export const updateStatusLabels: Record<UpdateStatus, string> = {
   Overdue: 'Overdue',
   NotOverdue: 'Not overdue',
