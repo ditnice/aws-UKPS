@@ -863,8 +863,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         AdminSetUserMFAPreferenceRequest request = GetMfaPreferenceRequests()
             .ShouldHaveSingleItem();
         request.SMSMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(true);
-        request.SMSMfaSettings.PreferredMfa.ShouldBeNull();
-        request.SoftwareTokenMfaSettings.ShouldBeNull();
+        request.SMSMfaSettings.PreferredMfa.ShouldBe(false);
+        request.SoftwareTokenMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(false);
+        request.SoftwareTokenMfaSettings.PreferredMfa.ShouldBe(false);
     }
 
     [Fact]
@@ -1153,6 +1154,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     [Fact]
     public async Task VerifyMultiFactorAuthenticationUpdate_WithValidCode_ShouldEnableTheAuthenticatorAppWithoutChangingSmsOrPreference()
     {
+        AddCreatorToCognito(mfaSetup: false);
+        _harness.Cognito.SetPhoneNumber(_creator.CognitoUsername, "+447700900123");
         _harness
             .Cognito.Mock.VerifySoftwareTokenAsync(
                 Arg.Any<VerifySoftwareTokenRequest>(),
@@ -1171,8 +1174,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         AdminSetUserMFAPreferenceRequest request = GetMfaPreferenceRequests()
             .ShouldHaveSingleItem();
         request.SoftwareTokenMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(true);
-        request.SoftwareTokenMfaSettings.PreferredMfa.ShouldBeNull();
-        request.SMSMfaSettings.ShouldBeNull();
+        request.SoftwareTokenMfaSettings.PreferredMfa.ShouldBe(false);
+        request.SMSMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(true);
+        request.SMSMfaSettings.PreferredMfa.ShouldBe(false);
     }
 
     [Fact]
@@ -1258,6 +1262,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     [Fact]
     public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldEnableSmsWithoutChangingTheAuthenticatorAppOrPreference()
     {
+        AddCreatorToCognito(mfaSetup: true);
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             _harness.Cognito.ValidMfaCode,
@@ -1267,8 +1272,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         AdminSetUserMFAPreferenceRequest request = GetMfaPreferenceRequests()
             .ShouldHaveSingleItem();
         request.SMSMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(true);
-        request.SMSMfaSettings.PreferredMfa.ShouldBeNull();
-        request.SoftwareTokenMfaSettings.ShouldBeNull();
+        request.SMSMfaSettings.PreferredMfa.ShouldBe(false);
+        request.SoftwareTokenMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(true);
+        request.SoftwareTokenMfaSettings.PreferredMfa.ShouldBe(false);
     }
 
     [Fact]
@@ -1805,6 +1811,18 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         DateTime? User,
         Dictionary<int, DateTime?> Organisations
     );
+
+    private void AddCreatorToCognito(bool mfaSetup) =>
+        _harness.Cognito.AddCurrentUser(
+            new MockUser
+            {
+                Username = _creator.CognitoUsername.Value,
+                SubjectId = Guid.NewGuid().ToString(),
+                Email = _currentUser,
+                EmailVerified = true,
+                MfaSetup = mfaSetup,
+            }
+        );
 
     private AdminSetUserMFAPreferenceRequest[] GetMfaPreferenceRequests() =>
         _harness

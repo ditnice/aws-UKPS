@@ -448,6 +448,37 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 );
             });
 
+        Mock.AdminGetUserAuthFactorsAsync(
+                Arg.Any<AdminGetUserAuthFactorsRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async callInfo =>
+            {
+                var request = callInfo.Arg<AdminGetUserAuthFactorsRequest>();
+                var user = await Mock.AdminGetUserAsync(
+                    new AdminGetUserRequest
+                    {
+                        UserPoolId = request.UserPoolId,
+                        Username = request.Username,
+                    },
+                    callInfo.Arg<CancellationToken>()
+                );
+
+                List<string> configured = ["PASSWORD"];
+                if (user.UserMFASettingList.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal))
+                {
+                    configured.Add("SOFTWARE_TOKEN");
+                }
+
+                return new AdminGetUserAuthFactorsResponse
+                {
+                    Username = user.Username,
+                    UserMFASettingList = user.UserMFASettingList,
+                    PreferredMfaSetting = user.PreferredMfaSetting,
+                    ConfiguredUserAuthFactors = configured,
+                };
+            });
+
         Mock.AdminSetUserMFAPreferenceAsync(
                 Arg.Any<AdminSetUserMFAPreferenceRequest>(),
                 Arg.Any<CancellationToken>()

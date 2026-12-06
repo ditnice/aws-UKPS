@@ -844,8 +844,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         CancellationToken cancellationToken
     )
     {
-        var response = await _cognito.AdminGetUserAsync(
-            new AdminGetUserRequest
+        var factors = await _cognito.AdminGetUserAuthFactorsAsync(
+            new AdminGetUserAuthFactorsRequest
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
@@ -853,22 +853,25 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             cancellationToken
         );
 
-        var enabledMfas = response.UserMFASettingList ?? [];
+        var enabledMfas = factors.UserMFASettingList ?? [];
+        var configured = factors.ConfiguredUserAuthFactors ?? [];
+
+        bool authenticatorAppEnabled =
+            enabledMfas.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal)
+            || configured.Contains("SOFTWARE_TOKEN", StringComparer.Ordinal);
+
+        // SMS_OTP in ConfiguredUserAuthFactors also covers passwordless sign-in, so it does not imply SMS MFA
         bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
-        bool authenticatorAppEnabled = enabledMfas.Contains(
-            "SOFTWARE_TOKEN_MFA",
-            StringComparer.Ordinal
-        );
 
         if (!smsEnabled && !authenticatorAppEnabled)
         {
             smsEnabled = string.Equals(
-                response.PreferredMfaSetting,
+                factors.PreferredMfaSetting,
                 "SMS_MFA",
                 StringComparison.Ordinal
             );
             authenticatorAppEnabled = string.Equals(
-                response.PreferredMfaSetting,
+                factors.PreferredMfaSetting,
                 "SOFTWARE_TOKEN_MFA",
                 StringComparison.Ordinal
             );
@@ -876,7 +879,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 LogNoRecognizedMfaMethod(
                     cognitoUsername.Value,
-                    response.PreferredMfaSetting,
+                    factors.PreferredMfaSetting,
                     string.Join(",", enabledMfas)
                 );
                 return null;
@@ -887,14 +890,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
         string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
 
-        string phoneNumber = string.Empty;
-        if (smsEnabled)
-        {
-            var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
-                attr.Name.Equals("phone_number", StringComparison.Ordinal)
-            );
-            phoneNumber = ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
-        }
+        string phoneNumber = smsEnabled
+            ? await GetObfuscatedPhoneNumber(cognitoUsername, cancellationToken)
+            : string.Empty;
 
         return new UserMfaDetails
         {
@@ -904,23 +902,58 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         };
     }
 
+    private async Task<string> GetObfuscatedPhoneNumber(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        var response = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
+            attr.Name.Equals("phone_number", StringComparison.Ordinal)
+        );
+        return ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
+    }
+
     public async Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
         MfaOptions options,
         CancellationToken cancellationToken
     )
     {
+        // Both factors are always written so a PreferredMfa flag stored by older code is cleared;
+        // otherwise Cognito skips SELECT_MFA_TYPE and the user cannot choose their other method.
+        var user = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        var enabledMfas = user.UserMFASettingList ?? [];
+        bool totp =
+            options.AuthenticatorAppEnabled
+            ?? enabledMfas.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal);
+        bool sms = options.SmsEnabled ?? enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
+
         await _cognito.AdminSetUserMFAPreferenceAsync(
             new AdminSetUserMFAPreferenceRequest
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                SoftwareTokenMfaSettings = options.AuthenticatorAppEnabled is bool totp
-                    ? new SoftwareTokenMfaSettingsType { Enabled = totp, PreferredMfa = false }
-                    : null,
-                SMSMfaSettings = options.SmsEnabled is bool sms
-                    ? new SMSMfaSettingsType { Enabled = sms, PreferredMfa = false }
-                    : null,
+                SoftwareTokenMfaSettings = new SoftwareTokenMfaSettingsType
+                {
+                    Enabled = totp,
+                    PreferredMfa = false,
+                },
+                SMSMfaSettings = new SMSMfaSettingsType { Enabled = sms, PreferredMfa = false },
             },
             cancellationToken
         );
