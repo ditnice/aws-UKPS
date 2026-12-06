@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import { login } from '@/client/generated'
+import { login, MfaMethod } from '@/client/generated'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
@@ -15,9 +15,11 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { usePassword } from '../../../_lib/PasswordContext'
 import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
+import { buildSignInMfaHref } from '../navigation'
+import { buildSignInMfaSmsHref } from '../sms/navigation'
 
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
-import { buildSignInMfaHref, signInMfaPath, signInSmsMfaPath } from './signInMfaHref'
+// import { buildSignInMfaHref, signInMfaPath, signInSmsMfaPath } from './signInMfaHref'
 
 const requestFailedMessage = 'We could not request a new security code. Try again later.'
 
@@ -53,7 +55,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
 
     try {
       const result = await login({
-        body: { username, password: submittedPassword },
+        body: { username, password: submittedPassword, preference: MfaMethod.SMS },
         credentials: 'include',
       })
 
@@ -70,7 +72,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
         return
       }
 
-      const { challengeType, authenticationSession } = result.error
+      const { challengeType, authenticationSession, alternativeMfaMethods } = result.error
       if (
         authenticationSession &&
         (challengeType === 'SmsMultiFactorAuthenticationRequired' ||
@@ -78,11 +80,15 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
       ) {
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'
-            ? signInSmsMfaPath
-            : signInMfaPath
-        await setSignInMfaChallengeAction({ username, session: authenticationSession })
+            ? buildSignInMfaSmsHref({ returnTo })
+            : buildSignInMfaHref({ returnTo })
+        await setSignInMfaChallengeAction({
+          username,
+          session: authenticationSession,
+          alternativeAvailableMethods: alternativeMfaMethods,
+        })
         setPassword(submittedPassword)
-        router.push(buildSignInMfaHref(mfaPath, returnTo))
+        router.push(mfaPath)
         return
       }
 
@@ -104,7 +110,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
   return (
     <>
       <PageHeader
-        backLink={<BackLink href={buildSignInMfaHref(signInSmsMfaPath, returnTo)}>Back</BackLink>}
+        backLink={<BackLink href={buildSignInMfaSmsHref({ returnTo })}>Back</BackLink>}
         heading="Request a new security code"
       />
       {formError === 'PendingEmailRequiredVerification' ? (
