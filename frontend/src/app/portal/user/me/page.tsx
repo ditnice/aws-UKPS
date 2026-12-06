@@ -9,6 +9,7 @@ import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails
 import { UserDetails } from '@/lib/users/UserDetails'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigate'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
@@ -68,11 +69,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
           <UserAuthenticationDetails
             currentUser={me}
             actions={{
-              changePassword: '#change-password',
-              sendRecoveryLink: {
-                primary: '#send-recovery-link',
-                secondary: '#send-backup-method-recovery-link',
-              },
+              changePassword: buildChangePasswordHref(),
               changeMfa: {
                 primary: changeMfaLinkFor(me.mfaMethod),
                 secondary: changeMfaLinkFor(me.backupMfaMethod),

@@ -14,10 +14,6 @@ type UserAuthenticationDetailsProps = {
   currentUser: CurrentUserInformationDto | undefined
   actions?: {
     changePassword?: string
-    sendRecoveryLink?: {
-      primary?: string
-      secondary?: string
-    }
     changeMfa?: {
       primary?: string
       secondary?: string
@@ -62,14 +58,6 @@ export const UserAuthenticationDetails = ({
           )}
         </SummaryListRow>
         <SummaryListRow label="Primary authentication method" value={mfaValue}>
-          {actions?.sendRecoveryLink?.primary !== undefined && (
-            <SummaryListAction
-              href={actions.sendRecoveryLink.primary}
-              visuallyHiddenText="primary-recovery-link"
-            >
-              Send recovery link
-            </SummaryListAction>
-          )}
           {actions?.changeMfa?.primary !== undefined && (
             <SummaryListAction
               href={actions.changeMfa.primary}
@@ -81,14 +69,6 @@ export const UserAuthenticationDetails = ({
         </SummaryListRow>
         {backupMfaValue !== undefined && (
           <SummaryListRow label="Backup authentication method" value={backupMfaValue}>
-            {actions?.sendRecoveryLink?.secondary !== undefined && (
-              <SummaryListAction
-                href={actions.sendRecoveryLink.secondary}
-                visuallyHiddenText="backup-recovery-link"
-              >
-                Send recovery link
-              </SummaryListAction>
-            )}
             {actions?.changeMfa?.secondary !== undefined && (
               <SummaryListAction
                 href={actions.changeMfa.secondary}
