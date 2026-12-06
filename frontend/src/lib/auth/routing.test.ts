@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   buildSelectOrganisationHref,
@@ -9,6 +9,11 @@ import {
   selectOrganisationPath,
   signInPath,
 } from './routing'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('auth routing', () => {
   it('returns safe relative returnTo paths', () => {

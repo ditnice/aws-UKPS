@@ -14,6 +14,10 @@ import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
+  setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
 vi.mock('@/client/generated', () => ({
   login: vi.fn(),
 }))

@@ -12,6 +12,10 @@ const replace = vi.fn()
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
+  setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
 vi.mock('@/client/generated', () => ({
   respondToMultiFactorAuthenticationChallenge: vi.fn(),
 }))
