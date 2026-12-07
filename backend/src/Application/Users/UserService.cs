@@ -1199,15 +1199,15 @@ internal partial class UserService(
         return null;
     }
 
-    /// <summary>
-    /// Users may always modify their own details; super users may also modify the details of
-    /// any other user.
-    /// </summary>
     private Task<User?> FindUserWithMemberships(int userId, CancellationToken cancellationToken) =>
         dbContext
             .Users.Include(x => x.UserOrgMemberships)
             .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
+    /// <summary>
+    /// Users may always modify their own details; super users may also modify the details of
+    /// any other user.
+    /// </summary>
     private bool IsCurrentUserPermittedToModifyDetailsOf(User user)
     {
         return currentUserInfoService.IsCurrentUser(user)
