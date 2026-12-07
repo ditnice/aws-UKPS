@@ -79,6 +79,10 @@ vi.mock('@/components/Placeholder/ErrorState', () => ({
   ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
 
+vi.mock('@/components/Alert/Alert', () => ({
+  Alert: () => <div data-testid="caution-alert" />,
+}))
+
 // ---- Helpers ---------------------------------------------------------------
 
 type SearchParams = { error?: string; verify?: string }
@@ -147,6 +151,12 @@ describe('Setup MFA page', () => {
       expect(redirectMock).not.toHaveBeenCalled()
     })
 
+    it('renders the caution alert', async () => {
+      await renderPage()
+
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
+    })
+
     it('does not render an error when there is no error param', async () => {
       await renderPage()
 
@@ -158,21 +168,32 @@ describe('Setup MFA page', () => {
     it('shows the specific message for a known error code', async () => {
       await renderPage({ error: 'generate-failed' })
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
-      )
+      expect(
+        screen.getByText(
+          'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
+        ),
+      ).toHaveAttribute('role', 'alert')
     })
 
     it('falls back to a generic message for an unknown error code', async () => {
       await renderPage({ error: 'something-unexpected' })
 
-      expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+      expect(screen.getByText('Something went wrong. Please try again.')).toHaveAttribute(
+        'role',
+        'alert',
+      )
     })
 
     it('still renders the generate form alongside the error', async () => {
       await renderPage({ error: 'generate-failed' })
 
       expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
+    })
+
+    it('continues to display the caution alert alongside an error', async () => {
+      await renderPage({ error: 'generate' })
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toBeInTheDocument()
     })
   })
 
@@ -224,7 +245,16 @@ describe('Setup MFA page', () => {
       await renderPage({ verify: '1', error: 'generate-failed' })
 
       expect(screen.getByTestId('setup-mfa-form-wrapper')).toBeInTheDocument()
+
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('continues to display the caution alert on the verify step', async () => {
+      getOtpCookieDataMock.mockResolvedValue(setup)
+
+      await renderPage({ verify: '1' })
+      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
     })
   })
 })
