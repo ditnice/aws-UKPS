@@ -52,6 +52,7 @@ internal partial class UserService(
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
     IEmailVerificationLinkCreator emailVerificationLinkCreator,
+    ISignInLinkCreator signInLinkCreator,
     IOptions<AccountRecoveryOptions> accountRecoveryOptions,
     ILogger<UserService> logger
 ) : IUserService
@@ -89,6 +90,7 @@ internal partial class UserService(
         };
         return new CurrentUserInformationDto(
             mfaInformation.MfaMethod,
+            mfaInformation.BackupMfaMethod,
             mfaInformation.MfaPhoneNumber,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
@@ -101,6 +103,7 @@ internal partial class UserService(
     )
     {
         string mfaMethod = "Unknown";
+        string? backupMfaMethod = null;
         string mfaPhoneNumber = string.Empty;
         try
         {
@@ -111,6 +114,7 @@ internal partial class UserService(
             if (mfaDetails is not null)
             {
                 mfaMethod = mfaDetails.MfaMethod;
+                backupMfaMethod = mfaDetails.BackupMfaMethod;
                 mfaPhoneNumber = mfaDetails.MfaPhoneNumber;
             }
         }
@@ -122,10 +126,10 @@ internal partial class UserService(
         {
             LogGettingUserMfaDetailsAwsClientFailed(ex);
         }
-        return new(mfaMethod, mfaPhoneNumber);
+        return new(mfaMethod, backupMfaMethod, mfaPhoneNumber);
     }
 
-    private record MfaInformation(string MfaMethod, string MfaPhoneNumber);
+    private record MfaInformation(string MfaMethod, string? BackupMfaMethod, string MfaPhoneNumber);
 
     public async Task<UpdateCurrentOrganisationResult> UpdateCurrentOrganisation(
         UpdateCurrentOrganisationCommand command,
@@ -351,6 +355,7 @@ internal partial class UserService(
                 return Result<UserInformationAdminViewDto, GetUsersError>.Ok(
                     new UserInformationAdminViewDto(
                         mfaInformation.MfaMethod,
+                        mfaInformation.BackupMfaMethod,
                         mfaInformation.MfaPhoneNumber,
                         user.HasMultipleSelectableOrganisations(),
                         MapUserToUserInformationDto(
@@ -1134,10 +1139,48 @@ internal partial class UserService(
             cancellationToken
         );
 
-        return cognitoUserExists
-            ? Result<ResetUserMfaError>.Ok()
-            : Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        if (!cognitoUserExists)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        }
+
+        return await SendMfaRecoveryEmail(user);
     }
+
+    /// <summary>
+    /// Emails the user a link to sign in and set up a new authenticator. The MFA has already been
+    /// reset when this runs, so it ignores cancellation (a dropped browser request must not stop the
+    /// user being emailed) and reports a failed send as an error instead of throwing.
+    /// </summary>
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task<Result<ResetUserMfaError>> SendMfaRecoveryEmail(User user)
+    {
+        try
+        {
+            await emailService.SendEmail(
+                new SendEmailCommand()
+                {
+                    RecipientAddress = user.WorkEmail,
+                    PersonIdentifier = user.CognitoUsername,
+                    Email = new MfaRecoveryEmail()
+                    {
+                        SignInLink = signInLinkCreator.GetSignInLink(),
+                    },
+                },
+                CancellationToken.None
+            );
+
+            return Result<ResetUserMfaError>.Ok();
+        }
+        catch (Exception ex)
+        {
+            LogRecoveryEmailFailed(ex, user.Id);
+            return Result<ResetUserMfaError>.Err(
+                new ResetUserMfaError.RecoveryEmailNotSent(user.Id)
+            );
+        }
+    }
+#pragma warning restore CA1031
 
     private static UpdateUserDetailsError.ValidationError? ValidateUserDetails(
         UpdateUserDetailsCommand command
@@ -1431,6 +1474,12 @@ internal partial class UserService(
             WorkEmail = user.WorkEmail,
         };
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to send the MFA recovery email for user {UserId} after resetting their MFA."
+    )]
+    private partial void LogRecoveryEmailFailed(Exception ex, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,

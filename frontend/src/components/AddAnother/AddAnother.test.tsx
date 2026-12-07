@@ -304,6 +304,30 @@ describe('AddAnother', () => {
     expect(screen.getByText('There is an error')).toBeDefined()
   })
 
+  it('should show the field error in the error style, linked to every input', () => {
+    renderComponent({
+      field: {
+        ...defaultProps.field,
+        state: {
+          ...defaultProps.field.state,
+          meta: {
+            errors: ['There is an error'],
+          },
+        },
+      },
+    })
+
+    const message = screen.getByText('There is an error')
+    expect(message.className).toBe('input__error')
+    expect(message.id).toBe('test-field-error')
+
+    for (const label of ['label-prefix 1', 'label-prefix 2', 'label-prefix 3']) {
+      const input = screen.getByLabelText(label)
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(message.id)
+    }
+  })
+
   it('should not render an alert when there is no field error', () => {
     renderComponent()
 

@@ -11,13 +11,20 @@ public sealed record UserInformationAdminViewDto : CompleteUserInformationDto
     /// <inheritdoc cref="CompleteUserInformationDto()"/>
     public UserInformationAdminViewDto() { }
 
-    /// <inheritdoc cref="CompleteUserInformationDto(string, string, bool, UserInformationDto)"/>
+    /// <inheritdoc cref="CompleteUserInformationDto(string, string?, string, bool, UserInformationDto)"/>
     [SetsRequiredMembers]
     public UserInformationAdminViewDto(
         string mfaMethod,
+        string? backupMfaMethod,
         string mfaPhoneNumber,
         bool hasMultipleOrganisations,
         UserInformationDto userInformationDto
     )
-        : base(mfaMethod, mfaPhoneNumber, hasMultipleOrganisations, userInformationDto) { }
+        : base(
+            mfaMethod,
+            backupMfaMethod,
+            mfaPhoneNumber,
+            hasMultipleOrganisations,
+            userInformationDto
+        ) { }
 }

@@ -36,7 +36,7 @@ const renderValidForm = () => {
   render(<SignInMfaForm username={exampleUserEmail} session={exampleSession} />)
 }
 const validFormValues: FormValues = { securityCode: '123456' }
-const submitForm = async () => {
+const clickContinue = async () => {
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 const updateForm = async (formValues: FormValues) => {
@@ -91,7 +91,7 @@ describe('SignInMfaForm', () => {
   it('redirects on successful authentication', async () => {
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
     await waitFor(() => {
       expect(respondToMultiFactorAuthenticationChallenge).toHaveBeenCalledWith({
         body: {
@@ -113,7 +113,7 @@ describe('SignInMfaForm', () => {
       />,
     )
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
     await waitFor(() => {
       expect(replace).toHaveBeenCalledWith(
         '/portal/organisations/select?returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
@@ -127,27 +127,27 @@ describe('SignInMfaForm', () => {
     })
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
     expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
   })
   it('shows a required validation error when submitted empty', async () => {
     renderValidForm()
     await updateForm({ ...validFormValues, securityCode: '' })
-    await submitForm()
+    await clickContinue()
     expect(await screen.findByText('Enter your security code')).toBeInTheDocument()
   })
 
   it('shows a format validation error for an invalid code', async () => {
     renderValidForm()
     await updateForm({ ...validFormValues, securityCode: '12345' })
-    await submitForm()
+    await clickContinue()
     expect(await screen.findByText('Enter a 6-digit security code')).toBeInTheDocument()
   })
 
   it('does not show validation errors for a valid code', async () => {
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
     await waitFor(() => {
       expect(screen.queryByText('Enter your security code')).toBeNull()
       expect(screen.queryByText('Enter a 6-digit security code')).toBeNull()
@@ -158,7 +158,7 @@ describe('SignInMfaForm', () => {
     renderValidForm()
 
     await updateForm({ ...validFormValues, securityCode: '12 324-6' })
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(respondToMultiFactorAuthenticationChallenge).toHaveBeenCalledWith({
@@ -172,19 +172,23 @@ describe('SignInMfaForm', () => {
     })
   })
 
-  it('revalidates fields on blur after a failed submit', async () => {
+  it('keeps the validation error until the next submit, which then submits the fixed code', async () => {
     renderValidForm()
 
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('Enter your security code')).toBeInTheDocument()
 
     await updateForm({ ...validFormValues, securityCode: '123 456' })
     await user.tab()
 
+    expect(screen.getByText('Enter your security code')).toBeInTheDocument()
+    expect(respondToMultiFactorAuthenticationChallenge).not.toHaveBeenCalled()
+
+    await clickContinue()
+
     await waitFor(() => {
-      expect(screen.queryByText('Enter your security code')).toBeNull()
-      expect(screen.queryByText('Enter a 6-digit security code')).toBeNull()
+      expect(respondToMultiFactorAuthenticationChallenge).toHaveBeenCalledOnce()
     })
   })
 
@@ -195,7 +199,7 @@ describe('SignInMfaForm', () => {
     })
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByTestId('email-verification-required-alert')).toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
@@ -208,7 +212,7 @@ describe('SignInMfaForm', () => {
     })
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
 
     await screen.findByTestId('email-verification-required-alert')
     expect(screen.queryByText('PendingEmailRequiredVerification')).toBeNull()
@@ -222,7 +226,7 @@ describe('SignInMfaForm', () => {
     })
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByTestId('pending-email-expired-alert')).toBeInTheDocument()
     expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()
@@ -234,7 +238,7 @@ describe('SignInMfaForm', () => {
   it('does not show the email verification alert on a successful authentication', async () => {
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(replace).toHaveBeenCalled()
@@ -249,7 +253,7 @@ describe('SignInMfaForm', () => {
     })
     renderValidForm()
     await updateForm(validFormValues)
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
     expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()

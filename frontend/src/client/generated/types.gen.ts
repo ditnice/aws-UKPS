@@ -197,6 +197,10 @@ export type CurrentUserInformationDto = {
      */
     mfaMethod: string;
     /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
+    /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
     mfaPhoneNumber: string;
@@ -1418,6 +1422,22 @@ export const RecordType = { MEDICINE: 'Medicine', VACCINE: 'Vaccine' } as const;
  */
 export type RecordType = typeof RecordType[keyof typeof RecordType];
 
+export const RefreshFailCode = { CSRF_VALIDATION_FAILED: 'CsrfValidationFailed', REFRESH_CREDENTIALS_REJECTED: 'RefreshCredentialsRejected' } as const;
+
+export type RefreshFailCode = typeof RefreshFailCode[keyof typeof RefreshFailCode];
+
+/**
+ * Represents problem details returned when a session refresh is refused.
+ */
+export type RefreshProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number;
+    detail?: null | string;
+    instance?: null | string;
+    code?: null | RefreshFailCode;
+};
+
 /**
  * Represents the information required to register a new user.
  */
@@ -1520,6 +1540,17 @@ export type ResendSetupTokenResponse = {
      * (now stale) setup token.
      */
     correlationId: string;
+};
+
+/**
+ * Represents the outcome of a successful reset of a user's multi-factor authentication.
+ */
+export type ResetUserMfaResponse = {
+    /**
+     * Gets a value indicating whether the recovery email was sent to the user. When false, the
+     * reset has still happened, so the user can sign in and set up a new authenticator.
+     */
+    recoveryEmailSent: boolean;
 };
 
 /**
@@ -1861,6 +1892,10 @@ export type UserInformationAdminViewDto = {
      */
     mfaMethod: string;
     /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
+    /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
     mfaPhoneNumber: string;
@@ -2177,13 +2212,13 @@ export type RefreshTokenData = {
 
 export type RefreshTokenErrors = {
     /**
-     * The refresh token request was invalid or could not be processed.
+     * The CSRF check failed, or the refresh credentials were rejected; see the code.
      */
-    400: AuthenticationProblemDetails;
+    401: RefreshProblemDetails;
     /**
-     * The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.
+     * The refresh could not be completed. The session may still be valid.
      */
-    401: AuthenticationProblemDetails;
+    503: RefreshProblemDetails;
 };
 
 export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];
@@ -4428,10 +4463,14 @@ export type ResetUserMfaError = ResetUserMfaErrors[keyof ResetUserMfaErrors];
 
 export type ResetUserMfaResponses = {
     /**
-     * The user's MFA devices were reset.
+     * The user's MFA devices were reset. `RecoveryEmailSent` says whether the recovery email
+     * went out. When it is false the reset has still happened, so the user can sign in and set up
+     * a new authenticator.
      */
-    200: unknown;
+    200: ResetUserMfaResponse;
 };
+
+export type ResetUserMfaResponse2 = ResetUserMfaResponses[keyof ResetUserMfaResponses];
 
 export type PostUsersOnboardData = {
     /**

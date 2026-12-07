@@ -35,7 +35,8 @@ export const login = <ThrowOnError extends boolean = false>(options: Options<Log
  *
  * The CSRF token must be supplied in the `X-CSRF-Token` request header.
  * The value of this header must match the `csrf_token` cookie sent with the request.
- * Requests with a missing or invalid CSRF token are rejected with an unauthorized response.
+ * A refused refresh returns a `code` saying why. Only `RefreshCredentialsRejected`
+ * means the session has ended; a 503 or any other response means it may still be valid.
  */
 export const refreshToken = <ThrowOnError extends boolean = false>(options?: Options<RefreshTokenData, ThrowOnError>): RequestResult<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError> => (options?.client ?? client).post<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError>({ url: '/auth/refresh', ...options });
 
@@ -504,8 +505,8 @@ export const cancelPendingEmailChange = <ThrowOnError extends boolean = false>(o
 
 /**
  * Resets the specified user's multi-factor authentication devices and signs them out
- * everywhere. Their next sign-in returns the MFA setup challenge. Only Super users may do this,
- * and not for themselves.
+ * everywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA
+ * setup challenge. Only Super users may do this, and not for themselves.
  */
 export const resetUserMfa = <ThrowOnError extends boolean = false>(options: Options<ResetUserMfaData, ThrowOnError>): RequestResult<ResetUserMfaResponses, ResetUserMfaErrors, ThrowOnError> => (options.client ?? client).post<ResetUserMfaResponses, ResetUserMfaErrors, ThrowOnError>({ url: '/users/{userId}/mfa/reset', ...options });
 

@@ -7,6 +7,7 @@ import { PharmaceuticalEntity, type UserRole } from '@/client/generated/types.ge
 import { CreateRecordActionBanner } from './_components/CreateRecordActionBanner'
 import OrganisationRecordsPage from './page'
 import { RecordsFetch } from './RecordsFetch'
+import RecordsTable from './RecordsTable'
 
 vi.mock('@/client/generated', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/client/generated')>()
@@ -79,7 +80,7 @@ vi.mock('./RecordsQueryResultsSummary', () => ({
 }))
 
 vi.mock('./RecordsTable', () => ({
-  default: () => <div data-testid="records-table" />,
+  default: vi.fn(() => <div data-testid="records-table" />),
 }))
 
 vi.mock('./recordsQuery', async (importOriginal) => {
@@ -149,6 +150,24 @@ beforeEach(() => {
 })
 
 describe('OrganisationRecordsPage (direct invocation)', () => {
+  it.each<[UserRole, boolean]>([
+    ['Standard', true],
+    ['Champion', true],
+    ['Super', false],
+  ])(
+    'passes canManageRecords to the table for a %s user as %s',
+    async (userRole, canManageRecords) => {
+      mockCurrentUser(userRole)
+
+      await renderPage()
+
+      expect(RecordsTable).toHaveBeenCalledWith(
+        expect.objectContaining({ canManageRecords }),
+        undefined,
+      )
+    },
+  )
+
   it('displays the organisation name', async () => {
     await renderPage()
 

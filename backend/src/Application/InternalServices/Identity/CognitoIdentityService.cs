@@ -13,12 +13,28 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 using UpdatePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.UpdatePasswordError>;
 
 namespace UKPS.Api.Application.InternalServices.Identity;
 
 internal sealed partial class CognitoIdentityService : IIdentityService
 {
+    /// <summary>
+    /// How long a refresh waits for Cognito. It must stay below the frontend proxy's timeout for
+    /// the refresh route.
+    /// </summary>
+    /// <remarks>
+    /// Cognito rotates the refresh token, so abandoning a call it has completed loses the new
+    /// token, and the old one stops working after a short grace period. The refresh call is
+    /// therefore not cancelled when the request is aborted, only by this bound, which the frontend
+    /// proxy waits longer than, so a completed rotation always reaches the browser.
+    /// </remarks>
+    internal static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
+
     private readonly IAmazonCognitoIdentityProvider _cognito;
     private readonly IOptions<CognitoOptions> _options;
     private readonly ILogger<CognitoIdentityService> _logger;
@@ -167,42 +183,76 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
     }
 
-    public async Task<InitiatedAuthenticationResult> RefreshAuthenticationToken(
+    public async Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         string refreshToken,
         CancellationToken cancellationToken
     )
     {
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
+        // Not tied to the request being aborted; see RefreshTimeout.
+        using var timeout = new CancellationTokenSource(RefreshTimeout);
         try
         {
-            return await SendCognitoAuthRequest(async () =>
+            var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
+                new GetTokensFromRefreshTokenRequest
+                {
+                    ClientId = _options.Value.ClientId,
+                    ClientSecret = _options.Value.ClientSecret,
+                    RefreshToken = refreshToken,
+                },
+                timeout.Token
+            );
+
+            AuthenticationResultType? auth = cognitoResponse?.AuthenticationResult;
+            if (auth is null)
             {
-                var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
-                    new GetTokensFromRefreshTokenRequest
-                    {
-                        ClientId = _options.Value.ClientId,
-                        ClientSecret = _options.Value.ClientSecret,
-                        RefreshToken = refreshToken,
-                    },
-                    cancellationToken
+                LogCognitoRefreshUnavailable("Cognito returned no authentication result.", null);
+                return RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.Unavailable()
                 );
-                return cognitoResponse is null
-                    ? null
-                    : new()
-                    {
-                        ChallengeName = null,
-                        Session = null,
-                        AuthenticationResult = cognitoResponse.AuthenticationResult,
-                    };
-            });
+            }
+
+            return RefreshAuthenticationTokenResult.Ok(
+                new AuthenticationCredentialsDto
+                {
+                    AccessToken = auth.AccessToken,
+                    RefreshToken = auth.RefreshToken,
+                }
+            );
         }
-        catch (RefreshTokenReuseException)
+        catch (RefreshTokenReuseException ex)
         {
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
+            LogCognitoRefreshTokenRejected(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.CredentialsRejected()
+            );
+        }
+        catch (NotAuthorizedException ex) when (IsRefreshTokenRejection(ex))
+        {
+            LogCognitoRefreshTokenRejected(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.CredentialsRejected()
+            );
+        }
+        // Anything else, including a NotAuthorizedException about the app client (such as a wrong
+        // client secret), throttling or an outage, says nothing about the user's session. Treating
+        // it as a rejection would sign every active user out.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoRefreshUnavailable(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.Unavailable()
             );
         }
     }
+
+    // Cognito reports an invalid, expired or revoked refresh token as a NotAuthorizedException
+    // whose message names the refresh token ("Invalid Refresh Token", "Refresh Token has expired",
+    // "Refresh Token has been revoked"). It uses the same exception for client errors, so only
+    // these are treated as the session ending. If Cognito changes the wording, expired sessions are
+    // reported as unavailable, which keeps the user's work and offers sign-in rather than losing it.
+    private static bool IsRefreshTokenRejection(NotAuthorizedException exception) =>
+        exception.Message.Contains("refresh token", StringComparison.OrdinalIgnoreCase);
 
     public async Task RevokeRefreshToken(string refreshToken, CancellationToken cancellationToken)
     {
@@ -733,21 +783,41 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
 
         var enabledMfas = response.UserMFASettingList ?? [];
-        if (enabledMfas.Count == 0)
+        bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
+        bool authenticatorAppEnabled = enabledMfas.Contains(
+            "SOFTWARE_TOKEN_MFA",
+            StringComparer.Ordinal
+        );
+
+        if (!smsEnabled && !authenticatorAppEnabled)
         {
-            return null;
+            smsEnabled = string.Equals(
+                response.PreferredMfaSetting,
+                "SMS_MFA",
+                StringComparison.Ordinal
+            );
+            authenticatorAppEnabled = string.Equals(
+                response.PreferredMfaSetting,
+                "SOFTWARE_TOKEN_MFA",
+                StringComparison.Ordinal
+            );
+            if (!smsEnabled && !authenticatorAppEnabled)
+            {
+                LogNoRecognizedMfaMethod(
+                    cognitoUsername.Value,
+                    response.PreferredMfaSetting,
+                    string.Join(",", enabledMfas)
+                );
+                return null;
+            }
         }
 
-        bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
-        bool totpPreferred = string.Equals(
-            response.PreferredMfaSetting,
-            "SOFTWARE_TOKEN_MFA",
-            StringComparison.Ordinal
-        );
-        string method = smsEnabled && !totpPreferred ? "Sms" : "AuthenticatorApp";
+        // An authenticator app is always treated as the primary method when it is enabled
+        string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
+        string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
 
         string phoneNumber = string.Empty;
-        if (method.Equals("Sms", StringComparison.Ordinal))
+        if (smsEnabled)
         {
             var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
                 attr.Name.Equals("phone_number", StringComparison.Ordinal)
@@ -755,15 +825,20 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             phoneNumber = ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
         }
 
-        return new UserMfaDetails { MfaMethod = method, MfaPhoneNumber = phoneNumber };
+        return new UserMfaDetails
+        {
+            MfaMethod = method,
+            BackupMfaMethod = secondaryMethod,
+            MfaPhoneNumber = phoneNumber,
+        };
     }
 
     public async Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool smsEnabled,
+        bool? smsEnabled,
         bool smsPreferred,
         CancellationToken cancellationToken,
-        bool softwareTokenEnabled = true
+        bool? softwareTokenEnabled = true
     )
     {
         await _cognito.AdminSetUserMFAPreferenceAsync(
@@ -771,16 +846,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                SMSMfaSettings = new SMSMfaSettingsType
-                {
-                    Enabled = smsEnabled,
-                    PreferredMfa = smsPreferred,
-                },
-                SoftwareTokenMfaSettings = new SoftwareTokenMfaSettingsType
-                {
-                    Enabled = softwareTokenEnabled,
-                    PreferredMfa = softwareTokenEnabled && !smsPreferred,
-                },
+                SMSMfaSettings = smsEnabled is { } sms
+                    ? new SMSMfaSettingsType { Enabled = sms, PreferredMfa = sms && smsPreferred }
+                    : null,
+                SoftwareTokenMfaSettings = softwareTokenEnabled is { } enabled
+                    ? new SoftwareTokenMfaSettingsType
+                    {
+                        Enabled = enabled,
+                        PreferredMfa = enabled && !smsPreferred,
+                    }
+                    : null,
             },
             cancellationToken
         );
@@ -952,6 +1027,18 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )]
     private partial void LogRefreshingCognitoToken(string clientId, int refreshTokenLength);
 
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Cognito rejected the refresh token: {Message}"
+    )]
+    private partial void LogCognitoRefreshTokenRejected(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Cognito token refresh could not be completed: {Message}"
+    )]
+    private partial void LogCognitoRefreshUnavailable(string message, Exception? exception);
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito authentication failed: {Message}")]
     private partial void LogCognitoAuthenticationFailed(string message, Exception exception);
 
@@ -988,6 +1075,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito token revocation failed: {Message}"
     )]
     private partial void LogCognitoTokenRevocationFailed(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "No recognized MFA method for Cognito user {CognitoUsername}. PreferredMfaSetting={PreferredMfaSetting}, UserMFASettingList={UserMFASettingList}"
+    )]
+    private partial void LogNoRecognizedMfaMethod(
+        string cognitoUsername,
+        string? preferredMfaSetting,
+        string userMfaSettingList
+    );
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Cognito global sign-out failed: {Message}")]
     private partial void LogCognitoGlobalSignOutFailed(string message, Exception exception);
