@@ -34,6 +34,10 @@ namespace UKPS.Api.Application.InternalServices.Communication;
     typeof(EmailChangeVerificationRequestEmail),
     "EmailChangeVerificationRequestEmail"
 )]
+[JsonDerivedType(
+    typeof(OrganisationRegistrationReceivedEmail),
+    "OrganisationRegistrationReceivedEmail"
+)]
 public interface IEmail
 {
     /// <summary>

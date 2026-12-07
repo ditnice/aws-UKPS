@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Shouldly;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -135,6 +136,26 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         audit.NewValue.ShouldBeNull();
     }
 
+    [Fact]
+    public async Task RegisterOrganisation_NewName_EmailsTheChampion()
+    {
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand() with
+            {
+                ChampionEmail = " jo.bloggs@acme.example ",
+            }
+        );
+
+        result.ShouldBeSuccess();
+        OrganisationRegistrationRequest request = await _harness
+            .GetClearedContext()
+            .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        sent.RecipientAddress.ShouldBe("jo.bloggs@acme.example");
+        sent.PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
+        sent.Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
+    }
+
     [Theory]
     [InlineData(
         OrganisationRegistrationType.TreatmentMedicines,
@@ -207,6 +228,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         (
             await context.OrganisationAudits.CountAsync(TestContext.Current.CancellationToken)
         ).ShouldBe(0);
+        _harness.Emails.Sent.ShouldBeEmpty();
     }
 
     [Fact]
@@ -263,6 +285,9 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         request.RejectedAt.ShouldBeNull();
         request.SignatoryName.ShouldBe("Jane Smith");
         request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
+        _harness
+            .Emails.SentCommands.ShouldHaveSingleItem()
+            .PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
     }
 
     [Fact]
