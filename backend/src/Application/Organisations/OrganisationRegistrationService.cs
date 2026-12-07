@@ -5,6 +5,7 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 
@@ -22,11 +23,8 @@ internal sealed class OrganisationRegistrationService(
     )
     {
         string organisationName = command.OrganisationName.Trim();
-        // An exact match, ignoring case: the name is escaped so it has no wildcards.
-        string namePattern = Helpers.EscapeLikePattern(organisationName);
-
         List<Organisation> sameName = await dbContext
-            .Organisations.Where(o => EF.Functions.ILike(o.OrganisationName, namePattern, "\\"))
+            .Organisations.WithName(organisationName)
             .ToListAsync(cancellationToken);
 
         // Only a rejected organisation may request access again under the same name.
@@ -44,14 +42,7 @@ internal sealed class OrganisationRegistrationService(
         Organisation? organisation = sameName.FirstOrDefault();
         if (organisation is null)
         {
-            organisation = new Organisation
-            {
-                OrganisationName = organisationName,
-                HeadOfficeAddress = command.HeadOfficeAddress.Trim(),
-                HeadOfficeEmail = command.HeadOfficeEmail.Trim(),
-                HeadOfficeTelephone = command.HeadOfficeTelephone.Trim(),
-                CreatedAt = now,
-            };
+            organisation = NewOrganisation(command, now);
             dbContext.Organisations.Add(organisation);
         }
         else
@@ -69,11 +60,36 @@ internal sealed class OrganisationRegistrationService(
         // The agreement is created from this request, and sent, once it is approved.
         OrganisationRegistrationRequest request = NewRequest(command, now);
         organisation.RegistrationRequests.Add(request);
-        await dbContext.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        {
+            return Result<RegisterOrganisationError>.Err(
+                new RegisterOrganisationError.OrganisationNameConflict()
+            );
+        }
+
         await SendReceivedEmail(request, cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();
     }
+
+    private static Organisation NewOrganisation(
+        RegisterOrganisationCommandDto command,
+        DateTime now
+    ) =>
+        new()
+        {
+            OrganisationName = command.OrganisationName.Trim(),
+            HeadOfficeAddress = command.HeadOfficeAddress.Trim(),
+            HeadOfficeEmail = command.HeadOfficeEmail.Trim(),
+            HeadOfficeTelephone = command.HeadOfficeTelephone.Trim(),
+            CreatedAt = now,
+        };
 
     private Task SendReceivedEmail(
         OrganisationRegistrationRequest request,
