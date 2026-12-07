@@ -288,7 +288,7 @@ export const fakeQaReviewDecisionDto = (options?: Options): QaReviewDecisionDto 
     const f = options?.faker ?? faker;
     return {
         decision: f.datatype.boolean() ? fakeQaDecision(options) : null,
-        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { details: f.datatype.boolean() ? f.string.sample() : null }
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { details: f.datatype.boolean() ? f.string.alpha({ length: { min: 0, max: 20000 } }) : null }
     };
 };
 

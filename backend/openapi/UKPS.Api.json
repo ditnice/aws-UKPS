@@ -8181,6 +8181,7 @@
             ]
           },
           "details": {
+            "maxLength": 20000,
             "type": [
               "null",
               "string"

@@ -8,6 +8,7 @@ import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { Radio, Radios } from '@/components/Radios/Radios'
 import { Textarea } from '@/components/Textarea/Textarea'
+import { maxRecordTextareaLength } from '@/lib/form/errorMessages'
 
 import {
   buildQaReviewHref,
@@ -111,6 +112,7 @@ const DecisionForm = ({ recordId, initialDecision, initialDetails }: DecisionFor
                     label={detailsLabel}
                     name={`${decision}-details`}
                     value={details}
+                    maxLength={maxRecordTextareaLength}
                     onChange={(event: ChangeEvent<HTMLTextAreaElement>) => {
                       setDetails(event.target.value)
                       setDetailsError(false)
