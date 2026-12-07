@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using UKPS.Api.Application.RecordForms.Scanning;
 
 namespace UKPS.Api.Application.Records.Dtos;
 
@@ -18,9 +19,11 @@ public record QaReviewDecisionDto
     /// <see cref="QaDecision.ApproveWithChanges"/> or <see cref="QaDecision.Reject"/>.
     /// </summary>
     /// <remarks>
-    /// The limit is the multi-line text default, <c>ControlRules.DefaultMaxLength</c> for
-    /// <c>FormControl.Textarea</c>.
+    /// The limit is <see cref="ControlRules.TextareaMaxLength"/>, the same as a multi-line record answer.
     /// </remarks>
-    [MaxLength(20000)]
+    [MaxLength(
+        ControlRules.TextareaMaxLength,
+        ErrorMessage = "Details must be {1} characters or fewer."
+    )]
     public string? Details { get; init; }
 }

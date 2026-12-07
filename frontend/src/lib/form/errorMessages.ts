@@ -1,7 +1,7 @@
 // The default limit of a single-line record form answer; mirrors ControlRules.DefaultMaxLength.
 export const maxRecordTextLength = 2000
 
-// The default limit of a multi-line answer; mirrors ControlRules.DefaultMaxLength for Textarea.
+// The default limit of a multi-line answer; mirrors ControlRules.TextareaMaxLength.
 export const maxRecordTextareaLength = 20000
 
 export const errorMessages = {
