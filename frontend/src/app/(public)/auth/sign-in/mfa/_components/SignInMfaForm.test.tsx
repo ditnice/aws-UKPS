@@ -113,6 +113,7 @@ describe('SignInMfaForm', () => {
           authenticationSession: exampleSession,
           code: '123456',
           username: exampleUserEmail,
+          mfaMethod: 'AuthenticatorApp',
         },
         credentials: 'include',
       })
@@ -183,6 +184,7 @@ describe('SignInMfaForm', () => {
           authenticationSession: exampleSession,
           code: '123246',
           username: exampleUserEmail,
+          mfaMethod: 'AuthenticatorApp',
         },
         credentials: 'include',
       })

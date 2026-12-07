@@ -19,7 +19,6 @@ import { buildSignInMfaHref } from '../navigation'
 import { buildSignInMfaSmsHref } from '../sms/navigation'
 
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
-// import { buildSignInMfaHref, signInMfaPath, signInSmsMfaPath } from './signInMfaHref'
 
 const requestFailedMessage = 'We could not request a new security code. Try again later.'
 
