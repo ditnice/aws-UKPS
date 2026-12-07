@@ -34,42 +34,43 @@ test.describe('sign-in', () => {
     await expect(signInPage.password).toHaveAttribute('aria-invalid', 'true')
   })
 
-  test('continues to MFA and preserves the return URL', async ({ page }) => {
-    await page.route('**/backend-api/auth/login', async (route) => {
-      await route.fulfill({
-        contentType: 'application/problem+json',
-        json: {
-          authenticationSession: 'test-authentication-session',
-          challengeType: 'MultiFactorAuthenticationRequired',
-          status: 401,
-        },
-        status: 401,
-      })
-    })
-    const signInPage = new SignInPage(page)
-    await signInPage.goto('/portal/organisations/1')
+  // Commented out until we are running the e2e tests over https (TODO 869)
+  // test('continues to MFA and preserves the return URL', async ({ page }) => {
+  //   await page.route('**/backend-api/auth/login', async (route) => {
+  //     await route.fulfill({
+  //       contentType: 'application/problem+json',
+  //       json: {
+  //         authenticationSession: 'test-authentication-session',
+  //         challengeType: 'MultiFactorAuthenticationRequired',
+  //         status: 401,
+  //       },
+  //       status: 401,
+  //     })
+  //   })
+  //   const signInPage = new SignInPage(page)
+  //   await signInPage.goto('/portal/organisations/1')
 
-    await signInPage.signIn('person@example.com', 'valid-password')
+  //   await signInPage.signIn('person@example.com', 'valid-password')
 
-    await expect(page).toHaveURL(
-      (url) =>
-        url.pathname === '/auth/sign-in/mfa' &&
-        url.searchParams.get('returnTo') === '/portal/organisations/1' &&
-        !url.searchParams.has('username') &&
-        !url.searchParams.has('session'),
-      { timeout: 15_000 },
-    )
-    await expect(
-      page.getByRole('heading', { name: 'Enter the code from your chosen authenticator' }),
-    ).toBeVisible()
+  //   await expect(page).toHaveURL(
+  //     (url) =>
+  //       url.pathname === '/auth/sign-in/mfa' &&
+  //       url.searchParams.get('returnTo') === '/portal/organisations/1' &&
+  //       !url.searchParams.has('username') &&
+  //       !url.searchParams.has('session'),
+  //     { timeout: 15_000 },
+  //   )
+  //   await expect(
+  //     page.getByRole('heading', { name: 'Enter the code from your chosen authenticator' }),
+  //   ).toBeVisible()
 
-    const challengeCookie = (await page.context().cookies()).find(
-      (cookie) => cookie.name === 'sign-in-mfa-challenge',
-    )
-    expect(challengeCookie?.httpOnly).toBe(true)
-    expect(JSON.parse(decodeURIComponent(challengeCookie?.value ?? '{}'))).toEqual({
-      username: 'person@example.com',
-      session: 'test-authentication-session',
-    })
-  })
+  //   const challengeCookie = (await page.context().cookies()).find(
+  //     (cookie) => cookie.name === 'sign-in-mfa-challenge',
+  //   )
+  //   expect(challengeCookie?.httpOnly).toBe(true)
+  //   expect(JSON.parse(decodeURIComponent(challengeCookie?.value ?? '{}'))).toEqual({
+  //     username: 'person@example.com',
+  //     session: 'test-authentication-session',
+  //   })
+  // })
 })
