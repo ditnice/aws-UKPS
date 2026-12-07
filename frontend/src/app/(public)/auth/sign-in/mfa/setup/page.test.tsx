@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { respondToMultiFactorAuthenticationSetupChallenge } from '@/client/generated'
-import { errorMessages } from '@/lib/form/errorMessages'
 import { fillInput } from '@/test-utils/userInteractions'
 
 import { signInMfaSetupStorageKey } from './_lib/signInMfaSetupStorage'
@@ -127,7 +126,9 @@ describe('SignInMfaSetup', () => {
     })
   })
 
-  it('shows an incorrect code error and keeps setup details on a 401 response', async () => {
+  it('offers to retry or sign in again, keeping the return path and setup details, on a 401 response', async () => {
+    const setupWithReturnTo = { ...setup, returnTo: '/portal/organisations/1' }
+    sessionStorage.setItem(signInMfaSetupStorageKey, JSON.stringify(setupWithReturnTo))
     vi.mocked(respondToMultiFactorAuthenticationSetupChallenge).mockResolvedValue({
       data: undefined,
       error: { status: 401 },
@@ -137,8 +138,12 @@ describe('SignInMfaSetup', () => {
 
     await enterCodeAndSubmit('123456')
 
-    expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
+    expect(await screen.findByText(/we couldn't verify your code/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'sign in again' })).toHaveAttribute(
+      'href',
+      `/auth/sign-in?returnTo=${encodeURIComponent('/portal/organisations/1')}`,
+    )
     expect(replace).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signInMfaSetupStorageKey)).toBe(JSON.stringify(setup))
+    expect(sessionStorage.getItem(signInMfaSetupStorageKey)).toBe(JSON.stringify(setupWithReturnTo))
   })
 })

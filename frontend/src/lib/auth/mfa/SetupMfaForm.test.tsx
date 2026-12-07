@@ -251,35 +251,24 @@ describe('SetupMfaForm', () => {
       await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1))
     })
 
-    it('shows an incorrect code error on a 401 response', async () => {
+    it('offers to retry or sign in again on a 401 response', async () => {
       const onSuccess = vi.fn()
       mockedSignInSetup.mockResolvedValue(
         asClientResult({ error: { detail: 'Unauthorised' }, response: { status: 401 } }),
       )
-      render(<SetupMfaForm setup={signInSetup} onSuccess={onSuccess} />)
-
-      await enterCodeAndSubmit('123456')
-
-      expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
-      expect(onSuccess).not.toHaveBeenCalled()
-    })
-
-    it('asks the user to sign in again when the session has expired', async () => {
-      const onSuccess = vi.fn()
-      mockedSignInSetup.mockResolvedValue(
-        asClientResult({
-          error: { code: 'AuthenticationSessionExpired', detail: 'Session expired' },
-          response: { status: 401 },
-        }),
+      render(
+        <SetupMfaForm
+          setup={{ ...signInSetup, returnTo: '/portal/organisations/1' }}
+          onSuccess={onSuccess}
+        />,
       )
-      render(<SetupMfaForm setup={signInSetup} onSuccess={onSuccess} />)
 
       await enterCodeAndSubmit('123456')
 
-      expect(await screen.findByText(/your session has timed out/i)).toBeInTheDocument()
+      expect(await screen.findByText(/we couldn't verify your code/i)).toBeInTheDocument()
       expect(screen.getByRole('link', { name: /sign in again/i })).toHaveAttribute(
         'href',
-        '/auth/sign-in',
+        '/auth/sign-in?returnTo=%2Fportal%2Forganisations%2F1',
       )
       expect(screen.queryByText(errorMessages.incorrectMfaCode)).not.toBeInTheDocument()
       expect(onSuccess).not.toHaveBeenCalled()

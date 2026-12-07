@@ -13,7 +13,7 @@ import {
 } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
-import { signInPath } from '@/lib/auth/routing'
+import { buildSignInHref } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -47,7 +47,7 @@ type CommonMfaSetupParameters = {
 type MfaSetupParameters = (
   | { type: 'update' }
   | { type: 'initialise'; setupToken: string; authenticationSession: string }
-  | { type: 'signIn'; username: string; authenticationSession: string }
+  | { type: 'signIn'; username: string; authenticationSession: string; returnTo?: string }
 ) &
   CommonMfaSetupParameters
 
@@ -66,7 +66,7 @@ const SetupMfaForm = ({
   onSuccess,
 }: Setup2FAFormProps) => {
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [sessionExpired, setSessionExpired] = useState(false)
+  const [signInVerificationFailed, setSignInVerificationFailed] = useState(false)
   const sendRequest = async (securityCode: string) => {
     const normalisedSecurityToken = normaliseSecurityCode(securityCode)
     if (setup.type === 'signIn') {
@@ -108,7 +108,7 @@ const SetupMfaForm = ({
     onSubmit: async ({ value, formApi }) => {
       const { securityCode } = signUpSetMfaSchema.parse(value)
       setSubmitError(null)
-      setSessionExpired(false)
+      setSignInVerificationFailed(false)
 
       try {
         const result = await sendRequest(securityCode)
@@ -118,18 +118,14 @@ const SetupMfaForm = ({
           return
         }
 
-        if (
-          setup.type === 'signIn' &&
-          'code' in result.error &&
-          result.error.code === 'AuthenticationSessionExpired'
-        ) {
-          setSessionExpired(true)
+        // The sign-in setup challenge returns the same 401 for a wrong code and an expired
+        // session, so the user is offered both retrying and restarting sign-in.
+        if (setup.type === 'signIn' && result.response?.status === 401) {
+          setSignInVerificationFailed(true)
           return
         }
 
-        // Sign-in setup follows the sign-in MFA challenge, which reports a wrong code as 401.
-        const incorrectCodeStatus = setup.type === 'signIn' ? 401 : 400
-        if (result.response?.status === incorrectCodeStatus) {
+        if (setup.type !== 'signIn' && result.response?.status === 400) {
           formApi.setErrorMap({
             onSubmit: {
               fields: {
@@ -203,10 +199,11 @@ const SetupMfaForm = ({
         )}
 
         {submitError ? <p>{submitError}</p> : null}
-        {sessionExpired ? (
+        {/* TODO: [UKPS-870] Confirm the wording and placement of this message with design. */}
+        {setup.type === 'signIn' && signInVerificationFailed ? (
           <p>
-            Your session has timed out. <Link href={signInPath}>Sign in again</Link> to set up
-            two-factor authentication.
+            We couldn&apos;t verify your code. Try again or{' '}
+            <Link href={buildSignInHref(setup.returnTo)}>sign in again</Link>.
           </p>
         ) : null}
 

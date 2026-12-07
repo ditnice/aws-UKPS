@@ -43,6 +43,7 @@ export default function SignInMfaSetup() {
           username: setup.username,
           authenticationSession: setup.authenticationSession,
           otpAuthUri: setup.otpAuthUri,
+          returnTo: setup.returnTo,
         }}
         hideAlternativeOptions
         onSuccess={() => {
