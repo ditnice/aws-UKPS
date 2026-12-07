@@ -121,8 +121,10 @@ internal sealed class OrganisationService : IOrganisationService
             );
         }
 
+        // Only an approved organisation holds its name, so a registration awaiting review cannot
+        // block this one.
         bool OrganisationExists = await _dbContext
-            .Organisations.WithName(command.OrganisationName)
+            .Organisations.WhereHoldsName(command.OrganisationName)
             .AnyAsync(cancellationToken);
         if (OrganisationExists)
         {

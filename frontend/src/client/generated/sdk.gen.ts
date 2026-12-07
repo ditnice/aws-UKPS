@@ -291,8 +291,9 @@ export const postOrganisations = <ThrowOnError extends boolean = false>(options:
 export const getOrganisationsPublicOptions = <ThrowOnError extends boolean = false>(options?: Options<GetOrganisationsPublicOptionsData, ThrowOnError>): RequestResult<GetOrganisationsPublicOptionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<GetOrganisationsPublicOptionsResponses, unknown, ThrowOnError>({ url: '/organisations/publicOptions', ...options });
 
 /**
- * Registers an organisation. It is created awaiting review, with a pending user agreement for
- * its signing authority. A rejected organisation with the same name requests access again.
+ * Registers an organisation. It is created awaiting review, and its user agreement is sent to
+ * its signing authority once the registration is approved. A rejected organisation with the
+ * same name requests access again.
  */
 export const registerOrganisation = <ThrowOnError extends boolean = false>(options: Options<RegisterOrganisationData, ThrowOnError>): RequestResult<RegisterOrganisationResponses, RegisterOrganisationErrors, ThrowOnError> => (options.client ?? client).post<RegisterOrganisationResponses, RegisterOrganisationErrors, ThrowOnError>({
     url: '/organisations/registrations',
