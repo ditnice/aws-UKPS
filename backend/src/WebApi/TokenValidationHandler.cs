@@ -93,22 +93,24 @@ internal class TokenValidationHandler : ITokenValidationHandler
 
     private static bool IsRevoked(User user, TokenValidatedContext context)
     {
-        string? issuedAtClaim = context.Principal?.FindFirst("iat")?.Value;
+        // auth_time is kept when a session is refreshed, unlike iat, so a refresh racing a
+        // revocation cannot produce a token that passes the cutoff.
+        string? authTimeClaim = context.Principal?.FindFirst("auth_time")?.Value;
 
-        // Cognito always sets iat. A token without one cannot be shown to postdate a revocation.
+        // Cognito always sets auth_time. A token without one cannot be shown to postdate a revocation.
         if (
             !long.TryParse(
-                issuedAtClaim,
+                authTimeClaim,
                 NumberStyles.Integer,
                 CultureInfo.InvariantCulture,
-                out long issuedAt
+                out long authTime
             )
         )
         {
             return user.TokensValidAfter is not null;
         }
 
-        return user.IsTokenRevoked(DateTimeOffset.FromUnixTimeSeconds(issuedAt));
+        return user.IsSessionRevoked(DateTimeOffset.FromUnixTimeSeconds(authTime));
     }
 
     private static MembershipSelection GetSelectedMembership(

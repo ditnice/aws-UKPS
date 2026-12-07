@@ -210,8 +210,9 @@ internal sealed partial class User
     }
 
     /// <summary>
-    /// Ends every session issued up to now, so that access tokens issued before
-    /// <paramref name="dateTime"/> are no longer accepted.
+    /// Ends every session authenticated up to now. Token timestamps only have whole-second
+    /// precision, so the cutoff is truncated and sessions authenticated in that same second are
+    /// also rejected.
     /// </summary>
     internal void RevokeIssuedTokens(DateTime dateTime)
     {
@@ -223,11 +224,12 @@ internal sealed partial class User
     }
 
     /// <summary>
-    /// Whether an access token issued at <paramref name="issuedAt"/> was issued before the
-    /// user's sessions were last revoked.
+    /// Whether a session authenticated at <paramref name="authenticatedAt"/> has been revoked.
+    /// This must be the session's original authentication time, not when the token was issued,
+    /// because refreshing a session issues new tokens.
     /// </summary>
-    internal bool IsTokenRevoked(DateTimeOffset issuedAt) =>
-        TokensValidAfter is { } cutoff && issuedAt.UtcDateTime < cutoff;
+    internal bool IsSessionRevoked(DateTimeOffset authenticatedAt) =>
+        TokensValidAfter is { } cutoff && authenticatedAt.UtcDateTime <= cutoff;
 
     internal void UpdateDetails(string fullName, string? workTelephone, DateTime dateTime)
     {

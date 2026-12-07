@@ -191,6 +191,10 @@ export type CurrentUserInformationDto = {
      */
     mfaMethod: string;
     /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
+    /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
     mfaPhoneNumber: string;
@@ -1517,6 +1521,17 @@ export type ResendSetupTokenResponse = {
 };
 
 /**
+ * Represents the outcome of a successful reset of a user's multi-factor authentication.
+ */
+export type ResetUserMfaResponse = {
+    /**
+     * Gets a value indicating whether the recovery email was sent to the user. When false, the
+     * reset has still happened, so the user can sign in and set up a new authenticator.
+     */
+    recoveryEmailSent: boolean;
+};
+
+/**
  * Represents the information required to respond to a multi-factor
  * authentication challenge.
  */
@@ -1824,6 +1839,70 @@ export type UserDetailsDto = {
      * Gets the user's work email address.
      */
     workEmail: string;
+};
+
+/**
+ * Represents the information about a user within an organisation as viewed by a super user,
+ * including their multi-factor authentication (MFA) settings.
+ */
+export type UserInformationAdminViewDto = {
+    /**
+     * Gets the MFA method in use for the current user.
+     */
+    mfaMethod: string;
+    /**
+     * Gets the backup MFA method configured for the user.
+     */
+    backupMfaMethod: null | string;
+    /**
+     * Gets the obfuscated phone number used for SMS MFA, if applicable.
+     */
+    mfaPhoneNumber: string;
+    /**
+     * Gets whether the user can select more than one organisation.
+     */
+    hasMultipleOrganisations: boolean;
+    /**
+     * Gets the unique identifier of the user.
+     */
+    userId: number;
+    /**
+     * Gets the full name of the user.
+     */
+    fullName: string;
+    /**
+     * Gets the user's work telephone number.
+     */
+    workTelephone: string;
+    /**
+     * Gets the user's email address.
+     */
+    workEmail: string;
+    /**
+     * Gets the unique identifier of the user's organisation membership.
+     */
+    organisationMembershipId: number;
+    /**
+     * Gets the unique identifier of the user's organisation.
+     */
+    organisationId: number;
+    /**
+     * Gets the name of the user's organisation.
+     */
+    organisationName: string;
+    /**
+     * Gets the role assigned to the user within the organisation.
+     */
+    userRole: UserRole;
+    /**
+     * Gets the user's membership status within the organisation.
+     */
+    status: UserOrgStatus;
+    /**
+     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     */
+    allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    pendingWorkEmail?: null | PendingWorkEmailChangeDto;
 };
 
 /**
@@ -3976,6 +4055,49 @@ export type GetUserDetailsWithinOrganisationResponses = {
 
 export type GetUserDetailsWithinOrganisationResponse = GetUserDetailsWithinOrganisationResponses[keyof GetUserDetailsWithinOrganisationResponses];
 
+export type GetUserDetailsWithinOrganisationAdminViewData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user to retrieve.
+         */
+        userId: number;
+        /**
+         * The unique identifier of the organisation to read the user's membership from. A user may
+         * belong to several organisations, so their role is resolved against this organisation.
+         */
+        organisationId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/organisations/{organisationId}/admin-view';
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The user does not exist in this organisation or is not accessible to the caller (ADR-004).
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewError = GetUserDetailsWithinOrganisationAdminViewErrors[keyof GetUserDetailsWithinOrganisationAdminViewErrors];
+
+export type GetUserDetailsWithinOrganisationAdminViewResponses = {
+    /**
+     * Returns the administrator's view of the user's details.
+     */
+    200: UserInformationAdminViewDto;
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewResponse = GetUserDetailsWithinOrganisationAdminViewResponses[keyof GetUserDetailsWithinOrganisationAdminViewResponses];
+
 export type RemoveUserData = {
     body?: never;
     path: {
@@ -4233,6 +4355,50 @@ export type CancelPendingEmailChangeResponses = {
      */
     200: unknown;
 };
+
+export type ResetUserMfaData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user whose MFA devices are to be reset.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/mfa/reset';
+};
+
+export type ResetUserMfaErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller attempted to reset their own MFA devices.
+     */
+    403: ProblemDetails;
+    /**
+     * The specified user does not exist or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type ResetUserMfaError = ResetUserMfaErrors[keyof ResetUserMfaErrors];
+
+export type ResetUserMfaResponses = {
+    /**
+     * The user's MFA devices were reset. `RecoveryEmailSent` says whether the recovery email
+     * went out. When it is false the reset has still happened, so the user can sign in and set up
+     * a new authenticator.
+     */
+    200: ResetUserMfaResponse;
+};
+
+export type ResetUserMfaResponse2 = ResetUserMfaResponses[keyof ResetUserMfaResponses];
 
 export type PostUsersOnboardData = {
     /**

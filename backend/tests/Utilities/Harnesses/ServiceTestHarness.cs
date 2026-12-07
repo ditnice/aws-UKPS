@@ -42,6 +42,7 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
             .AddTransient(_ => Emails.Mock)
             .AddSingleton(_ => _timeProvider)
             .AddSingleton(_ => Substitute.For<IEmailVerificationLinkCreator>())
+            .AddSingleton(_ => Substitute.For<ISignInLinkCreator>())
             .AddLogging(x =>
             {
                 x.ClearProviders();
