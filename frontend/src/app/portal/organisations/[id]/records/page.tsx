@@ -27,7 +27,7 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
   const apiClient = await createServerApiClient()
   const { data: currentUser } = await getUsersMe({ client: apiClient })
   const isStandardUser = currentUser?.userRole === UserRole.STANDARD
-  const canCreateRecords = currentUser && currentUser.userRole !== UserRole.SUPER
+  const canManageRecords = !!currentUser && currentUser.userRole !== UserRole.SUPER
 
   let championEmails: string[] = []
   if (isStandardUser) {
@@ -66,7 +66,7 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
               </div>
             </>
           )}
-          {canCreateRecords && (
+          {canManageRecords && (
             <CreateRecordActionBanner
               organisationId={organisationId}
               allowedPharmaceuticalEntity={currentUser.allowedPharmaceuticalEntity}
@@ -80,7 +80,12 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
                 {(data) => (
                   <>
                     <RecordsQueryResultsSummary query={query} data={data} />
-                    <RecordsTable organisationId={organisation.id} data={data} query={query} />
+                    <RecordsTable
+                      organisationId={organisation.id}
+                      data={data}
+                      query={query}
+                      canManageRecords={canManageRecords}
+                    />
                   </>
                 )}
               </RecordsFetch>
