@@ -317,8 +317,7 @@ public class AuthenticationController : ControllerBase
     /// The supplied request was invalid.
     /// </response>
     /// <response code="401">
-    /// The code was invalid, or the authentication session has expired, in which case the
-    /// response code is <see cref="AuthenticationFailCode.AuthenticationSessionExpired"/>.
+    /// The code was invalid, or the authentication session has expired.
     /// </response>
     [HttpPost("mfa-setup", Name = nameof(RespondToMultiFactorAuthenticationSetupChallenge))]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -863,17 +862,6 @@ public class AuthenticationController : ControllerBase
                         Detail = "The pending email change for the account provided has expired",
                         Status = StatusCodes.Status400BadRequest,
                         Code = AuthenticationFailCode.PendingEmailExpired,
-                    }
-                ),
-            sessionExpired: () =>
-                Unauthorized(
-                    new AuthenticationProblemDetails()
-                    {
-                        Title = "Authentication Session Expired",
-                        Detail =
-                            "The authentication session has expired. Sign in again to continue.",
-                        Status = StatusCodes.Status401Unauthorized,
-                        Code = AuthenticationFailCode.AuthenticationSessionExpired,
                     }
                 )
         );

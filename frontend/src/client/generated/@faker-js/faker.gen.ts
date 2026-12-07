@@ -38,8 +38,7 @@ export const fakeAuthenticationFailCode = (options?: Options): AuthenticationFai
         'SelectedOrganisationMismatch',
         'PendingEmailRequiredVerification',
         'PendingEmailExpired',
-        'TokenRevoked',
-        'AuthenticationSessionExpired'
+        'TokenRevoked'
     ]);
 };
 

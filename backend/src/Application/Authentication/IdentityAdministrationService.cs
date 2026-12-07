@@ -236,10 +236,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     pendingEmailExpired: () =>
                         throw new InvalidOperationException(
                             "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
-                        ),
-                    sessionExpired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a session expired error occurred when initiating authentication."
                         )
                 )
         );
@@ -777,10 +773,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     pendingEmailExpired: () =>
                         throw new InvalidOperationException(
                             "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
-                        ),
-                    sessionExpired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a session expired error occurred when initiating authentication."
                         )
                 )
         );
