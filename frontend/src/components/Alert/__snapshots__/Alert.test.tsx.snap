@@ -94,14 +94,22 @@ exports[`Alert dismiss button > renders a dismiss link pointing at the given hre
       class="alert alert--success"
       data-component="alert--success"
     >
-      User removed from organisation
-      <a
-        class="btn btn--secondary"
-        data-component="button--secondary--button"
-        href="/portal/organisations/2"
+      <div
+        class="_dismissible_7b834f"
       >
-        Dismiss
-      </a>
+        <div
+          class="_content_7b834f"
+        >
+          User removed from organisation
+        </div>
+        <a
+          class="btn btn--secondary _dismiss_7b834f"
+          data-component="button--secondary--button"
+          href="/portal/organisations/2"
+        >
+          Dismiss
+        </a>
+      </div>
     </div>
   </div>
 </DocumentFragment>
