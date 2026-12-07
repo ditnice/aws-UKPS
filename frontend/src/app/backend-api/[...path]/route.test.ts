@@ -293,6 +293,21 @@ describe('backend API route', () => {
     expect(timeoutSpy).toHaveBeenCalledWith(2500)
   })
 
+  it('waits longer for a session refresh than the backend waits for Cognito', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout')
+    const sameOrigin = { origin: 'https://frontend.example' }
+
+    await POST(request('POST', sameOrigin) as never, context('auth', 'refresh'))
+    expect(timeoutSpy).toHaveBeenLastCalledWith(30_000)
+
+    await POST(request('POST', sameOrigin) as never, context('auth', 'sign-out'))
+    expect(timeoutSpy).toHaveBeenLastCalledWith(15_000)
+
+    env.BACKEND_API_TIMEOUT_MS = 45_000
+    await POST(request('POST', sameOrigin) as never, context('auth', 'refresh'))
+    expect(timeoutSpy).toHaveBeenLastCalledWith(45_000)
+  })
+
   it('passes client cancellation to fetch and does not buffer the upstream response', async () => {
     const controller = new AbortController()
     const incoming = new Request('https://frontend.example/backend-api/download', {
