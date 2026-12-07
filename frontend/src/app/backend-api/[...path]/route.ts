@@ -51,6 +51,11 @@ const allowedCookies = new Set(['access_token', 'refresh_token', 'csrf_token'])
 const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const privateNoStore = 'private, no-store'
 
+// Cognito rotates the refresh token, so a refresh response dropped here loses the new token. The
+// backend bounds its Cognito call to 10 seconds (CognitoIdentityService.RefreshTimeout); waiting
+// longer than that means a refresh Cognito has completed always reaches the browser.
+const refreshUpstreamTimeoutMs = 30_000
+
 async function proxyRequest(request: NextRequest, context: RouteContext): Promise<Response> {
   const env = getServerEnv()
   const backendApiBaseUrl = env.BACKEND_API_BASE_URL
@@ -79,7 +84,11 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
   )
   if (cookie) requestHeaders.set('cookie', cookie)
 
-  const timeoutSignal = AbortSignal.timeout(env.BACKEND_API_TIMEOUT_MS)
+  const timeoutSignal = AbortSignal.timeout(
+    isRefreshPath(path)
+      ? Math.max(env.BACKEND_API_TIMEOUT_MS, refreshUpstreamTimeoutMs)
+      : env.BACKEND_API_TIMEOUT_MS,
+  )
   const init: RequestInit = {
     cache: 'no-store',
     headers: requestHeaders,
@@ -125,6 +134,10 @@ async function proxyRequest(request: NextRequest, context: RouteContext): Promis
     status: backendResponse.status,
     statusText: backendResponse.statusText,
   })
+}
+
+function isRefreshPath(path: string[]): boolean {
+  return path.length === 2 && path[0] === 'auth' && path[1] === 'refresh'
 }
 
 function buildTargetUrl(baseUrl: string, path: string[], search: string): URL {

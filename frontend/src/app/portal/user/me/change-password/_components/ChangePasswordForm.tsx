@@ -10,6 +10,7 @@ import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 const changePasswordSchema = z.object({
@@ -29,7 +30,7 @@ export function ChangePasswordForm() {
     } satisfies ChangePasswordFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: changePasswordSchema,
@@ -101,7 +102,7 @@ export function ChangePasswordForm() {
           form.setFieldValue('currentPassword', String(formData.get('currentPassword') ?? ''))
           form.setFieldValue('newPassword', String(formData.get('newPassword') ?? ''))
 
-          form.handleSubmit()
+          void submitForm(form)
         }}
       >
         <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>

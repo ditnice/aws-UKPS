@@ -25,6 +25,10 @@ using LoginResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using RefreshResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 
 namespace UKPS.Api.Tests.Application.Authentication;
 
@@ -454,7 +458,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task RefreshAuthenticationToken_ShouldReturnRefreshedAuthenticationCredentials()
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
-        LoginResult result = await _harness.Service.RefreshAuthenticationToken(
+        RefreshResult result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
             TestContext.Current.CancellationToken
         );
@@ -463,7 +467,7 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsInvalid_ShouldReturnUnauthorisedResult()
+    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsInvalid_ShouldReturnCredentialsRejected()
     {
         AuthenticationCredentialsDto _ = await CompleteFullLogin();
         var result = await _harness.Service.RefreshAuthenticationToken(
@@ -471,7 +475,100 @@ public class LoginServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsMissing_ShouldReturnCredentialsRejectedWithoutCallingCognito(
+        string refreshToken
+    )
+    {
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = refreshToken },
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsReused_ShouldReturnCredentialsRejected()
+    {
+        _harness
+            .Cognito.Mock.GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new RefreshTokenReuseException("Refresh token has been reused."));
+
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = "reused-token" },
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
+    }
+
+    public static TheoryData<Exception> RefreshFailuresUnrelatedToTheToken =>
+        new()
+        {
+            new TooManyRequestsException("Rate exceeded"),
+            new InternalErrorException("Internal error"),
+            new NotAuthorizedException("Unable to verify secret hash for client test-client"),
+            new HttpRequestException("Connection refused"),
+        };
+
+    [Theory]
+    [MemberData(nameof(RefreshFailuresUnrelatedToTheToken))]
+    public async Task RefreshAuthenticationToken_WhenCognitoFailsForAnotherReason_ShouldReturnUnavailable(
+        Exception exception
+    )
+    {
+        _harness
+            .Cognito.Mock.GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(exception);
+
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = "refresh-token" },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<RefreshAuthenticationTokenError.Unavailable>();
+    }
+
+    [Fact]
+    public async Task RefreshAuthenticationToken_WhenCognitoReturnsNoAuthenticationResult_ShouldReturnUnavailable()
+    {
+        _harness
+            .Cognito.Mock.GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(new GetTokensFromRefreshTokenResponse());
+
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = "refresh-token" },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<RefreshAuthenticationTokenError.Unavailable>();
     }
 
     [Fact]
@@ -489,7 +586,9 @@ public class LoginServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
     }
 
     [Fact]
@@ -573,7 +672,7 @@ public class LoginServiceTests : DatabaseTestBase
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
         await SelectOrganisation(memberships[1]);
 
-        LoginResult result = await _harness.Service.RefreshAuthenticationToken(
+        RefreshResult result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
             TestContext.Current.CancellationToken
         );

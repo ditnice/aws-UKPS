@@ -86,48 +86,48 @@
           "Authentication"
         ],
         "summary": "Refreshes the authentication tokens using the supplied refresh token.",
-        "description": "The CSRF token must be supplied in the `X-CSRF-Token` request header.\nThe value of this header must match the `csrf_token` cookie sent with the request.\nRequests with a missing or invalid CSRF token are rejected with an unauthorized response.",
+        "description": "The CSRF token must be supplied in the `X-CSRF-Token` request header.\nThe value of this header must match the `csrf_token` cookie sent with the request.\nA refused refresh returns a `code` saying why. Only `RefreshCredentialsRejected`\nmeans the session has ended; a 503 or any other response means it may still be valid.",
         "operationId": "RefreshToken",
         "responses": {
           "200": {
             "description": "The refresh token was successfully exchanged for new authentication credentials."
           },
-          "400": {
-            "description": "The refresh token request was invalid or could not be processed.",
+          "401": {
+            "description": "The CSRF check failed, or the refresh credentials were rejected; see the code.",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               }
             }
           },
-          "401": {
-            "description": "The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.",
+          "503": {
+            "description": "The refresh could not be completed. The session may still be valid.",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               }
             }
@@ -8978,6 +8978,62 @@
         ],
         "type": "string",
         "description": "Represents the type of a record, such as Medicine or Vaccine."
+      },
+      "RefreshFailCode": {
+        "enum": [
+          "CsrfValidationFailed",
+          "RefreshCredentialsRejected",
+          null
+        ],
+        "type": "string"
+      },
+      "RefreshProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the code identifying why the refresh was refused. Only\nRefreshFailCode.RefreshCredentialsRejected means the session has ended.",
+                "$ref": "#/components/schemas/RefreshFailCode"
+              }
+            ]
+          }
+        },
+        "description": "Represents problem details returned when a session refresh is refused."
       },
       "RegisterUserCommandDto": {
         "required": [

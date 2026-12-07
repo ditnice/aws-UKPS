@@ -164,7 +164,8 @@ public class AuthenticationController : ControllerBase
     /// <remarks>
     /// The CSRF token must be supplied in the <c> X-CSRF-Token </c> request header.
     /// The value of this header must match the <c> csrf_token </c> cookie sent with the request.
-    /// Requests with a missing or invalid CSRF token are rejected with an unauthorized response.
+    /// A refused refresh returns a <c> code </c> saying why. Only <c> RefreshCredentialsRejected </c>
+    /// means the session has ended; a 503 or any other response means it may still be valid.
     /// </remarks>
     /// <param name="cancellationToken">A token used to cancel the asynchronous operation.</param>
     /// <returns>
@@ -178,30 +179,32 @@ public class AuthenticationController : ControllerBase
     /// </item>
     /// <item>
     /// <description>
-    /// <see cref="StatusCodes.Status400BadRequest"/> when the refresh token request is invalid or
-    /// cannot be processed.
+    /// <see cref="StatusCodes.Status401Unauthorized"/> with code
+    /// <see cref="RefreshFailCode.CsrfValidationFailed"/> when the CSRF token is missing or invalid,
+    /// or <see cref="RefreshFailCode.RefreshCredentialsRejected"/> when the refresh token is
+    /// missing, expired, revoked or reused.
     /// </description>
     /// </item>
     /// <item>
     /// <description>
-    /// <see cref="StatusCodes.Status401Unauthorized"/> when the CSRF token is missing or invalid,
-    /// or when the supplied authentication credentials cannot be authenticated.
+    /// <see cref="StatusCodes.Status503ServiceUnavailable"/> when the refresh could not be
+    /// completed for another reason, such as an identity provider outage.
     /// </description>
     /// </item>
     /// </list>
     /// </returns>
     /// <response code="200">The refresh token was successfully exchanged for new authentication credentials.</response>
-    /// <response code="400">The refresh token request was invalid or could not be processed.</response>
-    /// <response code="401">The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.</response>
+    /// <response code="401">The CSRF check failed, or the refresh credentials were rejected; see the code.</response>
+    /// <response code="503">The refresh could not be completed. The session may still be valid.</response>
     [HttpPost("refresh", Name = nameof(RefreshToken))]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<RefreshProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<RefreshProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult> RefreshToken(CancellationToken cancellationToken)
     {
         if (!PassesCsrfValidation())
         {
-            return Unauthorized(_csrfValidationFailed);
+            return Unauthorized(RefreshProblemDetails.CsrfValidationFailed());
         }
         var command = new RefreshAuthenticationTokenCommand
         {
@@ -209,7 +212,16 @@ public class AuthenticationController : ControllerBase
         };
         return (await _loginService.RefreshAuthenticationToken(command, cancellationToken)).Match(
             HandleLoginSuccess,
-            HandleLoginError
+            error =>
+                error.Match<ActionResult>(
+                    credentialsRejected: () =>
+                        Unauthorized(RefreshProblemDetails.RefreshCredentialsRejected()),
+                    unavailable: () =>
+                        StatusCode(
+                            StatusCodes.Status503ServiceUnavailable,
+                            RefreshProblemDetails.Unavailable()
+                        )
+                )
         );
     }
 

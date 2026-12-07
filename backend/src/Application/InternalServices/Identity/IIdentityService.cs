@@ -5,6 +5,10 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 using UpdatePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.UpdatePasswordError>;
 
 namespace UKPS.Api.Application.InternalServices.Identity;
@@ -32,7 +36,7 @@ internal interface IIdentityService
     );
 
     Task MarkEmailAsVerified(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
-    Task<InitiatedAuthenticationResult> RefreshAuthenticationToken(
+    Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         string refreshToken,
         CancellationToken cancellationToken
     );

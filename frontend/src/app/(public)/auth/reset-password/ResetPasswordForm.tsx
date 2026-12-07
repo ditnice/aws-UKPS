@@ -5,6 +5,7 @@ import { ChangeEvent, startTransition, useActionState, useEffect, useRef } from 
 
 import { Button, ButtonVariant } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import FormLevelErrors from '@/lib/form/FormLevelErrors'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
@@ -70,7 +71,7 @@ const ResetPasswordForm = ({
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        void form.handleSubmit({ formData: new FormData(e.currentTarget) })
+        void submitForm(form, { formData: new FormData(e.currentTarget) })
       }}
     >
       <FormLevelErrors errors={state.errors} />
