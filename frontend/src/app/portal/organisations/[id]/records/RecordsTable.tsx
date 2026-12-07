@@ -8,6 +8,7 @@ import { ApplicationTableWithPagination } from '../_components/ApplicationTable'
 import { buildRecordHref } from './[recordId]/_lib/recordLinks'
 import {
   organisationRecordsTableHeaders,
+  recordActionLabels,
   recordStatusLabels,
   recordStatusTagColours,
 } from './labels'
@@ -17,6 +18,7 @@ type RecordsTableProps = {
   organisationId: number
   data: PaginatedResponseDtoOfRecordListItemDto
   query: RecordsQuery
+  canManageRecords: boolean
 }
 function renderNextUpdate(nextUpdateDue: RecordListItemDto['nextUpdateDue']) {
   if (!nextUpdateDue) {
@@ -31,7 +33,12 @@ function renderNextUpdate(nextUpdateDue: RecordListItemDto['nextUpdateDue']) {
   return new Intl.DateTimeFormat('en-GB').format(dueDate)
 }
 
-const RecordsTable = async ({ organisationId, data: records, query }: RecordsTableProps) => {
+const RecordsTable = async ({
+  organisationId,
+  data: records,
+  query,
+  canManageRecords,
+}: RecordsTableProps) => {
   return (
     <>
       <ApplicationTableWithPagination
@@ -61,7 +68,8 @@ const RecordsTable = async ({ organisationId, data: records, query }: RecordsTab
             case 'actions':
               return (
                 <Link href={buildRecordHref(organisationId, data.id, data.recordType)}>
-                  View<span className="visually-hidden"> record {data.id}</span>
+                  {canManageRecords ? recordActionLabels[data.displayStatus] : 'View'}
+                  <span className="visually-hidden"> record {data.id}</span>
                 </Link>
               )
           }

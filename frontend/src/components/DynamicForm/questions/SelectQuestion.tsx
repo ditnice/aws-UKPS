@@ -29,10 +29,7 @@ export function SelectQuestion({
         labelSize={labelSizeFor(labelStyle)}
         name={name}
         onBlur={onBlur}
-        onChange={(event) => {
-          onChange(event.target.value)
-          onBlur()
-        }}
+        onChange={(event) => onChange(event.target.value)}
         value={value}
         width="one-third"
       >

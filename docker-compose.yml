@@ -35,7 +35,7 @@ services:
   floci:
     # Local AWS emulator for the backend's Cognito and SQS calls. The -compat variant includes the
     # AWS CLI, which the init script and healthcheck use. Pinned by digest.
-    image: floci/floci:2.5.0-compat@sha256:e84b1be922a9406852d88d5c7cdf9f76cdf83045bcf21a39d35b80473e433f39
+    image: floci/floci:2.6.0-compat@sha256:fe5679d0dbc263b0084954366a59a05dbb59757b0b36f89c936d9e72f3cd2f9e
     environment:
       FLOCI_DEFAULT_REGION: eu-west-2
       # Service URLs Floci returns (such as queue URLs) use this host, so other containers can reach them.

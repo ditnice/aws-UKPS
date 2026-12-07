@@ -52,6 +52,7 @@ internal partial class UserService(
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
     IEmailVerificationLinkCreator emailVerificationLinkCreator,
+    ISignInLinkCreator signInLinkCreator,
     IOptions<AccountRecoveryOptions> accountRecoveryOptions,
     ILogger<UserService> logger
 ) : IUserService
@@ -89,6 +90,7 @@ internal partial class UserService(
         };
         return new CurrentUserInformationDto(
             mfaInformation.MfaMethod,
+            mfaInformation.BackupMfaMethod,
             mfaInformation.MfaPhoneNumber,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
@@ -101,6 +103,7 @@ internal partial class UserService(
     )
     {
         string mfaMethod = "Unknown";
+        string? backupMfaMethod = null;
         string mfaPhoneNumber = string.Empty;
         try
         {
@@ -111,6 +114,7 @@ internal partial class UserService(
             if (mfaDetails is not null)
             {
                 mfaMethod = mfaDetails.MfaMethod;
+                backupMfaMethod = mfaDetails.BackupMfaMethod;
                 mfaPhoneNumber = mfaDetails.MfaPhoneNumber;
             }
         }
@@ -122,10 +126,10 @@ internal partial class UserService(
         {
             LogGettingUserMfaDetailsAwsClientFailed(ex);
         }
-        return new(mfaMethod, mfaPhoneNumber);
+        return new(mfaMethod, backupMfaMethod, mfaPhoneNumber);
     }
 
-    private record MfaInformation(string MfaMethod, string MfaPhoneNumber);
+    private record MfaInformation(string MfaMethod, string? BackupMfaMethod, string MfaPhoneNumber);
 
     public async Task<UpdateCurrentOrganisationResult> UpdateCurrentOrganisation(
         UpdateCurrentOrganisationCommand command,
@@ -299,6 +303,79 @@ internal partial class UserService(
         CancellationToken cancellationToken
     )
     {
+        var membershipResult = await GetMembershipWithinOrganisation(
+            userId,
+            organisationId,
+            cancellationToken
+        );
+
+        return membershipResult.Match(
+            membership =>
+                GetUserInformationResult.Ok(
+                    MapUserToUserInformationDto(
+                        membership,
+                        timeProvider.GetUtcNow(),
+                        PendingEmailChangeTimeout
+                    )
+                ),
+            error => GetUserInformationResult.Err(error)
+        );
+    }
+
+    public async Task<
+        Result<UserInformationAdminViewDto, GetUsersError>
+    > GetUserDetailsWithinOrganisationAdminView(
+        int userId,
+        int organisationId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (currentUserInfoService.GetCurrentUserInfo().UserRole != UserRole.Super)
+        {
+            return Result<UserInformationAdminViewDto, GetUsersError>.Err(
+                new GetUsersError.UserNotFound(userId, organisationId)
+            );
+        }
+
+        var membershipResult = await GetMembershipWithinOrganisation(
+            userId,
+            organisationId,
+            cancellationToken
+        );
+
+        return await membershipResult.Match(
+            async membership =>
+            {
+                User user = membership.User!;
+                var mfaInformation = await GetUserMfaInformation(
+                    user.CognitoUsername,
+                    cancellationToken
+                );
+
+                return Result<UserInformationAdminViewDto, GetUsersError>.Ok(
+                    new UserInformationAdminViewDto(
+                        mfaInformation.MfaMethod,
+                        mfaInformation.BackupMfaMethod,
+                        mfaInformation.MfaPhoneNumber,
+                        user.HasMultipleSelectableOrganisations(),
+                        MapUserToUserInformationDto(
+                            membership,
+                            timeProvider.GetUtcNow(),
+                            PendingEmailChangeTimeout
+                        )
+                    )
+                );
+            },
+            error => Task.FromResult(Result<UserInformationAdminViewDto, GetUsersError>.Err(error))
+        );
+    }
+
+    private async Task<Result<UserOrgMembership, GetUsersError>> GetMembershipWithinOrganisation(
+        int userId,
+        int organisationId,
+        CancellationToken cancellationToken
+    )
+    {
         GetUsersError? organisationError = await ValidateOrganisationAsync(
             organisationId,
             Operation.ElevatedRead,
@@ -306,7 +383,7 @@ internal partial class UserService(
         );
         if (organisationError is not null)
         {
-            return GetUserInformationResult.Err(organisationError);
+            return Result<UserOrgMembership, GetUsersError>.Err(organisationError);
         }
 
         var membership = await dbContext
@@ -318,19 +395,11 @@ internal partial class UserService(
             .Where(m => m.UserId == userId && m.OrganisationId == organisationId)
             .FirstOrDefaultAsync(cancellationToken);
 
-        if (membership is null)
-        {
-            return GetUserInformationResult.Err(
+        return membership is null
+            ? Result<UserOrgMembership, GetUsersError>.Err(
                 new GetUsersError.UserNotFound(userId, organisationId)
-            );
-        }
-        var dto = MapUserToUserInformationDto(
-            membership,
-            timeProvider.GetUtcNow(),
-            PendingEmailChangeTimeout
-        );
-
-        return GetUserInformationResult.Ok(dto);
+            )
+            : Result<UserOrgMembership, GetUsersError>.Ok(membership);
     }
 
     private static UserInformationDto MapUserToUserInformationDto(
@@ -455,11 +524,17 @@ internal partial class UserService(
 
         if (m.MembershipStatus.HasValue)
         {
+            UserMembershipAction[] actionsOnlyPermittedToSuperUsers =
+            [
+                UserMembershipAction.RemoveUser,
+                UserMembershipAction.ManageUserDetails,
+            ];
+
             return UserOrgMembership
                 .GetPermittedActions(m.MembershipStatus.Value)
                 .Where(action =>
-                    action != UserMembershipAction.RemoveUser
-                    || currentUserInfo.UserRole == UserRole.Super
+                    currentUserInfo.UserRole == UserRole.Super
+                    || !actionsOnlyPermittedToSuperUsers.Contains(action)
                 )
                 .ToArray();
         }
@@ -623,18 +698,14 @@ internal partial class UserService(
 
         try
         {
-            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+            User? user = await FindUserWithMemberships(userId, cancellationToken);
 
             if (user is null)
             {
                 return UpdateUserDetailsResult.Err(new UpdateUserDetailsError.UserDoesNotExist());
             }
 
-            bool isTheCurrentUserModifyingTheirOwnDetails = currentUserInfoService.IsCurrentUser(
-                user
-            );
-
-            if (!isTheCurrentUserModifyingTheirOwnDetails)
+            if (!IsCurrentUserPermittedToModifyDetailsOf(user))
             {
                 return UpdateUserDetailsResult.Err(new UpdateUserDetailsError.Unauthorised());
             }
@@ -645,7 +716,7 @@ internal partial class UserService(
                 return UpdateUserDetailsResult.Err(validationError);
             }
 
-            user.UpdateDetails(
+            Result<User.UpdateDetailsError> updateResult = user.UpdateDetails(
                 command.Property == EditableUserDetail.FullName ? command.Value : user.FullName,
                 command.Property == EditableUserDetail.WorkPhone
                     ? command.Value
@@ -653,12 +724,19 @@ internal partial class UserService(
                 timeProvider.GetUtcNow()
             );
 
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await HandleUserEvents(user, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            UserDetailsDto output = MapToDto(user);
-            return UpdateUserDetailsResult.Ok(output);
+            return await updateResult.Match(
+                async () =>
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await HandleUserEvents(user, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return UpdateUserDetailsResult.Ok(MapToDto(user));
+                },
+                _ =>
+                    Task.FromResult(
+                        UpdateUserDetailsResult.Err(new UpdateUserDetailsError.InvalidUserState())
+                    )
+            );
         }
         catch (Exception ex)
         {
@@ -689,7 +767,7 @@ internal partial class UserService(
                     cancellationToken
                 );
 
-                User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+                User? user = await FindUserWithMemberships(userId, cancellationToken);
 
                 var error = await ValidateEmailUpdatePermitted(user, command, cancellationToken);
                 if (error is not null)
@@ -697,18 +775,27 @@ internal partial class UserService(
                     return Result<UpdateUserEmailError>.Err(error);
                 }
 
-                user!.UpdateEmail(
+                Result<User.UpdateDetailsError> updateResult = user!.UpdateEmail(
                     command.Value,
                     VerificationTokenGenerator.Generate(),
                     timeProvider.GetUtcNow()
                 );
 
-                await dbContext.SaveChangesAsync(cancellationToken);
-                await HandleUserEvents(user, cancellationToken);
-
-                await transaction.CommitAsync(cancellationToken);
-
-                return Result<UpdateUserEmailError>.Ok();
+                return await updateResult.Match(
+                    async () =>
+                    {
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                        await HandleUserEvents(user, cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return Result<UpdateUserEmailError>.Ok();
+                    },
+                    _ =>
+                        Task.FromResult(
+                            Result<UpdateUserEmailError>.Err(
+                                new UpdateUserEmailError.InvalidUserState()
+                            )
+                        )
+                );
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -799,7 +886,7 @@ internal partial class UserService(
             return ResendVerificationEmailResult.Err(new ResendVerificationEmailError.NotFound());
         }
 
-        if (!currentUserInfoService.IsCurrentUser(user))
+        if (!IsCurrentUserPermittedToModifyDetailsOf(user))
         {
             return ResendVerificationEmailResult.Err(new ResendVerificationEmailError.Forbidden());
         }
@@ -927,7 +1014,7 @@ internal partial class UserService(
                 );
             }
 
-            if (!currentUserInfoService.IsCurrentUser(user))
+            if (!IsCurrentUserPermittedToModifyDetailsOf(user))
             {
                 return Result<CancelPendingEmailChangeError>.Err(
                     new CancelPendingEmailChangeError.Unauthorised()
@@ -1032,6 +1119,85 @@ internal partial class UserService(
         }
     }
 
+    public async Task<Result<ResetUserMfaError>> ResetUserMfa(
+        int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        CurrentUser currentUser = currentUserInfoService.GetCurrentUserInfo();
+
+        if (currentUser.UserRole is not UserRole.Super)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.NotAllowed(userId));
+        }
+
+        User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+
+        if (user is null)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        }
+
+        if (user.CognitoUsername == currentUser.CognitoUsername)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(userId));
+        }
+
+        // The old device may be lost or compromised, so every existing session must end. Cognito's
+        // global sign-out revokes the refresh tokens, but access tokens it has already issued stay
+        // valid until they expire, so record a cutoff that token validation enforces. This is done
+        // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
+        user.RevokeIssuedTokens(timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        bool cognitoUserExists = await identityService.ResetUserMfa(
+            user.CognitoUsername,
+            cancellationToken
+        );
+
+        if (!cognitoUserExists)
+        {
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+        }
+
+        return await SendMfaRecoveryEmail(user);
+    }
+
+    /// <summary>
+    /// Emails the user a link to sign in and set up a new authenticator. The MFA has already been
+    /// reset when this runs, so it ignores cancellation (a dropped browser request must not stop the
+    /// user being emailed) and reports a failed send as an error instead of throwing.
+    /// </summary>
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task<Result<ResetUserMfaError>> SendMfaRecoveryEmail(User user)
+    {
+        try
+        {
+            await emailService.SendEmail(
+                new SendEmailCommand()
+                {
+                    RecipientAddress = user.WorkEmail,
+                    PersonIdentifier = user.CognitoUsername,
+                    Email = new MfaRecoveryEmail()
+                    {
+                        SignInLink = signInLinkCreator.GetSignInLink(),
+                    },
+                },
+                CancellationToken.None
+            );
+
+            return Result<ResetUserMfaError>.Ok();
+        }
+        catch (Exception ex)
+        {
+            LogRecoveryEmailFailed(ex, user.Id);
+            return Result<ResetUserMfaError>.Err(
+                new ResetUserMfaError.RecoveryEmailNotSent(user.Id)
+            );
+        }
+    }
+#pragma warning restore CA1031
+
     private static UpdateUserDetailsError.ValidationError? ValidateUserDetails(
         UpdateUserDetailsCommand command
     )
@@ -1076,6 +1242,21 @@ internal partial class UserService(
         return null;
     }
 
+    private Task<User?> FindUserWithMemberships(int userId, CancellationToken cancellationToken) =>
+        dbContext
+            .Users.Include(x => x.UserOrgMemberships)
+            .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+
+    /// <summary>
+    /// Users may always modify their own details; super users may also modify the details of
+    /// any other user.
+    /// </summary>
+    private bool IsCurrentUserPermittedToModifyDetailsOf(User user)
+    {
+        return currentUserInfoService.IsCurrentUser(user)
+            || currentUserInfoService.GetCurrentUserInfo().UserRole == UserRole.Super;
+    }
+
     private async Task<UpdateUserEmailError?> ValidateEmailUpdatePermitted(
         User? user,
         UpdateUserEmailCommand command,
@@ -1087,9 +1268,7 @@ internal partial class UserService(
             return new UpdateUserEmailError.UserDoesNotExist();
         }
 
-        bool isTheCurrentUserModifyingTheirOwnDetails = currentUserInfoService.IsCurrentUser(user);
-
-        if (!isTheCurrentUserModifyingTheirOwnDetails)
+        if (!IsCurrentUserPermittedToModifyDetailsOf(user))
         {
             return new UpdateUserEmailError.Unauthorised();
         }
@@ -1316,6 +1495,12 @@ internal partial class UserService(
             WorkEmail = user.WorkEmail,
         };
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to send the MFA recovery email for user {UserId} after resetting their MFA."
+    )]
+    private partial void LogRecoveryEmailFailed(Exception ex, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,

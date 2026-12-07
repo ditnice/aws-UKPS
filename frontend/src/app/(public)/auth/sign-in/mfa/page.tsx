@@ -5,13 +5,10 @@ import { getSafeReturnTo } from '@/lib/auth/routing'
 
 import { getSignInMfaChallenge } from './_components/signInMfaChallenge'
 import { SignInMfaForm } from './_components/SignInMfaForm'
+import { PageParams, parseTypedPageParams } from './navigation'
 
-export default async function SignInMfa({
-  searchParams,
-}: {
-  searchParams: Promise<{ returnTo?: string }>
-}) {
-  const { returnTo } = await searchParams
+export default async function SignInMfa(pageParams: PageParams) {
+  const { returnTo } = await parseTypedPageParams(pageParams)
   const challenge = await getSignInMfaChallenge()
 
   if (!challenge) {
@@ -23,9 +20,11 @@ export default async function SignInMfa({
     <>
       <PageHeader heading="Enter the code from your chosen authenticator" />
       <SignInMfaForm
+        method="AuthenticatorApp"
         username={challenge.username}
         session={challenge.session}
         returnTo={getSafeReturnTo(returnTo)}
+        alternativeAvailableMethods={challenge.alternativeAvailableMethods}
       />
     </>
   )
