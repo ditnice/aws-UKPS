@@ -86,48 +86,48 @@
           "Authentication"
         ],
         "summary": "Refreshes the authentication tokens using the supplied refresh token.",
-        "description": "The CSRF token must be supplied in the `X-CSRF-Token` request header.\nThe value of this header must match the `csrf_token` cookie sent with the request.\nRequests with a missing or invalid CSRF token are rejected with an unauthorized response.",
+        "description": "The CSRF token must be supplied in the `X-CSRF-Token` request header.\nThe value of this header must match the `csrf_token` cookie sent with the request.\nA refused refresh returns a `code` saying why. Only `RefreshCredentialsRejected`\nmeans the session has ended; a 503 or any other response means it may still be valid.",
         "operationId": "RefreshToken",
         "responses": {
           "200": {
             "description": "The refresh token was successfully exchanged for new authentication credentials."
           },
-          "400": {
-            "description": "The refresh token request was invalid or could not be processed.",
+          "401": {
+            "description": "The CSRF check failed, or the refresh credentials were rejected; see the code.",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               }
             }
           },
-          "401": {
-            "description": "The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.",
+          "503": {
+            "description": "The refresh could not be completed. The session may still be valid.",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/RefreshProblemDetails"
                 }
               }
             }
@@ -223,6 +223,81 @@
           },
           "401": {
             "description": "The authentication session or verification code was invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/mfa-setup": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Completes authenticator app setup for a user who was asked to set up multi-factor\nauthentication when signing in.",
+        "operationId": "RespondToMultiFactorAuthenticationSetupChallenge",
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToMultiFactorAuthenticationSetupChallengeCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToMultiFactorAuthenticationSetupChallengeCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToMultiFactorAuthenticationSetupChallengeCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Multi-factor authentication was set up and an authentication cookie was created."
+          },
+          "400": {
+            "description": "The supplied request was invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code was invalid, or the authentication session has expired, in which case the\nresponse code is AuthenticationFailCode.AuthenticationSessionExpired.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2690,7 +2765,7 @@
         "tags": [
           "OrganisationRegistration"
         ],
-        "summary": "Registers an organisation. It is created awaiting review, with a pending user agreement for\nits signing authority. A rejected organisation with the same name requests access again.",
+        "summary": "Registers an organisation. It is created awaiting review, and its user agreement is sent to\nits signing authority once the registration is approved. A rejected organisation with the\nsame name requests access again.",
         "operationId": "RegisterOrganisation",
         "requestBody": {
           "description": "A token used to cancel the operation.",
@@ -2738,7 +2813,7 @@
             }
           },
           "409": {
-            "description": "An organisation with the same name exists and has not been rejected.",
+            "description": "An approved organisation already has this name.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2855,6 +2930,234 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{recordId}/qa-review": {
+      "get": {
+        "tags": [
+          "QaReview"
+        ],
+        "summary": "Retrieves a record waiting for QA review with its answers.",
+        "operationId": "GetQaReview",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to review.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the record.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaReviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaReviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QaReviewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found, or the caller is not a super user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not waiting for QA review.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "QaReview"
+        ],
+        "summary": "Approves, approves with requested changes or rejects a record waiting for QA review.",
+        "operationId": "DecideQaReview",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to decide.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaReviewDecisionDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaReviewDecisionDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/QaReviewDecisionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The decision was recorded."
+          },
+          "400": {
+            "description": "No decision was given, or the decision needs the requested changes and none were given.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found, or the caller is not a super user.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not waiting for QA review, or another reviewer decided it first. The\n`code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -5531,6 +5834,119 @@
         }
       }
     },
+    "/users/{userId}/organisations/{organisationId}/admin-view": {
+      "get": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Retrieves the administrator's view of a user's details, including their MFA settings,\nalong with their role within the specified organisation. Only super users may use this.",
+        "operationId": "GetUserDetailsWithinOrganisationAdminView",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user to retrieve.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "organisationId",
+            "in": "path",
+            "description": "The unique identifier of the organisation to read the user's membership from. A user may\nbelong to several organisations, so their role is resolved against this organisation.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the administrator's view of the user's details.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInformationAdminViewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInformationAdminViewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInformationAdminViewDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user does not exist in this organisation or is not accessible to the caller (ADR-004).",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/{userId}": {
       "patch": {
         "tags": [
@@ -6282,6 +6698,129 @@
         }
       }
     },
+    "/users/{userId}/mfa/reset": {
+      "post": {
+        "tags": [
+          "User"
+        ],
+        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves.",
+        "operationId": "ResetUserMfa",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user whose MFA devices are to be reset.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The user's MFA devices were reset. `RecoveryEmailSent` says whether the recovery email\nwent out. When it is false the reset has still happened, so the user can sign in and set up\na new authenticator.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUserMfaResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUserMfaResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetUserMfaResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller attempted to reset their own MFA devices.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The specified user does not exist or is not accessible to the caller.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/users/onboard": {
       "post": {
         "tags": [
@@ -6818,6 +7357,7 @@
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
           "TokenRevoked",
+          "AuthenticationSessionExpired",
           null
         ],
         "type": "string"
@@ -6886,12 +7426,30 @@
               }
             ]
           },
+          "alternativeMfaMethods": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MfaMethod"
+            },
+            "description": "Gets the other MFA methods the user can switch to instead of the current challenge."
+          },
           "authenticationSession": {
             "type": [
               "null",
               "string"
             ],
             "description": "Gets the session identifier associated with the authentication challenge."
+          },
+          "otpAuthUri": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the OTP auth URI to configure an authenticator app with, when multi-factor\nauthentication must be set up before authentication can continue.",
+            "format": "uri"
           }
         },
         "description": "Represents problem details returned when authentication fails or\nadditional authentication is required."
@@ -7103,6 +7661,7 @@
       "CurrentUserInformationDto": {
         "required": [
           "mfaMethod",
+          "backupMfaMethod",
           "mfaPhoneNumber",
           "userId",
           "fullName",
@@ -7121,6 +7680,13 @@
           "mfaMethod": {
             "type": "string",
             "description": "Gets the MFA method in use for the current user."
+          },
+          "backupMfaMethod": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the backup MFA method configured for the user."
           },
           "mfaPhoneNumber": {
             "type": "string",
@@ -7356,9 +7922,28 @@
             "pattern": ".*\\S.*",
             "type": "string",
             "description": "Gets the password used to authenticate with the identity provider."
+          },
+          "preference": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method the user would prefer to be challenged with, when more than one is enabled.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           }
         },
         "description": "Represents the credentials provided by a user when attempting to authenticate."
+      },
+      "MfaMethod": {
+        "enum": [
+          "AuthenticatorApp",
+          "Sms"
+        ],
+        "type": "string",
+        "description": "A multi-factor authentication method."
       },
       "MultiFactorAuthenticationSetupDto": {
         "required": [
@@ -7760,6 +8345,15 @@
           }
         }
       },
+      "QaDecision": {
+        "enum": [
+          "Approve",
+          "ApproveWithChanges",
+          "Reject",
+          null
+        ],
+        "type": "string"
+      },
       "QaRecordType": {
         "enum": [
           "New",
@@ -7767,6 +8361,73 @@
         ],
         "type": "string",
         "description": "Whether a record waiting in the QA worklist is being reviewed for the first time."
+      },
+      "QaReviewDecisionDto": {
+        "required": [
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the decision.",
+                "$ref": "#/components/schemas/QaDecision"
+              }
+            ]
+          },
+          "details": {
+            "maxLength": 20000,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the changes QA is requesting or requiring. Required when the decision is\nQaDecision.ApproveWithChanges or QaDecision.Reject."
+          }
+        },
+        "description": "Contains QA's decision on a record waiting for review."
+      },
+      "QaReviewDto": {
+        "required": [
+          "recordId",
+          "organisationName",
+          "qaRecordType",
+          "sections"
+        ],
+        "type": "object",
+        "properties": {
+          "recordId": {
+            "type": "integer",
+            "description": "Gets the record identifier.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the organisation that owns the record."
+          },
+          "companyCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the record's company code, which the design shows in the page heading."
+          },
+          "qaRecordType": {
+            "description": "Gets whether this is a first submission or a change to a published record.",
+            "$ref": "#/components/schemas/QaRecordType"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordAnswersSectionDto"
+            },
+            "description": "Gets the sections with a question that applies, in form order."
+          }
+        },
+        "description": "A record waiting for QA review, with every answer that applies on its latest revision."
       },
       "QaWorklistItemDto": {
         "required": [
@@ -8792,6 +9453,62 @@
         "type": "string",
         "description": "Represents the type of a record, such as Medicine or Vaccine."
       },
+      "RefreshFailCode": {
+        "enum": [
+          "CsrfValidationFailed",
+          "RefreshCredentialsRejected",
+          null
+        ],
+        "type": "string"
+      },
+      "RefreshProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the code identifying why the refresh was refused. Only\nRefreshFailCode.RefreshCredentialsRejected means the session has ended.",
+                "$ref": "#/components/schemas/RefreshFailCode"
+              }
+            ]
+          }
+        },
+        "description": "Represents problem details returned when a session refresh is refused."
+      },
       "RegisterOrganisationCommandDto": {
         "required": [
           "organisationType",
@@ -8984,6 +9701,19 @@
         },
         "description": "Represents the outcome of a successful setup token resend."
       },
+      "ResetUserMfaResponse": {
+        "required": [
+          "recoveryEmailSent"
+        ],
+        "type": "object",
+        "properties": {
+          "recoveryEmailSent": {
+            "type": "boolean",
+            "description": "Gets a value indicating whether the recovery email was sent to the user. When false, the\nreset has still happened, so the user can sign in and set up a new authenticator."
+          }
+        },
+        "description": "Represents the outcome of a successful reset of a user's multi-factor authentication."
+      },
       "RespondToMultiFactorAuthenticationChallengeCommand": {
         "required": [
           "username",
@@ -9003,9 +9733,46 @@
           "authenticationSession": {
             "type": "string",
             "description": "Gets the authentication session identifier associated with the\noutstanding multi-factor authentication challenge."
+          },
+          "mfaMethod": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The MFA method the challenge was issued for. When omitted, the user's\nCognito MFA settings are used to infer it.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           }
         },
         "description": "Represents the information required to respond to a multi-factor\nauthentication challenge."
+      },
+      "RespondToMultiFactorAuthenticationSetupChallengeCommand": {
+        "required": [
+          "username",
+          "code",
+          "authenticationSession"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Gets the email address the user signed in with."
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string",
+            "description": "Gets the code from the user's authenticator app."
+          },
+          "authenticationSession": {
+            "maxLength": 4096,
+            "minLength": 20,
+            "type": "string",
+            "description": "Gets the authentication session returned with the setup challenge."
+          }
+        },
+        "description": "Represents the request to complete authenticator app setup when signing in to an account\nthat has not yet set up multi-factor authentication."
       },
       "RuleKind": {
         "enum": [
@@ -9385,6 +10152,101 @@
         },
         "description": "Represents the details of a user."
       },
+      "UserInformationAdminViewDto": {
+        "required": [
+          "mfaMethod",
+          "backupMfaMethod",
+          "mfaPhoneNumber",
+          "userId",
+          "fullName",
+          "workTelephone",
+          "workEmail",
+          "organisationMembershipId",
+          "organisationId",
+          "organisationName",
+          "userRole",
+          "status",
+          "allowedPharmaceuticalEntity",
+          "hasMultipleOrganisations"
+        ],
+        "type": "object",
+        "properties": {
+          "mfaMethod": {
+            "type": "string",
+            "description": "Gets the MFA method in use for the current user."
+          },
+          "backupMfaMethod": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the backup MFA method configured for the user."
+          },
+          "mfaPhoneNumber": {
+            "type": "string",
+            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          },
+          "hasMultipleOrganisations": {
+            "type": "boolean",
+            "description": "Gets whether the user can select more than one organisation."
+          },
+          "userId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user.",
+            "format": "int32"
+          },
+          "fullName": {
+            "type": "string",
+            "description": "Gets the full name of the user."
+          },
+          "workTelephone": {
+            "type": "string",
+            "description": "Gets the user's work telephone number."
+          },
+          "workEmail": {
+            "type": "string",
+            "description": "Gets the user's email address."
+          },
+          "organisationMembershipId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user's organisation membership.",
+            "format": "int32"
+          },
+          "organisationId": {
+            "type": "integer",
+            "description": "Gets the unique identifier of the user's organisation.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the user's organisation."
+          },
+          "userRole": {
+            "description": "Gets the role assigned to the user within the organisation.",
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "status": {
+            "description": "Gets the user's membership status within the organisation.",
+            "$ref": "#/components/schemas/UserOrgStatus"
+          },
+          "allowedPharmaceuticalEntity": {
+            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "$ref": "#/components/schemas/PharmaceuticalEntity"
+          },
+          "pendingWorkEmail": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the details of a requested change to the user's work email address that has not yet been\ncompleted, or `null` if there is no pending change.",
+                "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
+              }
+            ]
+          }
+        },
+        "description": "Represents the information about a user within an organisation as viewed by a super user,\nincluding their multi-factor authentication (MFA) settings."
+      },
       "UserInformationDto": {
         "required": [
           "userId",
@@ -9722,6 +10584,9 @@
     },
     {
       "name": "Password"
+    },
+    {
+      "name": "QaReview"
     },
     {
       "name": "QaWorklist"

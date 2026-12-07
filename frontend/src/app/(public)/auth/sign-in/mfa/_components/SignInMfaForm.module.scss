@@ -2,5 +2,8 @@
 @use '@/styles/utils';
 
 .helpLink {
+  list-style: none; /* removes the bullets */
+  margin-left: 0;
   margin-top: utils.rem(spacing.$medium);
+  padding: 0; /* removes the left indent */
 }

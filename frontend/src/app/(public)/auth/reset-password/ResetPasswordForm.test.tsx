@@ -145,6 +145,25 @@ describe('ResetPasswordForm', () => {
       expect(mockAction).not.toHaveBeenCalled()
     })
 
+    it('keeps the validation error until the next submit, which then submits the fixed email', async () => {
+      const { user, emailInput, submitButton, submitWithEmail } = setup()
+
+      await submitWithEmail('not-an-email')
+      expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument()
+
+      await user.clear(emailInput())
+      await user.type(emailInput(), 'test@example.com')
+      await user.tab()
+
+      expect(screen.getByText('Enter a valid email address')).toBeInTheDocument()
+      expect(mockAction).not.toHaveBeenCalled()
+
+      await user.click(submitButton())
+
+      await waitFor(() => expect(mockAction).toHaveBeenCalledOnce())
+      expect(screen.queryByText('Enter a valid email address')).not.toBeInTheDocument()
+    })
+
     it("turns off the browser's own validation so the field shows its error instead", () => {
       setup()
 
