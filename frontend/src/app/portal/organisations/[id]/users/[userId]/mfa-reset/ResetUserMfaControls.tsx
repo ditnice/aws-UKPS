@@ -1,14 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 
-import { resetUserMfa } from '@/client/generated'
 import { Button, ButtonGroup } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
+
+import { resetUserMfaAction } from './resetUserMfaAction'
 
 export type ResetUserMfaControlsProps = {
   organisationId: number
@@ -16,30 +16,18 @@ export type ResetUserMfaControlsProps = {
 }
 
 const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsProps) => {
-  const router = useRouter()
   const [hasError, setHasError] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [isPending, startTransition] = useTransition()
 
-  const resetMfa = async () => {
+  // The action redirects on success, which must happen inside a transition so Next.js handles it.
+  const resetMfa = () => {
     setHasError(false)
-    setLoading(true)
-
-    try {
-      const result = await resetUserMfa({ path: { userId } })
-      if (result.error || !result.data) {
+    startTransition(async () => {
+      const result = await resetUserMfaAction({ organisationId, userId })
+      if (result.status === 'error') {
         setHasError(true)
-        return
       }
-      router.replace(
-        buildViewUserDetailsHref({
-          userId,
-          organisationId,
-          mfaReset: result.data.recoveryEmailSent ? 'emailSent' : 'emailNotSent',
-        }),
-      )
-    } finally {
-      setLoading(false)
-    }
+    })
   }
 
   return (
@@ -50,14 +38,14 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
         </ErrorState>
       )}
       <ButtonGroup>
-        <Button variant="cta" disabled={loading} onClick={resetMfa}>
+        <Button variant="cta" disabled={isPending} onClick={resetMfa}>
           Reset authenticator
         </Button>
         <Button
           elementType={Link}
           href={buildViewUserDetailsHref({ userId, organisationId })}
           variant="secondary"
-          aria-disabled={loading}
+          aria-disabled={isPending}
         >
           Cancel
         </Button>
