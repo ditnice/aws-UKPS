@@ -55,6 +55,7 @@ export const errorMessages = {
 
   updatingUserDetailsError: 'An error occurred when updating user details.',
   creatingNewRecordError: 'An error occurred when creating a new medicine record.',
+  creatingNewRecordOutcomeUnknown: 'We could not confirm whether your medicine record was created.',
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
 

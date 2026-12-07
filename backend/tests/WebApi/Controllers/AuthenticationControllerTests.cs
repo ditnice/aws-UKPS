@@ -19,10 +19,15 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.MockInternalServices;
 using UKPS.Api.WebApi;
+using UKPS.Api.WebApi.CustomResponses;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
+>;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
 >;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
     System.Guid,
@@ -47,6 +52,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
 
     private const string LoginUrl = "/auth/login";
     private const string RespondToMultiFactorAuthenticationChallengeUrl = "/auth/mfa";
+    private const string RespondToMultiFactorAuthenticationSetupChallengeUrl = "/auth/mfa-setup";
     private const string RefreshUrl = "/auth/refresh";
     private const string SignOutUrl = "/auth/sign-out";
     private const string ValidateSetupTokenUrl = "/auth/validate-setup-token";
@@ -126,7 +132,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
                 Arg.Any<RefreshAuthenticationTokenCommand>(),
                 Arg.Any<CancellationToken>()
             )
-            .Returns(InitiatedAuthenticationResult.Ok(_validAuthenticationCredentials));
+            .Returns(RefreshAuthenticationTokenResult.Ok(_validAuthenticationCredentials));
         _mockedLoginService
             .SignOut(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
@@ -234,6 +240,153 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
             );
         data.ShouldBe(challengeError);
     }
+
+    [Fact]
+    public async Task Login_WhenMfaMustBeSetUp_ShouldReturnUnauthorisedWithTheOtpAuthUri()
+    {
+        var otpAuthUri = new Uri(
+            "otpauth://totp/UK%20PharmaScan%3Auser%40example.com?secret=JBSWY3DPEHPK3PXP"
+        );
+        _mockedLoginService
+            .Login(Arg.Any<LoginRequest>(), Arg.Any<CancellationToken>())
+            .Returns(
+                InitiatedAuthenticationResult.Err(
+                    new InitiateAuthenticationError.Challenge(
+                        UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                        "session-id"
+                    )
+                    {
+                        OtpAuthUri = otpAuthUri,
+                    }
+                )
+            );
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(LoginUrl, UriKind.Relative),
+            _defaultLoginRequest,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using JsonDocument body = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        body.RootElement.GetProperty("challengeType")
+            .GetString()
+            .ShouldBe(nameof(UkpsChallengeType.MultiFactorAuthenticationSetupRequired));
+        body.RootElement.GetProperty("authenticationSession").GetString().ShouldBe("session-id");
+        new Uri(body.RootElement.GetProperty("otpAuthUri").GetString()!).ShouldBe(otpAuthUri);
+        AssertCookiesDoNotExist(response.Headers);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_ShouldSetAccessTokenCookieOnSuccess()
+    {
+        _mockedLoginService
+            .RespondToMultiFactorAuthenticationSetupChallenge(
+                Arg.Any<RespondToMultiFactorAuthenticationSetupChallengeCommand>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(InitiatedAuthenticationResult.Ok(_validAuthenticationCredentials));
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(RespondToMultiFactorAuthenticationSetupChallengeUrl, UriKind.Relative),
+            CreateSetupChallengeCommand(),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        AssertCookiesAreSetCorrectly(response.Headers, _validAuthenticationCredentials);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_ShouldReturnUnauthorisedOnUnauthorised()
+    {
+        _mockedLoginService
+            .RespondToMultiFactorAuthenticationSetupChallenge(
+                Arg.Any<RespondToMultiFactorAuthenticationSetupChallengeCommand>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                InitiatedAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised())
+            );
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(RespondToMultiFactorAuthenticationSetupChallengeUrl, UriKind.Relative),
+            CreateSetupChallengeCommand(),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        AssertCookiesDoNotExist(response.Headers);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionHasExpired_ShouldReturnUnauthorisedWithSessionExpiredCode()
+    {
+        _mockedLoginService
+            .RespondToMultiFactorAuthenticationSetupChallenge(
+                Arg.Any<RespondToMultiFactorAuthenticationSetupChallengeCommand>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                InitiatedAuthenticationResult.Err(new InitiateAuthenticationError.SessionExpired())
+            );
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(RespondToMultiFactorAuthenticationSetupChallengeUrl, UriKind.Relative),
+            CreateSetupChallengeCommand(),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using JsonDocument body = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken),
+            cancellationToken: TestContext.Current.CancellationToken
+        );
+        body.RootElement.GetProperty("code")
+            .GetString()
+            .ShouldBe(nameof(AuthenticationFailCode.AuthenticationSessionExpired));
+        AssertCookiesDoNotExist(response.Headers);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenAFieldIsInvalid_ShouldReturnABadRequest()
+    {
+        Func<
+            RespondToMultiFactorAuthenticationSetupChallengeCommand,
+            RespondToMultiFactorAuthenticationSetupChallengeCommand
+        >[] modifiers =
+        [
+            x => x with { Username = string.Empty },
+            x => x with { Code = string.Empty },
+            x => x with { AuthenticationSession = string.Empty },
+            x => x with { Code = "12345" },
+            x => x with { Code = "abcdef" },
+            x => x with { AuthenticationSession = new string('a', 19) },
+            x => x with { AuthenticationSession = new string('a', 4097) },
+        ];
+
+        foreach (var modifier in modifiers)
+        {
+            HttpResponseMessage response = await _client.PostAsJsonAsync(
+                new Uri(RespondToMultiFactorAuthenticationSetupChallengeUrl, UriKind.Relative),
+                modifier(CreateSetupChallengeCommand()),
+                TestContext.Current.CancellationToken
+            );
+
+            response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        }
+    }
+
+    private static RespondToMultiFactorAuthenticationSetupChallengeCommand CreateSetupChallengeCommand() =>
+        new()
+        {
+            Username = "user@example.com",
+            Code = "123456",
+            AuthenticationSession = new string('a', 20),
+        };
 
     [Fact]
     public async Task Login_WhenEitherUsernameOrPasswordAreNotSet_ShouldReturnABadRequest()
@@ -766,24 +919,22 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     }
 
     [Fact]
-    public async Task Refresh_WhenTheRequestIsUnauthorised_ShouldReturnUnauthorisedResponse()
+    public async Task Refresh_ShouldPassTheRefreshCookieToTheLoginService()
     {
-        _mockedLoginService
-            .RefreshAuthenticationToken(
-                Arg.Any<RefreshAuthenticationTokenCommand>(),
-                Arg.Any<CancellationToken>()
-            )
-            .Returns(
-                InitiatedAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised())
-            );
-        var response = await SendRefreshRequest();
+        await SendRefreshRequest(refreshCookie: "test-refresh-token");
 
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        AssertCookiesDoNotExist(response.Headers);
+        await _mockedLoginService
+            .Received(1)
+            .RefreshAuthenticationToken(
+                Arg.Is<RefreshAuthenticationTokenCommand>(x =>
+                    x.RefreshToken == "test-refresh-token"
+                ),
+                Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]
-    public async Task Refresh_WhenTheRequestIsChallenged_ShouldReturnUnauthorisedResponse()
+    public async Task Refresh_WhenTheCredentialsAreRejected_ShouldReturnUnauthorisedWithRejectedCode()
     {
         _mockedLoginService
             .RefreshAuthenticationToken(
@@ -791,41 +942,57 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
                 Arg.Any<CancellationToken>()
             )
             .Returns(
-                InitiatedAuthenticationResult.Err(
-                    new InitiateAuthenticationError.Challenge(
-                        UkpsChallengeType.MultiFactorAuthenticationRequired,
-                        "session-id"
-                    )
+                RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.CredentialsRejected()
                 )
             );
         var response = await SendRefreshRequest();
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await GetProblemCode(response)).ShouldBe(RefreshFailCode.RefreshCredentialsRejected);
         AssertCookiesDoNotExist(response.Headers);
     }
 
     [Fact]
-    public async Task Refresh_WhenCsrfCookieNotSet_ShouldReturnUnauthorised()
+    public async Task Refresh_WhenTheRefreshIsUnavailable_ShouldReturnServiceUnavailableWithoutCode()
     {
-        var response = await SendRefreshRequest(csrfCookie: null);
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _mockedLoginService
+            .RefreshAuthenticationToken(
+                Arg.Any<RefreshAuthenticationTokenCommand>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.Unavailable()
+                )
+            );
+        var response = await SendRefreshRequest();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await GetProblemCode(response)).ShouldBeNull();
         AssertCookiesDoNotExist(response.Headers);
     }
 
-    [Fact]
-    public async Task Refresh_WhenCsrfHeaderNotSet_ShouldReturnUnauthorised()
+    [Theory]
+    [InlineData(null, "test-csrf-token")]
+    [InlineData("test-csrf-token", null)]
+    [InlineData("versionB", "versionA")]
+    public async Task Refresh_WhenCsrfValidationFails_ShouldReturnUnauthorisedWithCsrfCode(
+        string? csrfCookie,
+        string? csrfHeader
+    )
     {
-        var response = await SendRefreshRequest(csrfHeader: null);
-        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        AssertCookiesDoNotExist(response.Headers);
-    }
+        var response = await SendRefreshRequest(csrfCookie: csrfCookie, csrfHeader: csrfHeader);
 
-    [Fact]
-    public async Task Refresh_WhenCsrfCookieAndHeaderDoNotMatchNot_ShouldReturnUnauthorised()
-    {
-        var response = await SendRefreshRequest(csrfHeader: "versionA", csrfCookie: "versionB");
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await GetProblemCode(response)).ShouldBe(RefreshFailCode.CsrfValidationFailed);
         AssertCookiesDoNotExist(response.Headers);
+        await _mockedLoginService
+            .DidNotReceive()
+            .RefreshAuthenticationToken(
+                Arg.Any<RefreshAuthenticationTokenCommand>(),
+                Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]
@@ -1087,10 +1254,23 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
 
     private Task<HttpResponseMessage> SendRefreshRequest(
         string? csrfCookie = "test-csrf-token",
-        string? csrfHeader = "test-csrf-token"
+        string? csrfHeader = "test-csrf-token",
+        string? refreshCookie = null
     )
     {
-        return SendCsrfProtectedRequest(RefreshUrl, csrfCookie, csrfHeader, refreshCookie: null);
+        return SendCsrfProtectedRequest(RefreshUrl, csrfCookie, csrfHeader, refreshCookie);
+    }
+
+    private static async Task<RefreshFailCode?> GetProblemCode(HttpResponseMessage response)
+    {
+        RefreshProblemDetails? problem =
+            await response.Content.ReadFromJsonAsync<RefreshProblemDetails>(
+                TestJsonOptions.Default,
+                TestContext.Current.CancellationToken
+            );
+
+        problem.ShouldNotBeNull();
+        return problem.Code;
     }
 
     private Task<HttpResponseMessage> SendSignOutRequest(

@@ -15,7 +15,8 @@ export const AuthenticationFailCode = {
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
     PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
-    TOKEN_REVOKED: 'TokenRevoked'
+    TOKEN_REVOKED: 'TokenRevoked',
+    AUTHENTICATION_SESSION_EXPIRED: 'AuthenticationSessionExpired'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -37,9 +38,18 @@ export type AuthenticationProblemDetails = {
     organisationId?: null | number;
     challengeType?: null | UkpsChallengeType;
     /**
+     * Gets the other MFA methods the user can switch to instead of the current challenge.
+     */
+    alternativeMfaMethods?: null | Array<MfaMethod>;
+    /**
      * Gets the session identifier associated with the authentication challenge.
      */
     authenticationSession?: null | string;
+    /**
+     * Gets the OTP auth URI to configure an authenticator app with, when multi-factor
+     * authentication must be set up before authentication can continue.
+     */
+    otpAuthUri?: null | string;
 };
 
 /**
@@ -391,7 +401,18 @@ export type LoginRequest = {
      * Gets the password used to authenticate with the identity provider.
      */
     password: string;
+    preference?: null | MfaMethod;
 };
+
+/**
+ * A multi-factor authentication method.
+ */
+export const MfaMethod = { AUTHENTICATOR_APP: 'AuthenticatorApp', SMS: 'Sms' } as const;
+
+/**
+ * A multi-factor authentication method.
+ */
+export type MfaMethod = typeof MfaMethod[keyof typeof MfaMethod];
 
 /**
  * Represents the details required for a user to complete multi-factor authentication setup.
@@ -1416,6 +1437,22 @@ export const RecordType = { MEDICINE: 'Medicine', VACCINE: 'Vaccine' } as const;
  */
 export type RecordType = typeof RecordType[keyof typeof RecordType];
 
+export const RefreshFailCode = { CSRF_VALIDATION_FAILED: 'CsrfValidationFailed', REFRESH_CREDENTIALS_REJECTED: 'RefreshCredentialsRejected' } as const;
+
+export type RefreshFailCode = typeof RefreshFailCode[keyof typeof RefreshFailCode];
+
+/**
+ * Represents problem details returned when a session refresh is refused.
+ */
+export type RefreshProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number;
+    detail?: null | string;
+    instance?: null | string;
+    code?: null | RefreshFailCode;
+};
+
 /**
  * Represents the information required to register a new user.
  */
@@ -1548,6 +1585,26 @@ export type RespondToMultiFactorAuthenticationChallengeCommand = {
     /**
      * Gets the authentication session identifier associated with the
      * outstanding multi-factor authentication challenge.
+     */
+    authenticationSession: string;
+    mfaMethod?: null | MfaMethod;
+};
+
+/**
+ * Represents the request to complete authenticator app setup when signing in to an account
+ * that has not yet set up multi-factor authentication.
+ */
+export type RespondToMultiFactorAuthenticationSetupChallengeCommand = {
+    /**
+     * Gets the email address the user signed in with.
+     */
+    username: string;
+    /**
+     * Gets the code from the user's authenticator app.
+     */
+    code: string;
+    /**
+     * Gets the authentication session returned with the setup challenge.
      */
     authenticationSession: string;
 };
@@ -2171,13 +2228,13 @@ export type RefreshTokenData = {
 
 export type RefreshTokenErrors = {
     /**
-     * The refresh token request was invalid or could not be processed.
+     * The CSRF check failed, or the refresh credentials were rejected; see the code.
      */
-    400: AuthenticationProblemDetails;
+    401: RefreshProblemDetails;
     /**
-     * The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.
+     * The refresh could not be completed. The session may still be valid.
      */
-    401: AuthenticationProblemDetails;
+    503: RefreshProblemDetails;
 };
 
 export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];
@@ -2239,6 +2296,37 @@ export type RespondToMultiFactorAuthenticationChallengeResponses = {
     /**
      * The multi-factor authentication challenge was successfully completed and an
      * authentication cookie was created.
+     */
+    200: unknown;
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: RespondToMultiFactorAuthenticationSetupChallengeCommand;
+    path?: never;
+    query?: never;
+    url: '/auth/mfa-setup';
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeErrors = {
+    /**
+     * The supplied request was invalid.
+     */
+    400: AuthenticationProblemDetails;
+    /**
+     * The code was invalid, or the authentication session has expired, in which case the
+     * response code is AuthenticationFailCode.AuthenticationSessionExpired.
+     */
+    401: AuthenticationProblemDetails;
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeError = RespondToMultiFactorAuthenticationSetupChallengeErrors[keyof RespondToMultiFactorAuthenticationSetupChallengeErrors];
+
+export type RespondToMultiFactorAuthenticationSetupChallengeResponses = {
+    /**
+     * Multi-factor authentication was set up and an authentication cookie was created.
      */
     200: unknown;
 };

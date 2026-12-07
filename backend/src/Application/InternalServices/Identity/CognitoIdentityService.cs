@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.Extensions.Options;
@@ -13,12 +15,28 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 using UpdatePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.UpdatePasswordError>;
 
 namespace UKPS.Api.Application.InternalServices.Identity;
 
 internal sealed partial class CognitoIdentityService : IIdentityService
 {
+    /// <summary>
+    /// How long a refresh waits for Cognito. It must stay below the frontend proxy's timeout for
+    /// the refresh route.
+    /// </summary>
+    /// <remarks>
+    /// Cognito rotates the refresh token, so abandoning a call it has completed loses the new
+    /// token, and the old one stops working after a short grace period. The refresh call is
+    /// therefore not cancelled when the request is aborted, only by this bound, which the frontend
+    /// proxy waits longer than, so a completed rotation always reaches the browser.
+    /// </remarks>
+    internal static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
+
     private readonly IAmazonCognitoIdentityProvider _cognito;
     private readonly IOptions<CognitoOptions> _options;
     private readonly ILogger<CognitoIdentityService> _logger;
@@ -88,6 +106,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     public Task<InitiatedAuthenticationResult> InitiateAuthentication(
         CognitoUsername cognitoUsername,
         string newPassword,
+        MfaMethod? preferredMfaMethod,
         CancellationToken cancellationToken
     )
     {
@@ -112,16 +131,135 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 },
                 cancellationToken
             );
-            return cognitoResponse is null
-                ? null
-                : new()
-                {
-                    ChallengeName = cognitoResponse.ChallengeName,
-                    Session = cognitoResponse.Session,
-                    AuthenticationResult = cognitoResponse.AuthenticationResult,
-                };
+
+            if (cognitoResponse is null)
+            {
+                return null;
+            }
+
+            if (cognitoResponse.ChallengeName == ChallengeNameType.SELECT_MFA_TYPE)
+            {
+                return await RespondToSelectMfaTypeChallenge(
+                    cognitoUsername,
+                    cognitoResponse,
+                    preferredMfaMethod,
+                    cancellationToken
+                );
+            }
+
+            return new()
+            {
+                ChallengeName = cognitoResponse.ChallengeName,
+                Session = cognitoResponse.Session,
+                AuthenticationResult = cognitoResponse.AuthenticationResult,
+            };
         });
     }
+
+    // Cognito issues SELECT_MFA_TYPE when the user has several MFA methods enabled and none preferred.
+    private async Task<AuthResponse?> RespondToSelectMfaTypeChallenge(
+        CognitoUsername cognitoUsername,
+        AdminInitiateAuthResponse selectMfaTypeResponse,
+        MfaMethod? preferredMfaMethod,
+        CancellationToken cancellationToken
+    )
+    {
+        MfaMethod[] availableMethods = ParseMfasCanChoose(
+            selectMfaTypeResponse.ChallengeParameters
+        );
+        MfaMethod chosenMethod = ChooseMfaMethod(availableMethods, preferredMfaMethod);
+
+        AdminRespondToAuthChallengeResponse challengeResponse =
+            await _cognito.AdminRespondToAuthChallengeAsync(
+                new AdminRespondToAuthChallengeRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    ClientId = _options.Value.ClientId,
+                    ChallengeName = ChallengeNameType.SELECT_MFA_TYPE,
+                    Session = selectMfaTypeResponse.Session,
+                    ChallengeResponses = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["USERNAME"] = cognitoUsername.Value,
+                        ["ANSWER"] = ToCognitoChallengeName(chosenMethod).Value,
+                        ["SECRET_HASH"] = GenerateSecretHash(
+                            cognitoUsername,
+                            _options.Value.ClientId,
+                            _options.Value.ClientSecret
+                        ),
+                    },
+                },
+                cancellationToken
+            );
+
+        return challengeResponse is null
+            ? null
+            : new()
+            {
+                ChallengeName = challengeResponse.ChallengeName,
+                Session = challengeResponse.Session,
+                AuthenticationResult = challengeResponse.AuthenticationResult,
+                AlternativeMfaMethods = [.. availableMethods.Where(m => m != chosenMethod)],
+            };
+    }
+
+    private async Task<MfaMethod> InferMfaMethodFromUserSettings(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
+        return details?.MfaMethod.Equals("Sms", StringComparison.Ordinal) ?? false
+            ? MfaMethod.Sms
+            : MfaMethod.AuthenticatorApp;
+    }
+
+    private static MfaMethod[] ParseMfasCanChoose(Dictionary<string, string>? challengeParameters)
+    {
+        string? raw = challengeParameters?.GetValueOrDefault("MFAS_CAN_CHOOSE");
+        string[] names = string.IsNullOrEmpty(raw)
+            ? []
+            : JsonSerializer.Deserialize<string[]>(raw) ?? [];
+
+        MfaMethod[] methods =
+        [
+            .. names.Select(FromCognitoChallengeName).OfType<MfaMethod>().Distinct(),
+        ];
+
+        return methods.Length > 0
+            ? methods
+            : throw new NotSupportedException(
+                $"SELECT_MFA_TYPE offered no supported MFA methods [{raw}]."
+            );
+    }
+
+    private static MfaMethod ChooseMfaMethod(MfaMethod[] availableMethods, MfaMethod? preferred)
+    {
+        if (preferred is { } p && availableMethods.Contains(p))
+        {
+            return p;
+        }
+        if (availableMethods.Contains(MfaMethod.AuthenticatorApp))
+        {
+            return MfaMethod.AuthenticatorApp;
+        }
+        return availableMethods[0];
+    }
+
+    private static ChallengeNameType ToCognitoChallengeName(MfaMethod method) =>
+        method switch
+        {
+            MfaMethod.AuthenticatorApp => ChallengeNameType.SOFTWARE_TOKEN_MFA,
+            MfaMethod.Sms => ChallengeNameType.SMS_MFA,
+            _ => throw new UnreachableException(),
+        };
+
+    private static MfaMethod? FromCognitoChallengeName(string name) =>
+        name switch
+        {
+            "SOFTWARE_TOKEN_MFA" => MfaMethod.AuthenticatorApp,
+            "SMS_MFA" => MfaMethod.Sms,
+            _ => null,
+        };
 
     public async Task UpdateUserEmail(
         CognitoUsername cognitoUsername,
@@ -167,42 +305,76 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
     }
 
-    public async Task<InitiatedAuthenticationResult> RefreshAuthenticationToken(
+    public async Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         string refreshToken,
         CancellationToken cancellationToken
     )
     {
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
+        // Not tied to the request being aborted; see RefreshTimeout.
+        using var timeout = new CancellationTokenSource(RefreshTimeout);
         try
         {
-            return await SendCognitoAuthRequest(async () =>
+            var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
+                new GetTokensFromRefreshTokenRequest
+                {
+                    ClientId = _options.Value.ClientId,
+                    ClientSecret = _options.Value.ClientSecret,
+                    RefreshToken = refreshToken,
+                },
+                timeout.Token
+            );
+
+            AuthenticationResultType? auth = cognitoResponse?.AuthenticationResult;
+            if (auth is null)
             {
-                var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
-                    new GetTokensFromRefreshTokenRequest
-                    {
-                        ClientId = _options.Value.ClientId,
-                        ClientSecret = _options.Value.ClientSecret,
-                        RefreshToken = refreshToken,
-                    },
-                    cancellationToken
+                LogCognitoRefreshUnavailable("Cognito returned no authentication result.", null);
+                return RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.Unavailable()
                 );
-                return cognitoResponse is null
-                    ? null
-                    : new()
-                    {
-                        ChallengeName = null,
-                        Session = null,
-                        AuthenticationResult = cognitoResponse.AuthenticationResult,
-                    };
-            });
+            }
+
+            return RefreshAuthenticationTokenResult.Ok(
+                new AuthenticationCredentialsDto
+                {
+                    AccessToken = auth.AccessToken,
+                    RefreshToken = auth.RefreshToken,
+                }
+            );
         }
-        catch (RefreshTokenReuseException)
+        catch (RefreshTokenReuseException ex)
         {
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
+            LogCognitoRefreshTokenRejected(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.CredentialsRejected()
+            );
+        }
+        catch (NotAuthorizedException ex) when (IsRefreshTokenRejection(ex))
+        {
+            LogCognitoRefreshTokenRejected(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.CredentialsRejected()
+            );
+        }
+        // Anything else, including a NotAuthorizedException about the app client (such as a wrong
+        // client secret), throttling or an outage, says nothing about the user's session. Treating
+        // it as a rejection would sign every active user out.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoRefreshUnavailable(ex.Message, ex);
+            return RefreshAuthenticationTokenResult.Err(
+                new RefreshAuthenticationTokenError.Unavailable()
             );
         }
     }
+
+    // Cognito reports an invalid, expired or revoked refresh token as a NotAuthorizedException
+    // whose message names the refresh token ("Invalid Refresh Token", "Refresh Token has expired",
+    // "Refresh Token has been revoked"). It uses the same exception for client errors, so only
+    // these are treated as the session ending. If Cognito changes the wording, expired sessions are
+    // reported as unavailable, which keeps the user's work and offers sign-in rather than losing it.
+    private static bool IsRefreshTokenRejection(NotAuthorizedException exception) =>
+        exception.Message.Contains("refresh token", StringComparison.OrdinalIgnoreCase);
 
     public async Task RevokeRefreshToken(string refreshToken, CancellationToken cancellationToken)
     {
@@ -331,15 +503,14 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         CognitoUsername cognitoUsername,
         string authenticationSession,
         string code,
+        MfaMethod? mfaMethod,
         CancellationToken cancellationToken
     )
     {
-        UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
-        bool useSms = details?.MfaMethod.Equals("Sms", StringComparison.Ordinal) ?? false;
-        ChallengeNameType challengeName = useSms
-            ? ChallengeNameType.SMS_MFA
-            : ChallengeNameType.SOFTWARE_TOKEN_MFA;
-        string codeKey = useSms ? "SMS_MFA_CODE" : "SOFTWARE_TOKEN_MFA_CODE";
+        MfaMethod method =
+            mfaMethod ?? await InferMfaMethodFromUserSettings(cognitoUsername, cancellationToken);
+        ChallengeNameType challengeName = ToCognitoChallengeName(method);
+        string codeKey = method == MfaMethod.Sms ? "SMS_MFA_CODE" : "SOFTWARE_TOKEN_MFA_CODE";
 
         try
         {
@@ -723,8 +894,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         CancellationToken cancellationToken
     )
     {
-        var response = await _cognito.AdminGetUserAsync(
-            new AdminGetUserRequest
+        var factors = await _cognito.AdminGetUserAuthFactorsAsync(
+            new AdminGetUserAuthFactorsRequest
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
@@ -732,22 +903,25 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             cancellationToken
         );
 
-        var enabledMfas = response.UserMFASettingList ?? [];
+        var enabledMfas = factors.UserMFASettingList ?? [];
+        var configured = factors.ConfiguredUserAuthFactors ?? [];
+
+        bool authenticatorAppEnabled =
+            enabledMfas.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal)
+            || configured.Contains("SOFTWARE_TOKEN", StringComparer.Ordinal);
+
+        // SMS_OTP in ConfiguredUserAuthFactors also covers passwordless sign-in, so it does not imply SMS MFA
         bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
-        bool authenticatorAppEnabled = enabledMfas.Contains(
-            "SOFTWARE_TOKEN_MFA",
-            StringComparer.Ordinal
-        );
 
         if (!smsEnabled && !authenticatorAppEnabled)
         {
             smsEnabled = string.Equals(
-                response.PreferredMfaSetting,
+                factors.PreferredMfaSetting,
                 "SMS_MFA",
                 StringComparison.Ordinal
             );
             authenticatorAppEnabled = string.Equals(
-                response.PreferredMfaSetting,
+                factors.PreferredMfaSetting,
                 "SOFTWARE_TOKEN_MFA",
                 StringComparison.Ordinal
             );
@@ -755,7 +929,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 LogNoRecognizedMfaMethod(
                     cognitoUsername.Value,
-                    response.PreferredMfaSetting,
+                    factors.PreferredMfaSetting,
                     string.Join(",", enabledMfas)
                 );
                 return null;
@@ -766,14 +940,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
         string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
 
-        string phoneNumber = string.Empty;
-        if (smsEnabled)
-        {
-            var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
-                attr.Name.Equals("phone_number", StringComparison.Ordinal)
-            );
-            phoneNumber = ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
-        }
+        string phoneNumber = smsEnabled
+            ? await GetObfuscatedPhoneNumber(cognitoUsername, cancellationToken)
+            : string.Empty;
 
         return new UserMfaDetails
         {
@@ -783,29 +952,58 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         };
     }
 
-    public async Task SetUserMfaPreference(
+    private async Task<string> GetObfuscatedPhoneNumber(
         CognitoUsername cognitoUsername,
-        bool? smsEnabled,
-        bool smsPreferred,
-        CancellationToken cancellationToken,
-        bool? softwareTokenEnabled = true
+        CancellationToken cancellationToken
     )
     {
+        var response = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
+            attr.Name.Equals("phone_number", StringComparison.Ordinal)
+        );
+        return ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
+    }
+
+    public async Task SetUserMfaPreference(
+        CognitoUsername cognitoUsername,
+        MfaOptions options,
+        CancellationToken cancellationToken
+    )
+    {
+        // Both factors are always written so a PreferredMfa flag stored by older code is cleared;
+        // otherwise Cognito skips SELECT_MFA_TYPE and the user cannot choose their other method.
+        var user = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        var enabledMfas = user.UserMFASettingList ?? [];
+        bool totp =
+            options.AuthenticatorAppEnabled
+            ?? enabledMfas.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal);
+        bool sms = options.SmsEnabled ?? enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
+
         await _cognito.AdminSetUserMFAPreferenceAsync(
             new AdminSetUserMFAPreferenceRequest
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                SMSMfaSettings = smsEnabled is { } sms
-                    ? new SMSMfaSettingsType { Enabled = sms, PreferredMfa = sms && smsPreferred }
-                    : null,
-                SoftwareTokenMfaSettings = softwareTokenEnabled is { } enabled
-                    ? new SoftwareTokenMfaSettingsType
-                    {
-                        Enabled = enabled,
-                        PreferredMfa = enabled && !smsPreferred,
-                    }
-                    : null,
+                SoftwareTokenMfaSettings = new SoftwareTokenMfaSettingsType
+                {
+                    Enabled = totp,
+                    PreferredMfa = false,
+                },
+                SMSMfaSettings = new SMSMfaSettingsType { Enabled = sms, PreferredMfa = false },
             },
             cancellationToken
         );
@@ -819,13 +1017,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         try
         {
             // Disable the factors first, so SMS MFA is not still enabled once the phone is removed.
-            await SetUserMfaPreference(
-                cognitoUsername,
-                smsEnabled: false,
-                smsPreferred: false,
-                cancellationToken,
-                softwareTokenEnabled: false
-            );
+            await SetUserMfaPreference(cognitoUsername, MfaOptions.AllDisabled, cancellationToken);
 
             // Disabling the preference leaves the TOTP registration in place, so Cognito would
             // still challenge for a code from the old authenticator.
@@ -902,7 +1094,11 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                         "Cognito response challenge has no session."
                     );
                 return InitiatedAuthenticationResult.Err(
-                    ConvertChallengeToError(cognitoResponse.ChallengeName, session)
+                    ConvertChallengeToError(
+                        cognitoResponse.ChallengeName,
+                        session,
+                        cognitoResponse.AlternativeMfaMethods
+                    )
                 );
             }
 
@@ -931,28 +1127,25 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
     }
 
-    private static InitiateAuthenticationError ConvertChallengeToError(
+    private static InitiateAuthenticationError.Challenge ConvertChallengeToError(
         ChallengeNameType challengeName,
-        string session
+        string session,
+        MfaMethod[]? alternativeMfaMethods
     )
     {
-        var lookup = new Dictionary<ChallengeNameType, InitiateAuthenticationError>()
+        var lookup = new Dictionary<ChallengeNameType, UkpsChallengeType>()
         {
-            [ChallengeNameType.MFA_SETUP] = new InitiateAuthenticationError.Challenge(
+            [ChallengeNameType.MFA_SETUP] =
                 UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
-                session
-            ),
-            [ChallengeNameType.SOFTWARE_TOKEN_MFA] = new InitiateAuthenticationError.Challenge(
+            [ChallengeNameType.SOFTWARE_TOKEN_MFA] =
                 UkpsChallengeType.MultiFactorAuthenticationRequired,
-                session
-            ),
-            [ChallengeNameType.SMS_MFA] = new InitiateAuthenticationError.Challenge(
-                UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
-                session
-            ),
+            [ChallengeNameType.SMS_MFA] = UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
         };
-        return lookup.TryGetValue(challengeName, out InitiateAuthenticationError? err)
-            ? err
+        return lookup.TryGetValue(challengeName, out UkpsChallengeType challengeType)
+            ? new InitiateAuthenticationError.Challenge(challengeType, session)
+            {
+                AlternativeMfaMethods = alternativeMfaMethods,
+            }
             : throw new NotSupportedException($"Unhandled challenge type [{challengeName}].");
     }
 
@@ -976,6 +1169,18 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Refreshing Cognito token. ClientId={ClientId}, RefreshTokenLength={RefreshTokenLength}"
     )]
     private partial void LogRefreshingCognitoToken(string clientId, int refreshTokenLength);
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "Cognito rejected the refresh token: {Message}"
+    )]
+    private partial void LogCognitoRefreshTokenRejected(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Cognito token refresh could not be completed: {Message}"
+    )]
+    private partial void LogCognitoRefreshUnavailable(string message, Exception? exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito authentication failed: {Message}")]
     private partial void LogCognitoAuthenticationFailed(string message, Exception exception);
@@ -1032,5 +1237,6 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         public required ChallengeNameType? ChallengeName { get; init; }
         public required string? Session { get; init; }
         public required AuthenticationResultType? AuthenticationResult { get; init; }
+        public MfaMethod[]? AlternativeMfaMethods { get; init; }
     }
 }

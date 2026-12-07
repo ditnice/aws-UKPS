@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import { login } from '@/client/generated'
+import { login, MfaMethod } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Details } from '@/components/Details/Details'
 import { Input } from '@/components/Input/Input'
@@ -14,6 +14,7 @@ import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { usePassword } from '../../_lib/PasswordContext'
@@ -21,11 +22,10 @@ import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
 import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
-import {
-  buildSignInMfaHref,
-  signInMfaPath,
-  signInSmsMfaPath,
-} from '../mfa/_components/signInMfaHref'
+import { buildSignInMfaHref } from '../mfa/navigation'
+import { useSignInMfaSetupStore } from '../mfa/setup/_lib/signInMfaSetupStorage'
+import { buildSignInMfaSetupHref } from '../mfa/setup/navigation'
+import { buildSignInMfaSmsHref } from '../mfa/sms/navigation'
 
 const signInSchema = z.object({
   email: z
@@ -39,10 +39,12 @@ const signInSchema = z.object({
 type SignInFormValues = z.input<typeof signInSchema>
 type SignInFormProps = {
   returnTo?: string
+  mfaPreference: MfaMethod | undefined
 }
 
-export function SignInForm({ returnTo }: SignInFormProps) {
+export function SignInForm({ returnTo, mfaPreference }: SignInFormProps) {
   const router = useRouter()
+  const mfaSetupStorage = useSignInMfaSetupStore()
   const { setPassword } = usePassword()
   const form = useForm({
     defaultValues: {
@@ -51,7 +53,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
     } satisfies SignInFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: signInSchema,
@@ -63,6 +65,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
         body: {
           username: value.email,
           password: value.password,
+          preference: mfaPreference,
         },
         credentials: 'include',
       })
@@ -85,7 +88,36 @@ export function SignInForm({ returnTo }: SignInFormProps) {
         return
       }
 
-      const { challengeType } = result.error
+      const { challengeType, alternativeMfaMethods } = result.error
+      if (challengeType === 'MultiFactorAuthenticationSetupRequired') {
+        const { authenticationSession, otpAuthUri } = result.error
+
+        if (!authenticationSession || !otpAuthUri) {
+          throw new Error('Expected multi-factor authentication setup data.')
+        }
+
+        // Kept in session storage rather than the URL, as the setup URI contains the secret.
+        const saved = mfaSetupStorage.set({
+          username: value.email,
+          authenticationSession,
+          otpAuthUri,
+          returnTo,
+        })
+
+        if (!saved) {
+          formApi.setErrorMap({
+            onSubmit: {
+              form: 'We could not continue to two-factor authentication setup. Try signing in again.',
+              fields: {},
+            },
+          })
+          return
+        }
+
+        router.push(buildSignInMfaSetupHref())
+        return
+      }
+
       if (
         challengeType === 'MultiFactorAuthenticationRequired' ||
         challengeType === 'SmsMultiFactorAuthenticationRequired'
@@ -101,6 +133,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
         await setSignInMfaChallengeAction({
           username: value.email,
           session: authenticationSession,
+          alternativeAvailableMethods: alternativeMfaMethods,
         })
 
         // Kept in memory only, so the user is not asked for it again to request a new SMS code.
@@ -108,9 +141,13 @@ export function SignInForm({ returnTo }: SignInFormProps) {
 
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'
-            ? signInSmsMfaPath
-            : signInMfaPath
-        router.push(buildSignInMfaHref(mfaPath, returnTo))
+            ? buildSignInMfaSmsHref({
+                returnTo,
+              })
+            : buildSignInMfaHref({
+                returnTo,
+              })
+        router.push(mfaPath)
         return
       }
 
@@ -145,7 +182,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
           form.setFieldValue('email', String(formData.get('email') ?? ''))
           form.setFieldValue('password', String(formData.get('password') ?? ''))
 
-          form.handleSubmit()
+          void submitForm(form)
         }}
       >
         <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>

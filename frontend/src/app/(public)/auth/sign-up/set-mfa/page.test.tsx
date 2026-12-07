@@ -55,7 +55,7 @@ async function enterSecurityCode(securityCode: string) {
   await fillInput(user, screen.getByLabelText('Enter your authentication code'), securityCode)
 }
 
-async function submitForm() {
+async function clickContinue() {
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 
@@ -139,7 +139,7 @@ describe('SignUpSetMfa', () => {
   it('shows a required validation error when submitted empty', async () => {
     renderPage()
 
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('Enter your security code')).toBeInTheDocument()
   })
@@ -148,7 +148,7 @@ describe('SignUpSetMfa', () => {
     renderPage()
 
     await enterSecurityCode('12345')
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('Enter a 6-digit security code')).toBeInTheDocument()
   })
@@ -157,7 +157,7 @@ describe('SignUpSetMfa', () => {
     renderPage()
 
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(screen.queryByText('Enter your security code')).toBeNull()
@@ -169,7 +169,7 @@ describe('SignUpSetMfa', () => {
     renderPage()
 
     await enterSecurityCode('12 324-6')
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(verifyMultiFactorAuthentication).toHaveBeenCalledWith({
@@ -183,19 +183,23 @@ describe('SignUpSetMfa', () => {
     })
   })
 
-  it('revalidates fields on blur after a failed submit', async () => {
+  it('keeps the validation error until the next submit, which then submits the fixed code', async () => {
     renderPage()
 
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('Enter your security code')).toBeInTheDocument()
 
     await enterSecurityCode('123 456')
     await user.tab()
 
+    expect(screen.getByText('Enter your security code')).toBeInTheDocument()
+    expect(verifyMultiFactorAuthentication).not.toHaveBeenCalled()
+
+    await clickContinue()
+
     await waitFor(() => {
-      expect(screen.queryByText('Enter your security code')).toBeNull()
-      expect(screen.queryByText('Enter a 6-digit security code')).toBeNull()
+      expect(verifyMultiFactorAuthentication).toHaveBeenCalledOnce()
     })
   })
 
@@ -203,7 +207,7 @@ describe('SignUpSetMfa', () => {
     renderPage()
 
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
@@ -222,7 +226,7 @@ describe('SignUpSetMfa', () => {
     renderPage()
 
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
@@ -236,7 +240,7 @@ describe('SignUpSetMfa', () => {
     })
     renderPage()
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('The service is temporarily unavailable.')).toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
@@ -251,7 +255,7 @@ describe('SignUpSetMfa', () => {
     })
     renderPage()
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('We could not verify your authentication code. Try again later.'),
@@ -267,7 +271,7 @@ describe('SignUpSetMfa', () => {
     })
     renderPage()
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('We could not verify your authentication code. Try again later.'),
@@ -281,7 +285,7 @@ describe('SignUpSetMfa', () => {
     renderPage()
 
     await enterSecurityCode('123456')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('We could not verify your authentication code. Try again later.'),
