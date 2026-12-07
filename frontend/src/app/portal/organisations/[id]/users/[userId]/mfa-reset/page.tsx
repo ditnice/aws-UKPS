@@ -19,7 +19,7 @@ const ConfirmResetUsersMfaPage = async ({ params }: ConfirmResetUsersMfaPageProp
 
   return (
     <>
-      <PageHeader heading="Reset multi-factor authentication" backLink={<BackLinkBrowser />} />
+      <PageHeader heading="Reset Authenticator" backLink={<BackLinkBrowser />} />
       <PageContent organisationId={organisationId} userId={userId} />
     </>
   )

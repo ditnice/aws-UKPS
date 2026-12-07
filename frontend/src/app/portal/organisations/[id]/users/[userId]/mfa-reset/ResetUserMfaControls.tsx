@@ -53,7 +53,7 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
       )}
       <ButtonGroup>
         <Button variant="cta" disabled={loading} onClick={resetMfa}>
-          Reset MFA
+          Reset Authenticator
         </Button>
         <Button
           elementType={Link}
