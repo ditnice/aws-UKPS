@@ -73,7 +73,7 @@ describe('CheckYourPhoneForm', () => {
       '/request-new',
     )
 
-    await user.type(screen.getByLabelText(/Enter the security code/i), '123456')
+    await user.type(screen.getByLabelText(/Security code/i), '123456')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
@@ -97,7 +97,7 @@ describe('CheckYourPhoneForm', () => {
 
     render(<CheckYourPhoneForm storage={storage as never} paths={paths} />)
 
-    await user.type(screen.getByLabelText(/Enter the security code/i), '123456')
+    await user.type(screen.getByLabelText(/Security code/i), '123456')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
