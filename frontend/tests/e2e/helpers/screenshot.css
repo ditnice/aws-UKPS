@@ -1,0 +1,7 @@
+/* Applied only while Playwright takes a toHaveScreenshot screenshot.
+ *
+ * The sticky "Back to top" bar shows only after the page has been scrolled, and where it lands in a
+ * full-page screenshot depends on the scroll position, so screenshots leave it out. */
+nav:has(#back-to-top-link) {
+  visibility: hidden !important;
+}
