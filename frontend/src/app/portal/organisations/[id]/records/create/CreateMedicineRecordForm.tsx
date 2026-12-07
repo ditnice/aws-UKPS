@@ -13,6 +13,7 @@ import { Input } from '@/components/Input/Input'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { SessionProblemMessage } from '@/components/SessionProblemMessage/SessionProblemMessage'
 import { Textarea } from '@/components/Textarea/Textarea'
+import { repeatIndexes } from '@/lib/dynamic-form/answers'
 import { getCompanyCodeSuggestions } from '@/lib/form/companyCodeSuggestions'
 import { errorMessages, maxRecordTextLength } from '@/lib/form/errorMessages'
 import { updateFormApiErrors } from '@/lib/form/formErrorHandling'
@@ -23,9 +24,6 @@ import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 import styles from './CreateMedicineRecordForm.module.scss'
 
 const inputWidth = 'two-thirds'
-
-const isDistinctIgnoringCase = (values: string[]) =>
-  new Set(values.map((value) => value.toLowerCase())).size === values.length
 
 export const createRecordCommandSchema = z.object({
   organisationId: z.number(),
@@ -53,7 +51,15 @@ export const createRecordCommandSchema = z.object({
         .max(maxRecordTextLength, errorMessages.genericNameTooLong),
     )
     .min(1, errorMessages.genericNameRequired)
-    .refine(isDistinctIgnoringCase, errorMessages.genericNamesDistinct),
+    .superRefine((values, ctx) => {
+      for (const index of repeatIndexes(values)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: errorMessages.genericNamesDistinct,
+          path: [index],
+        })
+      }
+    }),
   recordTitle: z
     .string()
     .trim()
@@ -163,10 +169,7 @@ const CreateMedicineRecordForm = ({ organisationId }: CreateMedicineRecordFormPr
         </ErrorState>
       )}
       <div className={styles.question}>
-        <form.Field
-          name="companyCode"
-          validators={{ onDynamic: createRecordCommandSchema.shape.companyCode }}
-        >
+        <form.Field name="companyCode">
           {(field) => {
             const errorMessage = getFieldErrorMessage(field.state.meta.errors)
             return (
@@ -238,12 +241,7 @@ const CreateMedicineRecordForm = ({ organisationId }: CreateMedicineRecordFormPr
               removeItemLabel="Remove"
               field={field}
               getSubfield={(name, renderInputs) => (
-                <form.Field
-                  name={name}
-                  validators={{ onDynamic: createRecordCommandSchema.shape.genericNames.element }}
-                >
-                  {renderInputs}
-                </form.Field>
+                <form.Field name={name}>{renderInputs}</form.Field>
               )}
             />
           )}
