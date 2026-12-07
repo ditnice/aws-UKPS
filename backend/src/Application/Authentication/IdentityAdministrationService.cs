@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -129,6 +130,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
+            CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+            await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -177,6 +180,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     command.Code,
                     cancellationToken
                 );
+            await ApplyTotpMfaPreferenceAsync(
+                userRecord.ResultingUser.CognitoUsername,
+                cancellationToken
+            );
             await _identityService.MarkEmailAsVerified(
                 userRecord.ResultingUser.CognitoUsername,
                 cancellationToken
@@ -211,6 +218,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             await _identityService.InitiateAuthentication(
                 userIdentityId,
                 newPassword,
+                preferredMfaMethod: null,
                 cancellationToken
             );
 
@@ -228,6 +236,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     pendingEmailExpired: () =>
                         throw new InvalidOperationException(
                             "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
+                        ),
+                    sessionExpired: () =>
+                        throw new InvalidOperationException(
+                            "Invalid operation occurred as a session expired error occurred when initiating authentication."
                         )
                 )
         );
@@ -385,10 +397,59 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
 
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
+
         await SendSecurityNotificationAsync(
             _currentUserInfoService.GetCurrentUserInfo(),
             ChangedUserData.PhoneNumber
         );
+    }
+
+    private async Task ApplyTotpMfaPreferenceAsync(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _identityService.SetUserMfaPreference(
+                cognitoUsername,
+                new MfaOptions() { AuthenticatorAppEnabled = true },
+                cancellationToken
+            );
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+    }
+
+    private async Task ApplySmsMfaPreferenceAsync(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _identityService.SetUserMfaPreference(
+                cognitoUsername,
+                new MfaOptions() { SmsEnabled = true },
+                cancellationToken
+            );
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -471,6 +532,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         Exception exception,
         ChangedUserData changedValue
     );
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "An error occurred whilst updating the user's MFA preference."
+    )]
+    private partial void LogMfaPreferenceUpdateFailed(Exception ex);
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
@@ -634,10 +701,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
-                smsEnabled: true,
-                smsPreferred: true,
-                cancellationToken,
-                softwareTokenEnabled: false
+                new MfaOptions() { SmsEnabled = true },
+                cancellationToken
             );
 
             SetupSmsMfaResult restartResult = await RestartAuthenticationForSmsMfaAsync(
@@ -666,10 +731,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
-                smsEnabled: false,
-                smsPreferred: false,
-                CancellationToken.None,
-                softwareTokenEnabled: false
+                new MfaOptions() { SmsEnabled = false },
+                CancellationToken.None
             );
         }
         catch (Exception)
@@ -688,6 +751,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         InitiateAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
+            preferredMfaMethod: null,
             cancellationToken
         );
 
@@ -713,6 +777,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                     pendingEmailExpired: () =>
                         throw new InvalidOperationException(
                             "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
+                        ),
+                    sessionExpired: () =>
+                        throw new InvalidOperationException(
+                            "Invalid operation occurred as a session expired error occurred when initiating authentication."
                         )
                 )
         );
@@ -781,6 +849,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
             return SetupUserResult.Err(error);
         }
+
+        // Redeeming the setup link proves ownership of the email address.
+        await _identityService.MarkEmailAsVerified(
+            userRecord.ResultingUser.CognitoUsername,
+            cancellationToken
+        );
 
         return await InitiateAuthenticationAndGetOtp(
             userRecord.ResultingUser.CognitoUsername,
@@ -865,8 +939,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifyMultiFactorAuthenticationError.RateLimited()
             );
         }
-
-        await _identityService.MarkEmailAsVerified(cognitoUsername, cancellationToken);
 
         userRecord.ResultingUser!.FinaliseSetup();
         userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());

@@ -5,6 +5,10 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 using UpdatePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.UpdatePasswordError>;
 
 namespace UKPS.Api.Application.InternalServices.Identity;
@@ -27,11 +31,12 @@ internal interface IIdentityService
     Task<InitiatedAuthenticationResult> InitiateAuthentication(
         CognitoUsername cognitoUsername,
         string newPassword,
+        MfaMethod? preferredMfaMethod,
         CancellationToken cancellationToken
     );
 
     Task MarkEmailAsVerified(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
-    Task<InitiatedAuthenticationResult> RefreshAuthenticationToken(
+    Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         string refreshToken,
         CancellationToken cancellationToken
     );
@@ -42,6 +47,7 @@ internal interface IIdentityService
         CognitoUsername cognitoUsername,
         string authenticationSession,
         string code,
+        MfaMethod? mfaMethod,
         CancellationToken cancellationToken
     );
 
@@ -101,10 +107,8 @@ internal interface IIdentityService
 
     Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool smsEnabled,
-        bool smsPreferred,
-        CancellationToken cancellationToken,
-        bool softwareTokenEnabled = true
+        MfaOptions options,
+        CancellationToken cancellationToken
     );
 
     /// <summary>

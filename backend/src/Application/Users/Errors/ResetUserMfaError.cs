@@ -25,10 +25,17 @@ public abstract record ResetUserMfaError
     /// <param name="UserId">The identifier of the caller's own user.</param>
     public sealed record CannotResetSelf(int UserId) : ResetUserMfaError;
 
+    /// <summary>
+    /// Indicates that the user's MFA was reset but the recovery email could not be sent.
+    /// </summary>
+    /// <param name="UserId">The identifier of the user whose MFA was reset.</param>
+    public sealed record RecoveryEmailNotSent(int UserId) : ResetUserMfaError;
+
     internal TResult Match<TResult>(
         Func<TResult> notAllowed,
         Func<TResult> userNotFound,
-        Func<TResult> cannotResetSelf
+        Func<TResult> cannotResetSelf,
+        Func<TResult> recoveryEmailNotSent
     )
     {
         return this switch
@@ -36,6 +43,7 @@ public abstract record ResetUserMfaError
             NotAllowed => notAllowed(),
             UserNotFound => userNotFound(),
             CannotResetSelf => cannotResetSelf(),
+            RecoveryEmailNotSent => recoveryEmailNotSent(),
             _ => throw new UnreachableException($"Unrecognised {nameof(ResetUserMfaError)}"),
         };
     }

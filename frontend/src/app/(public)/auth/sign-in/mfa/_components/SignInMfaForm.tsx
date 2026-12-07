@@ -5,19 +5,21 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { z } from 'zod'
 
-import { respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
+import { MfaMethod, respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
-import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
+import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
+import { buildSignInHref } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
+import { buildSignInSmsMfaRequestNewCodeHref } from '../sms/request-new-code/navigation'
 
 import styles from './SignInMfaForm.module.scss'
-import { buildSignInMfaHref, signInSmsMfaRequestNewCodePath } from './signInMfaHref'
 
 import type { ChangeEvent } from 'react'
 
@@ -42,13 +44,15 @@ type SignInFormProps = {
   returnTo?: string
   username: string
   session: string
-  method?: 'authenticator' | 'sms'
+  method: MfaMethod
+  alternativeAvailableMethods: MfaMethod[] | undefined | null
 }
 export function SignInMfaForm({
   username,
   returnTo,
   session,
-  method = 'authenticator',
+  method,
+  alternativeAvailableMethods,
 }: SignInFormProps) {
   // The authentication session is single-use, so once it has been accepted the form stays disabled
   // while the full page load to the portal is in progress.
@@ -60,7 +64,7 @@ export function SignInMfaForm({
     } satisfies SignInMfaFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: signInMfaSchema,
@@ -72,12 +76,13 @@ export function SignInMfaForm({
           username,
           code: normaliseSecurityCode(securityCode),
           authenticationSession: session,
+          mfaMethod: method,
         },
         credentials: 'include',
       })
       if (!response.error) {
         setSucceeded(true)
-        navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth(returnTo)
         return
       }
       if (
@@ -113,7 +118,7 @@ export function SignInMfaForm({
         event.preventDefault()
         event.stopPropagation()
         if (succeeded) return
-        void form.handleSubmit()
+        void submitForm(form)
       }}
     >
       <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>
@@ -135,7 +140,8 @@ export function SignInMfaForm({
               error={Boolean(errorMessage)}
               errorMessage={errorMessage}
               inputMode="numeric"
-              label="Enter the security code"
+              label="Security code"
+              hint="Enter the 6-digit authentication code"
               name={field.name}
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -153,20 +159,44 @@ export function SignInMfaForm({
         Continue
       </Button>
 
-      <p className={styles.helpLink}>
-        {method === 'sms' && (
-          <Link href={buildSignInMfaHref(signInSmsMfaRequestNewCodePath, returnTo)}>
-            Not received a text message?
-          </Link>
+      <ul className={styles.helpLink}>
+        {method === 'Sms' && (
+          <li>
+            <Link href={buildSignInSmsMfaRequestNewCodeHref({ returnTo })}>
+              Not received a text message?
+            </Link>
+          </li>
         )}
-      </p>
-      <p>
-        <Link href="/auth/account-recovery">
-          {method === 'sms'
-            ? 'I do not have access to my phone'
-            : 'I do not have access to my authenticator'}
-        </Link>{' '}
-      </p>
+        {alternativeAvailableMethods
+          ?.filter((x) => x !== method)
+          .map((x) => {
+            switch (x) {
+              case 'AuthenticatorApp':
+                return (
+                  <li key={x}>
+                    <Link href={buildSignInHref(returnTo, { mfaPreference: x })}>
+                      Use authenticator device instead
+                    </Link>
+                  </li>
+                )
+              case 'Sms':
+                return (
+                  <li key={x}>
+                    <Link href={buildSignInHref(returnTo, { mfaPreference: x })}>
+                      Use SMS instead
+                    </Link>
+                  </li>
+                )
+            }
+          })}
+        <li>
+          <Link href="/auth/account-recovery">
+            {method === 'Sms'
+              ? 'I do not have access to my phone'
+              : 'I do not have access to my authenticator'}
+          </Link>
+        </li>
+      </ul>
     </form>
   )
 }
