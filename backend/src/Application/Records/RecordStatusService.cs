@@ -20,7 +20,7 @@ internal sealed class RecordStatusService(
     IDateTimeProvider timeProvider,
     IOrganisationAuthoriser organisationAuthoriser,
     ICurrentUserInfoService currentUserInfoService,
-    IEmailService emailService,
+    RecordNotificationSender notificationSender,
     CurrentDbUserEntityService currentDbUserEntityService
 ) : IRecordStatusService
 {
@@ -105,36 +105,10 @@ internal sealed class RecordStatusService(
         ChangeRecordStatusResult saved = await Save(latestRevision, cancellationToken);
         if (saved.IsOk && NotificationFor(change, record.Id) is { } email)
         {
-            await SendStatusChangeNotifications(record, currentUser, email, cancellationToken);
+            await notificationSender.SendToChampionsAnd(record, email, [currentUser]);
         }
 
         return saved;
-    }
-
-    private async Task SendStatusChangeNotifications(
-        Record record,
-        User changedBy,
-        IEmail email,
-        CancellationToken cancellationToken
-    )
-    {
-        List<User> champions = await dbContext
-            .UserOrgMemberships.EnabledChampions(record.OrganisationId)
-            .Select(m => m.User!)
-            .ToListAsync(cancellationToken);
-
-        List<SendEmailCommand> commands = champions
-            .Append(changedBy)
-            .DistinctBy(u => u.Id)
-            .Select(recipient => new SendEmailCommand()
-            {
-                PersonIdentifier = recipient.CognitoUsername,
-                RecipientAddress = recipient.WorkEmail,
-                Email = email,
-            })
-            .ToList();
-
-        await emailService.SendEmails(commands, cancellationToken);
     }
 
     /// <summary>

@@ -23,7 +23,7 @@ internal sealed class QaReviewService(
     ICurrentUserInfoService currentUserInfoService,
     CurrentDbUserEntityService currentDbUserEntityService,
     IRecordViewService recordViewService,
-    IEmailService emailService
+    RecordNotificationSender notificationSender
 ) : IQaReviewService
 {
     public async Task<GetReviewResult> GetReview(int recordId, CancellationToken cancellationToken)
@@ -125,11 +125,10 @@ internal sealed class QaReviewService(
         DecideResult saved = await Save(cancellationToken);
         if (saved.IsOk)
         {
-            await SendNotifications(
+            await notificationSender.SendToChampionsAnd(
                 loaded.Record,
                 BuildEmail(kind, recordId, details),
-                [submission.SubmittedBy],
-                cancellationToken
+                [submission.SubmittedBy]
             );
         }
 
@@ -239,32 +238,6 @@ internal sealed class QaReviewService(
         }
 
         return DecideResult.Ok();
-    }
-
-    private async Task SendNotifications(
-        Record record,
-        IEmail email,
-        IEnumerable<User?> extraRecipients,
-        CancellationToken cancellationToken
-    )
-    {
-        List<User> champions = await dbContext
-            .UserOrgMemberships.EnabledChampions(record.OrganisationId)
-            .Select(m => m.User!)
-            .ToListAsync(cancellationToken);
-
-        List<SendEmailCommand> commands = champions
-            .Concat(extraRecipients.OfType<User>())
-            .DistinctBy(u => u.Id)
-            .Select(recipient => new SendEmailCommand()
-            {
-                PersonIdentifier = recipient.CognitoUsername,
-                RecipientAddress = recipient.WorkEmail,
-                Email = email,
-            })
-            .ToList();
-
-        await emailService.SendEmails(commands, cancellationToken);
     }
 
     private static IEmail BuildEmail(QaDecision kind, int recordId, string? details) =>

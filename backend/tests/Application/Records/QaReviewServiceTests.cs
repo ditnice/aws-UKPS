@@ -1,6 +1,9 @@
 using Bogus;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.Records;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
@@ -329,6 +332,25 @@ public class QaReviewServiceTests : DatabaseTestBase
                 ignoreOrder: true
             );
         _harness.Emails.Sent.ShouldAllBe(email => email is RecordApprovedNotificationEmail);
+    }
+
+    [Fact]
+    public async Task Decide_WhenTheEmailsCannotBeQueued_ShouldStillRecordTheDecision()
+    {
+        Record record = await AddQaRecord();
+        _harness
+            .Emails.Mock.SendEmails(
+                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InvalidOperationException());
+
+        var result = await Decide(record.Id, QaDecision.Approve);
+
+        result.ShouldBeSuccess();
+        Record saved = await LoadRecord(record.Id);
+        saved.RecordStatus.ShouldBe(RecordStatus.Published);
+        saved.Revisions.ShouldHaveSingleItem().WorkflowStatus.ShouldBe(WorkflowStatus.Published);
     }
 
     [Fact]
