@@ -1,9 +1,12 @@
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { BackLink } from '@/components/BackLink/BackLink'
+import { Button, ButtonGroup } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
+import { NewAuthenticationAlert } from '../_components/NewAuthenticationAlert'
 import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
@@ -24,9 +27,10 @@ const errorMessages: Record<string, string> = {
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
   return (
     <>
+      <NewAuthenticationAlert />
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()} />}
-        heading="Update two-factor authentication"
+        heading="Reset your authenticator"
       />
       {children}
     </>
@@ -56,13 +60,18 @@ const Page = async ({ searchParams }: PageProps) => {
     <PageWrapper>
       <p>
         To update your two-factor authentication, we will first generate a one-time passcode (OTP).
-        You will be asked to enter this code on the next step to confirm it is you.
+        You will be asked to enter the code to confirm your identity.
       </p>
       {error && (
         <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>
       )}
       <form action={generateOtp}>
-        <GenerateOtpButton />
+        <ButtonGroup>
+          <GenerateOtpButton />
+          <Button elementType={Link} href={buildMyDetailsHref()} variant="secondary">
+            Cancel
+          </Button>
+        </ButtonGroup>
       </form>
     </PageWrapper>
   )

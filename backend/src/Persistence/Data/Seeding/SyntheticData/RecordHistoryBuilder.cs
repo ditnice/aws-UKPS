@@ -440,7 +440,10 @@ internal sealed class RecordHistoryBuilder
     private void Submit(RecordRevision revision, DateTime at)
     {
         revision.WorkflowStatus = WorkflowStatus.QAReview;
-        AddEvent(RecordEventType.SubmittedToQa, at, _author, revision);
+        // As the application does: submitting creates the review QA completes.
+        QaReview review = new() { Revision = revision };
+        revision.QaReviews.Add(review);
+        AddEvent(RecordEventType.SubmittedToQa, at, _author, revision, review);
     }
 
     private void Reject(RecordRevision revision, DateTime at, string note)
@@ -468,15 +471,12 @@ internal sealed class RecordHistoryBuilder
 
     private QaReview Review(RecordRevision revision, DateTime at, QaOutcome outcome, string? note)
     {
-        QaReview review = new()
-        {
-            Revision = revision,
-            Outcome = outcome,
-            Note = note,
-            ReviewedByUser = Pick(_reviewers),
-            ReviewedAt = at,
-        };
-        revision.QaReviews.Add(review);
+        // Completes the pending review that submitting the revision created.
+        QaReview review = revision.QaReviews.Single(x => x.Outcome is null);
+        review.Outcome = outcome;
+        review.Note = note;
+        review.ReviewedByUser = Pick(_reviewers);
+        review.ReviewedAt = at;
         return review;
     }
 

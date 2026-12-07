@@ -6,10 +6,15 @@ import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/fake
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { navigationState } from '@/test-utils/nextNavigation'
 
+import { buildAddBackupMfaLink } from './add-mfa/navigate'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { SearchParams } from './navigation'
 import Me from './page'
+import { buildUpdateUserMfaLink } from './update-mfa/navigate'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
 
 vi.mock('@/client/generated/sdk.gen', () => ({
   getUsersMe: vi.fn(),
@@ -21,15 +26,17 @@ vi.mock('@/client/server-api', () => ({
   createServerApiClient: vi.fn(),
 }))
 
-vi.mock('./_components/UserAuthenticationDetails', () => ({
-  UserAuthenticationDetails: ({ currentUser }: { currentUser: CurrentUserInformationDto }) => (
-    <div data-testid="user-authentication-details">{currentUser.userId}</div>
+vi.mock('@/lib/users/UserAuthenticationDetails', () => ({
+  UserAuthenticationDetails: vi.fn(
+    ({ currentUser }: { currentUser: CurrentUserInformationDto }) => (
+      <div data-testid="user-authentication-details">{currentUser.userId}</div>
+    ),
   ),
 }))
 
-vi.mock('./_components/UserDetails', () => ({
-  UserDetails: ({ currentUser }: { currentUser: CurrentUserInformationDto }) => (
-    <div data-testid="user-details">{currentUser.userId}</div>
+vi.mock('@/lib/users/UserDetails', () => ({
+  UserDetails: ({ user }: { user: CurrentUserInformationDto }) => (
+    <div data-testid="user-details">{user.userId}</div>
   ),
 }))
 
@@ -76,6 +83,35 @@ describe('Me (direct invocation)', () => {
       exampleUser.userId.toString(),
     )
     expect(screen.getByTestId('user-details')).toHaveTextContent(exampleUser.userId.toString())
+  })
+
+  it('passes the sign in method actions to UserAuthenticationDetails', async () => {
+    mockedGetUsersMe.mockResolvedValue({
+      data: exampleUser,
+    } as Awaited<ReturnType<typeof getUsersMe>>)
+
+    await renderPage()
+
+    const changeMfaLinkFor = (method: string | null | undefined) => {
+      if (method === 'Sms') return buildUpdateUserSmsMfaLink()
+      if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
+      return undefined
+    }
+
+    expect(vi.mocked(UserAuthenticationDetails)).toHaveBeenCalledWith(
+      {
+        currentUser: exampleUser,
+        actions: {
+          changePassword: buildChangePasswordHref(),
+          changeMfa: {
+            primary: changeMfaLinkFor(exampleUser.mfaMethod),
+            secondary: changeMfaLinkFor(exampleUser.backupMfaMethod),
+          },
+          addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaMethod),
+        },
+      },
+      undefined,
+    )
   })
 
   it('renders an error when the current user cannot be retrieved', async () => {

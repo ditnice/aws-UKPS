@@ -37,9 +37,13 @@ data "aws_iam_policy_document" "backend_cognito" {
       "cognito-idp:AdminInitiateAuth",
       "cognito-idp:AdminRespondToAuthChallenge",
       "cognito-idp:AdminGetUser",
+      "cognito-idp:AdminGetUserAuthFactors",
       "cognito-idp:AdminSetUserPassword",
       "cognito-idp:AdminSetUserMFAPreference",
       "cognito-idp:AdminUpdateUserAttributes",
+      "cognito-idp:AdminDeleteSoftwareToken",
+      "cognito-idp:AdminDeleteUserAttributes",
+      "cognito-idp:AdminUserGlobalSignOut",
     ]
     resources = [module.cognito.user_pool_arn]
   }

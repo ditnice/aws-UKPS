@@ -35,7 +35,7 @@ flowchart TD
     EDIT -->|"another page"| EDIT
     EDIT --> SUBMIT["4, 7. Submit to QA"]
     SUBMIT --> DECISION{"QA decision"}
-    DECISION -->|"8. approve"| PUBLISHED(["Published"])
+    DECISION -->|"8. approve, with or without requested changes"| PUBLISHED(["Published"])
     DECISION --->|"5. reject"| BRANCH
     PUBLISHED -->|"10. update"| BRANCH
     BRANCH["6, 10. First save branches a new revision<br/>copy-forward"] --> EDIT
@@ -61,7 +61,7 @@ stateDiagram-v2
         [*] --> Draft: record created, or branched (copy-forward)
         Draft --> QAReview: submit
         QAReview --> Rejected: QA rejects
-        QAReview --> Published: QA approves
+        QAReview --> Published: QA approves (with or without requested changes)
         Rejected --> [*]: frozen. Further edits branch a new revision
         Published --> [*]: stays Published after being superseded
         Draft --> Discarded: user, or system after a year untouched (first revision only)
@@ -625,6 +625,9 @@ The QA user approves revision 2, and the record is published for the first time.
 | id | record_id | revision_id | qa_review_id | event_type | performed_by | performed_at | note | payload |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 6 | 1 | 2 | 2 | `record_published` | 15 | 2026-01-19T15:00:00Z | NULL | NULL |
+
+> [!NOTE]
+> **Approving with requested changes** writes exactly the same rows. The only differences are that `qa_reviews.outcome` is `approved_with_changes` instead of `approved`, and `qa_reviews.note` holds the changes QA requests. The revision and record are still published.
 
 > [!NOTE]
 > Only one event is written, `record_published`. There is no extra `record_status_changed`, even though a status history row is written. This follows a general rule:

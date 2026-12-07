@@ -160,6 +160,30 @@ public interface IUserService
     );
 
     /// <summary>
+    /// Retrieves the administrator's view of a user's details, along with their membership of the
+    /// specified organisation.
+    /// </summary>
+    /// <param name="userId">The unique identifier of the user to retrieve.</param>
+    /// <param name="organisationId">
+    /// The unique identifier of the organisation the user's membership should be read from. A user
+    /// may belong to several organisations, so their role is resolved against this organisation.
+    /// </param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A task that represents the asynchronous operation. The task result contains a
+    /// <see cref="Result{TSuccess, TError}"/> with the user's details as seen by an administrator
+    /// (see <see cref="UserInformationAdminViewDto"/>) and their role within the organisation, or
+    /// an error of type <see cref="GetUsersError"/> if the request failed.
+    /// </returns>
+    Task<
+        Result<UserInformationAdminViewDto, GetUsersError>
+    > GetUserDetailsWithinOrganisationAdminView(
+        int userId,
+        int organisationId,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
     /// Updates the currently authenticated user's active organisation.
     /// </summary>
     /// <param name="command">The organisation update request.</param>
@@ -213,4 +237,22 @@ public interface IUserService
         int userId,
         CancellationToken cancellationToken
     );
+
+    /// <summary>
+    /// Resets the specified user's multi-factor authentication devices, so that they must set up
+    /// MFA again the next time they sign in, and emails them a link to the sign-in page. Only Super
+    /// users may do this, and not for themselves.
+    /// </summary>
+    /// <param name="userId">The unique identifier of the user whose MFA is to be reset.</param>
+    /// <param name="cancellationToken">
+    /// A token to monitor for cancellation requests. It stops the reset before the user's MFA is
+    /// changed, but not the recovery email once the reset has happened.
+    /// </param>
+    /// <returns>
+    /// A task that represents the asynchronous operation. The task result contains a
+    /// <see cref="Result{TError}"/> that is successful, or an error of type
+    /// <see cref="ResetUserMfaError"/>. <see cref="ResetUserMfaError.RecoveryEmailNotSent"/> means
+    /// the reset happened but the email could not be sent.
+    /// </returns>
+    Task<Result<ResetUserMfaError>> ResetUserMfa(int userId, CancellationToken cancellationToken);
 }

@@ -1,7 +1,13 @@
-import { AnyFieldLikeMetaBase } from '@tanstack/react-form'
-import { describe, expect, it } from 'vitest'
+import { AnyFieldLikeMetaBase, FieldApi, FormApi, revalidateLogic } from '@tanstack/react-form'
+import { describe, expect, it, vi } from 'vitest'
+import z from 'zod'
 
-import { clearFormApiErrors, getFormStateServerErrors } from './formErrorHandling'
+import {
+  clearFormApiErrors,
+  getFormStateServerErrors,
+  submitForm,
+  updateFormApiErrors,
+} from './formErrorHandling'
 
 const applyUpdater = (meta: Partial<AnyFieldLikeMetaBase>) => {
   const updater = clearFormApiErrors()
@@ -53,5 +59,96 @@ describe('getFormStateServerErrors', () => {
     expect(getFormStateServerErrors(errors, ['confirmationCode']).errors).toEqual([
       'Enter a valid email address',
     ])
+  })
+})
+
+describe('submitForm', () => {
+  type Values = { name: string }
+
+  /**
+   * A real TanStack form, set up as the app's forms are: validated by a schema, on submit only.
+   * Using the library itself, not a fake, means an upgrade that changes how a submission treats
+   * earlier errors makes these tests fail.
+   */
+  const setup = () => {
+    const onSubmit = vi.fn()
+    const form = new FormApi({
+      defaultValues: { name: '' } satisfies Values,
+      validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' }),
+      validators: { onDynamic: z.object({ name: z.string().min(1, 'Enter a name') }) },
+      onSubmitMeta: {} as { returnToTaskList?: boolean },
+      onSubmit,
+    })
+    form.mount()
+    const field = new FieldApi({ form, name: 'name' })
+    field.mount()
+    return { form, field, onSubmit }
+  }
+
+  it('does not submit an invalid form, and shows its error', async () => {
+    const { form, field, onSubmit } = setup()
+
+    await submitForm(form)
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(field.state.meta.errors).toEqual([expect.objectContaining({ message: 'Enter a name' })])
+  })
+
+  it('submits a value corrected after a failed submit', async () => {
+    const { form, field, onSubmit } = setup()
+
+    await submitForm(form)
+    field.handleChange('Hepatitis C')
+    // The error stays until the next submit.
+    expect(field.state.meta.errors).toHaveLength(1)
+
+    await submitForm(form)
+
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(field.state.meta.errors).toEqual([])
+  })
+
+  it('submits again after the server rejected an unchanged field', async () => {
+    const { form, field, onSubmit } = setup()
+    field.handleChange('x')
+    form.setFieldMeta('name', updateFormApiErrors({ errors: { name: ['Server says no'] } }, 'name'))
+
+    await submitForm(form)
+
+    expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it('submits again after an error was set on the whole form', async () => {
+    const { form, field, onSubmit } = setup()
+    field.handleChange('x')
+    form.setErrorMap({ onSubmit: { form: 'PendingEmailRequiredVerification', fields: {} } })
+
+    await submitForm(form)
+
+    expect(onSubmit).toHaveBeenCalledOnce()
+    expect(form.state.errorMap.onSubmit).toBeUndefined()
+  })
+
+  it('passes the submit meta on', async () => {
+    const { form, field, onSubmit } = setup()
+    field.handleChange('x')
+
+    await submitForm(form, { returnToTaskList: true })
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ meta: { returnToTaskList: true } }),
+    )
+  })
+
+  // Why submitForm exists. If this starts failing after a TanStack Form upgrade, the library now
+  // handles resubmission itself, and submitForm may no longer be needed.
+  it('is needed because the form alone will not submit a corrected value', async () => {
+    const { form, field, onSubmit } = setup()
+
+    await form.handleSubmit()
+    field.handleChange('Hepatitis C')
+    await form.handleSubmit()
+
+    expect(onSubmit).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,9 @@
 // The default limit of a single-line record form answer; mirrors ControlRules.DefaultMaxLength.
 export const maxRecordTextLength = 2000
 
+// The default limit of a multi-line answer; mirrors ControlRules.TextareaMaxLength.
+export const maxRecordTextareaLength = 20000
+
 export const errorMessages = {
   // Authentication
   incorrectMfaCode: 'The code is incorrect',
@@ -58,11 +61,17 @@ export const errorMessages = {
 
   // Data retrieval
   failedToRetrieveCurrentUser: 'Failed to retrieve the current user.',
+  failedToRetrieveUser: 'Failed to retrieve the user.',
   anErrorOccurredWhenTryingToRetrieveTheUserMembershipRequest:
     'An error occurred when trying to retrieve the user membership request',
 
   updatingUserDetailsError: 'An error occurred when updating user details.',
   creatingNewRecordError: 'An error occurred when creating a new medicine record.',
+  creatingNewRecordOutcomeUnknown: 'We could not confirm whether your medicine record was created.',
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
+
+  //Changing password
+  currentPasswordRequired: 'Enter your current password',
+  newPasswordRequired: 'Enter your new password',
 } as const
