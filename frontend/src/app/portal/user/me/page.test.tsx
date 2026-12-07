@@ -10,6 +10,7 @@ import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails
 import { navigationState } from '@/test-utils/nextNavigation'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigate'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { SearchParams } from './navigation'
 import Me from './page'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
@@ -101,11 +102,7 @@ describe('Me (direct invocation)', () => {
       {
         currentUser: exampleUser,
         actions: {
-          changePassword: '#change-password',
-          sendRecoveryLink: {
-            primary: '#send-recovery-link',
-            secondary: '#send-backup-method-recovery-link',
-          },
+          changePassword: buildChangePasswordHref(),
           changeMfa: {
             primary: changeMfaLinkFor(exampleUser.mfaMethod),
             secondary: changeMfaLinkFor(exampleUser.backupMfaMethod),

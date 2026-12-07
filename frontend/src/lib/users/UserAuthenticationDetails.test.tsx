@@ -9,10 +9,6 @@ const user = { ...fakeCurrentUserInformationDto(), backupMfaMethod: 'Sms' }
 
 const actions = {
   changePassword: '/change-password',
-  sendRecoveryLink: {
-    primary: '/send-primary-recovery-link',
-    secondary: '/send-backup-recovery-link',
-  },
   changeMfa: {
     primary: '/change-primary-mfa',
     secondary: '/change-backup-mfa',
@@ -48,16 +44,10 @@ describe('UserAuthenticationDetails', () => {
       'href',
       actions.changePassword,
     )
-    expect(
-      screen.getByRole('link', { name: 'Send recovery link primary-recovery-link' }),
-    ).toHaveAttribute('href', actions.sendRecoveryLink.primary)
     expect(screen.getByRole('link', { name: 'Change update-primary-method' })).toHaveAttribute(
       'href',
       actions.changeMfa.primary,
     )
-    expect(
-      screen.getByRole('link', { name: 'Send recovery link backup-recovery-link' }),
-    ).toHaveAttribute('href', actions.sendRecoveryLink.secondary)
     expect(screen.getByRole('link', { name: 'Change update-backup-method' })).toHaveAttribute(
       'href',
       actions.changeMfa.secondary,
