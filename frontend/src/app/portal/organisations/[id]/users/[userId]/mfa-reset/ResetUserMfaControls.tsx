@@ -34,7 +34,7 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
     <>
       {hasError && (
         <ErrorState data-testid="action-error">
-          An error occurred when attempting to reset the user&apos;s MFA.
+          An error occurred when attempting to reset the user&apos;s authenticator.
         </ErrorState>
       )}
       <ButtonGroup>
