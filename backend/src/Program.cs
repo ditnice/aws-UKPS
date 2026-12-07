@@ -39,6 +39,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserInfoService, WebApiCurrentUserInfoService>();
 builder.Services.AddScoped<ISetupLinkCreator, SetupLinkCreator>();
 builder.Services.AddScoped<IEmailVerificationLinkCreator, EmailVerificationLinkCreator>();
+builder.Services.AddScoped<ISignInLinkCreator, SignInLinkCreator>();
 builder.Services.AddScoped<IAccessTokenProvider, HttpContextAccessTokenProvider>();
 builder.Services.AddUkpsServices();
 builder.Services.AddSeedingServices();

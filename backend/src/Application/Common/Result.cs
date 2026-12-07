@@ -214,4 +214,20 @@ public readonly record struct Result<TValue, TError> : IResult<TError>
         }
         return false;
     }
+
+    /// <summary>
+    /// Attempts to get the error value.
+    /// </summary>
+    /// <param name="output">The error value when the result is an error; otherwise <c>default</c>.</param>
+    /// <returns><c>true</c> if the result is an error; otherwise <c>false</c>.</returns>
+    public bool TryGetErrorValue([MaybeNullWhen(false)] out TError output)
+    {
+        output = default;
+        if (IsErr)
+        {
+            output = Error;
+            return true;
+        }
+        return false;
+    }
 }

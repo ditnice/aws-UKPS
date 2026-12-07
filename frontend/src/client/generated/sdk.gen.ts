@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, CancelPendingEmailChangeData, CancelPendingEmailChangeErrors, CancelPendingEmailChangeResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateRecordData, CreateRecordErrors, CreateRecordResponses, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, GetCurrentOrganisationChampionsData, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsData, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationCompanyCodesData, GetOrganisationCompanyCodesErrors, GetOrganisationCompanyCodesResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsData, GetOrganisationsPublicOptionsResponses, GetQaWorklistData, GetQaWorklistErrors, GetQaWorklistResponses, GetRecordCheckAnswersData, GetRecordCheckAnswersErrors, GetRecordCheckAnswersResponses, GetRecordDetailData, GetRecordDetailErrors, GetRecordDetailResponses, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordOverviewData, GetRecordOverviewErrors, GetRecordOverviewResponses, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeData, GetUsersMeErrors, GetUsersMeResponses, GetUsersResponses, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, InitiateUpdateMultiFactorAuthenticationData, InitiateUpdateMultiFactorAuthenticationErrors, InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationData, InitiateUpdateSmsMultiFactorAuthenticationErrors, InitiateUpdateSmsMultiFactorAuthenticationResponses, LoginData, LoginErrors, LoginResponses, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RefreshTokenData, RefreshTokenErrors, RefreshTokenResponses, RegisterOrganisationData, RegisterOrganisationErrors, RegisterOrganisationResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenData, ResendSetupTokenErrors, ResendSetupTokenResponses, ResendUpdateSmsMultiFactorAuthenticationCodeData, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendVerificationEmailData, ResendVerificationEmailErrors, ResendVerificationEmailResponses, RespondToMultiFactorAuthenticationChallengeData, RespondToMultiFactorAuthenticationChallengeErrors, RespondToMultiFactorAuthenticationChallengeResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SetupSmsMfaData, SetupSmsMfaErrors, SetupSmsMfaResponses, SetupUserData, SetupUserErrors, SetupUserResponses, SignOutData, SignOutErrors, SignOutResponses, SubmitRecordData, SubmitRecordErrors, SubmitRecordResponses, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateUserDetailsData, UpdateUserDetailsErrors, UpdateUserDetailsResponses, UpdateUserEmailData, UpdateUserEmailErrors, UpdateUserEmailResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, ValidateSetupTokenData, ValidateSetupTokenErrors, ValidateSetupTokenResponses, VerifyMultiFactorAuthenticationData, VerifyMultiFactorAuthenticationErrors, VerifyMultiFactorAuthenticationResponses, VerifyMultiFactorAuthenticationUpdateData, VerifyMultiFactorAuthenticationUpdateErrors, VerifyMultiFactorAuthenticationUpdateResponses, VerifyPendingEmailAddressData, VerifyPendingEmailAddressErrors, VerifyPendingEmailAddressResponses, VerifySmsMultiFactorAuthenticationData, VerifySmsMultiFactorAuthenticationErrors, VerifySmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationData, VerifyUpdateSmsMultiFactorAuthenticationErrors, VerifyUpdateSmsMultiFactorAuthenticationResponses } from './types.gen';
+import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, CancelPendingEmailChangeData, CancelPendingEmailChangeErrors, CancelPendingEmailChangeResponses, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateRecordData, CreateRecordErrors, CreateRecordResponses, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DecideQaReviewData, DecideQaReviewErrors, DecideQaReviewResponses, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, GetCurrentOrganisationChampionsData, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsData, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationCompanyCodesData, GetOrganisationCompanyCodesErrors, GetOrganisationCompanyCodesResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsData, GetOrganisationsPublicOptionsResponses, GetQaReviewData, GetQaReviewErrors, GetQaReviewResponses, GetQaWorklistData, GetQaWorklistErrors, GetQaWorklistResponses, GetRecordCheckAnswersData, GetRecordCheckAnswersErrors, GetRecordCheckAnswersResponses, GetRecordDetailData, GetRecordDetailErrors, GetRecordDetailResponses, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordOverviewData, GetRecordOverviewErrors, GetRecordOverviewResponses, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationAdminViewData, GetUserDetailsWithinOrganisationAdminViewErrors, GetUserDetailsWithinOrganisationAdminViewResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeData, GetUsersMeErrors, GetUsersMeResponses, GetUsersResponses, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, InitiateUpdateMultiFactorAuthenticationData, InitiateUpdateMultiFactorAuthenticationErrors, InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationData, InitiateUpdateSmsMultiFactorAuthenticationErrors, InitiateUpdateSmsMultiFactorAuthenticationResponses, LoginData, LoginErrors, LoginResponses, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RefreshTokenData, RefreshTokenErrors, RefreshTokenResponses, RegisterOrganisationData, RegisterOrganisationErrors, RegisterOrganisationResponses, RegisterUserData, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenData, ResendSetupTokenErrors, ResendSetupTokenResponses, ResendUpdateSmsMultiFactorAuthenticationCodeData, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendVerificationEmailData, ResendVerificationEmailErrors, ResendVerificationEmailResponses, ResetUserMfaData, ResetUserMfaErrors, ResetUserMfaResponses, RespondToMultiFactorAuthenticationChallengeData, RespondToMultiFactorAuthenticationChallengeErrors, RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationSetupChallengeData, RespondToMultiFactorAuthenticationSetupChallengeErrors, RespondToMultiFactorAuthenticationSetupChallengeResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SetupSmsMfaData, SetupSmsMfaErrors, SetupSmsMfaResponses, SetupUserData, SetupUserErrors, SetupUserResponses, SignOutData, SignOutErrors, SignOutResponses, SubmitRecordData, SubmitRecordErrors, SubmitRecordResponses, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateUserDetailsData, UpdateUserDetailsErrors, UpdateUserDetailsResponses, UpdateUserEmailData, UpdateUserEmailErrors, UpdateUserEmailResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, ValidateSetupTokenData, ValidateSetupTokenErrors, ValidateSetupTokenResponses, VerifyMultiFactorAuthenticationData, VerifyMultiFactorAuthenticationErrors, VerifyMultiFactorAuthenticationResponses, VerifyMultiFactorAuthenticationUpdateData, VerifyMultiFactorAuthenticationUpdateErrors, VerifyMultiFactorAuthenticationUpdateResponses, VerifyPendingEmailAddressData, VerifyPendingEmailAddressErrors, VerifyPendingEmailAddressResponses, VerifySmsMultiFactorAuthenticationData, VerifySmsMultiFactorAuthenticationErrors, VerifySmsMultiFactorAuthenticationResponses, VerifyUpdateSmsMultiFactorAuthenticationData, VerifyUpdateSmsMultiFactorAuthenticationErrors, VerifyUpdateSmsMultiFactorAuthenticationResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -35,7 +35,8 @@ export const login = <ThrowOnError extends boolean = false>(options: Options<Log
  *
  * The CSRF token must be supplied in the `X-CSRF-Token` request header.
  * The value of this header must match the `csrf_token` cookie sent with the request.
- * Requests with a missing or invalid CSRF token are rejected with an unauthorized response.
+ * A refused refresh returns a `code` saying why. Only `RefreshCredentialsRejected`
+ * means the session has ended; a 503 or any other response means it may still be valid.
  */
 export const refreshToken = <ThrowOnError extends boolean = false>(options?: Options<RefreshTokenData, ThrowOnError>): RequestResult<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError> => (options?.client ?? client).post<RefreshTokenResponses, RefreshTokenErrors, ThrowOnError>({ url: '/auth/refresh', ...options });
 
@@ -49,6 +50,19 @@ export const signOut = <ThrowOnError extends boolean = false>(options?: Options<
  */
 export const respondToMultiFactorAuthenticationChallenge = <ThrowOnError extends boolean = false>(options: Options<RespondToMultiFactorAuthenticationChallengeData, ThrowOnError>): RequestResult<RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationChallengeErrors, ThrowOnError> => (options.client ?? client).post<RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationChallengeErrors, ThrowOnError>({
     url: '/auth/mfa',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Completes authenticator app setup for a user who was asked to set up multi-factor
+ * authentication when signing in.
+ */
+export const respondToMultiFactorAuthenticationSetupChallenge = <ThrowOnError extends boolean = false>(options: Options<RespondToMultiFactorAuthenticationSetupChallengeData, ThrowOnError>): RequestResult<RespondToMultiFactorAuthenticationSetupChallengeResponses, RespondToMultiFactorAuthenticationSetupChallengeErrors, ThrowOnError> => (options.client ?? client).post<RespondToMultiFactorAuthenticationSetupChallengeResponses, RespondToMultiFactorAuthenticationSetupChallengeErrors, ThrowOnError>({
+    url: '/auth/mfa-setup',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -305,6 +319,23 @@ export const changePassword = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
+ * Retrieves a record waiting for QA review with its answers.
+ */
+export const getQaReview = <ThrowOnError extends boolean = false>(options: Options<GetQaReviewData, ThrowOnError>): RequestResult<GetQaReviewResponses, GetQaReviewErrors, ThrowOnError> => (options.client ?? client).get<GetQaReviewResponses, GetQaReviewErrors, ThrowOnError>({ url: '/records/{recordId}/qa-review', ...options });
+
+/**
+ * Approves, approves with requested changes or rejects a record waiting for QA review.
+ */
+export const decideQaReview = <ThrowOnError extends boolean = false>(options: Options<DecideQaReviewData, ThrowOnError>): RequestResult<DecideQaReviewResponses, DecideQaReviewErrors, ThrowOnError> => (options.client ?? client).patch<DecideQaReviewResponses, DecideQaReviewErrors, ThrowOnError>({
+    url: '/records/{recordId}/qa-review',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Retrieves a paginated list of medicine records waiting for QA review.
  */
 export const getQaWorklist = <ThrowOnError extends boolean = false>(options?: Options<GetQaWorklistData, ThrowOnError>): RequestResult<GetQaWorklistResponses, GetQaWorklistErrors, ThrowOnError> => (options?.client ?? client).get<GetQaWorklistResponses, GetQaWorklistErrors, ThrowOnError>({ url: '/records/qa-worklist', ...options });
@@ -444,6 +475,12 @@ export const getUsers = <ThrowOnError extends boolean = false>(options?: Options
 export const getUserDetailsWithinOrganisation = <ThrowOnError extends boolean = false>(options: Options<GetUserDetailsWithinOrganisationData, ThrowOnError>): RequestResult<GetUserDetailsWithinOrganisationResponses, GetUserDetailsWithinOrganisationErrors, ThrowOnError> => (options.client ?? client).get<GetUserDetailsWithinOrganisationResponses, GetUserDetailsWithinOrganisationErrors, ThrowOnError>({ url: '/users/{userId}/organisations/{organisationId}', ...options });
 
 /**
+ * Retrieves the administrator's view of a user's details, including their MFA settings,
+ * along with their role within the specified organisation. Only super users may use this.
+ */
+export const getUserDetailsWithinOrganisationAdminView = <ThrowOnError extends boolean = false>(options: Options<GetUserDetailsWithinOrganisationAdminViewData, ThrowOnError>): RequestResult<GetUserDetailsWithinOrganisationAdminViewResponses, GetUserDetailsWithinOrganisationAdminViewErrors, ThrowOnError> => (options.client ?? client).get<GetUserDetailsWithinOrganisationAdminViewResponses, GetUserDetailsWithinOrganisationAdminViewErrors, ThrowOnError>({ url: '/users/{userId}/organisations/{organisationId}/admin-view', ...options });
+
+/**
  * Removes access and anonymises the user's profile and linked approved registration requests.
  * Personal details in user-change audit history are cleared. Records created by the user are
  * kept; other registration requests, communications, logs and backups are not deleted.
@@ -495,6 +532,13 @@ export const verifyPendingEmailAddress = <ThrowOnError extends boolean = false>(
  * Cancels a user's unverified pending email change.
  */
 export const cancelPendingEmailChange = <ThrowOnError extends boolean = false>(options: Options<CancelPendingEmailChangeData, ThrowOnError>): RequestResult<CancelPendingEmailChangeResponses, CancelPendingEmailChangeErrors, ThrowOnError> => (options.client ?? client).delete<CancelPendingEmailChangeResponses, CancelPendingEmailChangeErrors, ThrowOnError>({ url: '/users/{userId}/email/pending', ...options });
+
+/**
+ * Resets the specified user's multi-factor authentication devices and signs them out
+ * everywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA
+ * setup challenge. Only Super users may do this, and not for themselves.
+ */
+export const resetUserMfa = <ThrowOnError extends boolean = false>(options: Options<ResetUserMfaData, ThrowOnError>): RequestResult<ResetUserMfaResponses, ResetUserMfaErrors, ThrowOnError> => (options.client ?? client).post<ResetUserMfaResponses, ResetUserMfaErrors, ThrowOnError>({ url: '/users/{userId}/mfa/reset', ...options });
 
 /**
  * Creates a new user account and initiates the onboarding process.

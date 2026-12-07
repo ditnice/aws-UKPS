@@ -309,4 +309,26 @@ public class ResultTests
             result.Match<string>(onOk: () => "success", onErr: null!)
         );
     }
+
+    [Fact]
+    public void TryGetErrorValue_Err_ReturnsTrueWithError()
+    {
+        Result<int, string> result = Result<int, string>.Err("failure");
+
+        bool isErr = result.TryGetErrorValue(out string? error);
+
+        isErr.ShouldBeTrue();
+        error.ShouldBe("failure");
+    }
+
+    [Fact]
+    public void TryGetErrorValue_Ok_ReturnsFalseWithDefault()
+    {
+        Result<int, string> result = Result<int, string>.Ok(42);
+
+        bool isErr = result.TryGetErrorValue(out string? error);
+
+        isErr.ShouldBeFalse();
+        error.ShouldBeNull();
+    }
 }

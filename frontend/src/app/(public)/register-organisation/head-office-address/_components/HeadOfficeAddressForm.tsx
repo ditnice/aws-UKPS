@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { Button } from '@/components/Button/Button'
 import { Textarea } from '@/components/Textarea/Textarea'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import {
@@ -61,7 +62,7 @@ function HeadOfficeAddressFields({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        void form.handleSubmit()
+        void submitForm(form)
       }}
     >
       <form.Field name="headOfficeAddress">
