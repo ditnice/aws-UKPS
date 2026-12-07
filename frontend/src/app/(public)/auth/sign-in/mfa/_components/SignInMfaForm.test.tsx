@@ -33,7 +33,14 @@ afterEach(() => {
 
 type FormValues = { securityCode: string }
 const renderValidForm = () => {
-  render(<SignInMfaForm username={exampleUserEmail} session={exampleSession} />)
+  render(
+    <SignInMfaForm
+      username={exampleUserEmail}
+      session={exampleSession}
+      method="AuthenticatorApp"
+      alternativeAvailableMethods={undefined}
+    />,
+  )
 }
 const validFormValues: FormValues = { securityCode: '123456' }
 const clickContinue = async () => {
@@ -64,7 +71,14 @@ describe('SignInMfaForm', () => {
     ).toHaveAttribute('href', '/auth/account-recovery')
   })
   it('refers to the phone in the help link for SMS', () => {
-    render(<SignInMfaForm username={exampleUserEmail} session={exampleSession} method="sms" />)
+    render(
+      <SignInMfaForm
+        username={exampleUserEmail}
+        session={exampleSession}
+        method="Sms"
+        alternativeAvailableMethods={undefined}
+      />,
+    )
     expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
       'href',
       '/auth/sign-in/mfa/sms/request-new-code',
@@ -79,7 +93,8 @@ describe('SignInMfaForm', () => {
       <SignInMfaForm
         username={exampleUserEmail}
         session={exampleSession}
-        method="sms"
+        method="Sms"
+        alternativeAvailableMethods={undefined}
         returnTo="/portal/records/1"
       />,
     )
@@ -98,6 +113,7 @@ describe('SignInMfaForm', () => {
           authenticationSession: exampleSession,
           code: '123456',
           username: exampleUserEmail,
+          mfaMethod: 'AuthenticatorApp',
         },
         credentials: 'include',
       })
@@ -109,6 +125,8 @@ describe('SignInMfaForm', () => {
       <SignInMfaForm
         username={exampleUserEmail}
         session={exampleSession}
+        method="AuthenticatorApp"
+        alternativeAvailableMethods={undefined}
         returnTo="/portal/organisations/1?tab=users"
       />,
     )
@@ -166,6 +184,7 @@ describe('SignInMfaForm', () => {
           authenticationSession: exampleSession,
           code: '123246',
           username: exampleUserEmail,
+          mfaMethod: 'AuthenticatorApp',
         },
         credentials: 'include',
       })

@@ -63,9 +63,10 @@ internal class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        var result = await _identityService.InitiateAuthentication(
+        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
+            request.Preference,
             cancellationToken
         );
 
@@ -91,6 +92,7 @@ internal class LoginService : ILoginService
             lookupResult.User.CognitoUsername,
             command.AuthenticationSession,
             command.Code,
+            command.MfaMethod,
             cancellationToken
         );
 

@@ -806,7 +806,11 @@ public class AuthenticationController : ControllerBase
                 ),
             challenge: c =>
                 Unauthorized(
-                    AuthenticationProblemDetails.Challenge(c.ChallengeType, c.AuthenticationSession)
+                    AuthenticationProblemDetails.Challenge(
+                        c.ChallengeType,
+                        c.AuthenticationSession,
+                        c.AlternativeMfaMethods
+                    )
                 ),
             pendingEmailExpired: () =>
                 BadRequest(
