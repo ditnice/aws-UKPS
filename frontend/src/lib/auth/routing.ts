@@ -1,4 +1,4 @@
-import { AuthenticationFailCode } from '@/client/generated/types.gen'
+import { AuthenticationFailCode, MfaMethod } from '@/client/generated/types.gen'
 
 export const signInPath = '/auth/sign-in'
 export const selectOrganisationPath = '/portal/organisations/select'
@@ -14,6 +14,7 @@ export function navigateOnSuccessfulAuth(returnTo?: string): void {
 
 export type SignInOptions = {
   emailVerified?: true
+  mfaPreference?: MfaMethod
 }
 export function buildSignInHref(
   returnTo: string | undefined,
@@ -23,6 +24,10 @@ export function buildSignInHref(
 
   if (signInOptions?.emailVerified !== undefined) {
     additionalSearchParams.emailVerified = String(signInOptions.emailVerified)
+  }
+
+  if (signInOptions?.mfaPreference !== undefined) {
+    additionalSearchParams.mfaPreference = signInOptions?.mfaPreference
   }
 
   return buildHref(signInPath, { returnTo: getSafeReturnTo(returnTo), ...additionalSearchParams })

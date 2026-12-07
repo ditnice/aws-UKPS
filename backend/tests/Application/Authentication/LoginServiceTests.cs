@@ -1,3 +1,4 @@
+using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,10 @@ using UKPS.Api.Tests.Utilities.Harnesses;
 using LoginResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
+>;
+using RefreshResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
 >;
 
 namespace UKPS.Api.Tests.Application.Authentication;
@@ -117,6 +122,183 @@ public class LoginServiceTests : DatabaseTestBase
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
 
         challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+    }
+
+    [Fact]
+    public async Task Login_WhenUserMustSelectAnMfaTypeAndPrefersSms_ShouldRespondWithAnSmsMfaChallenge()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Preference = MfaMethod.Sms,
+            }
+        );
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+        challenge.AlternativeMfaMethods.ShouldBe([MfaMethod.AuthenticatorApp]);
+        await ShouldHaveAnsweredSelectMfaTypeWith("SMS_MFA");
+    }
+
+    [Fact]
+    public async Task Login_WhenUserMustSelectAnMfaTypeAndPrefersTheAuthenticatorApp_ShouldRespondWithAnAuthenticatorAppChallenge()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Preference = MfaMethod.AuthenticatorApp,
+            }
+        );
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationRequired);
+        challenge.AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
+        await ShouldHaveAnsweredSelectMfaTypeWith("SOFTWARE_TOKEN_MFA");
+    }
+
+    [Fact]
+    public async Task Login_WhenUserMustSelectAnMfaTypeWithoutAPreference_ShouldDefaultToTheAuthenticatorApp()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationRequired);
+        challenge.AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
+        await ShouldHaveAnsweredSelectMfaTypeWith("SOFTWARE_TOKEN_MFA");
+    }
+
+    [Fact]
+    public async Task Login_WhenThePreferredMfaMethodIsNotSelectable_ShouldFallBackToAnAvailableMethod()
+    {
+        RequireMfaTypeSelection("SMS_MFA");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Preference = MfaMethod.AuthenticatorApp,
+            }
+        );
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+        challenge.AlternativeMfaMethods.ShouldBeEmpty();
+        await ShouldHaveAnsweredSelectMfaTypeWith("SMS_MFA");
+    }
+
+    [Fact]
+    public async Task Login_WhenSelectableMfaTypesIncludeUnsupportedMethods_ShouldIgnoreThem()
+    {
+        RequireMfaTypeSelection("EMAIL_OTP", "SMS_MFA");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+        challenge.AlternativeMfaMethods.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Login_WhenNoSelectableMfaTypeIsSupported_ShouldThrow()
+    {
+        RequireMfaTypeSelection("EMAIL_OTP");
+
+        await Should.ThrowAsync<NotSupportedException>(() =>
+            _harness.Service.Login(_defaultLoginRequest, Ct)
+        );
+    }
+
+    [Fact]
+    public async Task Login_WhenNoMfaTypeSelectionIsRequired_ShouldNotReturnAlternativeMfaMethods()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Preference = MfaMethod.Sms,
+            }
+        );
+
+        challenge.AlternativeMfaMethods.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_AfterSelectingSms_ShouldReturnSuccessfulLogin()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Preference = MfaMethod.Sms,
+            }
+        );
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                MfaMethod = MfaMethod.Sms,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Theory]
+    [InlineData((int)MfaMethod.Sms, "SMS_MFA", "SMS_MFA_CODE")]
+    [InlineData((int)MfaMethod.AuthenticatorApp, "SOFTWARE_TOKEN_MFA", "SOFTWARE_TOKEN_MFA_CODE")]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenMfaMethodIsGiven_ShouldRespondToThatChallengeWithoutLookingUpTheUser(
+        int mfaMethod,
+        string expectedChallengeName,
+        string expectedCodeKey
+    )
+    {
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = _harness.Cognito.ValidAuthenticationSession,
+                MfaMethod = (MfaMethod)mfaMethod,
+            },
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminRespondToAuthChallengeAsync(
+                Arg.Is<AdminRespondToAuthChallengeRequest>(r =>
+                    r.ChallengeName == expectedChallengeName
+                    && r.ChallengeResponses[expectedCodeKey] == _harness.Cognito.ValidMfaCode
+                ),
+                Arg.Any<CancellationToken>()
+            );
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminGetUserAsync(Arg.Any<AdminGetUserRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenMfaMethodIsOmittedAndUserUsesSms_ShouldInferSms()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = _harness.Cognito.ValidAuthenticationSession,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminRespondToAuthChallengeAsync(
+                Arg.Is<AdminRespondToAuthChallengeRequest>(r =>
+                    r.ChallengeName == ChallengeNameType.SMS_MFA
+                    && r.ChallengeResponses.ContainsKey("SMS_MFA_CODE")
+                ),
+                Arg.Any<CancellationToken>()
+            );
     }
 
     [Fact]
@@ -276,7 +458,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task RefreshAuthenticationToken_ShouldReturnRefreshedAuthenticationCredentials()
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
-        LoginResult result = await _harness.Service.RefreshAuthenticationToken(
+        RefreshResult result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
             TestContext.Current.CancellationToken
         );
@@ -285,7 +467,7 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsInvalid_ShouldReturnUnauthorisedResult()
+    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsInvalid_ShouldReturnCredentialsRejected()
     {
         AuthenticationCredentialsDto _ = await CompleteFullLogin();
         var result = await _harness.Service.RefreshAuthenticationToken(
@@ -293,7 +475,100 @@ public class LoginServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsMissing_ShouldReturnCredentialsRejectedWithoutCallingCognito(
+        string refreshToken
+    )
+    {
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = refreshToken },
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RefreshAuthenticationToken_WhenRefreshTokenIsReused_ShouldReturnCredentialsRejected()
+    {
+        _harness
+            .Cognito.Mock.GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new RefreshTokenReuseException("Refresh token has been reused."));
+
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = "reused-token" },
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
+    }
+
+    public static TheoryData<Exception> RefreshFailuresUnrelatedToTheToken =>
+        new()
+        {
+            new TooManyRequestsException("Rate exceeded"),
+            new InternalErrorException("Internal error"),
+            new NotAuthorizedException("Unable to verify secret hash for client test-client"),
+            new HttpRequestException("Connection refused"),
+        };
+
+    [Theory]
+    [MemberData(nameof(RefreshFailuresUnrelatedToTheToken))]
+    public async Task RefreshAuthenticationToken_WhenCognitoFailsForAnotherReason_ShouldReturnUnavailable(
+        Exception exception
+    )
+    {
+        _harness
+            .Cognito.Mock.GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(exception);
+
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = "refresh-token" },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<RefreshAuthenticationTokenError.Unavailable>();
+    }
+
+    [Fact]
+    public async Task RefreshAuthenticationToken_WhenCognitoReturnsNoAuthenticationResult_ShouldReturnUnavailable()
+    {
+        _harness
+            .Cognito.Mock.GetTokensFromRefreshTokenAsync(
+                Arg.Any<GetTokensFromRefreshTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(new GetTokensFromRefreshTokenResponse());
+
+        var result = await _harness.Service.RefreshAuthenticationToken(
+            new RefreshAuthenticationTokenCommand() { RefreshToken = "refresh-token" },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<RefreshAuthenticationTokenError.Unavailable>();
     }
 
     [Fact]
@@ -311,7 +586,9 @@ public class LoginServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<RefreshAuthenticationTokenError.CredentialsRejected>();
     }
 
     [Fact]
@@ -395,7 +672,7 @@ public class LoginServiceTests : DatabaseTestBase
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
         await SelectOrganisation(memberships[1]);
 
-        LoginResult result = await _harness.Service.RefreshAuthenticationToken(
+        RefreshResult result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
             TestContext.Current.CancellationToken
         );
@@ -922,6 +1199,22 @@ public class LoginServiceTests : DatabaseTestBase
             .Users.Where(x => x.Id == _user.Id)
             .Select(x => x.LastActive)
             .SingleAsync(Ct);
+
+    private void RequireMfaTypeSelection(params string[] mfasCanChoose) =>
+        _harness.Cognito.RequireMfaTypeSelection(_user.CognitoUsername, mfasCanChoose);
+
+    private Task<AdminRespondToAuthChallengeResponse> ShouldHaveAnsweredSelectMfaTypeWith(
+        string answer
+    ) =>
+        _harness
+            .Cognito.Mock.Received(1)
+            .AdminRespondToAuthChallengeAsync(
+                Arg.Is<AdminRespondToAuthChallengeRequest>(r =>
+                    r.ChallengeName == ChallengeNameType.SELECT_MFA_TYPE
+                    && r.ChallengeResponses["ANSWER"] == answer
+                ),
+                Arg.Any<CancellationToken>()
+            );
 
     private async Task<InitiateAuthenticationError.Challenge> AttemptLoginAndGetChallenge(
         LoginRequest? overrideLogin = null

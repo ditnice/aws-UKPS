@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
 
 namespace UKPS.Api.Application.InternalServices.Identity;
@@ -42,6 +43,11 @@ public abstract record InitiateAuthenticationError
         /// to the challenge.
         /// </summary>
         public required string AuthenticationSession { get; init; }
+
+        /// <summary>
+        /// Gets the other MFA methods the user could be challenged with instead.
+        /// </summary>
+        public IReadOnlyList<MfaMethod>? AlternativeMfaMethods { get; init; }
 
         /// <summary>
         /// Initialises a new instance of the <see cref="Challenge"/> record.

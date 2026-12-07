@@ -15,6 +15,10 @@ using InitiateAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 
 namespace UKPS.Api.Application.Authentication;
 
@@ -59,9 +63,10 @@ internal class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        var result = await _identityService.InitiateAuthentication(
+        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
+            request.Preference,
             cancellationToken
         );
 
@@ -87,17 +92,30 @@ internal class LoginService : ILoginService
             lookupResult.User.CognitoUsername,
             command.AuthenticationSession,
             command.Code,
+            command.MfaMethod,
             cancellationToken
         );
 
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
     }
 
-    public Task<InitiateAuthenticationResult> RefreshAuthenticationToken(
+    public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         RefreshAuthenticationTokenCommand command,
         CancellationToken cancellationToken
     )
     {
+        // Without a refresh cookie there is no session to renew. Rejecting it here also stops an
+        // empty token reaching Cognito, which fails it as an invalid parameter rather than a
+        // rejected token.
+        if (string.IsNullOrWhiteSpace(command.RefreshToken))
+        {
+            return Task.FromResult(
+                RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.CredentialsRejected()
+                )
+            );
+        }
+
         return _identityService.RefreshAuthenticationToken(command.RefreshToken, cancellationToken);
     }
 

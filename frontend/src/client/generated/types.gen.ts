@@ -37,6 +37,10 @@ export type AuthenticationProblemDetails = {
     organisationId?: null | number;
     challengeType?: null | UkpsChallengeType;
     /**
+     * Gets the other MFA methods the user can switch to instead of the current challenge.
+     */
+    alternativeMfaMethods?: null | Array<MfaMethod>;
+    /**
      * Gets the session identifier associated with the authentication challenge.
      */
     authenticationSession?: null | string;
@@ -391,7 +395,18 @@ export type LoginRequest = {
      * Gets the password used to authenticate with the identity provider.
      */
     password: string;
+    preference?: null | MfaMethod;
 };
+
+/**
+ * A multi-factor authentication method.
+ */
+export const MfaMethod = { AUTHENTICATOR_APP: 'AuthenticatorApp', SMS: 'Sms' } as const;
+
+/**
+ * A multi-factor authentication method.
+ */
+export type MfaMethod = typeof MfaMethod[keyof typeof MfaMethod];
 
 /**
  * Represents the details required for a user to complete multi-factor authentication setup.
@@ -1462,6 +1477,22 @@ export const RecordType = { MEDICINE: 'Medicine', VACCINE: 'Vaccine' } as const;
  */
 export type RecordType = typeof RecordType[keyof typeof RecordType];
 
+export const RefreshFailCode = { CSRF_VALIDATION_FAILED: 'CsrfValidationFailed', REFRESH_CREDENTIALS_REJECTED: 'RefreshCredentialsRejected' } as const;
+
+export type RefreshFailCode = typeof RefreshFailCode[keyof typeof RefreshFailCode];
+
+/**
+ * Represents problem details returned when a session refresh is refused.
+ */
+export type RefreshProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number;
+    detail?: null | string;
+    instance?: null | string;
+    code?: null | RefreshFailCode;
+};
+
 /**
  * Represents the information required to register a new user.
  */
@@ -1596,6 +1627,7 @@ export type RespondToMultiFactorAuthenticationChallengeCommand = {
      * outstanding multi-factor authentication challenge.
      */
     authenticationSession: string;
+    mfaMethod?: null | MfaMethod;
 };
 
 /**
@@ -2217,13 +2249,13 @@ export type RefreshTokenData = {
 
 export type RefreshTokenErrors = {
     /**
-     * The refresh token request was invalid or could not be processed.
+     * The CSRF check failed, or the refresh credentials were rejected; see the code.
      */
-    400: AuthenticationProblemDetails;
+    401: RefreshProblemDetails;
     /**
-     * The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.
+     * The refresh could not be completed. The session may still be valid.
      */
-    401: AuthenticationProblemDetails;
+    503: RefreshProblemDetails;
 };
 
 export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];

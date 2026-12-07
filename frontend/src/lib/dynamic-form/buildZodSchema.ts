@@ -7,7 +7,9 @@ import type { FormValue, Question } from './types'
 
 /**
  * A schema that runs each shown question's rules on its form value, with the same messages and
- * order as the server. Questions hidden by their conditions are not validated.
+ * order as the server. Questions hidden by their conditions are not validated. One check is
+ * stricter than the server: each blank entry of a required text list is an error here, where the
+ * server drops blank entries (see `textListError`).
  */
 export const buildZodSchema = (questions: Question[]) =>
   z

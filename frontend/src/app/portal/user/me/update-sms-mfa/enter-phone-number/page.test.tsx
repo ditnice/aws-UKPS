@@ -195,7 +195,7 @@ describe('Enter phone number page', () => {
       expect(screen.queryByText(errorMessages.phoneFormat)).not.toBeInTheDocument()
     })
 
-    it('clears the validation error when a valid phone number is entered and the input is blurred', async () => {
+    it('keeps the validation error until the next submit, which then submits the fixed phone number', async () => {
       const { user, phoneInput, continueButton } = renderPage()
 
       await user.type(phoneInput, '123')
@@ -207,11 +207,14 @@ describe('Enter phone number page', () => {
       await user.type(phoneInput, VALID_PHONE_NUMBER)
       await user.tab()
 
-      await waitFor(() => {
-        expect(screen.queryByText(errorMessages.phoneFormat)).not.toBeInTheDocument()
-      })
-
+      expect(screen.getByText(errorMessages.phoneFormat)).toBeInTheDocument()
       expect(mockInitiateUpdateSmsMfa).not.toHaveBeenCalled()
+
+      await user.click(continueButton)
+
+      await waitFor(() => {
+        expect(mockInitiateUpdateSmsMfa).toHaveBeenCalledOnce()
+      })
     })
   })
 
