@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { RecordDisplayStatus, RecordListItemDto } from '@/client/generated'
+import type { RecordDisplayStatus, RecordListItemDto, RecordType } from '@/client/generated'
 
 import RecordsTable from './RecordsTable'
 
@@ -17,11 +17,20 @@ const record: RecordListItemDto = {
   nextUpdateDue: null,
 }
 
-const renderTable = async (displayStatus: RecordDisplayStatus, canManageRecords = true) => {
+const renderTable = async (
+  displayStatus: RecordDisplayStatus,
+  canManageRecords = true,
+  recordType: RecordType = 'Medicine',
+) => {
   render(
     await RecordsTable({
       organisationId: 2,
-      data: { items: [{ ...record, displayStatus }], totalCount: 1, page: 1, pageSize: 10 },
+      data: {
+        items: [{ ...record, displayStatus, recordType }],
+        totalCount: 1,
+        page: 1,
+        pageSize: 10,
+      },
       query: { page: 1, pageSize: 10 },
       canManageRecords,
     }),
@@ -49,6 +58,12 @@ describe('RecordsTable', () => {
     await renderTable(displayStatus)
 
     expectRecordAction(action, href)
+  })
+
+  it('links a draft vaccine to the view record page as it has no task list yet', async () => {
+    await renderTable('Draft', true, 'Vaccine')
+
+    expectRecordAction('Manage', '/portal/organisations/2/records/7?recordType=Vaccine')
   })
 
   it.each<RecordDisplayStatus>(['Draft', 'Published', 'OnHold', 'QAReview', 'Archived'])(

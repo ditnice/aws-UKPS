@@ -4,6 +4,7 @@ import {
   PaginatedResponseDtoOfRecordListItemDto,
   RecordDisplayStatus,
   RecordListItemDto,
+  RecordType,
 } from '@/client/generated'
 import { Tag } from '@/components/Tag/Tag'
 import { taskListHref } from '@/lib/dynamic-form/links'
@@ -72,7 +73,10 @@ const RecordsTable = async ({
               return <>{data.title}</>
             case 'actions': {
               const href =
-                canManageRecords && data.displayStatus === RecordDisplayStatus.DRAFT
+                canManageRecords &&
+                data.displayStatus === RecordDisplayStatus.DRAFT &&
+                // TODO: Remove the Medicine check once vaccine forms exist. The task list currently only supports medicines.
+                data.recordType === RecordType.MEDICINE
                   ? taskListHref(data.id)
                   : buildRecordHref(organisationId, data.id, data.recordType)
 
