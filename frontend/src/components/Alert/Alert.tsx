@@ -46,11 +46,20 @@ export function Alert({
   const alert = (
     <div className={clsx(styles.wrapper, className)}>
       <NdsAlert nonIntrusive={nonIntrusive ?? nonIntrusiveByType[type]} type={type} {...rest}>
-        {children}
-        {dismissHref && (
-          <Button elementType={Link} href={dismissHref} variant="secondary">
-            {dismissText}
-          </Button>
+        {dismissHref ? (
+          <div className={styles.dismissible}>
+            <div className={styles.content}>{children}</div>
+            <Button
+              className={styles.dismiss}
+              elementType={Link}
+              href={dismissHref}
+              variant="secondary"
+            >
+              {dismissText}
+            </Button>
+          </div>
+        ) : (
+          children
         )}
       </NdsAlert>
     </div>

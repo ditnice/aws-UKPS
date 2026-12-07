@@ -28,3 +28,30 @@
     }
   }
 }
+
+// Dismissible alerts: message left, Dismiss button right and vertically centred; wraps on narrow screens
+.dismissible {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: utils.rem(spacing.$medium);
+
+  // Two classes so this beats NDS .btn's margin, whatever order the CSS loads in
+  > .dismiss {
+    margin: 0;
+  }
+}
+
+.content {
+  flex: 1 1 20rem; // wraps the button below once the row gets narrow
+
+  // The NDS alert's first/last-child margin resets no longer reach the heading and
+  // paragraph now that they sit inside this div, so reapply them here
+  > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
