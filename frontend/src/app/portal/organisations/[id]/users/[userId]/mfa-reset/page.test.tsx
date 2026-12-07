@@ -70,9 +70,7 @@ describe('ConfirmResetUsersMfaPage', () => {
   it('renders the heading', async () => {
     await renderPage()
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Reset multi-factor authentication',
-    )
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Reset authenticator')
   })
 
   it("shows the user's work email", async () => {
@@ -84,7 +82,7 @@ describe('ConfirmResetUsersMfaPage', () => {
   it('renders the reset button and cancel link', async () => {
     await renderPage()
 
-    expect(screen.getByRole('button', { name: 'Reset MFA' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset authenticator' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cancel' })).toBeInTheDocument()
   })
 
@@ -118,6 +116,6 @@ describe('ConfirmResetUsersMfaPage', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'An error occurred when trying to retrieve the user.',
     )
-    expect(screen.queryByRole('button', { name: 'Reset MFA' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reset authenticator' })).toBeNull()
   })
 })

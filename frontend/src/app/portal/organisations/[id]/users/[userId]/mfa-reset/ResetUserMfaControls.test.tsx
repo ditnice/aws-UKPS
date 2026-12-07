@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetUserMfa } from '@/client/generated'
 import { router } from '@/test-utils/nextNavigation'
 
+import { buildViewUserDetailsHref } from '../details/navigation'
+
 import ResetUserMfaControls from './ResetUserMfaControls'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
@@ -18,7 +20,7 @@ type ResetUserMfaResult = Awaited<ReturnType<typeof resetUserMfa>>
 const mockReset = (result: Partial<ResetUserMfaResult>) =>
   vi.mocked(resetUserMfa).mockResolvedValue(result as ResetUserMfaResult)
 
-const getResetButton = () => screen.getByRole('button', { name: 'Reset MFA' })
+const getResetButton = () => screen.getByRole('button', { name: 'Reset authenticator' })
 const getCancelLink = () => screen.getByRole('link', { name: 'Cancel' })
 const getActionError = () => screen.queryByTestId('action-error')
 
@@ -45,8 +47,8 @@ describe('ResetUserMfaControls', () => {
     await user.click(getResetButton())
 
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledExactlyOnceWith(
-        '/portal/organisations/12/users/34/details?mfaReset=emailSent',
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+        buildViewUserDetailsHref({ organisationId: 12, userId: 34, mfaReset: 'emailSent' }),
       ),
     )
   })
@@ -57,8 +59,8 @@ describe('ResetUserMfaControls', () => {
     await user.click(getResetButton())
 
     await waitFor(() =>
-      expect(router.push).toHaveBeenCalledExactlyOnceWith(
-        '/portal/organisations/12/users/34/details?mfaReset=emailNotSent',
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+        buildViewUserDetailsHref({ organisationId: 12, userId: 34, mfaReset: 'emailNotSent' }),
       ),
     )
   })
@@ -69,18 +71,13 @@ describe('ResetUserMfaControls', () => {
     await user.click(getResetButton())
 
     await waitFor(() => expect(getActionError()).toBeInTheDocument())
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
   })
 
-  it('navigates back without following the link when cancel is clicked', async () => {
-    const onClick = vi.fn((event: Event) => {
-      expect(event.defaultPrevented).toBe(true)
-    })
-    document.addEventListener('click', onClick, { once: true })
-
-    await user.click(getCancelLink())
-
-    expect(onClick).toHaveBeenCalledOnce()
-    expect(router.back).toHaveBeenCalledOnce()
+  it('links cancel to the user details', () => {
+    expect(getCancelLink()).toHaveAttribute(
+      'href',
+      buildViewUserDetailsHref({ organisationId: 12, userId: 34 }),
+    )
   })
 })

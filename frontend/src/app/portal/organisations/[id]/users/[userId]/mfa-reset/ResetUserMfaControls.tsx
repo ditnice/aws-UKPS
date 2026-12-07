@@ -10,8 +10,6 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
-import type { MouseEvent } from 'react'
-
 export type ResetUserMfaControlsProps = {
   organisationId: number
   userId: number
@@ -53,7 +51,7 @@ const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsPr
       )}
       <ButtonGroup>
         <Button variant="cta" disabled={loading} onClick={resetMfa}>
-          Reset Authenticator
+          Reset authenticator
         </Button>
         <Button
           elementType={Link}
