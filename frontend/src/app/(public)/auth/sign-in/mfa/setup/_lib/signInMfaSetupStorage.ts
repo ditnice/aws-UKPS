@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { createSessionStorageStore } from '@/app/(public)/auth/sign-up/_lib/sessionStorageStore'
+import { createSessionStorageStore } from '@/lib/sessionStorageStore'
 
 export const signInMfaSetupStorageKey = 'signInMfaSetup:v1'
 
