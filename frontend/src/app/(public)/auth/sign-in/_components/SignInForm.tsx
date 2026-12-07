@@ -12,7 +12,7 @@ import { Details } from '@/components/Details/Details'
 import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
-import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
+import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -71,7 +71,7 @@ export function SignInForm({ returnTo, mfaPreference }: SignInFormProps) {
       })
 
       if (!result.error) {
-        navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth(returnTo)
         return
       }
 
