@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -12,7 +13,8 @@ namespace UKPS.Api.Application.Organisations;
 
 internal sealed class OrganisationRegistrationService(
     AppDbContext dbContext,
-    IDateTimeProvider dateTimeProvider
+    IDateTimeProvider dateTimeProvider,
+    IEmailService emailService
 ) : IOrganisationRegistrationService
 {
     public async Task<Result<RegisterOrganisationError>> RegisterOrganisation(
@@ -61,6 +63,8 @@ internal sealed class OrganisationRegistrationService(
                 new RegisterOrganisationError.OrganisationNameConflict()
             );
         }
+
+        await SendReceivedEmail(request, cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();
     }
@@ -170,6 +174,20 @@ internal sealed class OrganisationRegistrationService(
             OldValue = oldValue,
             NewValue = newValue,
         };
+
+    private Task SendReceivedEmail(
+        OrganisationRegistrationRequest request,
+        CancellationToken cancellationToken
+    ) =>
+        emailService.SendEmail(
+            new()
+            {
+                PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
+                RecipientAddress = request.ChampionEmail,
+                Email = new OrganisationRegistrationReceivedEmail(),
+            },
+            cancellationToken
+        );
 
     private static OrganisationRegistrationRequest NewRequest(
         RegisterOrganisationCommandDto command,

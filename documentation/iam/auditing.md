@@ -159,7 +159,6 @@ Points to note:
 ## Open questions
 
 - **Who are the reviewers?** ABPI, JCVI and NICE review registrations by organisation type, but no `UserType` or role represents them. They could be users in an `internal` organisation, super users, or a new user type.
-- **What emails does registration send?** A confirmation to the champion and a notification to reviewers are both undecided.
 - **Is `information_requested` wanted?** A reviewer asking for more information before deciding.
 - **How long are audit rows kept**, and are registration requests and agreements anonymised when the champion is removed, or when an organisation is removed?
 - **Should `email_audits` be written?** It would give one place to see what each person was sent.

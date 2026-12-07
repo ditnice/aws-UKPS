@@ -167,7 +167,7 @@ No agreement is written yet.
 
 `updated_by` is NULL because nobody is signed in. A single `created` row stands for every value on the new row, as `record_field_audit` does for a new record.
 
-**Emails (proposed):** none decided. A confirmation to Jo and a notification to the reviewers are both [open questions](auditing.md#open-questions).
+**Emails:** Jo receives a confirmation that the request will be assessed, once the request is saved (`OrganisationRegistrationReceivedEmail`). A request refused with a 409 sends nothing.
 
 <br>
 
@@ -233,6 +233,8 @@ Every answered column is written, even when unchanged. Only the changed ones get
 | 3 | 42 | `status_changed` | NULL | 2027-01-11 09:30 | `Status` | `Rejected` | `RequestedAccess` | 2 | NULL | NULL | NULL |
 | 4 | 42 | `field_updated` | NULL | 2027-01-11 09:30 | `OrganisationName` | `Acme pharma ltd` | `Acme Pharma Ltd` | 2 | NULL | NULL | NULL |
 | 5 | 42 | `field_updated` | NULL | 2027-01-11 09:30 | `HeadOfficeAddress` | `1 High Street`<br>`London`<br>`SW1A 1AA` | `2 Market Square`<br>`Leeds`<br>`LS1 1AA` | 2 | NULL | NULL | NULL |
+
+**Emails:** the same confirmation as [stage 1](#stage-1-organisation-registers), sent to the champion on the new request.
 
 <br>
 
