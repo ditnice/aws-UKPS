@@ -52,18 +52,24 @@ test.describe('sign-in', () => {
     await signInPage.signIn('person@example.com', 'valid-password')
 
     await expect(page).toHaveURL(
-      (url) => {
-        return (
-          url.pathname === '/auth/sign-in/mfa' &&
-          url.searchParams.get('username') === 'person@example.com' &&
-          url.searchParams.get('session') === 'test-authentication-session' &&
-          url.searchParams.get('returnTo') === '/portal/organisations/1'
-        )
-      },
+      (url) =>
+        url.pathname === '/auth/sign-in/mfa' &&
+        url.searchParams.get('returnTo') === '/portal/organisations/1' &&
+        !url.searchParams.has('username') &&
+        !url.searchParams.has('session'),
       { timeout: 15_000 },
     )
     await expect(
       page.getByRole('heading', { name: 'Enter the code from your chosen authenticator' }),
     ).toBeVisible()
+
+    const challengeCookie = (await page.context().cookies()).find(
+      (cookie) => cookie.name === 'sign-in-mfa-challenge',
+    )
+    expect(challengeCookie?.httpOnly).toBe(true)
+    expect(JSON.parse(decodeURIComponent(challengeCookie?.value ?? '{}'))).toEqual({
+      username: 'person@example.com',
+      session: 'test-authentication-session',
+    })
   })
 })
