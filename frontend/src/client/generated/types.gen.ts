@@ -690,6 +690,14 @@ export type ProblemDetails = {
     instance?: null | string;
 };
 
+export const QaDecision = {
+    APPROVE: 'Approve',
+    APPROVE_WITH_CHANGES: 'ApproveWithChanges',
+    REJECT: 'Reject'
+} as const;
+
+export type QaDecision = typeof QaDecision[keyof typeof QaDecision];
+
 /**
  * Whether a record waiting in the QA worklist is being reviewed for the first time.
  */
@@ -699,6 +707,44 @@ export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
  * Whether a record waiting in the QA worklist is being reviewed for the first time.
  */
 export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
+
+/**
+ * Contains QA's decision on a record waiting for review.
+ */
+export type QaReviewDecisionDto = {
+    decision: null | QaDecision;
+    /**
+     * Gets the changes QA is requesting or requiring. Required when the decision is
+     * QaDecision.ApproveWithChanges or QaDecision.Reject.
+     */
+    details?: null | string;
+};
+
+/**
+ * A record waiting for QA review, with every answer that applies on its latest revision.
+ */
+export type QaReviewDto = {
+    /**
+     * Gets the record identifier.
+     */
+    recordId: number;
+    /**
+     * Gets the name of the organisation that owns the record.
+     */
+    organisationName: string;
+    /**
+     * Gets the record's company code, which the design shows in the page heading.
+     */
+    companyCode?: null | string;
+    /**
+     * Gets whether this is a first submission or a change to a published record.
+     */
+    qaRecordType: QaRecordType;
+    /**
+     * Gets the sections with a question that applies, in form order.
+     */
+    sections: Array<RecordAnswersSectionDto>;
+};
 
 /**
  * A record waiting for QA review, as shown in a row of the QA worklist.
@@ -3202,6 +3248,90 @@ export type ChangePasswordResponses = {
      */
     200: unknown;
 };
+
+export type GetQaReviewData = {
+    body?: never;
+    path: {
+        /**
+         * The identifier of the record to review.
+         */
+        recordId: number;
+    };
+    query?: never;
+    url: '/records/{recordId}/qa-review';
+};
+
+export type GetQaReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The record was not found, or the caller is not a super user.
+     */
+    404: ProblemDetails;
+    /**
+     * The record is not waiting for QA review.
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetQaReviewError = GetQaReviewErrors[keyof GetQaReviewErrors];
+
+export type GetQaReviewResponses = {
+    /**
+     * Returns the record.
+     */
+    200: QaReviewDto;
+};
+
+export type GetQaReviewResponse = GetQaReviewResponses[keyof GetQaReviewResponses];
+
+export type DecideQaReviewData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: QaReviewDecisionDto;
+    path: {
+        /**
+         * The identifier of the record to decide.
+         */
+        recordId: number;
+    };
+    query?: never;
+    url: '/records/{recordId}/qa-review';
+};
+
+export type DecideQaReviewErrors = {
+    /**
+     * No decision was given, or the decision needs the requested changes and none were given.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The record was not found, or the caller is not a super user.
+     */
+    404: ProblemDetails;
+    /**
+     * The record is not waiting for QA review, or another reviewer decided it first. The
+     * `code` member says which.
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type DecideQaReviewError = DecideQaReviewErrors[keyof DecideQaReviewErrors];
+
+export type DecideQaReviewResponses = {
+    /**
+     * The decision was recorded.
+     */
+    204: void;
+};
+
+export type DecideQaReviewResponse = DecideQaReviewResponses[keyof DecideQaReviewResponses];
 
 export type GetQaWorklistData = {
     body?: never;
