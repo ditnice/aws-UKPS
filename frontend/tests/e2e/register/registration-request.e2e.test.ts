@@ -110,15 +110,20 @@ test.describe('Requesting access without submitting', () => {
     await expect(page).toHaveURL('/register/provide-details')
   })
 
-  test('clears an error once the field is corrected', async ({ page }) => {
+  test('clears an error once the field is corrected and the form is submitted again', async ({
+    page,
+  }) => {
     const registration = new RegistrationRequestPage(page)
     await registration.gotoForm()
     await registration.submit()
     await expect(registration.error('fullName')).toBeVisible()
 
-    // After the first submit, each field is checked again when it loses focus.
+    // The form validates on submit only, so correcting a field leaves its error until the next submit.
     await registration.fullName.fill(validDetails.fullName)
     await registration.fullName.blur()
+    await expect(registration.error('fullName')).toBeVisible()
+
+    await registration.submit()
 
     await expect(registration.error('fullName')).toBeHidden()
     await expect(registration.fullName).not.toHaveAttribute('aria-invalid', 'true')
