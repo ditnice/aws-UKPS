@@ -9,7 +9,8 @@ import { MfaMethod, respondToMultiFactorAuthenticationChallenge } from '@/client
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
-import { buildSignInHref, navigateOnSuccessfulAuth } from '@/lib/auth/routing'
+import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
+import { buildSignInHref } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -81,7 +82,7 @@ export function SignInMfaForm({
       })
       if (!response.error) {
         setSucceeded(true)
-        navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth(returnTo)
         return
       }
       if (

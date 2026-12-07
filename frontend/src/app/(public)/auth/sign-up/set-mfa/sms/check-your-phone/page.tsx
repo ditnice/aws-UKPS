@@ -11,7 +11,7 @@ import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
-import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
+import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -75,7 +75,7 @@ export default function CheckYourPhone() {
 
           clearPassword()
           // Through the portal root, which knows the organisation, to show the success banner
-          navigateOnSuccessfulAuth(buildPortalRecordActionHref('mfa-setup-complete'))
+          await navigateOnSuccessfulAuth(buildPortalRecordActionHref('mfa-setup-complete'))
           return
         }
 

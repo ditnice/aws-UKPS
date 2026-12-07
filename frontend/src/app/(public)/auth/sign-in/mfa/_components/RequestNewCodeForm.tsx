@@ -9,7 +9,7 @@ import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
-import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
+import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { usePassword } from '../../../_lib/PasswordContext'
@@ -59,7 +59,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
       })
 
       if (!result.error) {
-        navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth(returnTo)
         return
       }
 
