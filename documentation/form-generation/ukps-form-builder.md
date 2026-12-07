@@ -86,7 +86,7 @@ Monorepo: `backend/` (.NET 10, EF Core, Postgres), `frontend/` (Next.js 16, Payl
 - OpenAPI spec is checked in at `backend/openapi/UKPS.Api.json`; regenerate it when endpoints change.
 
 ### Frontend conventions to follow
-- Example hand-built form to mirror: `frontend/src/app/portal/user/me/edit-details/_components/EditDetailsForm.tsx` (TanStack `useForm` + `revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' })` + Zod + `getFieldErrorMessage` + `updateFormApiErrors`).
+- Example hand-built form to mirror: `frontend/src/app/portal/organisations/[id]/edit/_components/EditOrganisationDetailsForm.tsx` (TanStack `useForm` + `revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' })` + Zod + `getFieldErrorMessage` + `updateFormApiErrors`).
 - Components: `frontend/src/components/` (`Input`, `Textarea`, `Select`, `Button`, `PageHeader`, `Placeholder/ErrorState`); NDS radio/checkbox via `@nice-digital/nds-radio` / `nds-checkbox` (see `app/portal/components/(examples)/`).
 - API client is generated: `pnpm generate:api` → `src/client/generated/`. Server-side calls via `src/client/server-api.ts`.
 - Error helpers: `src/lib/form/` (`errorMessages.ts`, `formErrorHandling.ts`, `getFieldErrorMessage.ts`), `src/lib/responses/typeGuards.ts`.
