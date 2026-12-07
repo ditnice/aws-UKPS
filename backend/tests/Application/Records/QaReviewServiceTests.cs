@@ -354,6 +354,31 @@ public class QaReviewServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Decide_WhenTheEmailsCannotBeQueued_ShouldLogTheFailure()
+    {
+        Record record = await AddQaRecord();
+        _harness
+            .Emails.Mock.SendEmails(
+                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InvalidOperationException());
+
+        var result = await Decide(record.Id, QaDecision.Approve);
+
+        result.ShouldBeSuccess();
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && string.Equals(
+                e.CategoryName,
+                typeof(RecordNotificationSender).FullName,
+                StringComparison.Ordinal
+            )
+            && e.Exception is InvalidOperationException
+        );
+    }
+
+    [Fact]
     public async Task Decide_WhenApprovingWithChanges_ShouldSendTheRequestedChangesInTheEmail()
     {
         Record record = await AddQaRecord();
