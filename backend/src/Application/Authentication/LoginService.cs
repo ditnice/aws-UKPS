@@ -121,12 +121,6 @@ internal class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        // A user who left sign-up before setting up MFA still has memberships awaiting setup.
-        if (user.FinaliseOutstandingSetup())
-        {
-            await _identityService.MarkEmailAsVerified(user.CognitoUsername, cancellationToken);
-        }
-
         return await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
             lookupResult,
@@ -261,6 +255,15 @@ internal class LoginService : ILoginService
                 );
                 return InitiateAuthenticationResult.Err(error);
             }
+        }
+
+        // A user who left sign-up before setting up MFA still has memberships awaiting setup.
+        if (userLookupResult.User.FinaliseOutstandingSetup())
+        {
+            await _identityService.MarkEmailAsVerified(
+                userLookupResult.User.CognitoUsername,
+                cancellationToken
+            );
         }
 
         // Saved along with the organisation reset below.

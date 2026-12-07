@@ -351,16 +351,7 @@ public class LoginServiceTests : DatabaseTestBase
             .SingleAsync(x => x.Id == membership.Id, Ct);
         saved.Status.ShouldBe(UserOrgMembershipStatus.Active);
         saved.IsSelectedAsCurrentOrganisation.ShouldBeTrue();
-        await _harness
-            .Cognito.Mock.Received(1)
-            .AdminUpdateUserAttributesAsync(
-                Arg.Is<AdminUpdateUserAttributesRequest>(x =>
-                    x.UserAttributes.Any(a =>
-                        string.Equals(a.Name, "email_verified", StringComparison.Ordinal)
-                    )
-                ),
-                Arg.Any<CancellationToken>()
-            );
+        await AssertEmailMarkedAsVerified();
     }
 
     [Fact]
@@ -376,12 +367,7 @@ public class LoginServiceTests : DatabaseTestBase
             );
 
         result.ShouldBeSuccess();
-        await _harness
-            .Cognito.Mock.DidNotReceive()
-            .AdminUpdateUserAttributesAsync(
-                Arg.Any<AdminUpdateUserAttributesRequest>(),
-                Arg.Any<CancellationToken>()
-            );
+        await AssertEmailNotMarkedAsVerified();
     }
 
     [Fact]
@@ -420,7 +406,86 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionIsInvalid_ShouldReturnSessionExpired()
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenUserHasMembershipAwaitingSetup_ShouldFinaliseSetupAndMarkEmailAsVerified()
+    {
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+
+        await CompleteFullLogin();
+
+        (await GetMembershipStatus(membership)).ShouldBe(UserOrgMembershipStatus.Active);
+        await AssertEmailMarkedAsVerified();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSetupIsAlreadyComplete_ShouldNotMarkEmailAsVerified()
+    {
+        await AddMemberships(UserOrgStatus.Active);
+
+        await CompleteFullLogin();
+
+        await AssertEmailNotMarkedAsVerified();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotFinaliseSetup()
+    {
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await GetMembershipStatus(membership)).ShouldBe(UserOrgMembershipStatus.AwaitingSetup);
+        await AssertEmailNotMarkedAsVerified();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPendingEmailRequiresVerification_ShouldNotFinaliseSetup()
+    {
+        _userServiceMock
+            .UpdateEmailToCompletePendingEmailChange(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Result<UpdateEmailToCompletePendingEmailError>.Err(
+                    new UpdateEmailToCompletePendingEmailError.NotVerified()
+                )
+            );
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+
+        var newEmail = "pending@email.com";
+        var context = _harness.GetClearedContext();
+        var user = await context.Users.FindAsync([_user.Id], Ct);
+        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
+        await context.SaveChangesAsync(Ct);
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Username = newEmail,
+            }
+        );
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                Username = newEmail,
+                AuthenticationSession = challenge.AuthenticationSession,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.VerificationRequired>();
+        (await GetMembershipStatus(membership)).ShouldBe(UserOrgMembershipStatus.AwaitingSetup);
+        await AssertEmailNotMarkedAsVerified();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSessionIsInvalid_ShouldReturnUnauthorised()
     {
         LoginResult result =
             await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
@@ -433,7 +498,7 @@ public class LoginServiceTests : DatabaseTestBase
                 Ct
             );
 
-        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.SessionExpired>();
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
     }
 
     [Fact]
@@ -1144,6 +1209,26 @@ public class LoginServiceTests : DatabaseTestBase
             .ShouldBeOfType<InitiateAuthenticationError.Challenge>();
         return challenge;
     }
+
+    private async Task AssertEmailMarkedAsVerified() =>
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminUpdateUserAttributesAsync(
+                Arg.Is<AdminUpdateUserAttributesRequest>(x =>
+                    x.UserAttributes.Any(a =>
+                        string.Equals(a.Name, "email_verified", StringComparison.Ordinal)
+                    )
+                ),
+                Arg.Any<CancellationToken>()
+            );
+
+    private async Task AssertEmailNotMarkedAsVerified() =>
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            );
 
     private async Task<AuthenticationCredentialsDto> CompleteFullLogin()
     {
