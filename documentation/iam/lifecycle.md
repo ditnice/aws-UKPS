@@ -141,7 +141,7 @@ Email sends are listed under each stage. Only Cognito and the application log re
 
 Jo, without signing in, works through the registration journey and selects **Agree and send** on check your answers (4 January, 10:15). The your details page asks for Jo's full name, email address and phone number. The organisation is created awaiting review, with a registration request holding Jo's and Jane's details.
 
-The request is refused with a 409 if any organisation with the same name (ignoring case and surrounding spaces) exists, unless it is rejected (see [stage 3](#stage-3-rejected-organisation-requests-access-again)).
+The request is refused with a 409 only if an organisation that holds its name has the same name, ignoring case and surrounding spaces. Every status holds the name except `requested_access` (awaiting review) and `rejected`. Registration is anonymous, so a registration made in another organisation's name must not block the genuine one: several registrations awaiting review may share a name, and the reviewer approves the genuine one. A rejected organisation with the same name is reopened instead (see [stage 3](#stage-3-rejected-organisation-requests-access-again)).
 
 **`organisations`: inserted**
 
@@ -149,7 +149,7 @@ The request is refused with a 409 if any organisation with the same name (ignori
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 42 | `Acme pharma ltd` | `pharma_company` | `medicines` | NULL | `1 High Street`<br>`London`<br>`SW1A 1AA` | `office@acme.example` | `01632 960 001` | `requested_access` | NULL | 2027-01-04 10:15 |
 
-The database also generates `normalised_organisation_name` (`acme pharma ltd`: lower case and trimmed). Its unique index stops two registrations under the same name both being saved at once; the second gets the 409.
+The database also generates `normalised_organisation_name` (`acme pharma ltd`: lower case and trimmed). Its unique index covers only organisations that hold their name (`WHERE status NOT IN (0, 3)`: neither `requested_access` nor `rejected`), so registrations awaiting review may share a name, but two approved organisations can't. Approving an organisation whose name another approved organisation already holds fails on the index.
 
 **`organisation_registration_requests`: inserted**
 

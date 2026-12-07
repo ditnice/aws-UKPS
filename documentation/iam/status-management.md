@@ -100,7 +100,7 @@ stateDiagram-v2
 | `requested_access` | `awaiting_setup` | Approves the latest request; agreement sent | Reviewer | Proposed |
 | `awaiting_setup` | `active` | Agreement signed; champion invited | Signing authority, not signed in | Proposed |
 
-Registering again is refused with a 409 for every status except `rejected`.
+Every status except `requested_access` and `rejected` holds the organisation's name, and registering under a held name is refused with a 409. Registrations awaiting review may share a name with each other, and registering under a rejected organisation's name reopens it. Approving a request will need to fail cleanly when another approved organisation already holds the name.
 
 The lifecycle after `active` (`inactive`, `deactivated`, `removed`) isn't designed yet, and is out of scope here.
 
