@@ -16,7 +16,7 @@ import { Textarea } from '@/components/Textarea/Textarea'
 import { repeatIndexes } from '@/lib/dynamic-form/answers'
 import { getCompanyCodeSuggestions } from '@/lib/form/companyCodeSuggestions'
 import { errorMessages, maxRecordTextLength } from '@/lib/form/errorMessages'
-import { updateFormApiErrors } from '@/lib/form/formErrorHandling'
+import { submitForm, updateFormApiErrors } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 import { trackSaveSession, type SessionProblem } from '@/lib/form/sessionSaveOutcome'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
@@ -139,7 +139,7 @@ const CreateMedicineRecordForm = ({ organisationId }: CreateMedicineRecordFormPr
     },
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: createRecordCommandSchema,
@@ -152,7 +152,7 @@ const CreateMedicineRecordForm = ({ organisationId }: CreateMedicineRecordFormPr
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        void form.handleSubmit()
+        void submitForm(form)
       }}
     >
       {error?.kind === 'session' && <SessionProblemMessage problem={error.problem} />}
