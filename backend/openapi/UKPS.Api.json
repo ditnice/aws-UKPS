@@ -6009,7 +6009,7 @@
             }
           },
           "400": {
-            "description": "The supplied user details are invalid.",
+            "description": "The supplied user details are invalid, or the user's membership state does not allow changes.",
             "content": {
               "text/plain": {
                 "schema": {
