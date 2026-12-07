@@ -168,7 +168,8 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasIndex("NormalisedOrganisationName")
                         .IsUnique()
-                        .HasDatabaseName("ix_organisations_normalised_organisation_name");
+                        .HasDatabaseName("ix_organisations_normalised_organisation_name")
+                        .HasFilter("status NOT IN (0, 3)");
 
                     b.ToTable("organisations", "ukps");
                 });

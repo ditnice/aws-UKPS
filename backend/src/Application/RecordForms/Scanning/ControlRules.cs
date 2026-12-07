@@ -53,6 +53,9 @@ internal static class ControlRules
     /// <summary>Whether the control takes free text, so its answer has a maximum length.</summary>
     public static bool IsFreeText(FormControl control) => DefaultMaxLength(control) is not null;
 
+    /// <summary>The most UTF-16 code units a multi-line free text answer may have by default.</summary>
+    public const int TextareaMaxLength = 20000;
+
     /// <summary>
     /// The most UTF-16 code units a free text answer (each entry, for a text list) may have when
     /// its question has no <see cref="FormMaxLengthAttribute"/>; null for other controls.
@@ -61,7 +64,7 @@ internal static class ControlRules
         control switch
         {
             FormControl.Text or FormControl.TextList => 2000,
-            FormControl.Textarea => 20000,
+            FormControl.Textarea => TextareaMaxLength,
             _ => null,
         };
 

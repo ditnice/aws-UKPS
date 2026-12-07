@@ -24,7 +24,8 @@ namespace UKPS.Api.Persistence.Migrations
                 schema: "ukps",
                 table: "organisations",
                 column: "normalised_organisation_name",
-                unique: true);
+                unique: true,
+                filter: "status NOT IN (0, 3)");
         }
 
         /// <inheritdoc />

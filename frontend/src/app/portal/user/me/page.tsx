@@ -5,10 +5,14 @@ import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
+import { UserDetails } from '@/lib/users/UserDetails'
 
-import { UserAuthenticationDetails } from './_components/UserAuthenticationDetails'
-import { UserDetails } from './_components/UserDetails'
+import { buildAddBackupMfaLink } from './add-mfa/navigate'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
+import { buildUpdateUserMfaLink } from './update-mfa/navigate'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +20,12 @@ const mfaUpdatedMessages = {
   primary: 'Your primary authentication method has been updated.',
   secondary: 'Your backup authentication method has been updated.',
 } as const
+
+const changeMfaLinkFor = (method: string | null | undefined) => {
+  if (method === 'Sms') return buildUpdateUserSmsMfaLink()
+  if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
+  return undefined
+}
 
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { updated, requestedNewEmail, mfaUpdated } = parseTypedParamsFromSearchParams(
@@ -56,8 +66,18 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
         <ErrorState>{errorMessages.failedToRetrieveCurrentUser}</ErrorState>
       ) : (
         <>
-          <UserAuthenticationDetails currentUser={me} />
-          <UserDetails currentUser={me} />
+          <UserAuthenticationDetails
+            currentUser={me}
+            actions={{
+              changePassword: buildChangePasswordHref(),
+              changeMfa: {
+                primary: changeMfaLinkFor(me.mfaMethod),
+                secondary: changeMfaLinkFor(me.backupMfaMethod),
+              },
+              addBackupMfa: buildAddBackupMfaLink(me.mfaMethod),
+            }}
+          />
+          <UserDetails user={me} />
         </>
       )}
     </>

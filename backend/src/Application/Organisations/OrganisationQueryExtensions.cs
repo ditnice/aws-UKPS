@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Persistence.Configurations.Identity;
 using UKPS.Api.Persistence.Entities.Identity;
 
 namespace UKPS.Api.Application.Organisations;
@@ -21,4 +22,16 @@ internal static class OrganisationQueryExtensions
             EF.Functions.ILike(o.OrganisationName.Trim(), namePattern, "\\")
         );
     }
+
+    /// <summary>
+    /// Organisations that hold the given name, so that no other organisation can take it: those
+    /// with the name that have been approved. See <see cref="OrganisationNameRules"/>.
+    /// </summary>
+    public static IQueryable<Organisation> WhereHoldsName(
+        this IQueryable<Organisation> organisations,
+        string organisationName
+    ) =>
+        organisations
+            .WithName(organisationName)
+            .Where(o => !OrganisationNameRules.NonNameHoldingStatuses.Contains(o.Status));
 }

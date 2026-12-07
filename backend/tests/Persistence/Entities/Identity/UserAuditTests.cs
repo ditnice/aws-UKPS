@@ -39,8 +39,8 @@ public class UserAuditTests
             .RuleFor(u => u.FullName, _ => "Sam Patel")
             .RuleFor(u => u.WorkTelephone, _ => "07845796824")
             .RuleFor(u => u.WorkEmail, _ => "sam.patel@acme.example")
+            .RuleFor(u => u.UserOrgMemberships, _ => [.. memberships])
             .Generate();
-        user.UserOrgMemberships = [.. memberships];
         foreach (UserOrgMembership membership in memberships)
         {
             membership.User = user;

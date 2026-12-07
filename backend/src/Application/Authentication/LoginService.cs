@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -14,6 +15,10 @@ using UKPS.Api.Persistence.Entities.Identity;
 using InitiateAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
+>;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
 >;
 
 namespace UKPS.Api.Application.Authentication;
@@ -59,13 +64,73 @@ internal class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        var result = await _identityService.InitiateAuthentication(
+        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
+            request.Preference,
             cancellationToken
         );
 
+        if (
+            result.IsErr
+            && result.Error
+                is InitiateAuthenticationError.Challenge
+                {
+                    ChallengeType: UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                } setupChallenge
+        )
+        {
+            return await StartMultiFactorAuthenticationSetup(
+                lookupResult.User,
+                setupChallenge,
+                cancellationToken
+            );
+        }
+
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+    }
+
+    public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationSetupChallenge(
+        RespondToMultiFactorAuthenticationSetupChallengeCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        UserLookupResult? lookupResult = await RetrieveUserToLogin(
+            command.Username,
+            cancellationToken
+        );
+
+        if (lookupResult is null)
+        {
+            return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+
+        User user = lookupResult.User;
+        AuthenticationCredentialsDto credentials;
+        try
+        {
+            credentials = await _identityService.VerifySoftwareTokenWithSession(
+                user.CognitoUsername,
+                command.AuthenticationSession,
+                command.Code,
+                cancellationToken
+            );
+        }
+        catch (Exception ex)
+            when (ex
+                    is CodeMismatchException
+                        or EnableSoftwareTokenMFAException
+                        or NotAuthorizedException
+            )
+        {
+            return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+
+        return await HandlePostAuthentication(
+            InitiateAuthenticationResult.Ok(credentials),
+            lookupResult,
+            cancellationToken
+        );
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
@@ -87,17 +152,30 @@ internal class LoginService : ILoginService
             lookupResult.User.CognitoUsername,
             command.AuthenticationSession,
             command.Code,
+            command.MfaMethod,
             cancellationToken
         );
 
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
     }
 
-    public Task<InitiateAuthenticationResult> RefreshAuthenticationToken(
+    public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         RefreshAuthenticationTokenCommand command,
         CancellationToken cancellationToken
     )
     {
+        // Without a refresh cookie there is no session to renew. Rejecting it here also stops an
+        // empty token reaching Cognito, which fails it as an invalid parameter rather than a
+        // rejected token.
+        if (string.IsNullOrWhiteSpace(command.RefreshToken))
+        {
+            return Task.FromResult(
+                RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.CredentialsRejected()
+                )
+            );
+        }
+
         return _identityService.RefreshAuthenticationToken(command.RefreshToken, cancellationToken);
     }
 
@@ -197,12 +275,44 @@ internal class LoginService : ILoginService
             }
         }
 
+        // A user who left sign-up before setting up MFA still has memberships awaiting setup.
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        if (userLookupResult.User.FinaliseOutstandingSetup(now))
+        {
+            await _identityService.MarkEmailAsVerified(
+                userLookupResult.User.CognitoUsername,
+                cancellationToken
+            );
+        }
+
         // Saved along with the organisation reset below.
-        userLookupResult.User.RecordSignIn(_dateTimeProvider.GetUtcNow());
+        userLookupResult.User.RecordSignIn(now);
 
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
         return result;
+    }
+
+    private async Task<InitiateAuthenticationResult> StartMultiFactorAuthenticationSetup(
+        User user,
+        InitiateAuthenticationError.Challenge challenge,
+        CancellationToken cancellationToken
+    )
+    {
+        AssociateSoftwareTokenResult association = await _identityService.AssociateSoftwareToken(
+            new SessionIdentifier.AuthenticationSession(challenge.AuthenticationSession),
+            cancellationToken
+        );
+
+        return InitiateAuthenticationResult.Err(
+            new InitiateAuthenticationError.Challenge(
+                UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                association.AuthenticationSession
+            )
+            {
+                OtpAuthUri = new OptAuthUri(user.WorkEmail, association.Secret).ToUri(),
+            }
+        );
     }
 
     private async Task<UserLookupResult?> RetrieveUserToLogin(

@@ -200,8 +200,33 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         organisation.AllowedPharmaceuticalEntity.ShouldBe(expectedEntity);
     }
 
+    [Fact]
+    public async Task RegisterOrganisation_SameNameAsRegistrationAwaitingReview_CreatesAnotherOrganisation()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.RequestedAccess);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationName: " ACME pharma ltd ")
+        );
+
+        // A registration awaiting review does not hold its name, so one made in another
+        // organisation's name cannot block the genuine one; the reviewer approves one of them.
+        result.ShouldBeSuccess();
+        AppDbContext context = _harness.GetClearedContext();
+        List<Organisation> organisations = await context.Organisations.ToListAsync(
+            TestContext.Current.CancellationToken
+        );
+        organisations.Count.ShouldBe(2);
+        organisations.ShouldAllBe(o => o.Status == UserOrgStatus.RequestedAccess);
+        (
+            await context.OrganisationRegistrationRequests.CountAsync(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldBe(1);
+        _harness.Emails.SentCommands.ShouldHaveSingleItem();
+    }
+
     [Theory]
-    [InlineData(UserOrgStatus.RequestedAccess)]
     [InlineData(UserOrgStatus.AwaitingSetup)]
     [InlineData(UserOrgStatus.Active)]
     [InlineData(UserOrgStatus.Inactive)]
@@ -360,10 +385,35 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RegisterOrganisation_NameTakenWhileRegistering_ReturnsConflict()
+    public async Task RegisterOrganisation_RejectedAndAwaitingReviewWithSameName_RequestsAccessAgainForTheRejectedOne()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        int rejectedId = (
+            await Context.Organisations.SingleAsync(TestContext.Current.CancellationToken)
+        ).Id;
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.RequestedAccess);
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeSuccess();
+        AppDbContext context = _harness.GetClearedContext();
+        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        OrganisationRegistrationRequest request =
+            await context.OrganisationRegistrationRequests.SingleAsync(
+                TestContext.Current.CancellationToken
+            );
+        request.OrganisationId.ShouldBe(rejectedId);
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_SameNameRegisteredWhileRegistering_BothAwaitReview()
     {
         await using AppDbContext racingContext = Fixture.CreateContext(
-            new SaveOrganisationFirstInterceptor(Fixture, "acme pharma ltd")
+            new SaveOrganisationFirstInterceptor(
+                Fixture,
+                "acme pharma ltd",
+                UserOrgStatus.RequestedAccess
+            )
         );
         var harness = new ServiceTestHarness<IOrganisationRegistrationService>(
             racingContext
@@ -374,14 +424,15 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
+        // Neither registration holds the name while awaiting review, so the unique index allows both.
+        result.ShouldBeSuccess();
         AppDbContext context = _harness.GetClearedContext();
-        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
         (
             await context.OrganisationRegistrationRequests.CountAsync(
                 TestContext.Current.CancellationToken
             )
-        ).ShouldBe(0);
+        ).ShouldBe(1);
     }
 
     [Theory]
@@ -404,7 +455,8 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     // second registration would between the name check and the insert.
     private sealed class SaveOrganisationFirstInterceptor(
         PostgresFixture fixture,
-        string organisationName
+        string organisationName,
+        UserOrgStatus status
     ) : SaveChangesInterceptor
     {
         public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
@@ -417,6 +469,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             other.Organisations.Add(
                 new OrganisationFaker()
                     .RuleFor(o => o.OrganisationName, _ => organisationName)
+                    .RuleFor(o => o.Status, _ => status)
                     .Generate()
             );
             await other.SaveChangesAsync(cancellationToken);

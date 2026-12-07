@@ -48,7 +48,7 @@ async function enterPassword(password: string) {
   await fillInput(user, screen.getByLabelText('Password'), password)
 }
 
-async function submitForm() {
+async function clickContinue() {
   await user.click(screen.getByRole('button', { name: 'Continue' }))
 }
 
@@ -77,7 +77,7 @@ describe('SignUpSetPasswordForm', () => {
   it('shows a required validation error when submitted empty', async () => {
     renderForm()
 
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('Enter your password')).toBeInTheDocument()
   })
@@ -86,7 +86,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('1234567')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('Password must be at least 8 characters long'),
@@ -98,7 +98,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('12345678')
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(screen.queryByText('Enter your password')).toBeNull()
@@ -111,7 +111,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('a'.repeat(256))
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(setupUser).toHaveBeenCalledOnce()
@@ -122,7 +122,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('a'.repeat(257))
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText(errorMessages.passwordTooLong)).toBeInTheDocument()
     expect(setupUser).not.toHaveBeenCalled()
@@ -137,7 +137,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword(password)
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText(errorMessages.passwordWhitespace)).toBeInTheDocument()
     expect(setupUser).not.toHaveBeenCalled()
@@ -147,18 +147,18 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('^$*.[]{}')
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(setupUser).toHaveBeenCalledOnce()
     })
   })
 
-  it('revalidates the password on blur after a failed submit', async () => {
+  it('keeps the validation error until the next submit, which then submits the fixed password', async () => {
     renderForm()
 
     await enterPassword('short')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('Password must be at least 8 characters long'),
@@ -167,8 +167,13 @@ describe('SignUpSetPasswordForm', () => {
     await enterPassword('fourteen-chars')
     await user.tab()
 
+    expect(screen.getByText('Password must be at least 8 characters long')).toBeInTheDocument()
+    expect(setupUser).not.toHaveBeenCalled()
+
+    await clickContinue()
+
     await waitFor(() => {
-      expect(screen.queryByText('Password must be at least 8 characters long')).toBeNull()
+      expect(setupUser).toHaveBeenCalledOnce()
     })
   })
 
@@ -176,7 +181,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     await waitFor(() => {
       expect(setupUser).toHaveBeenCalledWith({
@@ -204,7 +209,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText(
@@ -224,7 +229,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('The password does not meet the expected standards'),
@@ -245,7 +250,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('The setup token has expired and can no longer be used.'),
@@ -266,7 +271,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText(
@@ -289,7 +294,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('The supplied setup token does not exist.')).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
@@ -312,7 +317,7 @@ describe('SignUpSetPasswordForm', () => {
       renderForm()
 
       await enterPassword('fourteen-chars')
-      await submitForm()
+      await clickContinue()
 
       expect(await screen.findByText(message)).toBeInTheDocument()
       expect(mockPush).not.toHaveBeenCalled()
@@ -329,7 +334,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(await screen.findByText('Backend explanation.')).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
@@ -344,7 +349,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('We could not create your password. Try again later.'),
@@ -361,7 +366,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('We could not create your password. Try again later.'),
@@ -375,7 +380,7 @@ describe('SignUpSetPasswordForm', () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
-    await submitForm()
+    await clickContinue()
 
     expect(
       await screen.findByText('We could not create your password. Try again later.'),

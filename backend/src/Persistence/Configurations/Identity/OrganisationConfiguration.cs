@@ -17,6 +17,7 @@ internal sealed class OrganisationConfiguration : IEntityTypeConfiguration<Organ
         builder
             .HasIndex(x => x.NormalisedOrganisationName)
             .IsUnique()
+            .HasFilter(OrganisationNameRules.NameHoldingIndexFilter)
             .HasDatabaseName(ConstraintNames.OrganisationUniqueNormalisedName);
         builder.Property(x => x.OrganisationType);
         // PharmaceuticalEntity is a [Flags] integer — stored as int, not a PG enum
