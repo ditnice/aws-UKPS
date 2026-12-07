@@ -38,7 +38,7 @@
     <PackageReference Include="AWSSDK.SimpleEmailV2" Version="4.1.1.1" />
     <PackageReference Include="Bogus" Version="35.6.5" />
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
-    <PackageReference Include="libphonenumber-csharp" Version="9.0.44" />
+    <PackageReference Include="libphonenumber-csharp" Version="9.0.45" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
