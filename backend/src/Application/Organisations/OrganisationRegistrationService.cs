@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -12,7 +13,8 @@ namespace UKPS.Api.Application.Organisations;
 
 internal sealed class OrganisationRegistrationService(
     AppDbContext dbContext,
-    IDateTimeProvider dateTimeProvider
+    IDateTimeProvider dateTimeProvider,
+    IEmailService emailService
 ) : IOrganisationRegistrationService
 {
     public async Task<Result<RegisterOrganisationError>> RegisterOrganisation(
@@ -33,21 +35,30 @@ internal sealed class OrganisationRegistrationService(
             );
         }
 
+        (OrganisationType organisationType, PharmaceuticalEntity pharmaceuticalEntity) =
+            MapOrganisationType(command.OrganisationType);
         DateTime now = dateTimeProvider.GetUtcNow();
-        // The agreement is created from this request, and sent, once it is approved.
-        OrganisationRegistrationRequest request = NewRequest(command, now);
 
         Organisation? organisation = sameName.FirstOrDefault();
         if (organisation is null)
         {
-            organisation = NewOrganisation(command, request, now);
+            organisation = NewOrganisation(command, now);
             dbContext.Organisations.Add(organisation);
         }
         else
         {
-            RequestAccessAgain(organisation, command, request, now);
+            // TODO: add an organisation audit row for requesting access again, once IAM auditing is in place.
+            organisation.OrganisationName = organisationName;
+            organisation.HeadOfficeAddress = command.HeadOfficeAddress.Trim();
+            organisation.HeadOfficeEmail = command.HeadOfficeEmail.Trim();
+            organisation.HeadOfficeTelephone = command.HeadOfficeTelephone.Trim();
         }
 
+        organisation.OrganisationType = organisationType;
+        organisation.AllowedPharmaceuticalEntity = pharmaceuticalEntity;
+        organisation.Status = UserOrgStatus.RequestedAccess;
+        // The agreement is created from this request, and sent, once it is approved.
+        OrganisationRegistrationRequest request = NewRequest(command, now);
         organisation.RegistrationRequests.Add(request);
 
         try
@@ -62,114 +73,37 @@ internal sealed class OrganisationRegistrationService(
             );
         }
 
+        await SendReceivedEmail(request, cancellationToken);
+
         return Result<RegisterOrganisationError>.Ok();
     }
 
     private static Organisation NewOrganisation(
         RegisterOrganisationCommandDto command,
-        OrganisationRegistrationRequest request,
         DateTime now
-    )
-    {
-        (OrganisationType organisationType, PharmaceuticalEntity pharmaceuticalEntity) =
-            MapOrganisationType(command.OrganisationType);
-        var organisation = new Organisation
-        {
-            OrganisationName = command.OrganisationName.Trim(),
-            OrganisationType = organisationType,
-            AllowedPharmaceuticalEntity = pharmaceuticalEntity,
-            HeadOfficeAddress = command.HeadOfficeAddress.Trim(),
-            HeadOfficeEmail = command.HeadOfficeEmail.Trim(),
-            HeadOfficeTelephone = command.HeadOfficeTelephone.Trim(),
-            Status = UserOrgStatus.RequestedAccess,
-            CreatedAt = now,
-        };
-        // One row stands for every value on the new organisation.
-        organisation.OrganisationAudits.Add(NewAudit(IamEventType.Created, request, now));
-        return organisation;
-    }
-
-    // Reopens a rejected organisation with the new answers. The status change gets an audit
-    // row, and so does each detail the answers changed.
-    private static void RequestAccessAgain(
-        Organisation organisation,
-        RegisterOrganisationCommandDto command,
-        OrganisationRegistrationRequest request,
-        DateTime now
-    )
-    {
-        (string FieldPath, string Value)[] before = AuditedFields(organisation);
-        UserOrgStatus previousStatus = organisation.Status;
-
-        (organisation.OrganisationType, organisation.AllowedPharmaceuticalEntity) =
-            MapOrganisationType(command.OrganisationType);
-        organisation.OrganisationName = command.OrganisationName.Trim();
-        organisation.HeadOfficeAddress = command.HeadOfficeAddress.Trim();
-        organisation.HeadOfficeEmail = command.HeadOfficeEmail.Trim();
-        organisation.HeadOfficeTelephone = command.HeadOfficeTelephone.Trim();
-        organisation.Status = UserOrgStatus.RequestedAccess;
-
-        organisation.OrganisationAudits.Add(
-            NewAudit(
-                IamEventType.StatusChanged,
-                request,
-                now,
-                OrganisationAuditFieldPaths.Status,
-                previousStatus.ToString(),
-                organisation.Status.ToString()
-            )
-        );
-
-        foreach (
-            ((string fieldPath, string oldValue), (_, string newValue)) in before.Zip(
-                AuditedFields(organisation)
-            )
-        )
-        {
-            if (!string.Equals(oldValue, newValue, StringComparison.Ordinal))
-            {
-                organisation.OrganisationAudits.Add(
-                    NewAudit(IamEventType.FieldUpdated, request, now, fieldPath, oldValue, newValue)
-                );
-            }
-        }
-    }
-
-    // The details a registration sets, as audit text: enums by member name.
-    private static (string FieldPath, string Value)[] AuditedFields(Organisation organisation) =>
-        [
-            (OrganisationAuditFieldPaths.OrganisationName, organisation.OrganisationName),
-            (
-                OrganisationAuditFieldPaths.OrganisationType,
-                organisation.OrganisationType.ToString()
-            ),
-            (
-                OrganisationAuditFieldPaths.AllowedPharmaceuticalEntity,
-                organisation.AllowedPharmaceuticalEntity.ToString()
-            ),
-            (OrganisationAuditFieldPaths.HeadOfficeAddress, organisation.HeadOfficeAddress),
-            (OrganisationAuditFieldPaths.HeadOfficeEmail, organisation.HeadOfficeEmail),
-            (OrganisationAuditFieldPaths.HeadOfficeTelephone, organisation.HeadOfficeTelephone),
-        ];
-
-    // Nobody is signed in when registering, so UpdatedBy is left null.
-    private static OrganisationAudit NewAudit(
-        IamEventType eventType,
-        OrganisationRegistrationRequest request,
-        DateTime now,
-        string? fieldPath = null,
-        string? oldValue = null,
-        string? newValue = null
     ) =>
         new()
         {
-            EventType = eventType,
-            RegistrationRequest = request,
-            UpdatedAt = now,
-            FieldPath = fieldPath,
-            OldValue = oldValue,
-            NewValue = newValue,
+            OrganisationName = command.OrganisationName.Trim(),
+            HeadOfficeAddress = command.HeadOfficeAddress.Trim(),
+            HeadOfficeEmail = command.HeadOfficeEmail.Trim(),
+            HeadOfficeTelephone = command.HeadOfficeTelephone.Trim(),
+            CreatedAt = now,
         };
+
+    private Task SendReceivedEmail(
+        OrganisationRegistrationRequest request,
+        CancellationToken cancellationToken
+    ) =>
+        emailService.SendEmail(
+            new()
+            {
+                PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
+                RecipientAddress = request.ChampionEmail,
+                Email = new OrganisationRegistrationReceivedEmail(),
+            },
+            cancellationToken
+        );
 
     private static OrganisationRegistrationRequest NewRequest(
         RegisterOrganisationCommandDto command,
