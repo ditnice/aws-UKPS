@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
+using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 
 namespace UKPS.Api.WebApi.Controllers;
@@ -19,6 +20,7 @@ public class PasswordController : ControllerBase
 {
     private readonly IIdentityAdministrationService _identityAdministrationService;
     private readonly IAccessTokenProvider _accessTokenProvider;
+    private readonly IDateTimeProvider _dateTimeProvider;
 
     /// <summary>
     /// Initialises a new instance of the <see cref="PasswordController"/> class.
@@ -29,13 +31,16 @@ public class PasswordController : ControllerBase
     /// <param name="accessTokenProvider">
     /// The provider that supplies the authenticated user's access token.
     /// </param>
+    /// <param name="dateTimeProvider">The provider of the current time.</param>
     public PasswordController(
         IIdentityAdministrationService identityAdministrationService,
-        IAccessTokenProvider accessTokenProvider
+        IAccessTokenProvider accessTokenProvider,
+        IDateTimeProvider dateTimeProvider
     )
     {
         _identityAdministrationService = identityAdministrationService;
         _accessTokenProvider = accessTokenProvider;
+        _dateTimeProvider = dateTimeProvider;
     }
 
     /// <summary>
@@ -47,7 +52,14 @@ public class PasswordController : ControllerBase
     /// An empty <c>200 OK</c> response when the password has been changed successfully.
     /// Otherwise, a problem details response describing why the request failed.
     /// </returns>
-    /// <response code="200">The password was changed successfully.</response>
+    /// <remarks>
+    /// A successful change signs the user out everywhere, including this browser: the
+    /// authentication cookies are cleared and the user must sign in with the new password.
+    /// </remarks>
+    /// <response code="200">
+    /// The password was changed, every session was ended and the authentication cookies were
+    /// cleared.
+    /// </response>
     /// <response code="400">
     /// The request failed validation. This occurs when the current password is incorrect,
     /// or when the new password does not meet the password requirements.
@@ -76,7 +88,11 @@ public class PasswordController : ControllerBase
         );
 
         return result.Match(
-            () => (ActionResult)Ok(),
+            () =>
+            {
+                AuthenticationCookies.ClearCookies(Response, _dateTimeProvider.GetOffsetUtcNow());
+                return Ok();
+            },
             err =>
                 err.Match(
                     incorrectCurrentPassword: _ =>

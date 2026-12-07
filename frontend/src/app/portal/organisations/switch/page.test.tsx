@@ -52,6 +52,7 @@ const currentUser: CurrentUserInformationDto = {
   hasMultipleOrganisations: true,
   mfaMethod: 'Unknown',
   mfaPhoneNumber: '',
+  backupMfaMethod: null,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
 }
 

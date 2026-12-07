@@ -578,6 +578,44 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldMarkEmailAsVerified()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        CognitoUsername cognitoUsername = await GetCognitoUsername(entity);
+        _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeFalse();
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenProvidingInvalidPassword_ShouldNotMarkEmailAsVerified()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        CognitoUsername cognitoUsername = await GetCognitoUsername(entity);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+                NewPassword = _harness.Cognito.InvalidPassword,
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UserSetupError.InvalidPassword>();
+        _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task SetupUser_WhenNoUserOnboardingRecordExistsInTheDatabase_ReturnsDoesNotExistError()
     {
         Guid noneExistentToken = Guid.CreateVersion7();
@@ -1054,6 +1092,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     {
         var accessToken = "access_token";
         var code = "123456";
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         _harness
             .Cognito.Mock.VerifySoftwareTokenAsync(
@@ -1080,6 +1119,13 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 ),
                 Ct
             );
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar + 1);
+        SendEmailCommand sent = _harness.Emails.SentCommands.Last();
+        sent.RecipientAddress.ShouldBe(_currentUser);
+        sent.PersonIdentifier.ShouldBe(_creator.CognitoUsername);
+        sent.Email.ShouldBeOfType<SecurityNotificationEmail>()
+            .ChangedValue.ShouldBe(ChangedUserData.AuthenticatorApp);
     }
 
     [Fact]
@@ -1087,6 +1133,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     {
         var accessToken = "access_token";
         var code = "123456";
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         _harness
             .Cognito.Mock.VerifySoftwareTokenAsync(
@@ -1106,6 +1153,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         result
             .ShouldBeError()
             .ShouldBeOfType<VerifyMultiFactorAuthenticationUpdateError.InvalidCode>();
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
     }
 
     [Fact]
@@ -1132,10 +1181,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldCallVerifyUserAttributeAsync()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldCallVerifyUserAttributeAsyncAndSendSecurityNotification()
     {
         const string accessToken = "access_token";
         string code = _harness.Cognito.ValidMfaCode;
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(accessToken, code, Ct);
 
@@ -1149,11 +1199,20 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 ),
                 Ct
             );
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar + 1);
+        SendEmailCommand sent = _harness.Emails.SentCommands.Last();
+        sent.RecipientAddress.ShouldBe(_currentUser);
+        sent.PersonIdentifier.ShouldBe(_creator.CognitoUsername);
+        sent.Email.ShouldBeOfType<SecurityNotificationEmail>()
+            .ChangedValue.ShouldBe(ChangedUserData.PhoneNumber);
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldThrowCodeMismatchException()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldThrowCodeMismatchExceptionAndNotSendEmail()
     {
+        int emailsSentSoFar = _harness.Emails.SentCommands.Count;
+
         await Should.ThrowAsync<CodeMismatchException>(async () =>
             await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
                 "access_token",
@@ -1161,7 +1220,97 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Ct
             )
         );
+
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
     }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenEmailFails_ShouldStillReturnSuccessAndLogError()
+    {
+        ArrangeSoftwareTokenVerificationSucceeds();
+        ArrangeEmailSendingFails();
+
+        var result = await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        ShouldHaveLoggedSecurityNotificationFailure();
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_ShouldSendEmailWithoutRequestCancellation()
+    {
+        ArrangeSoftwareTokenVerificationSucceeds();
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenEmailFails_ShouldNotThrowAndLogError()
+    {
+        ArrangeEmailSendingFails();
+
+        await Should.NotThrowAsync(async () =>
+            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                _harness.Cognito.ValidMfaCode,
+                Ct
+            )
+        );
+
+        ShouldHaveLoggedSecurityNotificationFailure();
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_ShouldSendEmailWithoutRequestCancellation()
+    {
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    private void ArrangeSoftwareTokenVerificationSucceeds() =>
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+    private void ArrangeEmailSendingFails() =>
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
+
+    private void ShouldHaveLoggedSecurityNotificationFailure() =>
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && string.Equals(
+                e.CategoryName,
+                typeof(IdentityAdministrationService).FullName,
+                StringComparison.Ordinal
+            )
+            && e.Exception is InvalidOperationException
+        );
 
     [Fact]
     public async Task ChangePassword_WhenCurrentPasswordCorrect_ShouldCallCognitoAndSendSecurityNotification()
@@ -1200,6 +1349,66 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldSignOutEverywhereAndRevokeIssuedTokens()
+    {
+        const string accessToken = "access_token";
+        DateTime changedAt = _testTime.AddMilliseconds(750);
+        var harness = _harness.UpdateCurrentTime(changedAt);
+
+        ChangePasswordResult result = await harness.Service.ChangePassword(
+            accessToken,
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        await harness
+            .Cognito.Mock.Received(1)
+            .GlobalSignOutAsync(
+                Arg.Is<GlobalSignOutRequest>(r => r.AccessToken == accessToken),
+                Arg.Any<CancellationToken>()
+            );
+        User user = await harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        // Truncated to whole seconds to match the precision of a JWT's iat claim.
+        user.TokensValidAfter.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenGlobalSignOutFails_ShouldStillSucceedAndRevokeIssuedTokens()
+    {
+        _harness
+            .Cognito.Mock.GlobalSignOutAsync(
+                Arg.Any<GlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("throttled"));
+        int emailsSentSoFar = _harness.Emails.Sent.Count;
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldNotBeNull();
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
+    }
+
+    [Fact]
     public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldReturnIncorrectCurrentPasswordAndNotSendEmail()
     {
         int emailsSentSoFar = _harness.Emails.Sent.Count;
@@ -1216,6 +1425,13 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeError().ShouldBeOfType<ChangePasswordError.IncorrectCurrentPassword>();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldBeNull();
     }
 
     [Fact]
@@ -1445,6 +1661,19 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         return result.ShouldBeSuccess();
+    }
+
+    private async Task<CognitoUsername> GetCognitoUsername(UserOnboardingRecord record)
+    {
+        User user =
+            await _harness
+                .GetClearedContext()
+                .Users.FirstOrDefaultAsync(
+                    x => x.OnboardingRecord!.SetupToken == record.SetupToken,
+                    TestContext.Current.CancellationToken
+                )
+            ?? throw new InvalidOperationException("Could not find expected user.");
+        return user.CognitoUsername;
     }
 
     private async Task<UserOnboardingRecord> CreateUserOnboardingRecord(

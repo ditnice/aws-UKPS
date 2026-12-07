@@ -700,6 +700,24 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         return ChangePasswordResult.Ok();
     }
 
+    public async Task GlobalSignOut(string accessToken, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _cognito.GlobalSignOutAsync(
+                new GlobalSignOutRequest { AccessToken = accessToken },
+                cancellationToken
+            );
+        }
+        // Callers use this after a change that has already happened, such as a password change,
+        // so a failure here must not undo or hide that change. Token validation still rejects
+        // older access tokens because the user's TokensValidAfter time has been set.
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogCognitoGlobalSignOutFailed(ex.Message, ex);
+        }
+    }
+
     public async Task<UserMfaDetails?> GetUserMfaDetails(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
@@ -715,21 +733,41 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
 
         var enabledMfas = response.UserMFASettingList ?? [];
-        if (enabledMfas.Count == 0)
+        bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
+        bool authenticatorAppEnabled = enabledMfas.Contains(
+            "SOFTWARE_TOKEN_MFA",
+            StringComparer.Ordinal
+        );
+
+        if (!smsEnabled && !authenticatorAppEnabled)
         {
-            return null;
+            smsEnabled = string.Equals(
+                response.PreferredMfaSetting,
+                "SMS_MFA",
+                StringComparison.Ordinal
+            );
+            authenticatorAppEnabled = string.Equals(
+                response.PreferredMfaSetting,
+                "SOFTWARE_TOKEN_MFA",
+                StringComparison.Ordinal
+            );
+            if (!smsEnabled && !authenticatorAppEnabled)
+            {
+                LogNoRecognizedMfaMethod(
+                    cognitoUsername.Value,
+                    response.PreferredMfaSetting,
+                    string.Join(",", enabledMfas)
+                );
+                return null;
+            }
         }
 
-        bool smsEnabled = enabledMfas.Contains("SMS_MFA", StringComparer.Ordinal);
-        bool totpPreferred = string.Equals(
-            response.PreferredMfaSetting,
-            "SOFTWARE_TOKEN_MFA",
-            StringComparison.Ordinal
-        );
-        string method = smsEnabled && !totpPreferred ? "Sms" : "AuthenticatorApp";
+        // An authenticator app is always treated as the primary method when it is enabled
+        string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
+        string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
 
         string phoneNumber = string.Empty;
-        if (method.Equals("Sms", StringComparison.Ordinal))
+        if (smsEnabled)
         {
             var phoneNumberAttribute = response.UserAttributes.FirstOrDefault(attr =>
                 attr.Name.Equals("phone_number", StringComparison.Ordinal)
@@ -737,15 +775,20 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             phoneNumber = ObfuscatePhoneNumber(phoneNumberAttribute?.Value ?? string.Empty);
         }
 
-        return new UserMfaDetails { MfaMethod = method, MfaPhoneNumber = phoneNumber };
+        return new UserMfaDetails
+        {
+            MfaMethod = method,
+            BackupMfaMethod = secondaryMethod,
+            MfaPhoneNumber = phoneNumber,
+        };
     }
 
     public async Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool smsEnabled,
+        bool? smsEnabled,
         bool smsPreferred,
         CancellationToken cancellationToken,
-        bool softwareTokenEnabled = true
+        bool? softwareTokenEnabled = true
     )
     {
         await _cognito.AdminSetUserMFAPreferenceAsync(
@@ -753,19 +796,84 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                SMSMfaSettings = new SMSMfaSettingsType
-                {
-                    Enabled = smsEnabled,
-                    PreferredMfa = smsPreferred,
-                },
-                SoftwareTokenMfaSettings = new SoftwareTokenMfaSettingsType
-                {
-                    Enabled = softwareTokenEnabled,
-                    PreferredMfa = softwareTokenEnabled && !smsPreferred,
-                },
+                SMSMfaSettings = smsEnabled is { } sms
+                    ? new SMSMfaSettingsType { Enabled = sms, PreferredMfa = sms && smsPreferred }
+                    : null,
+                SoftwareTokenMfaSettings = softwareTokenEnabled is { } enabled
+                    ? new SoftwareTokenMfaSettingsType
+                    {
+                        Enabled = enabled,
+                        PreferredMfa = enabled && !smsPreferred,
+                    }
+                    : null,
             },
             cancellationToken
         );
+    }
+
+    public async Task<bool> ResetUserMfa(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            // Disable the factors first, so SMS MFA is not still enabled once the phone is removed.
+            await SetUserMfaPreference(
+                cognitoUsername,
+                smsEnabled: false,
+                smsPreferred: false,
+                cancellationToken,
+                softwareTokenEnabled: false
+            );
+
+            // Disabling the preference leaves the TOTP registration in place, so Cognito would
+            // still challenge for a code from the old authenticator.
+            try
+            {
+                await _cognito.AdminDeleteSoftwareTokenAsync(
+                    new AdminDeleteSoftwareTokenRequest
+                    {
+                        UserPoolId = _options.Value.UserPoolId,
+                        Username = cognitoUsername.Value,
+                    },
+                    cancellationToken
+                );
+            }
+            catch (ResourceNotFoundException)
+            {
+                // Cognito throws this when the user has no authenticator app, e.g. SMS-only users.
+            }
+
+            // The pool requires MFA and phone numbers are auto-verified. If a verified number
+            // stayed on the user, Cognito would issue SMS_MFA instead of MFA_SETUP.
+            await _cognito.AdminDeleteUserAttributesAsync(
+                new AdminDeleteUserAttributesRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
+                    UserAttributeNames = ["phone_number"],
+                },
+                cancellationToken
+            );
+
+            // The old device may be lost or compromised, so revoke the user's refresh tokens.
+            // Access tokens already issued are rejected by the caller setting TokensValidAfter.
+            await _cognito.AdminUserGlobalSignOutAsync(
+                new AdminUserGlobalSignOutRequest
+                {
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
+                },
+                cancellationToken
+            );
+
+            return true;
+        }
+        catch (UserNotFoundException)
+        {
+            return false;
+        }
     }
 
     private static string ObfuscatePhoneNumber(string phoneNumber)
@@ -905,6 +1013,19 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         Message = "Cognito token revocation failed: {Message}"
     )]
     private partial void LogCognitoTokenRevocationFailed(string message, Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "No recognized MFA method for Cognito user {CognitoUsername}. PreferredMfaSetting={PreferredMfaSetting}, UserMFASettingList={UserMFASettingList}"
+    )]
+    private partial void LogNoRecognizedMfaMethod(
+        string cognitoUsername,
+        string? preferredMfaSetting,
+        string userMfaSettingList
+    );
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Cognito global sign-out failed: {Message}")]
+    private partial void LogCognitoGlobalSignOutFailed(string message, Exception exception);
 
     private record AuthResponse
     {

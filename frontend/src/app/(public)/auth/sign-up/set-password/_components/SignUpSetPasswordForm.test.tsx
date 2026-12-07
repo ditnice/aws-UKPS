@@ -7,8 +7,8 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
+import { PasswordProvider } from '../../../_lib/PasswordContext'
 import { signUpMfaSetupStorageKey } from '../../_lib/mfaSetupStorage'
-import { SignUpPasswordProvider } from '../../_lib/SignUpPasswordContext'
 
 import { SignUpSetPasswordForm } from './SignUpSetPasswordForm'
 
@@ -38,9 +38,9 @@ afterEach(() => {
 
 function renderForm() {
   render(
-    <SignUpPasswordProvider>
+    <PasswordProvider>
       <SignUpSetPasswordForm setupToken={setupToken} />
-    </SignUpPasswordProvider>,
+    </PasswordProvider>,
   )
 }
 
