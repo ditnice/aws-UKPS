@@ -347,7 +347,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     }
 
     [Fact]
-    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenAFieldIsNotSet_ShouldReturnABadRequest()
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenAFieldIsInvalid_ShouldReturnABadRequest()
     {
         Func<
             RespondToMultiFactorAuthenticationSetupChallengeCommand,
@@ -357,6 +357,10 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
             x => x with { Username = string.Empty },
             x => x with { Code = string.Empty },
             x => x with { AuthenticationSession = string.Empty },
+            x => x with { Code = "12345" },
+            x => x with { Code = "abcdef" },
+            x => x with { AuthenticationSession = new string('a', 19) },
+            x => x with { AuthenticationSession = new string('a', 4097) },
         ];
 
         foreach (var modifier in modifiers)
@@ -376,7 +380,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         {
             Username = "user@example.com",
             Code = "123456",
-            AuthenticationSession = "session-id",
+            AuthenticationSession = new string('a', 20),
         };
 
     [Fact]

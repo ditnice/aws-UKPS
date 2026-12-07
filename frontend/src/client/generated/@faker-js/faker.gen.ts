@@ -563,8 +563,8 @@ export const fakeRespondToMultiFactorAuthenticationSetupChallengeCommand = (opti
     const f = options?.faker ?? faker;
     return {
         username: f.internet.username(),
-        code: f.string.sample(),
-        authenticationSession: f.string.sample()
+        code: f.helpers.fromRegExp('^\\d{6}$'),
+        authenticationSession: f.string.alpha({ length: { min: 20, max: 4096 } })
     };
 };
 

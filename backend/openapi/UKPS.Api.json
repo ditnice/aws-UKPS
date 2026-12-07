@@ -9174,10 +9174,13 @@
             "description": "Gets the email address the user signed in with."
           },
           "code": {
+            "pattern": "^\\d{6}$",
             "type": "string",
             "description": "Gets the code from the user's authenticator app."
           },
           "authenticationSession": {
+            "maxLength": 4096,
+            "minLength": 20,
             "type": "string",
             "description": "Gets the authentication session returned with the setup challenge."
           }

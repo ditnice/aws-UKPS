@@ -18,11 +18,17 @@ public sealed record RespondToMultiFactorAuthenticationSetupChallengeCommand
     /// Gets the code from the user's authenticator app.
     /// </summary>
     [Required(AllowEmptyStrings = false)]
+    [RegularExpression(@"^\d{6}$", ErrorMessage = "Code must be a six-digit number.")]
     public required string Code { get; init; }
 
     /// <summary>
     /// Gets the authentication session returned with the setup challenge.
     /// </summary>
     [Required(AllowEmptyStrings = false)]
+    [StringLength(
+        4096,
+        MinimumLength = 20,
+        ErrorMessage = "Authentication session must be between 20 and 4096 characters."
+    )]
     public required string AuthenticationSession { get; init; }
 }
