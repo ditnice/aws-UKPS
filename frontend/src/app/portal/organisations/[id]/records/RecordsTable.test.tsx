@@ -28,24 +28,27 @@ const renderTable = async (displayStatus: RecordDisplayStatus, canManageRecords 
   )
 }
 
-const expectRecordAction = (action: 'View' | 'Manage') => {
+const viewRecordHref = '/portal/organisations/2/records/7?recordType=Medicine'
+const taskListRecordHref = '/portal/records/7/task-list'
+
+const expectRecordAction = (action: 'View' | 'Manage', href = viewRecordHref) => {
   expect(screen.getByRole('link', { name: new RegExp(`^${action}\\s*record 7$`) })).toHaveAttribute(
     'href',
-    '/portal/organisations/2/records/7?recordType=Medicine',
+    href,
   )
 }
 
 describe('RecordsTable', () => {
-  it.each<[RecordDisplayStatus, 'View' | 'Manage']>([
-    ['Draft', 'Manage'],
-    ['Published', 'Manage'],
-    ['OnHold', 'Manage'],
-    ['QAReview', 'View'],
-    ['Archived', 'View'],
-  ])('shows the %s record action as %s', async (displayStatus, action) => {
+  it.each<[RecordDisplayStatus, 'View' | 'Manage', string]>([
+    ['Draft', 'Manage', taskListRecordHref],
+    ['Published', 'Manage', viewRecordHref],
+    ['OnHold', 'Manage', viewRecordHref],
+    ['QAReview', 'View', viewRecordHref],
+    ['Archived', 'View', viewRecordHref],
+  ])('shows the %s record action as %s linking to %s', async (displayStatus, action, href) => {
     await renderTable(displayStatus)
 
-    expectRecordAction(action)
+    expectRecordAction(action, href)
   })
 
   it.each<RecordDisplayStatus>(['Draft', 'Published', 'OnHold', 'QAReview', 'Archived'])(
