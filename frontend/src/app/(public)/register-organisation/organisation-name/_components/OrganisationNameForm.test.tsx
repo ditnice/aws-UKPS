@@ -14,7 +14,8 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 const continueHref = '/register-organisation/head-office-address'
 
-vi.mock('@/client/generated', () => ({
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
   getOrganisationsPublicOptions: vi.fn(),
 }))
 

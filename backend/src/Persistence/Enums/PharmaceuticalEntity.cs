@@ -1,8 +1,8 @@
 namespace UKPS.Api.Persistence.Enums;
 
 /// <summary>
-/// Flags enum stored as integer. Only Organisation uses Both;
-/// UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+/// Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+/// UserOrgMembership uses Medicines or Vaccines only.
 /// Represents the types of pharmaceutical entities.
 /// </summary>
 [Flags]

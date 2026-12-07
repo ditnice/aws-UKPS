@@ -9,20 +9,22 @@ namespace UKPS.Api.Application.InternalServices.Communication;
 /// Represents an identifier for a person within the UK PharmaScan system.
 /// </summary>
 /// <remarks>
-/// A person can be identified either by their Cognito username or by the
-/// identifier of their registration request.
+/// A person can be identified by their Cognito username, by the identifier of their
+/// membership registration request, or by the identifier of the organisation registration
+/// request that named them as champion.
 /// </remarks>
 [JsonConverter(typeof(PersonIdentifierJsonConverter))]
 public record PersonIdentifier
 {
     private const string RegistrationRequestPrefix = "membership-request-";
+    private const string OrganisationRegistrationRequestPrefix = "organisation-request-";
 
     /// <summary>
     /// Gets the identifier of the registration request associated with the person.
     /// </summary>
     /// <value>
     /// The registration request identifier, or <see langword="null"/> if the
-    /// person is identified by their Cognito username.
+    /// person is identified another way.
     /// </value>
     public int? RegistrationRequestId { get; private init; }
 
@@ -31,9 +33,15 @@ public record PersonIdentifier
     /// </summary>
     /// <value>
     /// The Cognito username, or <see langword="null"/> if the person is
-    /// identified by a registration request identifier.
+    /// identified another way.
     /// </value>
     public CognitoUsername? Username { get; private init; }
+
+    /// <summary>
+    /// Gets the identifier of the organisation registration request that named the person as
+    /// champion, or <see langword="null"/> if the person is identified another way.
+    /// </summary>
+    public int? OrganisationRegistrationRequestId { get; private init; }
 
     private PersonIdentifier() { }
 
@@ -49,6 +57,16 @@ public record PersonIdentifier
     public static PersonIdentifier FromRegistrationId(int id)
     {
         return new PersonIdentifier() { RegistrationRequestId = id };
+    }
+
+    /// <summary>
+    /// Creates a person identifier from an organisation registration request identifier.
+    /// </summary>
+    /// <param name="id">The identifier of the organisation registration request.</param>
+    /// <returns>A person identifier representing the request's champion.</returns>
+    public static PersonIdentifier FromOrganisationRegistrationId(int id)
+    {
+        return new PersonIdentifier() { OrganisationRegistrationRequestId = id };
     }
 
     /// <summary>
@@ -85,13 +103,18 @@ public record PersonIdentifier
     /// <returns>
     /// The Cognito username when the person is identified by a Cognito account;
     /// otherwise, a registration request identifier prefixed with
-    /// <c>membership-request-</c>.
+    /// <c>membership-request-</c> or <c>organisation-request-</c>.
     /// </returns>
     public override string ToString()
     {
         if (Username.HasValue)
         {
             return Username.Value.Value;
+        }
+
+        if (OrganisationRegistrationRequestId.HasValue)
+        {
+            return $"{OrganisationRegistrationRequestPrefix}{OrganisationRegistrationRequestId.Value}";
         }
 
         return $"{RegistrationRequestPrefix}{RegistrationRequestId!.Value}";
@@ -132,6 +155,25 @@ public record PersonIdentifier
                 }
 
                 return FromRegistrationId(id);
+            }
+
+            if (
+                value.StartsWith(
+                    OrganisationRegistrationRequestPrefix,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                var idValue = value[OrganisationRegistrationRequestPrefix.Length..];
+
+                if (!int.TryParse(idValue, CultureInfo.InvariantCulture, out var id))
+                {
+                    throw new JsonException(
+                        $"Invalid organisation registration request identifier '{value}'."
+                    );
+                }
+
+                return FromOrganisationRegistrationId(id);
             }
 
             try

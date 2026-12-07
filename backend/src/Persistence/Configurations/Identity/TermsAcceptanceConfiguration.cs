@@ -23,5 +23,11 @@ internal sealed class TermsAcceptanceConfiguration : IEntityTypeConfiguration<Te
             .WithMany(x => x.TermsAcceptances)
             .HasForeignKey(x => x.OrganisationId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder
+            .HasOne(x => x.RegistrationRequest)
+            .WithMany()
+            .HasForeignKey(x => x.RegistrationRequestId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
