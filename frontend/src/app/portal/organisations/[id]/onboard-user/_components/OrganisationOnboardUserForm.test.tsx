@@ -54,7 +54,7 @@ async function fillValidForm() {
   await enterValuesIntoForm(validFormValues)
 }
 
-async function submitForm() {
+async function clickSendInvite() {
   await user.click(screen.getByRole('button', { name: 'Send invite' }))
 }
 
@@ -120,7 +120,7 @@ describe('OrganisationOnboardUserForm', () => {
     const examplePhoneNumber = '63846484638'
     renderForm()
     await enterValuesIntoForm({ ...validFormValues, contactNumber: examplePhoneNumber })
-    await submitForm()
+    await clickSendInvite()
 
     await waitFor(async () => {
       expect(mocks.phoneNumberValidationMock).toHaveBeenCalledWith(examplePhoneNumber, 'GB')

@@ -16,7 +16,7 @@ export const passwordRestFormOptions = formOptions({
   } satisfies InitiateForgottenPasswordProcedureCommand,
   validationLogic: revalidateLogic({
     mode: 'submit',
-    modeAfterSubmission: 'blur',
+    modeAfterSubmission: 'submit',
   }),
   validators: {
     onDynamic: formSchema,

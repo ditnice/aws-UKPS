@@ -18,7 +18,7 @@ export const confirmPasswordResetFormOptions = formOptions({
   } satisfies ConfirmNewPasswordCommand,
   validationLogic: revalidateLogic({
     mode: 'submit',
-    modeAfterSubmission: 'blur',
+    modeAfterSubmission: 'submit',
   }),
   validators: {
     onDynamic: formSchema,

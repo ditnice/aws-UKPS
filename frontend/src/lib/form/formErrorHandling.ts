@@ -65,6 +65,15 @@ const clearAllFormApiErrors = (form: AnyFormApi) => {
  * errors, but only re-runs its own validation afterwards, so errors left by the previous attempt
  * would stop a corrected form from submitting. This clears the server's errors, on the fields and
  * on the form, and re-runs the form's validation first.
+ *
+ * Use this, never `form.handleSubmit()` directly: a lint rule enforces it.
+ *
+ * The form's validators run twice on each submit, once here and once in `handleSubmit`. That is
+ * cheap for the Zod schemas used today, but an async validator (`onDynamicAsync`) would also run
+ * twice, network calls included, so it would need deduplicating first.
+ *
+ * This depends on how TanStack Form 1.33 orders its submit checks; the tests in
+ * formErrorHandling.test.ts run against the real library and show when an upgrade changes that.
  */
 export const submitForm = async <TForm extends AnyFormApi>(
   form: TForm,

@@ -1439,9 +1439,12 @@ describe('FormPage', () => {
       await user.type(screen.getByRole('textbox', { name: 'Year' }), '2027')
       save()
 
-      // The quarter select's placeholder option has the same text, so match the message only.
-      expect(await screen.findByText('Select a quarter', { selector: 'p' })).toBeInTheDocument()
-      expect(invalidParts()).toEqual(['Quarter'])
+      // The quarter select's placeholder option has the same text, so check the message is the
+      // one describing the select, rather than matching by text.
+      await waitFor(() => expect(invalidParts()).toEqual(['Quarter']))
+      expect(screen.getByRole('combobox', { name: 'Quarter' })).toHaveAccessibleDescription(
+        /Select a quarter/,
+      )
     })
 
     it('rejects parts that are not real, marking only those parts', async () => {
