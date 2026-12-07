@@ -19,7 +19,11 @@ After you click the `Deploy` button above, you'll want to have standalone copy o
 1. First [clone the repo](#clone) if you have not done so already
 2. `cd my-project && cp .env.example .env` to copy the example environment variables.
 
-3. `pnpm install && pnpm dev` to install dependencies and start the dev server
+3. `pnpm install && pnpm dev` to install dependencies and start the dev server. `pnpm dev` also
+   generates the typed API client in `src/client/generated/` from `../backend/openapi/UKPS.Api.json`.
+   That folder is git-ignored. Until it exists, your editor reports errors on imports from
+   `@/client/generated`. Run `pnpm generate:api` (or `just regenerate` from the repository root,
+   which rebuilds the OpenAPI document first) to create or refresh it without starting the server.
 4. open `https://localhost:3000` to open the app in your browser
 
 ### Configuration

@@ -7,7 +7,6 @@
 !patches/**
 !playwright.config.ts
 !tsconfig.json
-!openapi-ts.config.ts
 !tests/e2e/**
 !src/app/portal/organisations/*/_lib/userActionAlert.ts
 !src/app/portal/organisations/*/_lib/userLabels.ts

@@ -4,7 +4,7 @@ Running the test suite (`dotnet test` or `just test`) requires a running Docker 
 
 ## CI checks
 
-The `Backend checks` GitHub Actions workflow runs on every pull request, pushes to `main`, and manual dispatch. It checks CSharpier formatting, builds `UKPS.Api.slnx` (including regenerating OpenAPI) with analyzer and code-style enforcement, runs the API test suite with coverage, and regenerates the frontend API client. The separate migration test project is not part of this solution.
+The `Backend checks` GitHub Actions workflow runs on every pull request, pushes to `main`, and manual dispatch. It checks CSharpier formatting, builds `UKPS.Api.slnx` (including regenerating OpenAPI) with analyzer and code-style enforcement, and runs the API test suite with coverage. The frontend API client is no longer committed, so CI doesn't check it; `pnpm build`, `pnpm dev`, `pnpm lint` and the unit test scripts generate it. The separate migration test project is not part of this solution.
 
 Prerequisites: .NET 10 SDK, Docker, and `just`. API client generation also needs Node.js 24 and pnpm 12. CI uses .NET SDK `10.0.404` and pnpm `12.13.0`, matching the Dockerfiles.
 
@@ -24,12 +24,12 @@ Coverage uses Coverlet's Microsoft.Testing.Platform integration, matching the ru
 
 As in pre-commit, the build checks `.editorconfig` code-style rules and analyzers rather than running a separate `dotnet format` check; CSharpier checks layout. Use `just fix-style` and `just format` to apply fixes locally. Don't run bare `dotnet format`: it includes a whitespace pass that conflicts with CSharpier.
 
-To check the generated API files, run from the repository root:
+To check the committed OpenAPI document, run from the repository root:
 
 ```sh
 pnpm --dir frontend install --frozen-lockfile
 just regenerate
-git status --porcelain --untracked-files=all -- backend/openapi/UKPS.Api.json frontend/src/client/generated
+git status --porcelain -- backend/openapi/UKPS.Api.json
 ```
 
-The final command should produce no output: CI rejects staged or unstaged changes, deletions, and newly generated untracked files under these paths. Locally, commit the regenerated files and rerun the check for a clean result. No running frontend, database service, or AWS credentials are required for generation.
+The final command should produce no output. If it does, commit the regenerated `UKPS.Api.json` and rerun the check. The frontend client that `just regenerate` writes to `frontend/src/client/generated/` is git-ignored, so there's nothing to commit for it. No running frontend, database service, or AWS credentials are required for generation.
