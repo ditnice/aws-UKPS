@@ -24,10 +24,11 @@ export default async function SignInSmsMfa({
       <PageHeader heading="Check your phone" />
       <p>We have sent you a text message with a security code.</p>
       <SignInMfaForm
+        method="Sms"
         username={challenge.username}
         session={challenge.session}
+        alternativeAvailableMethods={challenge.alternativeAvailableMethods}
         returnTo={getSafeReturnTo(returnTo)}
-        method="sms"
       />
     </>
   )

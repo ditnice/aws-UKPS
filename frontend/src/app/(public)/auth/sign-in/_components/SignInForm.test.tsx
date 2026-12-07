@@ -43,7 +43,7 @@ beforeEach(() => {
 
 describe('SignInForm', () => {
   it('renders the sign-in controls', () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     expect(screen.getByLabelText('Email address')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
@@ -60,7 +60,7 @@ describe('SignInForm', () => {
   })
 
   it('shows required validation errors when submitted empty', async () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -69,7 +69,7 @@ describe('SignInForm', () => {
   })
 
   it('shows an email format validation error', async () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'not-an-email-address')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -83,7 +83,7 @@ describe('SignInForm', () => {
   })
 
   it('does not show validation errors for valid values', async () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -99,7 +99,7 @@ describe('SignInForm', () => {
   })
 
   it('keeps validation errors until the next submit, which then submits the fixed values', async () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -124,7 +124,7 @@ describe('SignInForm', () => {
   })
 
   it('submits valid credentials and redirects to the portal', async () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -145,7 +145,7 @@ describe('SignInForm', () => {
   })
 
   it('redirects to the organisation selection page with the returnTo path after successful authentication', async () => {
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />, {
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" mfaPreference={undefined} />, {
       wrapper: PasswordProvider,
     })
 
@@ -162,7 +162,7 @@ describe('SignInForm', () => {
   })
 
   it('submits values that were autofilled without firing an input event', async () => {
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     const emailInput = screen.getByLabelText('Email address')
     const passwordInput = screen.getByLabelText('Password')
@@ -203,7 +203,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'incorrect-password')
@@ -237,7 +237,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -270,7 +270,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -298,7 +298,9 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm returnTo="/portal/organisations/1" />, { wrapper: PasswordProvider })
+    render(<SignInForm returnTo="/portal/organisations/1" mfaPreference={undefined} />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -336,7 +338,7 @@ describe('SignInForm', () => {
 
     render(
       <>
-        <SignInForm />
+        <SignInForm mfaPreference={undefined} />
         <StoredPassword />
       </>,
       { wrapper: PasswordProvider },
@@ -362,7 +364,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />, {
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" mfaPreference={undefined} />, {
       wrapper: PasswordProvider,
     })
 
@@ -386,7 +388,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -414,7 +416,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -438,7 +440,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />, { wrapper: PasswordProvider })
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')

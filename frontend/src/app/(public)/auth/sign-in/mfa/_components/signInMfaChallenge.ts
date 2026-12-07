@@ -1,11 +1,14 @@
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 
+import { MfaMethod } from '@/client/generated'
+
 export const signInMfaChallengeCookieName = 'sign-in-mfa-challenge'
 
 export const signInMfaChallengeSchema = z.object({
   username: z.string().min(1),
   session: z.string().min(1),
+  alternativeAvailableMethods: z.array(z.nativeEnum(MfaMethod)).optional().nullish(),
 })
 
 export type SignInMfaChallenge = z.infer<typeof signInMfaChallengeSchema>

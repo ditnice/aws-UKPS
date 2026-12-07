@@ -31,6 +31,7 @@ internal interface IIdentityService
     Task<InitiatedAuthenticationResult> InitiateAuthentication(
         CognitoUsername cognitoUsername,
         string newPassword,
+        MfaMethod? preferredMfaMethod,
         CancellationToken cancellationToken
     );
 
@@ -46,6 +47,7 @@ internal interface IIdentityService
         CognitoUsername cognitoUsername,
         string authenticationSession,
         string code,
+        MfaMethod? mfaMethod,
         CancellationToken cancellationToken
     );
 
@@ -105,10 +107,8 @@ internal interface IIdentityService
 
     Task SetUserMfaPreference(
         CognitoUsername cognitoUsername,
-        bool? smsEnabled,
-        bool smsPreferred,
-        CancellationToken cancellationToken,
-        bool? softwareTokenEnabled = true
+        MfaOptions options,
+        CancellationToken cancellationToken
     );
 
     /// <summary>

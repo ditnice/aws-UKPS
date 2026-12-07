@@ -218,6 +218,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             await _identityService.InitiateAuthentication(
                 userIdentityId,
                 newPassword,
+                preferredMfaMethod: null,
                 cancellationToken
             );
 
@@ -412,18 +413,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         try
         {
-            UserMfaDetails? details = await _identityService.GetUserMfaDetails(
-                cognitoUsername,
-                cancellationToken
-            );
-            // Unknown details leave SMS untouched rather than disabling it.
-            bool? smsEnabled = details is null ? null : IsMfaMethodEnabled(details, "Sms");
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
-                smsEnabled,
-                smsPreferred: false,
-                cancellationToken,
-                softwareTokenEnabled: true
+                new MfaOptions() { AuthenticatorAppEnabled = true },
+                cancellationToken
             );
         }
         catch (AmazonServiceException ex)
@@ -443,20 +436,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         try
         {
-            UserMfaDetails? details = await _identityService.GetUserMfaDetails(
-                cognitoUsername,
-                cancellationToken
-            );
-            // Unknown details leave TOTP untouched rather than disabling it.
-            bool? authenticatorAppEnabled = details is null
-                ? null
-                : IsMfaMethodEnabled(details, "AuthenticatorApp");
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
-                smsEnabled: true,
-                smsPreferred: authenticatorAppEnabled == false,
-                cancellationToken,
-                softwareTokenEnabled: authenticatorAppEnabled
+                new MfaOptions() { SmsEnabled = true },
+                cancellationToken
             );
         }
         catch (AmazonServiceException ex)
@@ -467,15 +450,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             LogMfaPreferenceUpdateFailed(ex);
         }
-    }
-
-    private static bool IsMfaMethodEnabled(UserMfaDetails? details, string method)
-    {
-        return details is not null
-            && (
-                details.MfaMethod.Equals(method, StringComparison.Ordinal)
-                || string.Equals(details.BackupMfaMethod, method, StringComparison.Ordinal)
-            );
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -727,10 +701,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
-                smsEnabled: true,
-                smsPreferred: true,
-                cancellationToken,
-                softwareTokenEnabled: false
+                new MfaOptions() { SmsEnabled = true },
+                cancellationToken
             );
 
             SetupSmsMfaResult restartResult = await RestartAuthenticationForSmsMfaAsync(
@@ -759,10 +731,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             await _identityService.SetUserMfaPreference(
                 cognitoUsername,
-                smsEnabled: false,
-                smsPreferred: false,
-                CancellationToken.None,
-                softwareTokenEnabled: false
+                new MfaOptions() { SmsEnabled = false },
+                CancellationToken.None
             );
         }
         catch (Exception)
@@ -781,6 +751,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         InitiateAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
+            preferredMfaMethod: null,
             cancellationToken
         );
 

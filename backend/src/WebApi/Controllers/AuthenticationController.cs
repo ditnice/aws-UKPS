@@ -851,6 +851,7 @@ public class AuthenticationController : ControllerBase
                     AuthenticationProblemDetails.Challenge(
                         c.ChallengeType,
                         c.AuthenticationSession,
+                        c.AlternativeMfaMethods,
                         c.OtpAuthUri
                     )
                 ),
