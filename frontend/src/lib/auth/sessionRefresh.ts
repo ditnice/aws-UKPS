@@ -26,7 +26,9 @@ const lockName = 'ukps-session-refresh'
 /**
  * How long a caller waits for a refresh. The request itself is never aborted: Cognito rotates the
  * refresh token, so abandoning a request it has completed would lose the new token, and the old
- * one stops working after a short grace period.
+ * one stops working after a short grace period. For the same reason the backend-api proxy waits
+ * longer for this route than the backend waits for Cognito, so the new cookie still arrives after
+ * callers have stopped waiting.
  */
 export const refreshTimeoutMs = 15_000
 

@@ -19,6 +19,7 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.MockInternalServices;
 using UKPS.Api.WebApi;
+using UKPS.Api.WebApi.CustomResponses;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
@@ -800,7 +801,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         var response = await SendRefreshRequest();
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await GetProblemCode(response)).ShouldBe("RefreshCredentialsRejected");
+        (await GetProblemCode(response)).ShouldBe(RefreshFailCode.RefreshCredentialsRejected);
         AssertCookiesDoNotExist(response.Headers);
     }
 
@@ -836,7 +837,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         var response = await SendRefreshRequest(csrfCookie: csrfCookie, csrfHeader: csrfHeader);
 
         response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await GetProblemCode(response)).ShouldBe("CsrfValidationFailed");
+        (await GetProblemCode(response)).ShouldBe(RefreshFailCode.CsrfValidationFailed);
         AssertCookiesDoNotExist(response.Headers);
         await _mockedLoginService
             .DidNotReceive()
@@ -1112,18 +1113,16 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         return SendCsrfProtectedRequest(RefreshUrl, csrfCookie, csrfHeader, refreshCookie);
     }
 
-    private static async Task<string?> GetProblemCode(HttpResponseMessage response)
+    private static async Task<RefreshFailCode?> GetProblemCode(HttpResponseMessage response)
     {
-        using var document = await System.Text.Json.JsonDocument.ParseAsync(
-            await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken),
-            cancellationToken: TestContext.Current.CancellationToken
-        );
+        RefreshProblemDetails? problem =
+            await response.Content.ReadFromJsonAsync<RefreshProblemDetails>(
+                TestJsonOptions.Default,
+                TestContext.Current.CancellationToken
+            );
 
-        return
-            document.RootElement.TryGetProperty("code", out var code)
-            && code.ValueKind == System.Text.Json.JsonValueKind.String
-            ? code.GetString()
-            : null;
+        problem.ShouldNotBeNull();
+        return problem.Code;
     }
 
     private Task<HttpResponseMessage> SendSignOutRequest(

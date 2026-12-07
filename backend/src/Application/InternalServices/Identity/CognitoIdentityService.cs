@@ -23,6 +23,18 @@ namespace UKPS.Api.Application.InternalServices.Identity;
 
 internal sealed partial class CognitoIdentityService : IIdentityService
 {
+    /// <summary>
+    /// How long a refresh waits for Cognito. It must stay below the frontend proxy's timeout for
+    /// the refresh route.
+    /// </summary>
+    /// <remarks>
+    /// Cognito rotates the refresh token, so abandoning a call it has completed loses the new
+    /// token, and the old one stops working after a short grace period. The refresh call is
+    /// therefore not cancelled when the request is aborted, only by this bound, which the frontend
+    /// proxy waits longer than, so a completed rotation always reaches the browser.
+    /// </remarks>
+    internal static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
+
     private readonly IAmazonCognitoIdentityProvider _cognito;
     private readonly IOptions<CognitoOptions> _options;
     private readonly ILogger<CognitoIdentityService> _logger;
@@ -177,6 +189,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
+        // Not tied to the request being aborted; see RefreshTimeout.
+        using var timeout = new CancellationTokenSource(RefreshTimeout);
         try
         {
             var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
@@ -186,7 +200,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                     ClientSecret = _options.Value.ClientSecret,
                     RefreshToken = refreshToken,
                 },
-                cancellationToken
+                timeout.Token
             );
 
             AuthenticationResultType? auth = cognitoResponse?.AuthenticationResult;

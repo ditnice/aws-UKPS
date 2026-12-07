@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-import { Button } from '@/components/Button/Button'
+import { Button, ButtonGroup } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { withSessionRenewedMarker } from '@/lib/auth/renewSessionRouting'
 import { buildSignInHref } from '@/lib/auth/routing'
@@ -68,10 +68,14 @@ export function RenewSession({ returnTo, attempted }: RenewSessionProps) {
         <p>We could not renew your session. This might be a problem with your connection.</p>
       </ErrorState>
       <p>Try again, or sign in again to continue.</p>
-      <Button variant="cta" onClick={() => void renew()}>
-        Try again
-      </Button>{' '}
-      <a href={signInHref}>Sign in again</a>
+      <ButtonGroup>
+        <Button variant="cta" onClick={() => void renew()}>
+          Try again
+        </Button>
+        <Button elementType="a" href={signInHref} variant="link">
+          Sign in again
+        </Button>
+      </ButtonGroup>
     </>
   )
 }
