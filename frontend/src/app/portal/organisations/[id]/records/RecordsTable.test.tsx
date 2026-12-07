@@ -28,6 +28,13 @@ const renderTable = async (displayStatus: RecordDisplayStatus, canManageRecords 
   )
 }
 
+const expectRecordAction = (action: 'View' | 'Manage') => {
+  expect(screen.getByRole('link', { name: new RegExp(`^${action}\\s*record 7$`) })).toHaveAttribute(
+    'href',
+    '/portal/organisations/2/records/7?recordType=Medicine',
+  )
+}
+
 describe('RecordsTable', () => {
   it.each<[RecordDisplayStatus, 'View' | 'Manage']>([
     ['Draft', 'Manage'],
@@ -38,17 +45,15 @@ describe('RecordsTable', () => {
   ])('shows the %s record action as %s', async (displayStatus, action) => {
     await renderTable(displayStatus)
 
-    expect(
-      screen.getByRole('link', { name: new RegExp(`^${action}\\s*record 7$`) }),
-    ).toHaveAttribute('href', '/portal/organisations/2/records/7?recordType=Medicine')
+    expectRecordAction(action)
   })
 
-  it.each<RecordDisplayStatus>(['Draft', 'Published', 'OnHold'])(
+  it.each<RecordDisplayStatus>(['Draft', 'Published', 'OnHold', 'QAReview', 'Archived'])(
     'shows the %s record action as View when the user cannot manage records',
     async (displayStatus) => {
       await renderTable(displayStatus, false)
 
-      expect(screen.getByRole('link', { name: /^View\s*record 7$/ })).toBeVisible()
+      expectRecordAction('View')
     },
   )
 })
