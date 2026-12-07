@@ -5,7 +5,6 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
-using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 
@@ -23,12 +22,13 @@ internal sealed class OrganisationRegistrationService(
     )
     {
         string organisationName = command.OrganisationName.Trim();
-        List<Organisation> sameName = await dbContext
-            .Organisations.WithName(organisationName)
-            .ToListAsync(cancellationToken);
 
-        // Only a rejected organisation may request access again under the same name.
-        if (sameName.Any(o => o.Status != UserOrgStatus.Rejected))
+        // Only an approved organisation holds its name. Registrations awaiting review may share
+        // one, so a registration in another organisation's name cannot block the genuine one.
+        bool nameHeld = await dbContext
+            .Organisations.WhereHoldsName(organisationName)
+            .AnyAsync(cancellationToken);
+        if (nameHeld)
         {
             return Result<RegisterOrganisationError>.Err(
                 new RegisterOrganisationError.OrganisationNameConflict()
@@ -39,7 +39,12 @@ internal sealed class OrganisationRegistrationService(
         // The agreement is created from this request, and sent, once it is approved.
         OrganisationRegistrationRequest request = NewRequest(command, now);
 
-        Organisation? organisation = sameName.FirstOrDefault();
+        // A rejected organisation with the same name requests access again.
+        Organisation? organisation = await dbContext
+            .Organisations.WithName(organisationName)
+            .Where(o => o.Status == UserOrgStatus.Rejected)
+            .OrderBy(o => o.Id)
+            .FirstOrDefaultAsync(cancellationToken);
         if (organisation is null)
         {
             organisation = NewOrganisation(command, request, now);
@@ -52,18 +57,9 @@ internal sealed class OrganisationRegistrationService(
 
         organisation.RegistrationRequests.Add(request);
 
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException updateException)
-            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
-        {
-            return Result<RegisterOrganisationError>.Err(
-                new RegisterOrganisationError.OrganisationNameConflict()
-            );
-        }
-
+        // The organisation is saved awaiting review, so it does not hold the name and cannot clash
+        // with the unique index; a clash is only possible when an organisation is approved.
+        await dbContext.SaveChangesAsync(cancellationToken);
         await SendReceivedEmail(request, cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();

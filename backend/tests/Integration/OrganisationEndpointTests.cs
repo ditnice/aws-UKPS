@@ -482,12 +482,9 @@ public class OrganisationEndpointTests : DatabaseTestBase
     {
         // Both FKs are Restrict, so the parent User and Organisation rows must exist first.
         User user = new UserFaker()
-            .Generate()
-            .Update(x =>
-            {
-                x.Id = 1;
-                x.WorkEmail = "member@example.com";
-            });
+            .RuleFor(x => x.Id, _ => 1)
+            .RuleFor(x => x.WorkEmail, _ => "member@example.com")
+            .Generate();
         Context.Users.Add(user);
         // Membership changes record the caller on their audit rows, so the caller needs a user row.
         string callerUsername = TestAuthenticationOptions
@@ -498,8 +495,8 @@ public class OrganisationEndpointTests : DatabaseTestBase
         Context.Users.Add(
             new UserFaker()
                 .RuleFor(x => x.CognitoUsername, CognitoUsername.Parse(callerUsername))
+                .RuleFor(x => x.Id, _ => 2)
                 .Generate()
-                .Update(x => x.Id = 2)
         );
         Organisation organisation = new OrganisationFaker().Generate().Update(x => x.Id = 1);
         Context.Organisations.Add(organisation);

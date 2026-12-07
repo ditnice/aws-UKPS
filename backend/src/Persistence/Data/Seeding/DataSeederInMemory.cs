@@ -123,7 +123,7 @@ internal sealed class DataSeederInMemory : IDataSeeder
         // but moved out of the configured user's way.
         foreach (User matchingUser in matchingUsers)
         {
-            matchingUser.WorkEmail = $"replaced.{matchingUser.WorkEmail}";
+            matchingUser.MoveAsideForSeeding();
             memberships.RemoveAll(m => ReferenceEquals(m.User, matchingUser));
         }
 

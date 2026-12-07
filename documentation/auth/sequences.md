@@ -50,6 +50,9 @@ sequenceDiagram
     Note over B,P: If a later Cognito operation fails,<br/>a new setup link must be issued.
     B->>C: AdminSetUserPassword (permanent=true)
     C-->>B: OK (user CONFIRMED)
+    B->>C: AdminUpdateUserAttributes (email_verified=true)
+    Note over B,C: Redeeming the setup link proves ownership of the email address.
+    C-->>B: OK
     B->>C: AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH)
     C-->>B: Challenge MFA_SETUP + Session
     B->>C: AssociateSoftwareToken (Session)
@@ -60,11 +63,9 @@ sequenceDiagram
     F->>B: POST /auth/verify-mfa (code + Session)
     B->>C: VerifySoftwareToken (code, Session)
     C-->>B: SUCCESS + new Session
-    B->>C: AdminUpdateUserAttributes (email_verified=true)
-    C-->>B: OK
     B->>C: AdminRespondToAuthChallenge MFA_SETUP (USERNAME + SECRET_HASH + new Session)
     C-->>B: ID, access, refresh tokens (email_verified=true)
-    B-->>F: Set access cookie (Path=/) + refresh cookie (Path=/auth/refresh)
+    B-->>F: Set access cookie (Path=/) + refresh cookie (Path=/auth, served as /backend-api/auth)
     Note over B,F: Cookies follow the security contract below.<br/>ID token is not sent to the browser.
     F->>F: Redirect to /portal
     F->>B: GET /api/dashboard (access cookie sent automatically)
@@ -100,7 +101,7 @@ sequenceDiagram
         Note over F,C: Continues as first-time flow from AssociateSoftwareToken
     end
     Note over B,F: After the selected authentication flow completes successfully
-    B-->>F: Set access cookie (Path=/) + refresh cookie (Path=/auth/refresh)
+    B-->>F: Set access cookie (Path=/) + refresh cookie (Path=/auth, served as /backend-api/auth)
     Note over B,F: Cookies follow the security contract below.<br/>ID token is not sent to the browser.
     F->>F: Redirect to /portal
     F->>B: GET /api/dashboard (access cookie sent automatically)
@@ -111,40 +112,109 @@ sequenceDiagram
     F-->>U: Render dashboard
 ```
 
-## Session refresh (reactive)
+## Session refresh outcomes
+
+The browser renews the session through `POST /backend-api/auth/refresh` (the backend's
+`/auth/refresh`), using the shared module `frontend/src/lib/auth/sessionRefresh.ts`. Every caller
+gets one of four outcomes:
+
+| Outcome | When | Means |
+|---|---|---|
+| `renewed` | 200, or another request or tab renewed the session first | Retry the request once |
+| `expired` | 401 `RefreshCredentialsRejected`, or no `csrf_token` cookie | The session has ended |
+| `csrfFailed` | 401 `CsrfValidationFailed`, and `csrf_token` has not changed | Not proof of expiry |
+| `unavailable` | Network error, timeout, 503 or any other response, including an uncoded 401 | Not proof of expiry |
+
+Only `expired` means the session has ended. The backend returns `RefreshCredentialsRejected` for a
+missing, expired, revoked or reused refresh token, and 503 when Cognito fails for any other reason,
+including throttling, outages and app-client errors.
+
+- One refresh request runs per tab, and tabs take turns through `navigator.locks`.
+- Every refresh replaces `csrf_token`, so a changed value means another tab renewed the session.
+- A caller stops waiting after a timeout, but the request is never aborted. Cognito rotates the
+  refresh token, so abandoning a request it has completed would lose the new one.
+- After `expired`, no further refresh is sent until `csrf_token` changes.
+
+## Session refresh on an API request
 
 ```mermaid
 sequenceDiagram
-    participant F as Frontend (interceptor)
+    participant F as Frontend (session fetch)
     participant B as Backend
     participant C as Cognito
-    F->>B: GET /api/dashboard (expired access cookie)
-    B->>B: JWT validation fails (expired)
-    B-->>F: 401 TOKEN_EXPIRED
-    Note over F: Interceptor catches 401, single-flight guard on
-    F->>B: POST /auth/refresh (refresh cookie + anti-forgery token)
+    F->>B: PUT /records/5/pages/indication (expired access cookie)
+    B-->>F: 401
+    F->>B: POST /auth/refresh (refresh cookie + X-CSRF-Token)
     B->>C: GetTokensFromRefreshToken (refresh token + client credentials)
     alt Refresh token valid
         C-->>B: New ID + access + refresh tokens
-        B-->>F: 200, replace access and refresh cookies
+        B-->>F: 200, replace access, refresh and CSRF cookies
         Note over B,F: New refresh token retains the original session's<br/>remaining 8-hour lifetime. Previous token has a 10-second grace period.
-        F->>B: Retry GET /api/dashboard (new access cookie)
-        B-->>F: 200 dashboard payload
-        Note over F: Concurrent 401s in this frontend context<br/>await the same refresh, then retry.
-    else Refresh token expired or revoked
-        C-->>B: NotAuthorizedException
-        B-->>F: 401, access and refresh cookies cleared
-        F->>F: Redirect to login (with returnUrl)
-        Note over F: User re-authenticates via Regular login, lands back on returnUrl
+        F->>B: Retry the request once (new access cookie)
+        B-->>F: 200
+    else Refresh token missing, expired, revoked or reused
+        B-->>F: 401 RefreshCredentialsRejected (outcome: expired)
+    else Cognito unavailable or another failure
+        B-->>F: 503 (outcome: unavailable)
     end
 ```
+
+What happens next depends on the caller:
+
+- **Most browser requests** (`browserFetch` in `frontend/src/client/hey-api.ts`) go to sign-in
+  with `returnTo` only on `expired`. On any other failure the caller shows an error.
+- **Forms holding unsaved answers** (record creation, content form pages and company code
+  suggestions) pass `createSessionFetch` per call. It never navigates. A failed save keeps the
+  answers and explains why, offering sign-in or organisation selection in a new tab and then
+  saving again. A network error or 5xx on record creation asks the user to check their records,
+  as the record may already exist.
+- **Server Components** cannot store refreshed cookies, so `server-api.ts` redirects a 401 to
+  sign-in.
+
+## Session renewal on navigation
+
+The refresh cookie is scoped to `/backend-api/auth`, so the proxy (`frontend/src/proxy.ts`) cannot
+renew the session itself. For a portal `GET` or `HEAD` whose access token is missing or has expired
+(`ERR_JWT_EXPIRED`) while `csrf_token` exists, it sends the browser to the public recovery page.
+Any other failure, such as a bad signature, issuer or client ID, goes to sign-in.
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant P as Proxy
+    participant R as /auth/renew-session
+    participant B as Backend
+    U->>P: GET /portal/records/5/bnf-chapter (expired access cookie)
+    P-->>U: 307 /auth/renew-session?returnTo=/portal/records/5/bnf-chapter
+    U->>R: Load page (changes nothing on the server)
+    R->>B: POST /backend-api/auth/refresh
+    alt renewed
+        B-->>R: 200, new cookies
+        R->>P: location.replace(returnTo + _session_renewed=1)
+        alt Access token usable
+            P-->>U: 307 returnTo without the marker
+        else Still no usable token
+            P-->>U: 307 /auth/renew-session?returnTo=...&attempted=1
+            Note over U,R: Shows an error and "Try again".<br/>No automatic attempt, so no loop.
+        end
+    else expired
+        R->>U: location.replace(/auth/sign-in?returnTo=...)
+    else csrfFailed or unavailable
+        R->>U: Stay: error, "Try again" and a sign-in link
+    end
+```
+
+The `_session_renewed` marker allows one automatic attempt per navigation. It only suppresses an
+attempt and never grants access. A separate visit to the same page has no marker, so it can renew.
+`csrf_token` lasts as long as the refresh cookie, but does not prove the session is valid: after the
+8-hour limit, recovery finds the session has ended and goes to sign-in.
 
 ## Cookie and CSRF security contract
 
 - Authentication cookies must be host-only (no `Domain` attribute), `Secure`,
   `HttpOnly`, and `SameSite=Strict`.
-- The access cookie uses `Path=/`. The refresh cookie uses
-  `Path=/auth/refresh` and must not be sent to other endpoints.
+- The access cookie uses `Path=/`. The refresh cookie uses `Path=/auth`, which the
+  frontend serves as `/backend-api/auth`, and must not be sent to other endpoints.
 - Every state-changing request must include an anti-forgery token and have its
   `Origin` header matched against an exact allowlist. Missing, malformed, or
   untrusted origins must fail closed.

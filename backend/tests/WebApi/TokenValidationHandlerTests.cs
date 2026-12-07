@@ -630,7 +630,7 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task Handle_ShouldFailWithTokenRevoked_WhenTokenIssuedBeforeTokensValidAfter()
+    public async Task Handle_ShouldFailWithTokenRevoked_WhenSessionAuthenticatedBeforeTokensValidAfter()
     {
         DateTime revokedAt = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
         await RevokeIssuedTokens(_user, revokedAt);
@@ -638,22 +638,36 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
             tokenUse: "access",
             clientId: ClientId,
             username: _user.CognitoUsername,
+            authTime: revokedAt.AddSeconds(-1),
             issuedAt: revokedAt.AddSeconds(-1)
         );
 
         await _handler.Handle(context, CancellationToken.None);
 
-        context.Result.ShouldNotBeNull();
-        context.Result.Failure.ShouldNotBeNull();
-        context.Result.Failure.Message.ShouldBe(AuthenticationFailCode.TokenRevoked.ToString());
+        AssertTokenRevoked(context);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(60)]
-    public async Task Handle_ShouldAppendClaims_WhenTokenIssuedAtOrAfterTokensValidAfter(
-        int secondsAfterRevocation
-    )
+    [Fact]
+    public async Task Handle_ShouldFailWithTokenRevoked_WhenSessionAuthenticatedInSameSecondAsRevocation()
+    {
+        DateTime revokedAt = new(2026, 12, 2, 12, 0, 0, 500, DateTimeKind.Utc);
+        await RevokeIssuedTokens(_user, revokedAt);
+        DateTime sameSecond = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        var context = CreateTokenValidatedContext(
+            tokenUse: "access",
+            clientId: ClientId,
+            username: _user.CognitoUsername,
+            authTime: sameSecond,
+            issuedAt: sameSecond
+        );
+
+        await _handler.Handle(context, CancellationToken.None);
+
+        AssertTokenRevoked(context);
+    }
+
+    [Fact]
+    public async Task Handle_ShouldFailWithTokenRevoked_WhenSessionRefreshedAfterRevocation()
     {
         DateTime revokedAt = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
         await RevokeIssuedTokens(_user, revokedAt);
@@ -661,7 +675,31 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
             tokenUse: "access",
             clientId: ClientId,
             username: _user.CognitoUsername,
-            issuedAt: revokedAt.AddSeconds(secondsAfterRevocation)
+            authTime: revokedAt.AddMinutes(-30),
+            issuedAt: revokedAt.AddSeconds(5)
+        );
+
+        await _handler.Handle(context, CancellationToken.None);
+
+        AssertTokenRevoked(context);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(60)]
+    public async Task Handle_ShouldAppendClaims_WhenSessionAuthenticatedAfterTokensValidAfter(
+        int secondsAfterRevocation
+    )
+    {
+        DateTime revokedAt = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        await RevokeIssuedTokens(_user, revokedAt);
+        DateTime authenticatedAt = revokedAt.AddSeconds(secondsAfterRevocation);
+        var context = CreateTokenValidatedContext(
+            tokenUse: "access",
+            clientId: ClientId,
+            username: _user.CognitoUsername,
+            authTime: authenticatedAt,
+            issuedAt: authenticatedAt
         );
 
         await _handler.Handle(context, CancellationToken.None);
@@ -672,17 +710,24 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task Handle_ShouldFailWithTokenRevoked_WhenTokensRevokedAndTokenHasNoIssuedAt()
+    public async Task Handle_ShouldFailWithTokenRevoked_WhenTokensRevokedAndTokenHasNoAuthTime()
     {
-        await RevokeIssuedTokens(_user, new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc));
+        DateTime revokedAt = new(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc);
+        await RevokeIssuedTokens(_user, revokedAt);
         var context = CreateTokenValidatedContext(
             tokenUse: "access",
             clientId: ClientId,
-            username: _user.CognitoUsername
+            username: _user.CognitoUsername,
+            issuedAt: revokedAt.AddSeconds(60)
         );
 
         await _handler.Handle(context, CancellationToken.None);
 
+        AssertTokenRevoked(context);
+    }
+
+    private static void AssertTokenRevoked(TokenValidatedContext context)
+    {
         context.Result.ShouldNotBeNull();
         context.Result.Failure.ShouldNotBeNull();
         context.Result.Failure.Message.ShouldBe(AuthenticationFailCode.TokenRevoked.ToString());
@@ -711,25 +756,27 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
         identity.FindFirst(UkpsClaimTypes.UserRole)?.Value.ShouldBe($"{userMembership.UserRole}");
     }
 
+    private static string ToUnixSeconds(DateTime dateTime) =>
+        new DateTimeOffset(dateTime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+
     private static TokenValidatedContext CreateTokenValidatedContext(
         string? tokenUse,
         string? clientId,
         CognitoUsername? username,
+        DateTime? authTime = null,
         DateTime? issuedAt = null
     )
     {
         var claims = new List<Claim>();
 
+        if (authTime is { } authenticatedAt)
+        {
+            claims.Add(new Claim("auth_time", ToUnixSeconds(authenticatedAt)));
+        }
+
         if (issuedAt is { } iat)
         {
-            claims.Add(
-                new Claim(
-                    "iat",
-                    new DateTimeOffset(iat)
-                        .ToUnixTimeSeconds()
-                        .ToString(CultureInfo.InvariantCulture)
-                )
-            );
+            claims.Add(new Claim("iat", ToUnixSeconds(iat)));
         }
 
         if (tokenUse is not null)

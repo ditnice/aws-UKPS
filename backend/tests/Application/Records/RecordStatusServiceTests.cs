@@ -1,6 +1,8 @@
 using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
@@ -206,6 +208,25 @@ public class RecordStatusServiceTests : DatabaseTestBase
         (await LoadRecord(record.Id, cancellationToken))
             .StatusHistory.ShouldHaveSingleItem()
             .Note.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ChangeStatus_WhenTheEmailsCannotBeQueued_ShouldStillArchiveTheRecord()
+    {
+        Record record = await AddRecord(RecordStatus.Published, [WorkflowStatus.Published]);
+        _harness
+            .Emails.Mock.SendEmails(
+                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InvalidOperationException());
+
+        Result<ChangeRecordStatusError> result = await Archive(record.Id);
+
+        result.IsOk.ShouldBeTrue();
+        (await LoadRecord(record.Id, TestContext.Current.CancellationToken)).RecordStatus.ShouldBe(
+            RecordStatus.Archived
+        );
     }
 
     [Fact]
