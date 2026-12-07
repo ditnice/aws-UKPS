@@ -244,6 +244,81 @@
         }
       }
     },
+    "/auth/mfa-setup": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Completes authenticator app setup for a user who was asked to set up multi-factor\nauthentication when signing in.",
+        "operationId": "RespondToMultiFactorAuthenticationSetupChallenge",
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToMultiFactorAuthenticationSetupChallengeCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToMultiFactorAuthenticationSetupChallengeCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondToMultiFactorAuthenticationSetupChallengeCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Multi-factor authentication was set up and an authentication cookie was created."
+          },
+          "400": {
+            "description": "The supplied request was invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code was invalid, or the authentication session has expired, in which case the\nresponse code is AuthenticationFailCode.AuthenticationSessionExpired.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/setup-sms-mfa": {
       "post": {
         "tags": [
@@ -6979,6 +7054,7 @@
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
           "TokenRevoked",
+          "AuthenticationSessionExpired",
           null
         ],
         "type": "string"
@@ -7063,6 +7139,14 @@
               "string"
             ],
             "description": "Gets the session identifier associated with the authentication challenge."
+          },
+          "otpAuthUri": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the OTP auth URI to configure an authenticator app with, when multi-factor\nauthentication must be set up before authentication can continue.",
+            "format": "uri"
           }
         },
         "description": "Represents problem details returned when authentication fails or\nadditional authentication is required."
@@ -9210,6 +9294,32 @@
           }
         },
         "description": "Represents the information required to respond to a multi-factor\nauthentication challenge."
+      },
+      "RespondToMultiFactorAuthenticationSetupChallengeCommand": {
+        "required": [
+          "username",
+          "code",
+          "authenticationSession"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "description": "Gets the email address the user signed in with."
+          },
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string",
+            "description": "Gets the code from the user's authenticator app."
+          },
+          "authenticationSession": {
+            "maxLength": 4096,
+            "minLength": 20,
+            "type": "string",
+            "description": "Gets the authentication session returned with the setup challenge."
+          }
+        },
+        "description": "Represents the request to complete authenticator app setup when signing in to an account\nthat has not yet set up multi-factor authentication."
       },
       "RuleKind": {
         "enum": [

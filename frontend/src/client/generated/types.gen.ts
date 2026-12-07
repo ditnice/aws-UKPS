@@ -15,7 +15,8 @@ export const AuthenticationFailCode = {
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
     PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
-    TOKEN_REVOKED: 'TokenRevoked'
+    TOKEN_REVOKED: 'TokenRevoked',
+    AUTHENTICATION_SESSION_EXPIRED: 'AuthenticationSessionExpired'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -44,6 +45,11 @@ export type AuthenticationProblemDetails = {
      * Gets the session identifier associated with the authentication challenge.
      */
     authenticationSession?: null | string;
+    /**
+     * Gets the OTP auth URI to configure an authenticator app with, when multi-factor
+     * authentication must be set up before authentication can continue.
+     */
+    otpAuthUri?: null | string;
 };
 
 /**
@@ -1585,6 +1591,25 @@ export type RespondToMultiFactorAuthenticationChallengeCommand = {
 };
 
 /**
+ * Represents the request to complete authenticator app setup when signing in to an account
+ * that has not yet set up multi-factor authentication.
+ */
+export type RespondToMultiFactorAuthenticationSetupChallengeCommand = {
+    /**
+     * Gets the email address the user signed in with.
+     */
+    username: string;
+    /**
+     * Gets the code from the user's authenticator app.
+     */
+    code: string;
+    /**
+     * Gets the authentication session returned with the setup challenge.
+     */
+    authenticationSession: string;
+};
+
+/**
  * A validation rule kind. Rules are evaluated in the order of these values, never in attribute
  * order. Part of the HTTP API contract: the member names are sent to the frontend, so never
  * rename or remove one.
@@ -2271,6 +2296,37 @@ export type RespondToMultiFactorAuthenticationChallengeResponses = {
     /**
      * The multi-factor authentication challenge was successfully completed and an
      * authentication cookie was created.
+     */
+    200: unknown;
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: RespondToMultiFactorAuthenticationSetupChallengeCommand;
+    path?: never;
+    query?: never;
+    url: '/auth/mfa-setup';
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeErrors = {
+    /**
+     * The supplied request was invalid.
+     */
+    400: AuthenticationProblemDetails;
+    /**
+     * The code was invalid, or the authentication session has expired, in which case the
+     * response code is AuthenticationFailCode.AuthenticationSessionExpired.
+     */
+    401: AuthenticationProblemDetails;
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeError = RespondToMultiFactorAuthenticationSetupChallengeErrors[keyof RespondToMultiFactorAuthenticationSetupChallengeErrors];
+
+export type RespondToMultiFactorAuthenticationSetupChallengeResponses = {
+    /**
+     * Multi-factor authentication was set up and an authentication cookie was created.
      */
     200: unknown;
 };

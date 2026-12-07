@@ -60,6 +60,26 @@ public interface ILoginService
     );
 
     /// <summary>
+    /// Completes authenticator app setup for a user who was asked to set up multi-factor
+    /// authentication when signing in, and if successful completes the authentication process.
+    /// </summary>
+    /// <param name="command">
+    /// The command containing the code from the authenticator app and the authentication
+    /// session returned with the setup challenge.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// The token used to cancel the operation.
+    /// </param>
+    /// <returns>
+    /// A result containing the authenticated user's credentials if setup was completed;
+    /// otherwise, an error describing why the authentication failed.
+    /// </returns>
+    Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationSetupChallenge(
+        RespondToMultiFactorAuthenticationSetupChallengeCommand command,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
     /// Refreshes the authentication tokens for an authenticated user using
     /// the supplied refresh token.
     /// </summary>
