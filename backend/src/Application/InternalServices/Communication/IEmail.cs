@@ -3,6 +3,7 @@ using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Records;
 using UKPS.Api.Application.Users;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.InternalServices.Communication;
 
@@ -47,6 +48,11 @@ public interface IEmail
     /// Gets the subject of the email message.
     /// </summary>
     string Subject { get; }
+
+    /// <summary>
+    /// Gets the agreed template this email is sent as, recorded in the email audit.
+    /// </summary>
+    EmailTemplateType Template { get; }
 
     /// <summary>
     /// Gets the body content of the email message in HTML.

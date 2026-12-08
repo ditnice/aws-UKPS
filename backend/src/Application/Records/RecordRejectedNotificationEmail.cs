@@ -1,11 +1,13 @@
 using System.Net;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Records;
 
 internal class RecordRejectedNotificationEmail : IEmail
 {
     public string Subject => "UKPS Record Rejected";
+    public EmailTemplateType Template => EmailTemplateType.RecordRejected;
     public required int RecordId { get; init; }
     public required string RequestedChanges { get; init; }
 

@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal class UserMembershipRequestRejectedNotificationEmail : IEmail
 {
     public string Subject => "UKPS Membership Request Rejected";
+    public EmailTemplateType Template => EmailTemplateType.UserRegistrationRejected;
 
     public string GetHtmlContent(EmailContextData contextData)
     {
