@@ -9,7 +9,7 @@ const GenerateOtpButton = () => {
 
   return (
     <Button buttonType="submit" variant="cta" disabled={pending}>
-      Confirm
+      Continue
     </Button>
   )
 }
