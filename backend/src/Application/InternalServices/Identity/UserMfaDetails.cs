@@ -18,8 +18,9 @@ internal sealed record UserMfaDetails
     public string? BackupMfaMethod { get; init; }
 
     /// <summary>
-    /// The user's phone number, obfuscated for display (e.g. "07** ***89").
-    /// Empty when no phone number is stored or SMS is not the method.
+    /// The user's phone number, obfuscated for display (e.g. "+44******0123").
+    /// Shows the country code and the last 4 digits. Empty when no phone number is stored
+    /// or SMS is not the method.
     /// </summary>
     public required string MfaPhoneNumber { get; init; }
 }
