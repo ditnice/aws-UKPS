@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 
 import { login } from '@/client/generated'
@@ -43,6 +43,10 @@ beforeEach(() => {
   vi.stubGlobal('location', { ...globalThis.location, replace })
   vi.mocked(login).mockResolvedValue({ error: undefined, data: undefined })
   user = userEvent.setup()
+})
+
+afterEach(() => {
+  sessionStorage.clear()
 })
 
 describe('SignInForm', () => {
@@ -323,7 +327,6 @@ describe('SignInForm', () => {
     expect(
       screen.queryByText('The email address or password you entered is incorrect'),
     ).not.toBeInTheDocument()
-    sessionStorage.clear()
   })
 
   it('keeps the password in memory if there is an MFA challenge', async () => {
@@ -349,6 +352,38 @@ describe('SignInForm', () => {
     )
 
     expect(screen.getByTestId('stored-password')).toHaveTextContent('none')
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('stored-password')).toHaveTextContent('secure-password'),
+    )
+  })
+
+  it('keeps the password in memory if MFA must be set up', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'MultiFactorAuthenticationSetupRequired',
+        authenticationSession: 'test-authentication-session',
+        otpAuthUri: 'otpauth://totp/test?secret=JBSWY3DPEHPK3PXP',
+      },
+      data: undefined,
+    })
+
+    const StoredPassword = () => {
+      const { password } = usePassword()
+      return <div data-testid="stored-password">{password ?? 'none'}</div>
+    }
+
+    render(
+      <>
+        <SignInForm mfaPreference={undefined} />
+        <StoredPassword />
+      </>,
+      { wrapper: PasswordProvider },
+    )
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
