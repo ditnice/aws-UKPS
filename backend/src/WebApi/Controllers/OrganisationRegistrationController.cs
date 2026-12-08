@@ -22,15 +22,14 @@ public class OrganisationRegistrationController(
 ) : ControllerBase
 {
     /// <summary>
-    /// Registers an organisation. It is created awaiting review, and its user agreement is sent to
-    /// its signing authority once the registration is approved. A rejected organisation with the
-    /// same name requests access again.
+    /// Registers an organisation. It is created awaiting review, with a pending user agreement for
+    /// its signing authority. A rejected organisation with the same name requests access again.
     /// </summary>
     /// <param name="command">The organisation, signing authority and champion details.</param>
     /// <param name="cancellationToken">A token used to cancel the operation.</param>
     /// <response code="204">The registration was received.</response>
     /// <response code="400">Some of the details are missing or invalid.</response>
-    /// <response code="409">An approved organisation already has this name.</response>
+    /// <response code="409">An organisation with the same name exists and has not been rejected.</response>
     [HttpPost(Name = nameof(RegisterOrganisation))]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

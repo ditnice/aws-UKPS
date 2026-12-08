@@ -3291,7 +3291,7 @@ export type RegisterOrganisationErrors = {
      */
     400: ValidationProblemDetails;
     /**
-     * An approved organisation already has this name.
+     * An organisation with the same name exists and has not been rejected.
      */
     409: ProblemDetails;
 };
@@ -4479,7 +4479,7 @@ export type UpdateUserDetailsData = {
 
 export type UpdateUserDetailsErrors = {
     /**
-     * The supplied user details are invalid.
+     * The supplied user details are invalid, or the user's membership state does not allow changes.
      */
     400: ValidationProblemDetails;
     /**
