@@ -22,15 +22,13 @@ internal sealed class OrganisationRegistrationService(
     )
     {
         string organisationName = command.OrganisationName.Trim();
-        // An exact match, ignoring case: the name is escaped so it has no wildcards.
-        string namePattern = Helpers.EscapeLikePattern(organisationName);
 
-        List<Organisation> sameName = await dbContext
-            .Organisations.Where(o => EF.Functions.ILike(o.OrganisationName, namePattern, "\\"))
-            .ToListAsync(cancellationToken);
-
-        // Only a rejected organisation may request access again under the same name.
-        if (sameName.Any(o => o.Status != UserOrgStatus.Rejected))
+        // Only an approved organisation holds its name. Registrations awaiting review may share
+        // one, so a registration in another organisation's name cannot block the genuine one.
+        bool nameHeld = await dbContext
+            .Organisations.WhereHoldsName(organisationName)
+            .AnyAsync(cancellationToken);
+        if (nameHeld)
         {
             return Result<RegisterOrganisationError>.Err(
                 new RegisterOrganisationError.OrganisationNameConflict()
@@ -41,17 +39,15 @@ internal sealed class OrganisationRegistrationService(
             MapOrganisationType(command.OrganisationType);
         DateTime now = dateTimeProvider.GetUtcNow();
 
-        Organisation? organisation = sameName.FirstOrDefault();
+        // A rejected organisation with the same name requests access again.
+        Organisation? organisation = await dbContext
+            .Organisations.WithName(organisationName)
+            .Where(o => o.Status == UserOrgStatus.Rejected)
+            .OrderBy(o => o.Id)
+            .FirstOrDefaultAsync(cancellationToken);
         if (organisation is null)
         {
-            organisation = new Organisation
-            {
-                OrganisationName = organisationName,
-                HeadOfficeAddress = command.HeadOfficeAddress.Trim(),
-                HeadOfficeEmail = command.HeadOfficeEmail.Trim(),
-                HeadOfficeTelephone = command.HeadOfficeTelephone.Trim(),
-                CreatedAt = now,
-            };
+            organisation = NewOrganisation(command, now);
             dbContext.Organisations.Add(organisation);
         }
         else
@@ -69,11 +65,27 @@ internal sealed class OrganisationRegistrationService(
         // The agreement is created from this request, and sent, once it is approved.
         OrganisationRegistrationRequest request = NewRequest(command, now);
         organisation.RegistrationRequests.Add(request);
+
+        // The organisation is saved awaiting review, so it does not hold the name and cannot clash
+        // with the unique index; a clash is only possible when an organisation is approved.
         await dbContext.SaveChangesAsync(cancellationToken);
         await SendReceivedEmail(request, cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();
     }
+
+    private static Organisation NewOrganisation(
+        RegisterOrganisationCommandDto command,
+        DateTime now
+    ) =>
+        new()
+        {
+            OrganisationName = command.OrganisationName.Trim(),
+            HeadOfficeAddress = command.HeadOfficeAddress.Trim(),
+            HeadOfficeEmail = command.HeadOfficeEmail.Trim(),
+            HeadOfficeTelephone = command.HeadOfficeTelephone.Trim(),
+            CreatedAt = now,
+        };
 
     private Task SendReceivedEmail(
         OrganisationRegistrationRequest request,

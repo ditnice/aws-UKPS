@@ -3291,7 +3291,7 @@ export type RegisterOrganisationErrors = {
      */
     400: ValidationProblemDetails;
     /**
-     * An organisation with the same name exists and has not been rejected.
+     * An approved organisation already has this name.
      */
     409: ProblemDetails;
 };
