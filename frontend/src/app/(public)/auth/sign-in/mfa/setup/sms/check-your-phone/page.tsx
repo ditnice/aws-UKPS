@@ -14,6 +14,7 @@ import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
+import { getSafeReturnTo, signInPath } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -72,13 +73,16 @@ export default function CheckYourPhone() {
         })
 
         if (!result.error) {
+          const returnTo = mfaSetup.status === 'ready' ? mfaSetup.data.returnTo : undefined
           setSuccess(true)
           smsMfaSetup.clear()
           mfaSetup.clear()
 
           clearPassword()
           // Through the portal root, which knows the organisation, to show the success banner
-          await navigateOnSuccessfulAuth(buildPortalRecordActionHref('mfa-setup-complete'))
+          await navigateOnSuccessfulAuth(
+            getSafeReturnTo(returnTo) ?? buildPortalRecordActionHref('mfa-setup-complete'),
+          )
           return
         }
 
@@ -113,8 +117,8 @@ export default function CheckYourPhone() {
       <>
         <PageHeader heading="There is a problem setting up two-factor authentication" />
         <p>
-          We could not find your multi-factor authentication setup details. Return to your sign-up
-          link and try again.
+          We could not find your multi-factor authentication setup details.{' '}
+          <Link href={signInPath}>Sign in again</Link> to continue.
         </p>
       </>
     )

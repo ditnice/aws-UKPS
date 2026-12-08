@@ -608,10 +608,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (userRecord is null)
         {
-            // Indistinguishable from a wrong password, so work emails can't be enumerated.
-            return command is SetupSmsMfaCommandWithWorkEmail
-                ? SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised())
-                : SetupSmsMfaResult.Err(new SetupSmsMfaError.DoesNotExist());
+            return await RejectUnknownSmsSetupUserAsync(command, cancellationToken);
         }
 
         CognitoUsername cognitoUsername = userRecord.ResultingUser!.CognitoUsername;
@@ -667,14 +664,19 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (userRecord is null || userRecord.ResultingUser is null)
         {
-            // Indistinguishable from an invalid session, so work emails can't be enumerated.
-            return command is VerifySmsMultiFactorAuthenticationCommandWithWorkEmail
-                ? VerifySmsMultiFactorAuthenticationResult.Err(
-                    new VerifyMultiFactorAuthenticationError.SessionExpired()
-                )
-                : VerifySmsMultiFactorAuthenticationResult.Err(
+            if (command is not VerifySmsMultiFactorAuthenticationCommandWithWorkEmail)
+            {
+                return VerifySmsMultiFactorAuthenticationResult.Err(
                     new VerifyMultiFactorAuthenticationError.DoesNotExist()
                 );
+            }
+
+            // Same Cognito round trip and result as an invalid session, so work emails can't be
+            // enumerated by response or timing.
+            await RespondToDummySmsChallengeAsync(command, cancellationToken);
+            return VerifySmsMultiFactorAuthenticationResult.Err(
+                new VerifyMultiFactorAuthenticationError.SessionExpired()
+            );
         }
 
         if (userRecord.ResultingUser.IsSetupComplete)
@@ -828,6 +830,57 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 )
         );
     }
+
+#pragma warning disable CA1031
+    private async Task<SetupSmsMfaResult> RejectUnknownSmsSetupUserAsync(
+        SetupSmsMfaCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        if (command is not SetupSmsMfaCommandWithWorkEmail)
+        {
+            return SetupSmsMfaResult.Err(new SetupSmsMfaError.DoesNotExist());
+        }
+
+        // Same Cognito round trip and result as a wrong password, so work emails can't be
+        // enumerated by response or timing.
+        try
+        {
+            await _identityService.InitiateAuthentication(
+                CognitoUsername.GenerateNew(),
+                command.Password,
+                preferredMfaMethod: null,
+                cancellationToken
+            );
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Expected: only the round trip matters.
+        }
+
+        return SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised());
+    }
+
+    private async Task RespondToDummySmsChallengeAsync(
+        VerifySmsMultiFactorAuthenticationCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _identityService.RespondToSmsMultiFactorAuthenticationChallenge(
+                CognitoUsername.GenerateNew(),
+                command.AuthenticationSession,
+                command.Code,
+                cancellationToken
+            );
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Expected: only the round trip matters.
+        }
+    }
+#pragma warning restore CA1031
 
     private bool IsWithinSetupWindow(UserOnboardingRecord record, DateTime now)
     {

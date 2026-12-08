@@ -2,6 +2,7 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { isValidPhoneNumber } from 'libphonenumber-js/max'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
@@ -22,6 +23,7 @@ import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
+import { signInPath } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -75,7 +77,7 @@ export default function EnterPhoneNumber() {
 
           if (!saved) {
             setSubmitError(
-              'Your phone number was saved, but we could not continue. Return to your sign-up link and try again.',
+              'Your phone number was saved, but we could not continue. Sign in again to continue.',
             )
             return
           }
@@ -139,8 +141,8 @@ export default function EnterPhoneNumber() {
       <>
         <PageHeader heading="There is a problem setting up two-factor authentication" />
         <p>
-          We could not find your multi-factor authentication setup details. Return to your sign-up
-          link and try again.
+          We could not find your multi-factor authentication setup details.{' '}
+          <Link href={signInPath}>Sign in again</Link> to continue.
         </p>
       </>
     )

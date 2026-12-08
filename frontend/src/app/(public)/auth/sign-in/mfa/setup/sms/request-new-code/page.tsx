@@ -52,7 +52,7 @@ export default function RequestNewCode() {
 
     if (!workEmail) {
       setError(
-        'We could not find your multi-factor authentication setup details. Return to your sign-up link and try again.',
+        'We could not find your multi-factor authentication setup details. Sign in again to continue.',
       )
       return
     }
