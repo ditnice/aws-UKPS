@@ -779,7 +779,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public async Task SetupSmsMfa_WhenSetupTokenDoesNotExist_ReturnsDoesNotExistError()
     {
         SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = Guid.CreateVersion7(),
                 PhoneNumber = "07400123456",
@@ -797,7 +797,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
 
         SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 PhoneNumber = "not-a-phone-number",
@@ -810,30 +810,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task SetupSmsMfa_WhenSetupTokenHasExpired_ReturnsExpiredError()
-    {
-        UserOnboardingRecord entity = await OnboardUserViaInviteWithTimeOffset(minutesInPast: 30);
-
-        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
-            {
-                SetupToken = entity.SetupToken,
-                PhoneNumber = "07400123456",
-                Password = _validSetupUserCommand.NewPassword,
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.Expired>();
-    }
-
-    [Fact]
     public async Task SetupSmsMfa_WhenValid_ReturnsAuthenticationSession()
     {
         var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
 
         SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 PhoneNumber = "07400123456",
@@ -851,9 +833,190 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
 
         await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        AdminSetUserMFAPreferenceRequest request = GetMfaPreferenceRequests()
+            .ShouldHaveSingleItem();
+        request.SMSMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(true);
+        request.SMSMfaSettings.PreferredMfa.ShouldBe(false);
+        request.SoftwareTokenMfaSettings.ShouldNotBeNull().Enabled.ShouldBe(false);
+        request.SoftwareTokenMfaSettings.PreferredMfa.ShouldBe(false);
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WithWorkEmail_WhenWorkEmailDoesNotExist_ReturnsUnauthorisedError()
+    {
+        await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = "unknown.user@example.com",
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.Unauthorised>();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WithWorkEmail_WhenPhoneNumberIsInvalid_ReturnsInvalidPhoneNumberError()
+    {
+        string workEmail = await CreateAndDoInitialUserSetupReturningWorkEmail();
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "not-a-phone-number",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.InvalidPhoneNumber>();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WithWorkEmail_WhenValid_ReturnsAuthenticationSession()
+    {
+        string workEmail = await CreateAndDoInitialUserSetupReturningWorkEmail();
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess().AuthenticationSession.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WithWorkEmail_WhenPasswordIsIncorrect_ReturnsUnauthorisedWithoutMakingChanges()
+    {
+        string workEmail = await CreateAndDoInitialUserSetupReturningWorkEmail();
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.Unauthorised>();
+        GetMfaPreferenceRequests().ShouldBeEmpty();
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.AsNoTracking()
+            .SingleAsync(
+                x => x.ResultingUser != null && x.ResultingUser.WorkEmail == workEmail,
+                Ct
+            );
+        record.SmsSetupAttemptCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WhenPasswordIsIncorrect_ReturnsUnauthorisedWithoutMakingChanges()
+    {
+        var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.Unauthorised>();
+        GetMfaPreferenceRequests().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WhenPhoneNumberIsAlreadyVerified_ReturnsPhoneNumberAlreadyVerifiedWithoutMakingChanges()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+        _harness.Cognito.SetPhoneNumber(userIdentityId, "+447400000001");
+        _harness.Cognito.MarkPhoneNumberAsVerified(userIdentityId);
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.PhoneNumberAlreadyVerified>();
+        GetMfaPreferenceRequests().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WhenExistingPhoneNumberIsNotVerified_ReturnsAuthenticationSession()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+        _harness.Cognito.SetPhoneNumber(userIdentityId, "+447400000001");
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WithWorkEmail_WhenEmailCasingDiffers_ReturnsAuthenticationSession()
+    {
+        string workEmail = await CreateAndDoInitialUserSetupReturningWorkEmail();
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = workEmail.ToUpperInvariant(),
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess().AuthenticationSession.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WithWorkEmail_WhenValid_ShouldEnableSmsWithoutChangingTheAuthenticatorAppOrPreference()
+    {
+        string workEmail = await CreateAndDoInitialUserSetupReturningWorkEmail();
+
+        await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = workEmail,
                 PhoneNumber = "07400123456",
                 Password = _validSetupUserCommand.NewPassword,
             },
@@ -874,7 +1037,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
 
         SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 PhoneNumber = "07400123456",
@@ -887,7 +1050,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         VerifySmsMultiFactorAuthenticationResult result =
             await _harness.Service.VerifySmsMultiFactorAuthentication(
-                new VerifySmsMultiFactorAuthenticationCommand
+                new VerifySmsMultiFactorAuthenticationCommandWithSetupToken
                 {
                     SetupToken = setupToken,
                     Code = _harness.Cognito.ValidMfaCode,
@@ -905,7 +1068,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
 
         SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 PhoneNumber = "07400123456",
@@ -916,7 +1079,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         VerifySmsMultiFactorAuthenticationResult result =
             await _harness.Service.VerifySmsMultiFactorAuthentication(
-                new VerifySmsMultiFactorAuthenticationCommand
+                new VerifySmsMultiFactorAuthenticationCommandWithSetupToken
                 {
                     SetupToken = setupToken,
                     Code = _harness.Cognito.ValidMfaCode,
@@ -935,7 +1098,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
 
         SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 PhoneNumber = "07400123456",
@@ -946,7 +1109,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         LastActiveSnapshot before = await GetLastActiveSnapshot(userIdentityId);
 
         await _harness.Service.VerifySmsMultiFactorAuthentication(
-            new VerifySmsMultiFactorAuthenticationCommand
+            new VerifySmsMultiFactorAuthenticationCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 Code = "9999",
@@ -964,7 +1127,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
 
         SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
-            new SetupSmsMfaCommand
+            new SetupSmsMfaCommandWithSetupToken
             {
                 SetupToken = setupToken,
                 PhoneNumber = "07400123456",
@@ -977,7 +1140,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         VerifySmsMultiFactorAuthenticationResult result =
             await _harness.Service.VerifySmsMultiFactorAuthentication(
-                new VerifySmsMultiFactorAuthenticationCommand
+                new VerifySmsMultiFactorAuthenticationCommandWithSetupToken
                 {
                     SetupToken = setupToken,
                     Code = "9999",
@@ -987,6 +1150,56 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             );
 
         result.ShouldBeError().ShouldBeOfType<VerifyMultiFactorAuthenticationError.InvalidCode>();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WithWorkEmail_WhenValidCode_ReturnsSuccess()
+    {
+        string workEmail = await CreateAndDoInitialUserSetupReturningWorkEmail();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithWorkEmail
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommandWithWorkEmail
+                {
+                    WorkEmail = workEmail.ToUpperInvariant(),
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+                },
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WithWorkEmail_WhenWorkEmailDoesNotExist_ReturnsSessionExpiredError()
+    {
+        await CreateAndDoInitialUserSetup();
+
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommandWithWorkEmail
+                {
+                    WorkEmail = "unknown.user@example.com",
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = "session",
+                },
+                Ct
+            );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<VerifyMultiFactorAuthenticationError.SessionExpired>();
     }
 
     [Theory]
@@ -1584,6 +1797,15 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             setupResult.AuthenticationSession,
             onboardingRecord.ResultingUser!.CognitoUsername
         );
+    }
+
+    private async Task<string> CreateAndDoInitialUserSetupReturningWorkEmail()
+    {
+        UserOnboardingRecord onboardingRecord = await OnboardUserViaInviteWithTimeOffset(
+            minutesInPast: 15
+        );
+        await SetupUserWithTimeOffset(onboardingRecord.SetupToken, 0);
+        return onboardingRecord.ResultingUser!.WorkEmail;
     }
 
     private async Task ShouldHaveRecordedSignIn(CognitoUsername userIdentityId)

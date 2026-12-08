@@ -14,6 +14,10 @@ import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { usePassword } from '../../../../_lib/PasswordContext'
+import {
+  isPhoneNumberAlreadyVerified,
+  phoneNumberAlreadyVerifiedMessage,
+} from '../../../../_lib/phoneNumberAlreadyVerified'
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
 import { useSmsMfaSetupStore } from '../../../_lib/mfaSmsSetupStorage'
 
@@ -60,11 +64,23 @@ export default function RequestNewCode() {
 
     try {
       const result = await setupSmsMfa({
-        body: { setupToken, phoneNumber: phoneNumber.trim(), password: submittedPassword },
+        body: {
+          $type: 'setupToken',
+          setupToken,
+          phoneNumber: phoneNumber.trim(),
+          password: submittedPassword,
+        },
         credentials: 'include',
       })
 
       if (result.error) {
+        if (
+          isPhoneNumberAlreadyVerified({ status: result.response?.status, error: result.error })
+        ) {
+          setError(phoneNumberAlreadyVerifiedMessage)
+          return
+        }
+
         if (result.response?.status === 401) {
           clearPassword()
           setEnteredPassword('')

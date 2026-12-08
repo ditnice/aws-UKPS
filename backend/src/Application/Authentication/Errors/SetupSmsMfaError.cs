@@ -50,6 +50,11 @@ public abstract record SetupSmsMfaError
     /// </summary>
     public sealed record ConcurrentRequest : SetupSmsMfaError;
 
+    /// <summary>
+    /// Indicates that the user already has a verified phone number.
+    /// </summary>
+    public sealed record PhoneNumberAlreadyVerified : SetupSmsMfaError;
+
     internal TResult Match<TResult>(
         Func<TResult> invalidPhoneNumber,
         Func<TResult> expired,
@@ -58,7 +63,8 @@ public abstract record SetupSmsMfaError
         Func<TResult> alreadyCompleted,
         Func<TResult> tooManyAttempts,
         Func<TResult> tooSoon,
-        Func<TResult> concurrentRequest
+        Func<TResult> concurrentRequest,
+        Func<TResult> phoneNumberAlreadyVerified
     )
     {
         return this switch
@@ -71,6 +77,7 @@ public abstract record SetupSmsMfaError
             TooManyAttempts => tooManyAttempts(),
             TooSoon => tooSoon(),
             ConcurrentRequest => concurrentRequest(),
+            PhoneNumberAlreadyVerified => phoneNumberAlreadyVerified(),
             _ => throw new InvalidOperationException(
                 $"Unknown {nameof(SetupSmsMfaError)} type: {GetType().Name}"
             ),

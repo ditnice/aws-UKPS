@@ -602,23 +602,31 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         UserOnboardingRecord? userRecord = await GetUserOnboardingRecordAsync(
-            command.SetupToken,
+            command,
             cancellationToken
         );
 
         if (userRecord is null)
         {
-            return SetupSmsMfaResult.Err(new SetupSmsMfaError.DoesNotExist());
-        }
-
-        DateTime now = _dateTimeProvider.GetUtcNow();
-
-        if (!IsWithinSetupWindow(userRecord, now))
-        {
-            return SetupSmsMfaResult.Err(new SetupSmsMfaError.Expired());
+            // Indistinguishable from a wrong password, so work emails can't be enumerated.
+            return command is SetupSmsMfaCommandWithWorkEmail
+                ? SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised())
+                : SetupSmsMfaResult.Err(new SetupSmsMfaError.DoesNotExist());
         }
 
         CognitoUsername cognitoUsername = userRecord.ResultingUser!.CognitoUsername;
+
+        if (!await IsPasswordValidAsync(cognitoUsername, command.Password, cancellationToken))
+        {
+            return SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised());
+        }
+
+        if (await _identityService.IsPhoneNumberVerified(cognitoUsername, cancellationToken))
+        {
+            return SetupSmsMfaResult.Err(new SetupSmsMfaError.PhoneNumberAlreadyVerified());
+        }
+
+        DateTime now = _dateTimeProvider.GetUtcNow();
 
         if (!PhoneNumberValidator.IsValidSmsNumber(command.PhoneNumber, out string? e164Number))
         {
@@ -648,16 +656,21 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        UserOnboardingRecord? userRecord = await GetUserOnboardingRecordForVerificationAsync(
-            command.SetupToken,
+        UserOnboardingRecord? userRecord = await GetUserOnboardingRecordForSmsVerificationAsync(
+            command,
             cancellationToken
         );
 
         if (userRecord is null || userRecord.ResultingUser is null)
         {
-            return VerifySmsMultiFactorAuthenticationResult.Err(
-                new VerifyMultiFactorAuthenticationError.DoesNotExist()
-            );
+            // Indistinguishable from an invalid session, so work emails can't be enumerated.
+            return command is VerifySmsMultiFactorAuthenticationCommandWithWorkEmail
+                ? VerifySmsMultiFactorAuthenticationResult.Err(
+                    new VerifyMultiFactorAuthenticationError.SessionExpired()
+                )
+                : VerifySmsMultiFactorAuthenticationResult.Err(
+                    new VerifyMultiFactorAuthenticationError.DoesNotExist()
+                );
         }
 
         if (userRecord.ResultingUser.IsSetupComplete)
@@ -786,6 +799,32 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         );
     }
 
+    private async Task<bool> IsPasswordValidAsync(
+        CognitoUsername cognitoUsername,
+        string password,
+        CancellationToken cancellationToken
+    )
+    {
+        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
+            cognitoUsername,
+            password,
+            preferredMfaMethod: null,
+            cancellationToken
+        );
+
+        return result.Match(
+            _ => true,
+            err =>
+                err.Match(
+                    unauthorised: () => false,
+                    verificationRequired: () => true,
+                    challenge: _ => true,
+                    pendingEmailExpired: () => true,
+                    sessionExpired: () => true
+                )
+        );
+    }
+
     private bool IsWithinSetupWindow(UserOnboardingRecord record, DateTime now)
     {
         TimeSpan window = TimeSpan.FromSeconds(_options.Value.SetupTokenExpiryTimeSeconds);
@@ -793,16 +832,69 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     }
 
     private async Task<UserOnboardingRecord?> GetUserOnboardingRecordAsync(
-        Guid setupToken,
+        SetupSmsMfaCommand command,
         CancellationToken cancellationToken
     )
     {
-        return await _appDbContext
-            .UserOnboardingRecords.Include(x => x.ResultingUser)
-            .FirstOrDefaultAsync(
-                x => x.SetupToken == setupToken,
-                cancellationToken: cancellationToken
+        if (command is SetupSmsMfaCommandWithSetupToken st)
+        {
+            return await _appDbContext
+                .UserOnboardingRecords.Include(x => x.ResultingUser)
+                .FirstOrDefaultAsync(
+                    x => x.SetupToken == st.SetupToken,
+                    cancellationToken: cancellationToken
+                );
+        }
+
+        if (command is SetupSmsMfaCommandWithWorkEmail we)
+        {
+            return await _appDbContext
+                .UserOnboardingRecords.Include(x => x.ResultingUser)
+                .FirstOrDefaultAsync(
+                    x =>
+                        x.ResultingUser != null
+                        && x.ResultingUser.NormalisedWorkEmail
+                            == EmailDbFunctions.Normalise(we.WorkEmail),
+                    cancellationToken: cancellationToken
+                );
+        }
+
+        throw new InvalidOperationException(
+            $"Unsupported {nameof(SetupSmsMfaCommand)} type '{command.GetType().Name}'."
+        );
+    }
+
+    private async Task<UserOnboardingRecord?> GetUserOnboardingRecordForSmsVerificationAsync(
+        VerifySmsMultiFactorAuthenticationCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        if (command is VerifySmsMultiFactorAuthenticationCommandWithSetupToken st)
+        {
+            return await GetUserOnboardingRecordForVerificationAsync(
+                st.SetupToken,
+                cancellationToken
             );
+        }
+
+        if (command is VerifySmsMultiFactorAuthenticationCommandWithWorkEmail we)
+        {
+            return await _appDbContext
+                .UserOnboardingRecords.Include(x => x.ResultingUser)
+                    .ThenInclude(x => x!.UserOrgMemberships)!
+                        .ThenInclude(x => x.Organisation)
+                .FirstOrDefaultAsync(
+                    x =>
+                        x.ResultingUser != null
+                        && x.ResultingUser.NormalisedWorkEmail
+                            == EmailDbFunctions.Normalise(we.WorkEmail),
+                    cancellationToken: cancellationToken
+                );
+        }
+
+        throw new InvalidOperationException(
+            $"Unsupported {nameof(VerifySmsMultiFactorAuthenticationCommand)} type '{command.GetType().Name}'."
+        );
     }
 
     private async Task<UserOnboardingRecord?> GetUserOnboardingRecordForVerificationAsync(

@@ -35,7 +35,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     /// therefore not cancelled when the request is aborted, only by this bound, which the frontend
     /// proxy waits longer than, so a completed rotation always reaches the browser.
     /// </remarks>
-    internal static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan _refreshTimeout = TimeSpan.FromSeconds(10);
 
     private readonly IAmazonCognitoIdentityProvider _cognito;
     private readonly IOptions<CognitoOptions> _options;
@@ -312,7 +312,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     {
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
         // Not tied to the request being aborted; see RefreshTimeout.
-        using var timeout = new CancellationTokenSource(RefreshTimeout);
+        using var timeout = new CancellationTokenSource(_refreshTimeout);
         try
         {
             var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
@@ -735,11 +735,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                UserAttributes =
-                [
-                    new AttributeType { Name = "phone_number", Value = phoneNumber },
-                    new AttributeType { Name = "phone_number_verified", Value = "true" },
-                ],
+                UserAttributes = [new AttributeType { Name = "phone_number", Value = phoneNumber }],
             },
             cancellationToken
         );
@@ -950,6 +946,25 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             BackupMfaMethod = secondaryMethod,
             MfaPhoneNumber = phoneNumber,
         };
+    }
+
+    public async Task<bool> IsPhoneNumberVerified(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        var response = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        return response.UserAttributes.Any(attr =>
+            attr.Name.Equals("phone_number_verified", StringComparison.Ordinal)
+            && attr.Value.Equals("true", StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     private async Task<string> GetObfuscatedPhoneNumber(

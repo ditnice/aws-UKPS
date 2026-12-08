@@ -35,6 +35,7 @@ internal sealed class MockAmazonCognitoIdentityProvider
 
     private readonly HashSet<string> _mfaSessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _phoneNumbers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _verifiedPhoneNumbers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _revokedRefreshTokens = new(StringComparer.Ordinal);
     private readonly HashSet<string> _globallySignedOutUsers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string[]> _selectableMfaTypes = new(StringComparer.Ordinal);
@@ -183,6 +184,14 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     throw new UserNotFoundException($"User '{username}' not found.");
                 }
 
+                if (
+                    request.AuthParameters.TryGetValue("PASSWORD", out string? password)
+                    && string.Equals(password, InvalidPassword, StringComparison.Ordinal)
+                )
+                {
+                    throw new NotAuthorizedException("Incorrect username or password.");
+                }
+
                 if (_selectableMfaTypes.TryGetValue(username, out string[]? mfasCanChoose))
                 {
                     var session = Guid.NewGuid().ToString();
@@ -326,6 +335,7 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (!string.IsNullOrWhiteSpace(newPhoneNumberValue))
                 {
                     _phoneNumbers[request.Username] = newPhoneNumberValue;
+                    _verifiedPhoneNumbers.Remove(request.Username);
                 }
                 _users = _users
                     .Select(u =>
@@ -419,6 +429,15 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (smsEnabled)
                 {
                     attributes.Add(new() { Name = "phone_number", Value = phoneNumber });
+                    attributes.Add(
+                        new()
+                        {
+                            Name = "phone_number_verified",
+                            Value = _verifiedPhoneNumbers.Contains(user.Username)
+                                ? "true"
+                                : "false",
+                        }
+                    );
                     mfaSettings.Add("SMS_MFA");
                 }
 
@@ -535,6 +554,12 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     throw new CodeMismatchException("Invalid MFA code.");
                 }
 
+                // Cognito marks the phone number as verified once an SMS MFA code is accepted.
+                if (smsCode is not null)
+                {
+                    _verifiedPhoneNumbers.Add(username);
+                }
+
                 _users = _users.Select(x => x == user ? x with { MfaSetup = true } : x).ToList();
 
                 return Task.FromResult(
@@ -595,6 +620,7 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (request.UserAttributeNames.Contains("phone_number", StringComparer.Ordinal))
                 {
                     _phoneNumbers.Remove(request.Username);
+                    _verifiedPhoneNumbers.Remove(request.Username);
                 }
 
                 return Task.FromResult(new AdminDeleteUserAttributesResponse());
@@ -694,6 +720,11 @@ internal sealed class MockAmazonCognitoIdentityProvider
     internal void SetPhoneNumber(CognitoUsername username, string phoneNumber)
     {
         _phoneNumbers[username.Value] = phoneNumber;
+    }
+
+    internal void MarkPhoneNumberAsVerified(CognitoUsername username)
+    {
+        _verifiedPhoneNumbers.Add(username.Value);
     }
 
     internal void RequireMfaTypeSelection(CognitoUsername username, params string[] mfasCanChoose)

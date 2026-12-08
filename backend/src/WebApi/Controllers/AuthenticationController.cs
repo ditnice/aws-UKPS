@@ -89,6 +89,13 @@ public class AuthenticationController : ControllerBase
             "The request could not be authenticated because the CSRF token was missing or invalid.",
         Status = StatusCodes.Status401Unauthorized,
     };
+    private readonly ProblemDetails _phoneNumberAlreadyVerified = new ProblemDetails
+    {
+        Type = "phone-number-already-verified",
+        Title = "Phone number already verified.",
+        Detail = "The user already has a verified phone number.",
+        Status = StatusCodes.Status409Conflict,
+    };
     private readonly ProblemDetails _invalidMfaSetupCode = new ProblemDetails
     {
         Title = "Invalid multi-factor authentication code.",
@@ -350,6 +357,7 @@ public class AuthenticationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status410Gone)]
     public async Task<ActionResult<SmsMultiFactorAuthenticationSetupDto>> SetupSmsMfa(
         [FromBody] SetupSmsMfaCommand command,
@@ -372,7 +380,8 @@ public class AuthenticationController : ControllerBase
                     alreadyCompleted: () => Conflict(),
                     tooManyAttempts: () => StatusCode(StatusCodes.Status429TooManyRequests),
                     tooSoon: () => StatusCode(StatusCodes.Status429TooManyRequests),
-                    concurrentRequest: () => Conflict()
+                    concurrentRequest: () => Conflict(),
+                    phoneNumberAlreadyVerified: () => Conflict(_phoneNumberAlreadyVerified)
                 )
         );
     }
