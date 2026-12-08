@@ -33,22 +33,36 @@ namespace UKPS.Api.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Recipients")
+                    b.Property<string>("RecipientAddress")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("recipients");
+                        .HasColumnName("recipient_address");
+
+                    b.Property<string>("RecipientIdentifier")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("recipient_identifier");
 
                     b.Property<int?>("RelatedEntityId")
                         .HasColumnType("integer")
                         .HasColumnName("related_entity_id");
 
-                    b.Property<string>("RelatedEntityType")
-                        .HasColumnType("text")
+                    b.Property<int?>("RelatedEntityType")
+                        .HasColumnType("integer")
                         .HasColumnName("related_entity_type");
 
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("sent_at");
+
+                    b.Property<string>("SesMessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("ses_message_id");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
 
                     b.Property<int>("TemplateId")
                         .HasColumnType("integer")
@@ -57,8 +71,14 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_email_audits");
 
+                    b.HasIndex("SentAt")
+                        .HasDatabaseName("ix_email_audits_sent_at");
+
                     b.HasIndex("TemplateId")
                         .HasDatabaseName("ix_email_audits_template_id");
+
+                    b.HasIndex("RelatedEntityType", "RelatedEntityId")
+                        .HasDatabaseName("ix_email_audits_related_entity_type_related_entity_id");
 
                     b.ToTable("email_audits", "ukps");
                 });
@@ -72,17 +92,9 @@ namespace UKPS.Api.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Body")
-                        .HasColumnType("text")
-                        .HasColumnName("body");
-
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
-
-                    b.Property<string>("GovnotifyTemplateId")
-                        .HasColumnType("text")
-                        .HasColumnName("govnotify_template_id");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
@@ -100,7 +112,368 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_email_templates");
 
+                    b.HasIndex("Title")
+                        .IsUnique()
+                        .HasDatabaseName("ix_email_templates_title");
+
                     b.ToTable("email_templates", "ukps");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Description = "Organisation application submitted",
+                            IsActive = false,
+                            Title = "OrganisationApplicationSubmitted"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Description = "Organisation application approved",
+                            IsActive = false,
+                            Title = "OrganisationApplicationApproved"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Description = "Organisation application rejected",
+                            IsActive = false,
+                            Title = "OrganisationApplicationRejected"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Description = "Organisation awaiting approval",
+                            IsActive = false,
+                            Title = "OrganisationAwaitingApproval"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Description = "Pre-registration organisation type changed",
+                            IsActive = false,
+                            Title = "PreRegistrationOrganisationTypeChanged"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Description = "Post registration organisation type changed",
+                            IsActive = false,
+                            Title = "PostRegistrationOrganisationTypeChanged"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Description = "Sign user agreement email",
+                            IsActive = false,
+                            Title = "SignUserAgreement"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Description = "Organisation access removed",
+                            IsActive = false,
+                            Title = "OrganisationAccessRemoved"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Description = "Organisation access reinstated",
+                            IsActive = false,
+                            Title = "OrganisationAccessReinstated"
+                        },
+                        new
+                        {
+                            Id = 10,
+                            Description = "Champion user notified of user agreement being shared",
+                            IsActive = false,
+                            Title = "ChampionNotifiedUserAgreementShared"
+                        },
+                        new
+                        {
+                            Id = 11,
+                            Description = "User agreement signed",
+                            IsActive = false,
+                            Title = "UserAgreementSigned"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            Description = "Account setup – Champion user",
+                            IsActive = false,
+                            Title = "ChampionAccountSetup"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            Description = "Account setup confirmation – Invited by a champion user",
+                            IsActive = true,
+                            Subject = "UKPS Sign Up Request",
+                            Title = "AccountSetupInvitedByChampion"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            Description = "Account setup confirmation – Approved by champion user",
+                            IsActive = true,
+                            Subject = "UKPS Membership Request Approved",
+                            Title = "AccountSetupApprovedByChampion"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            Description = "Request to access UKPS submitted",
+                            IsActive = true,
+                            Subject = "UKPS Requested Access",
+                            Title = "AccessRequestSubmitted"
+                        },
+                        new
+                        {
+                            Id = 16,
+                            Description = "User rejection email",
+                            IsActive = true,
+                            Subject = "UKPS Membership Request Rejected",
+                            Title = "UserRegistrationRejected"
+                        },
+                        new
+                        {
+                            Id = 17,
+                            Description = "Champion user created",
+                            IsActive = false,
+                            Title = "ChampionRoleGranted"
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Description = "Champion user role revoked",
+                            IsActive = false,
+                            Title = "ChampionRoleRevoked"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Description = "Account activated",
+                            IsActive = false,
+                            Title = "AccountActivated"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            Description = "Account deactivated",
+                            IsActive = true,
+                            Subject = "UKPS Membership Deactivated",
+                            Title = "AccountDeactivated"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            Description = "Account reactivated",
+                            IsActive = true,
+                            Subject = "UKPS Membership Reactivated",
+                            Title = "AccountReactivated"
+                        },
+                        new
+                        {
+                            Id = 22,
+                            Description = "Account removed",
+                            IsActive = false,
+                            Title = "AccountRemoved"
+                        },
+                        new
+                        {
+                            Id = 23,
+                            Description = "Added to organisation - Invited by a champion user",
+                            IsActive = true,
+                            Subject = "UKPS Added to Organisation",
+                            Title = "AddedToOrganisationInvitedByChampion"
+                        },
+                        new
+                        {
+                            Id = 24,
+                            Description = "Added to organisation - Approved by champion user",
+                            IsActive = true,
+                            Subject = "UKPS Membership Request Approved",
+                            Title = "AddedToOrganisationApprovedByChampion"
+                        },
+                        new
+                        {
+                            Id = 25,
+                            Description = "Record archival warning email – 90 days",
+                            IsActive = false,
+                            Title = "RecordArchivalWarning90Days"
+                        },
+                        new
+                        {
+                            Id = 26,
+                            Description = "Record archival warning email – Inactivity",
+                            IsActive = false,
+                            Title = "RecordArchivalWarningInactivity"
+                        },
+                        new
+                        {
+                            Id = 27,
+                            Description = "Archival email",
+                            IsActive = true,
+                            Subject = "UKPS Record Archived",
+                            Title = "RecordArchived"
+                        },
+                        new
+                        {
+                            Id = 28,
+                            Description = "Record discarded",
+                            IsActive = false,
+                            Title = "RecordDiscarded"
+                        },
+                        new
+                        {
+                            Id = 29,
+                            Description = "Record discarded warning",
+                            IsActive = false,
+                            Title = "RecordDiscardedWarning"
+                        },
+                        new
+                        {
+                            Id = 30,
+                            Description = "Record on hold email",
+                            IsActive = true,
+                            Subject = "UKPS Record On Hold",
+                            Title = "RecordOnHold"
+                        },
+                        new
+                        {
+                            Id = 31,
+                            Description = "Record on hold reminder",
+                            IsActive = false,
+                            Title = "RecordOnHoldReminder"
+                        },
+                        new
+                        {
+                            Id = 32,
+                            Description = "Information confirmed as current",
+                            IsActive = false,
+                            Title = "RecordConfirmedAsCurrent"
+                        },
+                        new
+                        {
+                            Id = 33,
+                            Description = "Update record email",
+                            IsActive = false,
+                            Title = "RecordUpdateReminder"
+                        },
+                        new
+                        {
+                            Id = 34,
+                            Description = "Vaccine update record reminder",
+                            IsActive = false,
+                            Title = "VaccineRecordUpdateReminder"
+                        },
+                        new
+                        {
+                            Id = 35,
+                            Description = "Record submission email",
+                            IsActive = false,
+                            Title = "RecordSubmitted"
+                        },
+                        new
+                        {
+                            Id = 36,
+                            Description = "Record approval email",
+                            IsActive = true,
+                            Subject = "UKPS Record Approved",
+                            Title = "RecordApproved"
+                        },
+                        new
+                        {
+                            Id = 37,
+                            Description = "Record rejection email",
+                            IsActive = true,
+                            Subject = "UKPS Record Rejected",
+                            Title = "RecordRejected"
+                        },
+                        new
+                        {
+                            Id = 38,
+                            Description = "Record approved with requested changes",
+                            IsActive = true,
+                            Subject = "UKPS Record Approved With Requested Changes",
+                            Title = "RecordApprovedWithChanges"
+                        },
+                        new
+                        {
+                            Id = 39,
+                            Description = "Service readiness becomes mandatory",
+                            IsActive = false,
+                            Title = "ServiceReadinessMandatory"
+                        },
+                        new
+                        {
+                            Id = 40,
+                            Description = "Confirm email change",
+                            IsActive = true,
+                            Subject = "New Email Verification Required",
+                            Title = "ConfirmEmailChange"
+                        },
+                        new
+                        {
+                            Id = 41,
+                            Description = "Email changed successfully",
+                            IsActive = true,
+                            Subject = "Your email was changed",
+                            Title = "EmailChanged"
+                        },
+                        new
+                        {
+                            Id = 42,
+                            Description = "Password reset successful",
+                            IsActive = true,
+                            Subject = "Your password was changed",
+                            Title = "PasswordChanged"
+                        },
+                        new
+                        {
+                            Id = 43,
+                            Description = "Password reset",
+                            IsActive = false,
+                            Title = "PasswordReset"
+                        },
+                        new
+                        {
+                            Id = 44,
+                            Description = "MFA added",
+                            IsActive = false,
+                            Title = "MfaAdded"
+                        },
+                        new
+                        {
+                            Id = 45,
+                            Description = "MFA recovery",
+                            IsActive = true,
+                            Subject = "Reset your UK PharmaScan authenticator",
+                            Title = "MfaRecovery"
+                        },
+                        new
+                        {
+                            Id = 46,
+                            Description = "MFA updated",
+                            IsActive = true,
+                            Subject = "Your authenticator app was changed",
+                            Title = "MfaUpdated"
+                        },
+                        new
+                        {
+                            Id = 47,
+                            Description = "Phone number changed",
+                            IsActive = true,
+                            Subject = "Your phone number was changed",
+                            Title = "PhoneNumberChanged"
+                        },
+                        new
+                        {
+                            Id = 48,
+                            Description = "Company code updated",
+                            IsActive = false,
+                            Title = "CompanyCodeUpdated"
+                        });
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.Organisation", b =>

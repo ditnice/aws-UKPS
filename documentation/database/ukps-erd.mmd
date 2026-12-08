@@ -539,20 +539,21 @@ erDiagram
     subgraph email["Email"]
         email_audits:::email {
             integer id PK
-            text recipients
+            text recipient_address
+            text recipient_identifier
             integer related_entity_id "nullable"
-            text related_entity_type "nullable"
+            integer related_entity_type "nullable"
             timestamptz sent_at
+            text ses_message_id "nullable"
+            text subject
             integer template_id FK
         }
         email_templates:::email {
             integer id PK
-            text body "nullable"
             text description "nullable"
-            text govnotify_template_id "nullable"
             boolean is_active
             text subject "nullable"
-            text title
+            text title UK
         }
     end
 
