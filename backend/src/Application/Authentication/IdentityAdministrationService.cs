@@ -621,9 +621,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised());
         }
 
-        if (await _identityService.IsPhoneNumberVerified(cognitoUsername, cancellationToken))
+        // Only checked once setup is complete: setup marks the number verified before the code is
+        // entered, so earlier a retry would be blocked by its own previous attempt.
+        if (userRecord.ResultingUser.IsSetupComplete)
         {
-            return SetupSmsMfaResult.Err(new SetupSmsMfaError.PhoneNumberAlreadyVerified());
+            return await _identityService.IsPhoneNumberVerified(cognitoUsername, cancellationToken)
+                ? SetupSmsMfaResult.Err(new SetupSmsMfaError.PhoneNumberAlreadyVerified())
+                : SetupSmsMfaResult.Err(new SetupSmsMfaError.AlreadyCompleted());
         }
 
         DateTime now = _dateTimeProvider.GetUtcNow();
@@ -840,6 +844,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             return await _appDbContext
                 .UserOnboardingRecords.Include(x => x.ResultingUser)
+                    .ThenInclude(x => x!.UserOrgMemberships)
                 .FirstOrDefaultAsync(
                     x => x.SetupToken == st.SetupToken,
                     cancellationToken: cancellationToken
@@ -850,6 +855,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             return await _appDbContext
                 .UserOnboardingRecords.Include(x => x.ResultingUser)
+                    .ThenInclude(x => x!.UserOrgMemberships)
                 .FirstOrDefaultAsync(
                     x =>
                         x.ResultingUser != null

@@ -9,6 +9,10 @@ import {
   isPhoneNumberAlreadyVerified,
   phoneNumberAlreadyVerifiedMessage,
 } from '@/app/(public)/auth/_lib/phoneNumberAlreadyVerified'
+import {
+  isSetupAlreadyCompleted,
+  setupAlreadyCompletedMessage,
+} from '@/app/(public)/auth/_lib/setupAlreadyCompleted'
 import { useSmsMfaSetupStore } from '@/app/(public)/auth/sign-up/_lib/mfaSmsSetupStorage'
 import { setupSmsMfa } from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
@@ -79,6 +83,11 @@ export default function RequestNewCode() {
           isPhoneNumberAlreadyVerified({ status: result.response?.status, error: result.error })
         ) {
           setError(phoneNumberAlreadyVerifiedMessage)
+          return
+        }
+
+        if (isSetupAlreadyCompleted({ status: result.response?.status, error: result.error })) {
+          setError(setupAlreadyCompletedMessage)
           return
         }
 

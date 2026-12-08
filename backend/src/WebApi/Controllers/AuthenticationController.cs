@@ -96,6 +96,13 @@ public class AuthenticationController : ControllerBase
         Detail = "The user already has a verified phone number.",
         Status = StatusCodes.Status409Conflict,
     };
+    private readonly ProblemDetails _mfaSetupAlreadyCompleted = new ProblemDetails
+    {
+        Type = "mfa-setup-already-completed",
+        Title = "Setup already completed.",
+        Detail = "The user has already completed setup.",
+        Status = StatusCodes.Status409Conflict,
+    };
     private readonly ProblemDetails _invalidMfaSetupCode = new ProblemDetails
     {
         Title = "Invalid multi-factor authentication code.",
@@ -377,7 +384,7 @@ public class AuthenticationController : ControllerBase
                     doesNotExist: () => NotFound(),
                     expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
                     unauthorised: () => Unauthorized(),
-                    alreadyCompleted: () => Conflict(),
+                    alreadyCompleted: () => Conflict(_mfaSetupAlreadyCompleted),
                     tooManyAttempts: () => StatusCode(StatusCodes.Status429TooManyRequests),
                     tooSoon: () => StatusCode(StatusCodes.Status429TooManyRequests),
                     concurrentRequest: () => Conflict(),

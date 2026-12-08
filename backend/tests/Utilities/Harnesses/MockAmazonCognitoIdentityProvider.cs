@@ -337,6 +337,14 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     _phoneNumbers[request.Username] = newPhoneNumberValue;
                     _verifiedPhoneNumbers.Remove(request.Username);
                 }
+                bool phoneVerified = request.UserAttributes.Any(x =>
+                    string.Equals(x.Name, "phone_number_verified", StringComparison.Ordinal)
+                    && x.Value.Equals("true", StringComparison.OrdinalIgnoreCase)
+                );
+                if (phoneVerified)
+                {
+                    _verifiedPhoneNumbers.Add(request.Username);
+                }
                 _users = _users
                     .Select(u =>
                         string.Equals(u.Username, request.Username, StringComparison.Ordinal)
@@ -583,6 +591,16 @@ internal sealed class MockAmazonCognitoIdentityProvider
             {
                 var request = callInfo.Arg<AdminSetUserMFAPreferenceRequest>();
                 _ = GetExistingUser(request.Username);
+
+                if (
+                    request.SMSMfaSettings?.Enabled == true
+                    && !_verifiedPhoneNumbers.Contains(request.Username)
+                )
+                {
+                    throw new InvalidParameterException(
+                        "User does not have delivery config set to turn on SMS_MFA"
+                    );
+                }
 
                 // Like Cognito, changing the preference does not remove a TOTP registration.
                 return Task.FromResult(new AdminSetUserMFAPreferenceResponse());

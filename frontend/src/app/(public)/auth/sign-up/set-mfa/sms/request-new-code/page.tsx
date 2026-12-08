@@ -18,6 +18,10 @@ import {
   isPhoneNumberAlreadyVerified,
   phoneNumberAlreadyVerifiedMessage,
 } from '../../../../_lib/phoneNumberAlreadyVerified'
+import {
+  isSetupAlreadyCompleted,
+  setupAlreadyCompletedMessage,
+} from '../../../../_lib/setupAlreadyCompleted'
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
 import { useSmsMfaSetupStore } from '../../../_lib/mfaSmsSetupStorage'
 
@@ -78,6 +82,11 @@ export default function RequestNewCode() {
           isPhoneNumberAlreadyVerified({ status: result.response?.status, error: result.error })
         ) {
           setError(phoneNumberAlreadyVerifiedMessage)
+          return
+        }
+
+        if (isSetupAlreadyCompleted({ status: result.response?.status, error: result.error })) {
+          setError(setupAlreadyCompletedMessage)
           return
         }
 

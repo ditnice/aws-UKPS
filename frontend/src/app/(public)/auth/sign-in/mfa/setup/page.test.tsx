@@ -7,6 +7,7 @@ import { fillInput } from '@/test-utils/userInteractions'
 
 import { signInMfaSetupStorageKey } from './_lib/signInMfaSetupStorage'
 import SignInMfaSetup from './page'
+import { buildSignInMfaSetupSmsEnterPhoneNumberHref } from './sms/enter-phone-number/navigation'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
@@ -76,7 +77,7 @@ describe('SignInMfaSetup', () => {
     ).toBeInTheDocument()
   })
 
-  it('renders the QR code and setup key without the alternative method link', async () => {
+  it('renders the QR code, setup key and a link to set up SMS instead', async () => {
     render(<SignInMfaSetup />)
 
     expect(
@@ -85,8 +86,8 @@ describe('SignInMfaSetup', () => {
     expect(screen.getByLabelText('QR code for authenticator setup')).toBeInTheDocument()
     expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument()
     expect(
-      screen.queryByRole('link', { name: 'I want to use a different way to sign in' }),
-    ).not.toBeInTheDocument()
+      screen.getByRole('link', { name: 'I want to use a different way to sign in' }),
+    ).toHaveAttribute('href', buildSignInMfaSetupSmsEnterPhoneNumberHref())
   })
 
   it('submits the code with the stored session, clears setup details and shows the setup complete banner', async () => {

@@ -956,6 +956,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
         _harness.Cognito.SetPhoneNumber(userIdentityId, "+447400000001");
         _harness.Cognito.MarkPhoneNumberAsVerified(userIdentityId);
+        await FinaliseUserSetup(setupToken);
 
         SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
             new SetupSmsMfaCommandWithSetupToken
@@ -969,6 +970,47 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.PhoneNumberAlreadyVerified>();
         GetMfaPreferenceRequests().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WhenSetupIsCompleteWithoutVerifiedPhoneNumber_ReturnsAlreadyCompletedWithoutMakingChanges()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+        await FinaliseUserSetup(setupToken);
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<SetupSmsMfaError.AlreadyCompleted>();
+        GetMfaPreferenceRequests().ShouldBeEmpty();
+        _harness.Cognito.HasPhoneNumber(userIdentityId).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WhenRetriedBeforeSetupIsComplete_ReturnsAuthenticationSession()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+        _harness.Cognito.SetPhoneNumber(userIdentityId, "+447400000001");
+        _harness.Cognito.MarkPhoneNumberAsVerified(userIdentityId);
+
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
     }
 
     [Fact]
@@ -1797,6 +1839,17 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             setupResult.AuthenticationSession,
             onboardingRecord.ResultingUser!.CognitoUsername
         );
+    }
+
+    private async Task FinaliseUserSetup(Guid setupToken)
+    {
+        AppDbContext context = _harness.GetClearedContext();
+        UserOnboardingRecord record = await context
+            .UserOnboardingRecords.Include(x => x.ResultingUser)
+                .ThenInclude(x => x!.UserOrgMemberships)
+            .SingleAsync(x => x.SetupToken == setupToken, Ct);
+        record.ResultingUser!.FinaliseSetup();
+        await context.SaveChangesAsync(Ct);
     }
 
     private async Task<string> CreateAndDoInitialUserSetupReturningWorkEmail()

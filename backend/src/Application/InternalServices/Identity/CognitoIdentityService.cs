@@ -735,7 +735,13 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
-                UserAttributes = [new AttributeType { Name = "phone_number", Value = phoneNumber }],
+                // Cognito refuses to enable SMS MFA for an unverified number; the SMS MFA challenge
+                // that follows proves possession instead.
+                UserAttributes =
+                [
+                    new AttributeType { Name = "phone_number", Value = phoneNumber },
+                    new AttributeType { Name = "phone_number_verified", Value = "true" },
+                ],
             },
             cancellationToken
         );
