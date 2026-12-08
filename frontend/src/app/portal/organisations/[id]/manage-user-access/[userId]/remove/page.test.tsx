@@ -43,6 +43,7 @@ const user: UserInformationDto = {
   userRole: 'Standard',
   status: 'Active',
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
+  actions: [],
 }
 
 const currentUser: CurrentUserInformationDto = {

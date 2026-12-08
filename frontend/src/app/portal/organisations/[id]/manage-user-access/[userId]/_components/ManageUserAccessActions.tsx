@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import type { UserMembershipAction, UserOrgStatus, UserRole } from '@/client/generated/types.gen'
+import type { UserInformationDto, UserMembershipAction } from '@/client/generated/types.gen'
 import { Button } from '@/components/Button/Button'
 import { Radio, Radios } from '@/components/Radios/Radios'
 
@@ -12,26 +12,14 @@ import { buildViewUserDetailsHref } from '../../../users/[userId]/details/naviga
 import type { SubmitEvent } from 'react'
 
 interface Props {
-  organisationId: number
-  selectedUserId: number
-  currentUserRole: UserRole
-  selectedUserRole: UserRole
-  status: UserOrgStatus
+  user: UserInformationDto
 }
 
-export default function ManageUserAccessActions({
-  organisationId,
-  selectedUserId,
-  currentUserRole,
-  selectedUserRole,
-  status,
-}: Props) {
+export default function ManageUserAccessActions({ user }: Props) {
   const router = useRouter()
   const [selectedAction, setSelectedAction] = useState<UserMembershipAction>()
   const [radioError, setRadioError] = useState(false)
-  // UI guidance only: the API independently authorises and validates each operation.
-  const canManage = currentUserRole === 'Super' || currentUserRole === 'Champion'
-  const isActive = status === 'Active' || status === 'Inactive'
+  const { organisationId, userId, actions } = user
 
   const actionOptions: {
     action: UserMembershipAction
@@ -43,54 +31,35 @@ export default function ManageUserAccessActions({
       action: 'EditUserRole',
       label: 'Change user permissions',
       hint: 'Change the user role to either champion user or standard user',
-      route: `/portal/organisations/${organisationId}/manage-user-access/${selectedUserId}/change-permissions`,
+      route: `/portal/organisations/${organisationId}/manage-user-access/${userId}/change-permissions`,
     },
     {
       action: 'DeactivateMembership',
       label: 'Deactivate user',
       hint: "Temporarily remove the user's access to the system",
-      route: `/portal/organisations/${organisationId}/users/${selectedUserId}/deactivate`,
+      route: `/portal/organisations/${organisationId}/users/${userId}/deactivate`,
     },
     {
       action: 'ReactivateMembership',
       label: 'Reactivate user',
       hint: "Restore the user's access to the organisation",
-      route: `/portal/organisations/${organisationId}/users/${selectedUserId}/reactivate`,
+      route: `/portal/organisations/${organisationId}/users/${userId}/reactivate`,
     },
     {
       action: 'RemoveUser',
       label: 'Remove user',
       hint: "Permanently remove the user's access to the system",
-      route: `/portal/organisations/${organisationId}/manage-user-access/${selectedUserId}/remove`,
+      route: `/portal/organisations/${organisationId}/manage-user-access/${userId}/remove`,
     },
     {
       action: 'ManageUserDetails',
       label: 'Manage user details and sign in method',
       hint: 'Update user details or sign in method',
-      route: buildViewUserDetailsHref({ organisationId, userId: selectedUserId }),
+      route: buildViewUserDetailsHref({ organisationId, userId: userId }),
     },
   ]
 
-  const availableActions = actionOptions.filter((option) => {
-    if (!canManage) return false
-    switch (option.action) {
-      case 'EditUserRole':
-        return isActive && selectedUserRole !== 'Super'
-      case 'DeactivateMembership':
-        return isActive
-      case 'ReactivateMembership':
-        return status === 'Deactivated'
-      case 'RemoveUser':
-        return (
-          currentUserRole === 'Super' &&
-          (isActive || status === 'AwaitingSetup' || status === 'Deactivated')
-        )
-      case 'ManageUserDetails':
-        return currentUserRole === 'Super' && isActive
-      default:
-        return false
-    }
-  })
+  const availableActions = actionOptions.filter((x) => actions.includes(x.action))
 
   if (!availableActions.length) {
     return <p>No actions are available for this user.</p>
