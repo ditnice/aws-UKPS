@@ -155,7 +155,6 @@ internal sealed class DataSeederInMemory : IDataSeeder
             Organisation = organisation,
             UserRole = role,
             Status = UserOrgMembershipStatus.Active,
-            AllowedPharmaceuticalEntity = PharmaceuticalEntity.Both,
             CreatedAt = user.CreatedAt,
         };
 

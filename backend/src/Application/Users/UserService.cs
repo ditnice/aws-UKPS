@@ -420,7 +420,7 @@ internal partial class UserService(
             OrganisationName = membership.Organisation.OrganisationName,
             UserRole = membership.UserRole,
             Status = membership.Status.ConvertToUserOrgStatus(),
-            AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+            AllowedPharmaceuticalEntity = membership.Organisation.AllowedPharmaceuticalEntity,
             PendingWorkEmail = user
                 .PendingEmail.TryGetData(currentTime, pendingEmailChangeTimeout)
                 .TryGetSuccessValue(out var data)

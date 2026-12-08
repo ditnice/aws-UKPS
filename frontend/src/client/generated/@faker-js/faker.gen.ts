@@ -950,7 +950,6 @@ export const fakeOrganisationMembershipDto = (options?: Options): OrganisationMe
         organisationId: f.number.int(),
         userRole: fakeUserRole(options),
         status: fakeUserOrgStatus(options),
-        allowedPharmaceuticalEntity: fakePharmaceuticalEntity(options),
         createdAt: f.date.recent().toISOString()
     };
 };
