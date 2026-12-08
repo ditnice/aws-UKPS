@@ -311,7 +311,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
-        // Not tied to the request being aborted; see RefreshTimeout.
+        // Not tied to the request being aborted; see _refreshTimeout.
         using var timeout = new CancellationTokenSource(_refreshTimeout);
         try
         {
