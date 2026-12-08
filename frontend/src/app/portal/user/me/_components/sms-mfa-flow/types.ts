@@ -1,4 +1,4 @@
-import { createSessionStorageStore } from '@/app/(public)/auth/sign-up/_lib/sessionStorageStore'
+import { createSessionStorageStore } from '@/lib/sessionStorageStore'
 
 export type SmsMfaPhoneNumberStore = ReturnType<
   typeof createSessionStorageStore<{ phoneNumber: string }>

@@ -1,16 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
 
-import { resetUserMfa } from '@/client/generated'
 import { Button, ButtonGroup } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
-import type { MouseEvent } from 'react'
+import { resetUserMfaAction } from './resetUserMfaAction'
 
 export type ResetUserMfaControlsProps = {
   organisationId: number
@@ -18,55 +16,36 @@ export type ResetUserMfaControlsProps = {
 }
 
 const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsProps) => {
-  const router = useRouter()
   const [hasError, setHasError] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [isPending, startTransition] = useTransition()
 
-  const resetMfa = async () => {
+  // The action redirects on success, which must happen inside a transition so Next.js handles it.
+  const resetMfa = () => {
     setHasError(false)
-    setLoading(true)
-
-    try {
-      const result = await resetUserMfa({ path: { userId } })
-      if (result.error || !result.data) {
+    startTransition(async () => {
+      const result = await resetUserMfaAction({ organisationId, userId })
+      if (result.status === 'error') {
         setHasError(true)
-        return
       }
-      router.push(
-        buildViewUserDetailsHref({
-          userId,
-          organisationId,
-          mfaReset: result.data.recoveryEmailSent ? 'emailSent' : 'emailNotSent',
-        }),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const cancel = (event: MouseEvent) => {
-    event.preventDefault()
-    if (loading) return
-    router.back()
+    })
   }
 
   return (
     <>
       {hasError && (
         <ErrorState data-testid="action-error">
-          An error occurred when attempting to reset the user&apos;s MFA.
+          An error occurred when attempting to reset the user&apos;s authenticator.
         </ErrorState>
       )}
       <ButtonGroup>
-        <Button variant="cta" disabled={loading} onClick={resetMfa}>
-          Reset MFA
+        <Button variant="cta" disabled={isPending} onClick={resetMfa}>
+          Reset authenticator
         </Button>
         <Button
           elementType={Link}
           href={buildViewUserDetailsHref({ userId, organisationId })}
           variant="secondary"
-          aria-disabled={loading}
-          onClick={cancel}
+          aria-disabled={isPending}
         >
           Cancel
         </Button>

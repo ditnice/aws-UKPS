@@ -17,6 +17,7 @@ internal sealed class Organisation
     public DateTime CreatedAt { get; set; }
 
     // Navigation
+    public ICollection<OrganisationRegistrationRequest> RegistrationRequests { get; set; } = [];
     public ICollection<TermsAcceptance> TermsAcceptances { get; set; } = [];
     public ICollection<OrganisationAudit> OrganisationAudits { get; set; } = [];
     public ICollection<UserOrgMembership> UserOrgMemberships { get; set; } = [];

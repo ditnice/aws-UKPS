@@ -1,6 +1,9 @@
 // The default limit of a single-line record form answer; mirrors ControlRules.DefaultMaxLength.
 export const maxRecordTextLength = 2000
 
+// The default limit of a multi-line answer; mirrors ControlRules.TextareaMaxLength.
+export const maxRecordTextareaLength = 20000
+
 export const errorMessages = {
   // Authentication
   incorrectMfaCode: 'The code is incorrect',
@@ -20,6 +23,15 @@ export const errorMessages = {
   passwordRequired: 'Enter your password',
   securityCodeRequired: 'Enter your security code',
   organisationRequired: 'Select an organisation',
+
+  //// Organisation registration
+  registeringOrganisationNameRequired: 'Enter your organisation name',
+  organisationAlreadyRegistered:
+    'This organisation is already registered. Contact your champion user.',
+  headOfficeAddressRequired: 'Enter your organisation’s address',
+  phoneNumberRequired: 'Enter a phone number',
+  signingAuthorityNameRequired: 'Enter the full name of the signing authority',
+  signingAuthorityRoleRequired: 'Enter the role of the signing authority',
 
   //// Onboarding
   userNameRequired: 'Enter their full name',
@@ -55,6 +67,7 @@ export const errorMessages = {
 
   updatingUserDetailsError: 'An error occurred when updating user details.',
   creatingNewRecordError: 'An error occurred when creating a new medicine record.',
+  creatingNewRecordOutcomeUnknown: 'We could not confirm whether your medicine record was created.',
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
 

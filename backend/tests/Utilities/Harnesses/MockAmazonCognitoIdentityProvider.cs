@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Bogus;
@@ -36,6 +37,7 @@ internal sealed class MockAmazonCognitoIdentityProvider
     private readonly Dictionary<string, string> _phoneNumbers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _revokedRefreshTokens = new(StringComparer.Ordinal);
     private readonly HashSet<string> _globallySignedOutUsers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string[]> _selectableMfaTypes = new(StringComparer.Ordinal);
 
     public IReadOnlyCollection<string> GloballySignedOutUsers => _globallySignedOutUsers;
 
@@ -179,6 +181,26 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (user is null)
                 {
                     throw new UserNotFoundException($"User '{username}' not found.");
+                }
+
+                if (_selectableMfaTypes.TryGetValue(username, out string[]? mfasCanChoose))
+                {
+                    var session = Guid.NewGuid().ToString();
+                    _mfaSessions.Add(session);
+
+                    return Task.FromResult(
+                        new AdminInitiateAuthResponse
+                        {
+                            ChallengeName = ChallengeNameType.SELECT_MFA_TYPE,
+                            Session = session,
+                            ChallengeParameters = new Dictionary<string, string>(
+                                StringComparer.Ordinal
+                            )
+                            {
+                                ["MFAS_CAN_CHOOSE"] = JsonSerializer.Serialize(mfasCanChoose),
+                            },
+                        }
+                    );
                 }
 
                 if (_phoneNumbers.ContainsKey(username))
@@ -426,6 +448,37 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 );
             });
 
+        Mock.AdminGetUserAuthFactorsAsync(
+                Arg.Any<AdminGetUserAuthFactorsRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async callInfo =>
+            {
+                var request = callInfo.Arg<AdminGetUserAuthFactorsRequest>();
+                var user = await Mock.AdminGetUserAsync(
+                    new AdminGetUserRequest
+                    {
+                        UserPoolId = request.UserPoolId,
+                        Username = request.Username,
+                    },
+                    callInfo.Arg<CancellationToken>()
+                );
+
+                List<string> configured = ["PASSWORD"];
+                if (user.UserMFASettingList.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal))
+                {
+                    configured.Add("SOFTWARE_TOKEN");
+                }
+
+                return new AdminGetUserAuthFactorsResponse
+                {
+                    Username = user.Username,
+                    UserMFASettingList = user.UserMFASettingList,
+                    PreferredMfaSetting = user.PreferredMfaSetting,
+                    ConfiguredUserAuthFactors = configured,
+                };
+            });
+
         Mock.AdminSetUserMFAPreferenceAsync(
                 Arg.Any<AdminSetUserMFAPreferenceRequest>(),
                 Arg.Any<CancellationToken>()
@@ -453,6 +506,22 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (user is null)
                 {
                     throw new UserNotFoundException($"User '{username}' not found.");
+                }
+
+                if (request.ChallengeName == ChallengeNameType.SELECT_MFA_TYPE)
+                {
+                    var session = Guid.NewGuid().ToString();
+                    _mfaSessions.Add(session);
+
+                    return Task.FromResult(
+                        new AdminRespondToAuthChallengeResponse
+                        {
+                            ChallengeName = ChallengeNameType.FindValue(
+                                request.ChallengeResponses["ANSWER"]
+                            ),
+                            Session = session,
+                        }
+                    );
                 }
 
                 string mfaCode = request.ChallengeResponses.TryGetValue(
@@ -625,6 +694,11 @@ internal sealed class MockAmazonCognitoIdentityProvider
     internal void SetPhoneNumber(CognitoUsername username, string phoneNumber)
     {
         _phoneNumbers[username.Value] = phoneNumber;
+    }
+
+    internal void RequireMfaTypeSelection(CognitoUsername username, params string[] mfasCanChoose)
+    {
+        _selectableMfaTypes[username.Value] = mfasCanChoose;
     }
 
     internal void AddCurrentUser(MockUser mockUser)

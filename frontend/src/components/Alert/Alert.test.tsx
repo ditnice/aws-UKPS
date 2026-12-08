@@ -132,4 +132,29 @@ describe('Alert dismiss button', () => {
     expect(screen.getByRole('link', { name: 'Got it' })).not.toBeNull()
     expect(screen.queryByRole('link', { name: 'Dismiss' })).toBeNull()
   })
+
+  it('renders a dismiss button that submits the given action', () => {
+    const dismissAction = vi.fn()
+    const { asFragment } = render(
+      <Alert type="info" dismissAction={dismissAction}>
+        Update your primary authenticator method
+      </Alert>,
+    )
+
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' })
+    expect(dismiss.getAttribute('type')).toBe('submit')
+    expect(dismiss.closest('form')).not.toBeNull()
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(asFragment()).toMatchSnapshot()
+  })
+
+  it('lets the dismiss button text be overridden', () => {
+    render(
+      <Alert type="info" dismissAction={vi.fn()} dismissText="Got it">
+        Update your primary authenticator method
+      </Alert>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Got it' })).not.toBeNull()
+  })
 })

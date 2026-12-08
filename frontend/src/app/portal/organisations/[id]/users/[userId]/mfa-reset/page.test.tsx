@@ -1,10 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getUserDetailsWithinOrganisation } from '@/client/generated'
 import { fakeUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 import { createServerApiClient } from '@/client/server-api'
-import { notFoundError } from '@/test-utils/nextNavigation'
+import { notFoundError, router } from '@/test-utils/nextNavigation'
 
 import ConfirmResetUsersMfaPage from './page'
 
@@ -69,9 +70,7 @@ describe('ConfirmResetUsersMfaPage', () => {
   it('renders the heading', async () => {
     await renderPage()
 
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
-      'Reset multi-factor authentication',
-    )
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Reset authenticator')
   })
 
   it("shows the user's work email", async () => {
@@ -83,17 +82,16 @@ describe('ConfirmResetUsersMfaPage', () => {
   it('renders the reset button and cancel link', async () => {
     await renderPage()
 
-    expect(screen.getByRole('button', { name: 'Reset MFA' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset authenticator' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Cancel' })).toBeInTheDocument()
   })
 
-  it('links back to the user details page', async () => {
+  it('navigates back when the back link is clicked', async () => {
     await renderPage()
 
-    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
-      'href',
-      '/portal/organisations/12/users/34/details',
-    )
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Back' }))
+
+    expect(router.back).toHaveBeenCalledOnce()
   })
 
   it('throws not found for invalid params without calling the API', async () => {
@@ -118,6 +116,6 @@ describe('ConfirmResetUsersMfaPage', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       'An error occurred when trying to retrieve the user.',
     )
-    expect(screen.queryByRole('button', { name: 'Reset MFA' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reset authenticator' })).toBeNull()
   })
 })
