@@ -324,14 +324,7 @@ public class LoginServiceTests : DatabaseTestBase
             .Returns(Result<UpdateEmailToCompletePendingEmailError>.Ok());
 
         var newEmail = "pending@email.com";
-        var context = _harness.GetClearedContext();
-        var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(
-            newEmail,
-            "verification-code",
-            new DateTime(2022, 2, 11, 12, 12, 0, DateTimeKind.Utc)
-        );
-        await context.SaveChangesAsync(Ct);
+        await RequestEmailChange(newEmail, new DateTime(2022, 2, 11, 12, 12, 0, DateTimeKind.Utc));
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
             _defaultLoginRequest with
@@ -352,7 +345,7 @@ public class LoginServiceTests : DatabaseTestBase
 
         await _userServiceMock
             .Received(1)
-            .UpdateEmailToCompletePendingEmailChange(user.Id, Arg.Any<CancellationToken>());
+            .UpdateEmailToCompletePendingEmailChange(_user.Id, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -367,10 +360,7 @@ public class LoginServiceTests : DatabaseTestBase
             );
 
         var newEmail = "pending@email.com";
-        var context = _harness.GetClearedContext();
-        var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
-        await context.SaveChangesAsync(Ct);
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
             _defaultLoginRequest with
@@ -402,10 +392,7 @@ public class LoginServiceTests : DatabaseTestBase
             );
 
         var newEmail = "pending@email.com";
-        var context = _harness.GetClearedContext();
-        var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
-        await context.SaveChangesAsync(Ct);
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
             _defaultLoginRequest with
@@ -1536,5 +1523,20 @@ public class LoginServiceTests : DatabaseTestBase
         );
         AuthenticationCredentialsDto loginResult = result.ShouldBeSuccess();
         return loginResult;
+    }
+
+    /// <summary>
+    /// Email changes need an active membership, which the default test user does not have.
+    /// </summary>
+    private async Task RequestEmailChange(string newEmail, DateTime dateTime)
+    {
+        Organisation organisation = await AddEntity(new OrganisationFaker().Generate(), Ct);
+        var context = _harness.GetClearedContext();
+        User user = await context
+            .Users.Include(x => x.UserOrgMemberships)
+            .FirstAsync(x => x.Id == _user.Id, Ct);
+        user.TryAddMembership(organisation.Id, dateTime).ShouldBeTrue();
+        user.UpdateEmail(newEmail, "verification-code", dateTime).ShouldBeSuccess();
+        await context.SaveChangesAsync(Ct);
     }
 }

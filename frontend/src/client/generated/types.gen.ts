@@ -4479,7 +4479,7 @@ export type UpdateUserDetailsData = {
 
 export type UpdateUserDetailsErrors = {
     /**
-     * The supplied user details are invalid.
+     * The supplied user details are invalid, or the user's membership state does not allow changes.
      */
     400: ValidationProblemDetails;
     /**

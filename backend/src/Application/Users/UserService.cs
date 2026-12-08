@@ -698,7 +698,7 @@ internal partial class UserService(
 
         try
         {
-            User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+            User? user = await FindUserWithMemberships(userId, cancellationToken);
 
             if (user is null)
             {
@@ -716,7 +716,7 @@ internal partial class UserService(
                 return UpdateUserDetailsResult.Err(validationError);
             }
 
-            user.UpdateDetails(
+            Result<User.UpdateDetailsError> updateResult = user.UpdateDetails(
                 command.Property == EditableUserDetail.FullName ? command.Value : user.FullName,
                 command.Property == EditableUserDetail.WorkPhone
                     ? command.Value
@@ -724,12 +724,19 @@ internal partial class UserService(
                 timeProvider.GetUtcNow()
             );
 
-            await dbContext.SaveChangesAsync(cancellationToken);
-            await HandleUserEvents(user, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-
-            UserDetailsDto output = MapToDto(user);
-            return UpdateUserDetailsResult.Ok(output);
+            return await updateResult.Match(
+                async () =>
+                {
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await HandleUserEvents(user, cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return UpdateUserDetailsResult.Ok(MapToDto(user));
+                },
+                _ =>
+                    Task.FromResult(
+                        UpdateUserDetailsResult.Err(new UpdateUserDetailsError.InvalidUserState())
+                    )
+            );
         }
         catch (Exception ex)
         {
@@ -760,7 +767,7 @@ internal partial class UserService(
                     cancellationToken
                 );
 
-                User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+                User? user = await FindUserWithMemberships(userId, cancellationToken);
 
                 var error = await ValidateEmailUpdatePermitted(user, command, cancellationToken);
                 if (error is not null)
@@ -768,18 +775,27 @@ internal partial class UserService(
                     return Result<UpdateUserEmailError>.Err(error);
                 }
 
-                user!.UpdateEmail(
+                Result<User.UpdateDetailsError> updateResult = user!.UpdateEmail(
                     command.Value,
                     VerificationTokenGenerator.Generate(),
                     timeProvider.GetUtcNow()
                 );
 
-                await dbContext.SaveChangesAsync(cancellationToken);
-                await HandleUserEvents(user, cancellationToken);
-
-                await transaction.CommitAsync(cancellationToken);
-
-                return Result<UpdateUserEmailError>.Ok();
+                return await updateResult.Match(
+                    async () =>
+                    {
+                        await dbContext.SaveChangesAsync(cancellationToken);
+                        await HandleUserEvents(user, cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+                        return Result<UpdateUserEmailError>.Ok();
+                    },
+                    _ =>
+                        Task.FromResult(
+                            Result<UpdateUserEmailError>.Err(
+                                new UpdateUserEmailError.InvalidUserState()
+                            )
+                        )
+                );
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -1225,6 +1241,11 @@ internal partial class UserService(
 
         return null;
     }
+
+    private Task<User?> FindUserWithMemberships(int userId, CancellationToken cancellationToken) =>
+        dbContext
+            .Users.Include(x => x.UserOrgMemberships)
+            .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
 
     /// <summary>
     /// Users may always modify their own details; super users may also modify the details of

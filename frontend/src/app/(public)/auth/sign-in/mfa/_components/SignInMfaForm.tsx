@@ -140,7 +140,8 @@ export function SignInMfaForm({
               error={Boolean(errorMessage)}
               errorMessage={errorMessage}
               inputMode="numeric"
-              label="Enter the security code"
+              label="Security code"
+              hint="Enter the 6-digit authentication code"
               name={field.name}
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
