@@ -148,6 +148,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
     {
         var emailAddress = "test@email.com";
         var existingUser = new UserFaker()
+            .RuleFor(x => x.UserOrgMemberships, _ => [GenerateActiveMembership()])
             .FinishWith(
                 (_, user) => user.UpdateEmail(emailAddress, "verification-token", DateTime.UtcNow)
             )
@@ -169,6 +170,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
     {
         var emailAddress = "test@email.com";
         var existingUser = new UserFaker()
+            .RuleFor(x => x.UserOrgMemberships, _ => [GenerateActiveMembership()])
             .FinishWith(
                 (_, user) =>
                     user.UpdateEmail(
@@ -505,4 +507,10 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         setupResult.ShouldBeSuccess();
         return firstCommand;
     }
+
+    private static UserOrgMembership GenerateActiveMembership() =>
+        new UserOrgMembershipFaker()
+            .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Active)
+            .RuleFor(x => x.Organisation, _ => new OrganisationFaker().Generate())
+            .Generate();
 }

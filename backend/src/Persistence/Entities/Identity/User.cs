@@ -259,13 +259,19 @@ internal sealed partial class User
     internal bool IsSessionRevoked(DateTimeOffset authenticatedAt) =>
         TokensValidAfter is { } cutoff && authenticatedAt.UtcDateTime <= cutoff;
 
-    internal void UpdateDetails(
+    internal Result<UpdateDetailsError> UpdateDetails(
         string fullName,
         string? workTelephone,
         int updatedBy,
         DateTime dateTime
     )
     {
+        var guardResult = GuardAgainstManageUserDetailsNotPermitted();
+        if (guardResult.IsErr)
+        {
+            return guardResult;
+        }
+
         bool fullNameChanged = !string.Equals(FullName, fullName, StringComparison.Ordinal);
         bool workTelephoneChanged = !string.Equals(
             WorkTelephone,
@@ -274,7 +280,7 @@ internal sealed partial class User
         );
         if (!fullNameChanged && !workTelephoneChanged)
         {
-            return;
+            return guardResult;
         }
 
         if (fullNameChanged)
@@ -306,13 +312,24 @@ internal sealed partial class User
         _fullName = fullName;
         WorkTelephone = workTelephone;
         UpdatedAt = dateTime;
+        return guardResult;
     }
 
-    internal void UpdateEmail(string workEmail, string verificationToken, DateTime dateTime)
+    internal Result<UpdateDetailsError> UpdateEmail(
+        string workEmail,
+        string verificationToken,
+        DateTime dateTime
+    )
     {
+        var guardResult = GuardAgainstManageUserDetailsNotPermitted();
+        if (guardResult.IsErr)
+        {
+            return guardResult;
+        }
+
         if (string.Equals(WorkEmail, workEmail, StringComparison.Ordinal))
         {
-            return;
+            return guardResult;
         }
 
         PendingEmailHandler = new PendingEmailChangeHandler(workEmail, verificationToken, dateTime);
@@ -324,6 +341,7 @@ internal sealed partial class User
                 VerificationToken = verificationToken,
             }
         );
+        return guardResult;
     }
 
     internal Result<
@@ -445,6 +463,25 @@ internal sealed partial class User
         };
     }
 
+    /// <summary>
+    /// User details are shared across organisations, so a change is permitted while any
+    /// membership still allows it.
+    /// </summary>
+    private Result<UpdateDetailsError> GuardAgainstManageUserDetailsNotPermitted()
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+        bool userDetailsModificationPermitted = UserOrgMemberships.Any(membership =>
+            UserOrgMembership
+                .GetPermittedActions(membership.Status)
+                .Contains(UserMembershipAction.ManageUserDetails)
+        );
+        return userDetailsModificationPermitted
+            ? Result<UpdateDetailsError>.Ok()
+            : Result<UpdateDetailsError>.Err(
+                new UpdateDetailsError.NotPermittedForMembershipStatus()
+            );
+    }
+
     private static UserOrgMembership CreateInitialMembership(
         int organisationId,
         UserOrgMembershipStatus status,
@@ -555,6 +592,13 @@ internal sealed partial class User
     {
         public required string PreviousWorkEmail { get; init; }
         public required string NewWorkEmail { get; init; }
+    }
+
+    internal abstract record UpdateDetailsError
+    {
+        private UpdateDetailsError() { }
+
+        public sealed record NotPermittedForMembershipStatus : UpdateDetailsError;
     }
 
     internal record PendingEmailUpdatedEvent : IUserDomainEvent
