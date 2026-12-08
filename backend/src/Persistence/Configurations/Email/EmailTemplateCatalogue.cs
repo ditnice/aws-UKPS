@@ -19,7 +19,9 @@ internal static class EmailTemplateCatalogue
         // Organisation onboarding
         new(
             EmailTemplateType.OrganisationApplicationSubmitted,
-            "Organisation application submitted"
+            "Organisation application submitted",
+            "UKPS Organisation Registration Request Received",
+            IsActive: true
         ),
         new(EmailTemplateType.OrganisationApplicationApproved, "Organisation application approved"),
         new(EmailTemplateType.OrganisationApplicationRejected, "Organisation application rejected"),

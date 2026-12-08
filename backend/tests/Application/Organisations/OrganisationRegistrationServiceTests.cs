@@ -1,0 +1,301 @@
+using Microsoft.EntityFrameworkCore;
+using Shouldly;
+using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Application.Organisations;
+using UKPS.Api.Application.Organisations.Dtos;
+using UKPS.Api.Application.Organisations.Errors;
+using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Data.Fakers;
+using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Enums;
+using UKPS.Api.Tests.Utilities.AssertionHelpers;
+using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.Tests.Utilities.Harnesses;
+
+namespace UKPS.Api.Tests.Application.Organisations;
+
+[Collection(DatabaseCollection.Name)]
+public class OrganisationRegistrationServiceTests : DatabaseTestBase
+{
+    private readonly DateTime _currentTime = new(2026, 12, 2, 9, 30, 0, DateTimeKind.Utc);
+    private readonly IServiceTestHarness<IOrganisationRegistrationService> _harness;
+
+    public OrganisationRegistrationServiceTests(PostgresFixture fixture)
+        : base(fixture)
+    {
+        _harness = new ServiceTestHarness<IOrganisationRegistrationService>(
+            Context
+        ).UpdateCurrentTime(_currentTime);
+    }
+
+    private static RegisterOrganisationCommandDto CreateCommand(
+        string organisationName = "Acme Pharma Ltd",
+        OrganisationRegistrationType organisationType =
+            OrganisationRegistrationType.TreatmentMedicines
+    ) =>
+        new()
+        {
+            OrganisationType = organisationType,
+            OrganisationName = organisationName,
+            HeadOfficeAddress = "1 High Street\nLondon\nSW1A 1AA",
+            HeadOfficeEmail = "office@acme.example",
+            HeadOfficeTelephone = "01632 960 001",
+            SigningAuthorityName = "Jane Smith",
+            SigningAuthorityRole = "Director",
+            SigningAuthorityEmail = "jane.smith@acme.example",
+            ChampionFullName = "Jo Bloggs",
+            ChampionEmail = "jo.bloggs@acme.example",
+            ChampionTelephone = "07700 900 111",
+        };
+
+    private Task<Result<RegisterOrganisationError>> Register(
+        RegisterOrganisationCommandDto command
+    ) => _harness.Service.RegisterOrganisation(command, TestContext.Current.CancellationToken);
+
+    private async Task SeedOrganisation(string name, UserOrgStatus status)
+    {
+        Context.Organisations.Add(
+            new OrganisationFaker()
+                .RuleFor(o => o.OrganisationName, _ => name)
+                .RuleFor(o => o.Status, _ => status)
+                .Generate()
+        );
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_NewName_CreatesOrganisationAwaitingReview()
+    {
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationName: "  Acme Pharma Ltd  ")
+        );
+
+        result.ShouldBeSuccess();
+        Organisation organisation = await _harness
+            .GetClearedContext()
+            .Organisations.SingleAsync(TestContext.Current.CancellationToken);
+        organisation.OrganisationName.ShouldBe("Acme Pharma Ltd");
+        organisation.Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        organisation.HeadOfficeAddress.ShouldBe("1 High Street\nLondon\nSW1A 1AA");
+        organisation.HeadOfficeEmail.ShouldBe("office@acme.example");
+        organisation.HeadOfficeTelephone.ShouldBe("01632 960 001");
+        organisation.CreatedAt.ShouldBe(_currentTime);
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_NewName_CreatesPendingRegistrationRequest()
+    {
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeSuccess();
+        AppDbContext context = _harness.GetClearedContext();
+        OrganisationRegistrationRequest request = await context
+            .OrganisationRegistrationRequests.Include(r => r.Organisation)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        request.Organisation!.OrganisationName.ShouldBe("Acme Pharma Ltd");
+        request.ChampionFullName.ShouldBe("Jo Bloggs");
+        request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
+        request.ChampionTelephone.ShouldBe("07700 900 111");
+        request.SignatoryName.ShouldBe("Jane Smith");
+        request.SignatoryJobTitle.ShouldBe("Director");
+        request.SignatoryEmail.ShouldBe("jane.smith@acme.example");
+        request.ApprovedAt.ShouldBeNull();
+        request.RejectedAt.ShouldBeNull();
+        request.ResultingChampionUserId.ShouldBeNull();
+        request.CreatedAt.ShouldBe(_currentTime);
+        // The agreement is only created once the request is approved.
+        (
+            await context.TermsAcceptances.CountAsync(TestContext.Current.CancellationToken)
+        ).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_NewName_EmailsTheChampion()
+    {
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand() with
+            {
+                ChampionEmail = " jo.bloggs@acme.example ",
+            }
+        );
+
+        result.ShouldBeSuccess();
+        OrganisationRegistrationRequest request = await _harness
+            .GetClearedContext()
+            .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        sent.RecipientAddress.ShouldBe("jo.bloggs@acme.example");
+        sent.PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
+        sent.Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
+        sent.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.OrganisationRegistration, request.Id)
+        );
+    }
+
+    [Theory]
+    [InlineData(
+        OrganisationRegistrationType.TreatmentMedicines,
+        OrganisationType.PharmaCompany,
+        PharmaceuticalEntity.Medicines
+    )]
+    [InlineData(
+        OrganisationRegistrationType.PreventativeVaccines,
+        OrganisationType.PharmaCompany,
+        PharmaceuticalEntity.Vaccines
+    )]
+    [InlineData(
+        OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines,
+        OrganisationType.PharmaCompany,
+        PharmaceuticalEntity.Both
+    )]
+    [InlineData(
+        OrganisationRegistrationType.HorizonScanning,
+        OrganisationType.HorizonScanning,
+        PharmaceuticalEntity.Medicines
+    )]
+    [InlineData(
+        OrganisationRegistrationType.StrategicReporting,
+        OrganisationType.Strategic,
+        PharmaceuticalEntity.Medicines
+    )]
+    public async Task RegisterOrganisation_SetsOrganisationTypeAndPharmaceuticalEntity(
+        OrganisationRegistrationType registrationType,
+        OrganisationType expectedType,
+        PharmaceuticalEntity expectedEntity
+    )
+    {
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationType: registrationType)
+        );
+
+        result.ShouldBeSuccess();
+        Organisation organisation = await _harness
+            .GetClearedContext()
+            .Organisations.SingleAsync(TestContext.Current.CancellationToken);
+        organisation.OrganisationType.ShouldBe(expectedType);
+        organisation.AllowedPharmaceuticalEntity.ShouldBe(expectedEntity);
+    }
+
+    [Theory]
+    [InlineData(UserOrgStatus.RequestedAccess)]
+    [InlineData(UserOrgStatus.AwaitingSetup)]
+    [InlineData(UserOrgStatus.Active)]
+    [InlineData(UserOrgStatus.Inactive)]
+    [InlineData(UserOrgStatus.Deactivated)]
+    [InlineData(UserOrgStatus.Removed)]
+    public async Task RegisterOrganisation_NameAlreadyRegistered_ReturnsConflict(
+        UserOrgStatus status
+    )
+    {
+        await SeedOrganisation("Acme Pharma Ltd", status);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationName: " ACME pharma ltd ")
+        );
+
+        result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
+        AppDbContext context = _harness.GetClearedContext();
+        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        (
+            await context.OrganisationRegistrationRequests.CountAsync(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldBe(0);
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_RejectedOrganisation_RequestsAccessAgain()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        Organisation rejected = await Context.Organisations.SingleAsync(
+            TestContext.Current.CancellationToken
+        );
+        rejected.RegistrationRequests.Add(
+            new OrganisationRegistrationRequest
+            {
+                ChampionFullName = "Jo Bloggs",
+                ChampionEmail = "jo.bloggs@acme.example",
+                ChampionTelephone = "07700 900 111",
+                SignatoryName = "Previous Signatory",
+                SignatoryEmail = "previous@acme.example",
+                SignatoryJobTitle = "Director",
+                RejectedAt = _currentTime.AddDays(-5),
+                RejectionReason = "Incorrect address for this organisation",
+                CreatedAt = _currentTime.AddDays(-30),
+            }
+        );
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(
+                organisationName: " ACME pharma ltd ",
+                organisationType: OrganisationRegistrationType.PreventativeVaccines
+            )
+        );
+
+        result.ShouldBeSuccess();
+        Organisation organisation = await _harness
+            .GetClearedContext()
+            .Organisations.Include(o => o.RegistrationRequests)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        organisation.OrganisationName.ShouldBe("ACME pharma ltd");
+        organisation.Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        organisation.OrganisationType.ShouldBe(OrganisationType.PharmaCompany);
+        organisation.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Vaccines);
+        organisation.HeadOfficeAddress.ShouldBe("1 High Street\nLondon\nSW1A 1AA");
+        organisation.HeadOfficeEmail.ShouldBe("office@acme.example");
+        organisation.HeadOfficeTelephone.ShouldBe("01632 960 001");
+        // The rejected request is kept, with its decision, alongside a new pending one.
+        organisation.RegistrationRequests.Count.ShouldBe(2);
+        OrganisationRegistrationRequest previous = organisation.RegistrationRequests.Single(r =>
+            r.RejectedAt is not null
+        );
+        previous.RejectionReason.ShouldBe("Incorrect address for this organisation");
+        OrganisationRegistrationRequest request = organisation.RegistrationRequests.Single(r =>
+            r.CreatedAt == _currentTime
+        );
+        request.RejectedAt.ShouldBeNull();
+        request.SignatoryName.ShouldBe("Jane Smith");
+        request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
+        _harness
+            .Emails.SentCommands.ShouldHaveSingleItem()
+            .PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_RejectedAndActiveWithSameName_ReturnsConflict()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        await SeedOrganisation("acme pharma ltd", UserOrgStatus.Active);
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
+        (
+            await _harness
+                .GetClearedContext()
+                .Organisations.CountAsync(
+                    o => o.Status == UserOrgStatus.RequestedAccess,
+                    TestContext.Current.CancellationToken
+                )
+        ).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("Acme%")]
+    [InlineData("Acme Pharma Lt_")]
+    public async Task RegisterOrganisation_NameWithWildcardCharacters_OnlyMatchesExactly(
+        string organisationName
+    )
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Active);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationName: organisationName)
+        );
+
+        result.ShouldBeSuccess();
+    }
+}

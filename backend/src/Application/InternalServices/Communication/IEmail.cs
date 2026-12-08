@@ -42,6 +42,10 @@ namespace UKPS.Api.Application.InternalServices.Communication;
     "RecordApprovedWithChangesNotification"
 )]
 [JsonDerivedType(typeof(RecordRejectedNotificationEmail), "RecordRejectedNotification")]
+[JsonDerivedType(
+    typeof(OrganisationRegistrationReceivedEmail),
+    "OrganisationRegistrationReceivedEmail"
+)]
 public interface IEmail
 {
     /// <summary>

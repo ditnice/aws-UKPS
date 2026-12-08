@@ -2760,6 +2760,81 @@
         }
       }
     },
+    "/organisations/registrations": {
+      "post": {
+        "tags": [
+          "OrganisationRegistration"
+        ],
+        "summary": "Registers an organisation. It is created awaiting review, with a pending user agreement for\nits signing authority. A rejected organisation with the same name requests access again.",
+        "operationId": "RegisterOrganisation",
+        "requestBody": {
+          "description": "A token used to cancel the operation.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterOrganisationCommandDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterOrganisationCommandDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterOrganisationCommandDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The registration was received."
+          },
+          "400": {
+            "description": "Some of the details are missing or invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An organisation with the same name exists and has not been rejected.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/password/change": {
       "post": {
         "tags": [
@@ -5934,7 +6009,7 @@
             }
           },
           "400": {
-            "description": "The supplied user details are invalid.",
+            "description": "The supplied user details are invalid, or the user's membership state does not allow changes.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -8084,6 +8159,17 @@
         },
         "description": "Represents the data transfer object for an organisation membership."
       },
+      "OrganisationRegistrationType": {
+        "enum": [
+          "TreatmentMedicines",
+          "PreventativeVaccines",
+          "TreatmentMedicinesAndPreventativeVaccines",
+          "HorizonScanning",
+          "StrategicReporting"
+        ],
+        "type": "string",
+        "description": "The type of organisation chosen when registering. Each maps to an organisation type and the\npharmaceutical entities it can record."
+      },
       "OrganisationType": {
         "enum": [
           "PharmaCompany",
@@ -8221,7 +8307,7 @@
           "Both"
         ],
         "type": "string",
-        "description": "Flags enum stored as integer. Only Organisation uses Both;\nUserOrgMembership and TermsAcceptance use Medicines or Vaccines only.\nRepresents the types of pharmaceutical entities."
+        "description": "Flags enum stored as integer. Organisation and TermsAcceptance can use Both;\nUserOrgMembership uses Medicines or Vaccines only.\nRepresents the types of pharmaceutical entities."
       },
       "ProblemDetails": {
         "type": "object",
@@ -9423,6 +9509,69 @@
         },
         "description": "Represents problem details returned when a session refresh is refused."
       },
+      "RegisterOrganisationCommandDto": {
+        "required": [
+          "organisationType",
+          "organisationName",
+          "headOfficeAddress",
+          "headOfficeEmail",
+          "headOfficeTelephone",
+          "signingAuthorityName",
+          "signingAuthorityRole",
+          "signingAuthorityEmail",
+          "championFullName",
+          "championEmail",
+          "championTelephone"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationType": {
+            "description": "Gets the type of organisation being registered.",
+            "$ref": "#/components/schemas/OrganisationRegistrationType"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the organisation's full registered name."
+          },
+          "headOfficeAddress": {
+            "type": "string",
+            "description": "Gets the head office address."
+          },
+          "headOfficeEmail": {
+            "type": "string",
+            "description": "Gets the head office email address."
+          },
+          "headOfficeTelephone": {
+            "type": "string",
+            "description": "Gets the head office phone number."
+          },
+          "signingAuthorityName": {
+            "type": "string",
+            "description": "Gets the full name of the person who will sign the user agreement."
+          },
+          "signingAuthorityRole": {
+            "type": "string",
+            "description": "Gets the signing authority's role within the organisation."
+          },
+          "signingAuthorityEmail": {
+            "type": "string",
+            "description": "Gets the email address the user agreement is sent to for signing."
+          },
+          "championFullName": {
+            "type": "string",
+            "description": "Gets the full name of the person registering, who becomes the champion user."
+          },
+          "championEmail": {
+            "type": "string",
+            "description": "Gets the champion's email address, where their account setup link is sent."
+          },
+          "championTelephone": {
+            "type": "string",
+            "description": "Gets the champion's phone number."
+          }
+        },
+        "description": "The details given when an organisation registers to use UK PharmaScan."
+      },
       "RegisterUserCommandDto": {
         "required": [
           "fullName",
@@ -10429,6 +10578,9 @@
     },
     {
       "name": "OrganisationPublic"
+    },
+    {
+      "name": "OrganisationRegistration"
     },
     {
       "name": "Password"

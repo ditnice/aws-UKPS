@@ -75,7 +75,7 @@ namespace UKPS.Api.Persistence.Migrations
                 columns: new[] { "id", "description", "is_active", "subject", "title" },
                 values: new object[,]
                 {
-                    { 1, "Organisation application submitted", false, null, "OrganisationApplicationSubmitted" },
+                    { 1, "Organisation application submitted", true, "UKPS Organisation Registration Request Received", "OrganisationApplicationSubmitted" },
                     { 2, "Organisation application approved", false, null, "OrganisationApplicationApproved" },
                     { 3, "Organisation application rejected", false, null, "OrganisationApplicationRejected" },
                     { 4, "Organisation awaiting approval", false, null, "OrganisationAwaitingApproval" },

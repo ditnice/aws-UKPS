@@ -5,6 +5,7 @@ using System.Text.Json;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.Extensions.Options;
+using PhoneNumbers;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
@@ -1070,12 +1071,38 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
     private static string ObfuscatePhoneNumber(string phoneNumber)
     {
-        if (string.IsNullOrWhiteSpace(phoneNumber) || phoneNumber.Length < 4)
+        if (string.IsNullOrWhiteSpace(phoneNumber))
         {
             return string.Empty;
         }
 
-        return phoneNumber[..2] + "**" + " " + "***" + phoneNumber[^2..];
+        try
+        {
+            PhoneNumberUtil util = PhoneNumberUtil.GetInstance();
+            PhoneNumber parsed = util.Parse(phoneNumber, "ZZ");
+            string national = util.GetNationalSignificantNumber(parsed);
+            string countryCode = "+" + parsed.CountryCode;
+
+            if (national.Length <= 4)
+            {
+                return countryCode + national;
+            }
+
+            string lastFour = national[^4..];
+            string masked = new string('*', national.Length - 4);
+            return $"{countryCode}{masked}{lastFour}";
+        }
+        catch (NumberParseException)
+        {
+            if (phoneNumber.Length <= 4)
+            {
+                return string.Empty;
+            }
+
+            string lastFour = phoneNumber[^4..];
+            string masked = new string('*', phoneNumber.Length - 4);
+            return $"{masked}{lastFour}";
+        }
     }
 
     private async Task<InitiatedAuthenticationResult> SendCognitoAuthRequest(

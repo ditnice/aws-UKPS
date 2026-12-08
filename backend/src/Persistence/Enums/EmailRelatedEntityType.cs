@@ -13,4 +13,7 @@ public enum EmailRelatedEntityType
 
     /// <summary>A user registration request.</summary>
     UserRegistration = 2,
+
+    /// <summary>An organisation registration request.</summary>
+    OrganisationRegistration = 3,
 }

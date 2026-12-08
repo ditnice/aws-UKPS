@@ -70,13 +70,13 @@ describe('OrganisationTypeForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(router.push).toHaveBeenCalledWith('/register-organisation/organisation-name')
-    expect(savedAnswers()).toEqual({ organisationType: 'strategic-reporting' })
+    expect(savedAnswers()).toEqual({ organisationType: 'StrategicReporting' })
   })
 
   it('shows the saved answer and keeps other answers when it changes', async () => {
     sessionStorage.setItem(
       registrationAnswersStorageKey,
-      JSON.stringify({ organisationType: 'horizon-scanning', organisationName: 'Acme Ltd' }),
+      JSON.stringify({ organisationType: 'HorizonScanning', organisationName: 'Acme Ltd' }),
     )
     render(<OrganisationTypeForm continueHref={continueHref} />)
 
@@ -86,7 +86,7 @@ describe('OrganisationTypeForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(savedAnswers()).toEqual({
-      organisationType: 'preventative-vaccines',
+      organisationType: 'PreventativeVaccines',
       organisationName: 'Acme Ltd',
     })
   })

@@ -1,7 +1,13 @@
 import Link from 'next/link'
 
-import { PaginatedResponseDtoOfRecordListItemDto, RecordListItemDto } from '@/client/generated'
+import {
+  PaginatedResponseDtoOfRecordListItemDto,
+  RecordDisplayStatus,
+  RecordListItemDto,
+  RecordType,
+} from '@/client/generated'
 import { Tag } from '@/components/Tag/Tag'
+import { taskListHref } from '@/lib/dynamic-form/links'
 
 import { ApplicationTableWithPagination } from '../_components/ApplicationTable'
 
@@ -65,13 +71,22 @@ const RecordsTable = async ({
               return <>{renderNextUpdate(data.nextUpdateDue)}</>
             case 'records-title':
               return <>{data.title}</>
-            case 'actions':
+            case 'actions': {
+              const href =
+                canManageRecords &&
+                data.displayStatus === RecordDisplayStatus.DRAFT &&
+                // TODO: Remove the Medicine check once vaccine forms exist. The task list currently only supports medicines.
+                data.recordType === RecordType.MEDICINE
+                  ? taskListHref(data.id)
+                  : buildRecordHref(organisationId, data.id, data.recordType)
+
               return (
-                <Link href={buildRecordHref(organisationId, data.id, data.recordType)}>
+                <Link href={href}>
                   {canManageRecords ? recordActionLabels[data.displayStatus] : 'View'}
                   <span className="visually-hidden"> record {data.id}</span>
                 </Link>
               )
+            }
           }
         }}
       />
