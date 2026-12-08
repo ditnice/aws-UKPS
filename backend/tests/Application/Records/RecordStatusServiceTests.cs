@@ -242,6 +242,9 @@ public class RecordStatusServiceTests : DatabaseTestBase
         command
             .Email.ShouldBeOfType<RecordArchivedNotificationEmail>()
             .RecordId.ShouldBe(record.Id);
+        command.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.Record, record.Id)
+        );
     }
 
     [Fact]

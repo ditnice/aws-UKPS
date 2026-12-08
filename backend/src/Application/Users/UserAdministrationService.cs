@@ -87,6 +87,7 @@ internal sealed partial class UserAdministrationService(
                 PersonIdentifier = user.CognitoUsername,
                 RecipientAddress = user.WorkEmail,
                 Email = new UserAddedToOrganisationEmail() { OrganisationName = organisationName },
+                RelatedEntity = new(EmailRelatedEntityType.Organisation, organisationId),
             },
             cancellationToken
         );

@@ -2,6 +2,7 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Users;
@@ -150,7 +151,14 @@ public class UserRegistrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
-        _harness.Emails.Sent.Single().ShouldBeOfType<UserRegisterEmail>();
+        SendEmailCommand command = _harness.Emails.SentCommands.Single();
+        command.Email.ShouldBeOfType<UserRegisterEmail>();
+        int requestId = await Context
+            .UserRegistrationRequests.Select(r => r.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        command.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.UserRegistration, requestId)
+        );
     }
 
     [Fact]
@@ -593,6 +601,11 @@ public class UserRegistrationServiceTests : DatabaseTestBase
             .Emails.Sent.Skip(1)
             .First()
             .ShouldBeOfType<UserMembershipRequestRejectedNotificationEmail>();
+        _harness
+            .Emails.SentCommands.Last()
+            .RelatedEntity.ShouldBe(
+                new EmailRelatedEntity(EmailRelatedEntityType.UserRegistration, request.Id)
+            );
     }
 
     [Fact]

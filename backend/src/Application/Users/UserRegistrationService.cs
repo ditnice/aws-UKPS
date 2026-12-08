@@ -85,6 +85,7 @@ internal class UserRegistrationService : IUserRegistrationService
                     {
                         OrganisationName = request.Organisation!.OrganisationName,
                     },
+                    RelatedEntity = new(EmailRelatedEntityType.UserRegistration, userRegister.Id),
                 },
                 cancellationToken
             );
@@ -244,6 +245,10 @@ internal class UserRegistrationService : IUserRegistrationService
                 PersonIdentifier = PersonIdentifier.FromRegistrationId(registrationRequest.Id),
                 RecipientAddress = registrationRequest.WorkEmail,
                 Email = new UserMembershipRequestRejectedNotificationEmail(),
+                RelatedEntity = new(
+                    EmailRelatedEntityType.UserRegistration,
+                    registrationRequest.Id
+                ),
             },
             cancellationToken
         );
@@ -284,6 +289,10 @@ internal class UserRegistrationService : IUserRegistrationService
                     RecipientAddress = outcome.User.WorkEmail,
                     PersonIdentifier = outcome.User.CognitoUsername,
                     Email = new UserMembershipRequestApprovedNotificationEmail() { Link = link },
+                    RelatedEntity = new(
+                        EmailRelatedEntityType.UserRegistration,
+                        registrationRequest.Id
+                    ),
                 },
                 cancellationToken
             );
@@ -304,6 +313,10 @@ internal class UserRegistrationService : IUserRegistrationService
                     {
                         OrganisationName = organisationName,
                     },
+                    RelatedEntity = new(
+                        EmailRelatedEntityType.UserRegistration,
+                        registrationRequest.Id
+                    ),
                 },
                 cancellationToken
             );
