@@ -80,7 +80,7 @@
     "cross-env": "^10.1.0",
     "dotenv": "18.0.10",
     "graphql": "^16.15.0",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "libphonenumber-js": "1.13.17",
     "next": "16.4.6",
     "payload": "3.94.2",
