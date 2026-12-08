@@ -8,7 +8,7 @@ namespace UKPS.Api.Persistence.Enums;
 [SuppressMessage(
     "Design",
     "CA1008:Enums should have zero value",
-    Justification = "Values are email_templates identity ids, which start at 1."
+    Justification = "Values are email_templates ids. 0 is left unused so an unset template matches no row."
 )]
 public enum EmailTemplateType
 {
