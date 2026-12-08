@@ -9,7 +9,8 @@ internal sealed class EmailTemplateConfiguration : IEntityTypeConfiguration<Emai
     public void Configure(EntityTypeBuilder<EmailTemplate> builder)
     {
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.Id).UseIdentityColumn();
+        // The id is the EmailTemplateType value, never generated.
+        builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Title).IsRequired();
         builder.HasIndex(x => x.Title).IsUnique();
 

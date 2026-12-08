@@ -75,7 +75,7 @@ internal sealed partial class SesEmailService : IEmailService
             throw;
         }
 
-        await _auditWriter.WriteSentEmail(command, response.MessageId, cancellationToken);
+        await _auditWriter.WriteSentEmail(command, response.MessageId);
     }
 
     // Required by IEmailService. Emails are only batched when queued; the queue processor

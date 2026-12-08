@@ -13,7 +13,7 @@ using UKPS.Api.Persistence;
 namespace UKPS.Api.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261207161715_EmailTemplatesCatalogueAndAuditColumns")]
+    [Migration("20261208150106_EmailTemplatesCatalogueAndAuditColumns")]
     partial class EmailTemplatesCatalogueAndAuditColumns
     {
         /// <inheritdoc />
@@ -89,11 +89,8 @@ namespace UKPS.Api.Persistence.Migrations
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Email.EmailTemplate", b =>
                 {
                     b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
                     b.Property<string>("Description")
                         .HasColumnType("text")

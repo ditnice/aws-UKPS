@@ -137,11 +137,13 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         );
         result.ShouldBeSuccess();
 
-        UserSignUpRequestEmail email = _harness
-            .Emails.Sent.ShouldHaveSingleItem()
-            .ShouldBeOfType<UserSignUpRequestEmail>();
+        SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        UserSignUpRequestEmail email = sent.Email.ShouldBeOfType<UserSignUpRequestEmail>();
 
         email.Link.ShouldBe(testLink);
+        sent.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.Organisation, command.OrganisationId)
+        );
     }
 
     [Fact]

@@ -26,14 +26,11 @@ internal sealed partial class EmailAuditWriter
     }
 
     /// <summary>
-    /// Saves the audit row. The email has already been sent, so a failure is logged and never
-    /// thrown: throwing would leave the message on the queue and send the email again.
+    /// Saves the audit row. The email has already been sent, so the save ignores shutdown and a
+    /// failure is logged, never thrown: throwing would leave the message on the queue and send the
+    /// email again.
     /// </summary>
-    public async Task WriteSentEmail(
-        SendEmailCommand command,
-        string? sesMessageId,
-        CancellationToken cancellationToken
-    )
+    public async Task WriteSentEmail(SendEmailCommand command, string? sesMessageId)
     {
         var audit = new EmailAudit
         {
@@ -51,7 +48,7 @@ internal sealed partial class EmailAuditWriter
         try
         {
             _dbContext.EmailAudits.Add(audit);
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _dbContext.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception ex)
         {

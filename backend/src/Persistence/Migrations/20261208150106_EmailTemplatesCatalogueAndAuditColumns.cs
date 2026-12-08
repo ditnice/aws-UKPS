@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
@@ -27,6 +28,16 @@ namespace UKPS.Api.Persistence.Migrations
                 schema: "ukps",
                 table: "email_audits",
                 newName: "recipient_address");
+
+            migrationBuilder.AlterColumn<int>(
+                name: "id",
+                schema: "ukps",
+                table: "email_templates",
+                type: "integer",
+                nullable: false,
+                oldClrType: typeof(int),
+                oldType: "integer")
+                .OldAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
             // Postgres can't cast text to integer implicitly.
             migrationBuilder.Sql(
@@ -460,6 +471,16 @@ namespace UKPS.Api.Persistence.Migrations
                 schema: "ukps",
                 table: "email_audits",
                 newName: "recipients");
+
+            migrationBuilder.AlterColumn<int>(
+                name: "id",
+                schema: "ukps",
+                table: "email_templates",
+                type: "integer",
+                nullable: false,
+                oldClrType: typeof(int),
+                oldType: "integer")
+                .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
 
             migrationBuilder.AddColumn<string>(
                 name: "body",

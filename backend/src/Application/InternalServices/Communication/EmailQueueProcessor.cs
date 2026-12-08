@@ -41,10 +41,12 @@ internal sealed partial class EmailQueueProcessor
             try
             {
                 await _emailQueueHandler.HandleEmailQueueMessage(message.Body, cancellationToken);
+
+                // The email has been sent, so delete it even when shutting down, or it is sent again.
                 await _sqs.DeleteMessageAsync(
                     _emailOptions.QueueUrl,
                     message.ReceiptHandle,
-                    cancellationToken
+                    CancellationToken.None
                 );
             }
             catch (Exception ex)

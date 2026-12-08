@@ -54,7 +54,11 @@ internal sealed partial class UserAdministrationService(
             {
                 if (outcome.IsNewUser)
                 {
-                    await SendUserSignUpRequestedEmail(outcome.User, cancellationToken);
+                    await SendUserSignUpRequestedEmail(
+                        outcome.User,
+                        command.OrganisationId,
+                        cancellationToken
+                    );
                 }
                 else
                 {
@@ -93,7 +97,11 @@ internal sealed partial class UserAdministrationService(
         );
     }
 
-    private async Task SendUserSignUpRequestedEmail(User user, CancellationToken cancellationToken)
+    private async Task SendUserSignUpRequestedEmail(
+        User user,
+        int organisationId,
+        CancellationToken cancellationToken
+    )
     {
         Uri link = setupLinkCreator.GetSetupLink(user.OnboardingRecord!.SetupToken);
         if (user.OnboardingRecord is null)
@@ -106,6 +114,7 @@ internal sealed partial class UserAdministrationService(
                 PersonIdentifier = user.CognitoUsername,
                 RecipientAddress = user.WorkEmail,
                 Email = new UserSignUpRequestEmail() { Link = link },
+                RelatedEntity = new(EmailRelatedEntityType.Organisation, organisationId),
             },
             cancellationToken
         );

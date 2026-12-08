@@ -191,6 +191,31 @@ public class EmailServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SendEmail_WhenShutdownStartsAfterSesAcceptsTheEmail_ShouldStillAuditAndDelete()
+    {
+        using var shutdown = new CancellationTokenSource();
+        _mockEmailService
+            .SendEmailAsync(Arg.Any<SendEmailRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                shutdown.Cancel();
+                return new SendEmailResponse() { MessageId = _sesMessageId };
+            });
+
+        await _sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
+        await _processor.ProcessEmailQueue(shutdown.Token);
+
+        (await Context.EmailAudits.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        await _mockAwsSqs
+            .Mock.Received(1)
+            .DeleteMessageAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Is<CancellationToken>(t => !t.IsCancellationRequested)
+            );
+    }
+
+    [Fact]
     public async Task SendEmail_WithTestingAddress_ShouldOnlyAuditTheRecipient()
     {
         (EmailQueueProcessor processor, IEmailService sut) = CreateServices(
