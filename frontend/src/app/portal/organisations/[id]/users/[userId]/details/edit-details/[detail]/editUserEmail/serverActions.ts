@@ -61,7 +61,11 @@ export const updateUserEmailAction = async (
     }
 
     if (isValidationProblemDetails(error)) {
-      return { ...initialFormState, values, ...getFormStateServerErrors(error.errors) }
+      return {
+        ...initialFormState,
+        values,
+        ...getFormStateServerErrors(error.errors, Object.keys(values)),
+      }
     }
 
     if (error || !response?.ok) {

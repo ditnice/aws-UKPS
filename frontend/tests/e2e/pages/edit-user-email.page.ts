@@ -12,6 +12,8 @@ export class EditUserEmailPage {
   readonly resendVerificationEmail: Locator
   readonly cancelEmailChange: Locator
   readonly verificationEmailSent: Locator
+  readonly formError: Locator
+  readonly fieldError: Locator
 
   constructor(private readonly page: Page) {
     this.heading = page.getByRole('heading', { name: 'Edit work email address', level: 1 })
@@ -25,6 +27,10 @@ export class EditUserEmailPage {
     this.verificationEmailSent = page
       .getByRole('status')
       .filter({ hasText: 'Verification email resent to' })
+    const form = page.locator('form').filter({ has: this.input })
+    this.formError = form.getByRole('alert')
+    // The input's error is the paragraph its aria-describedby points to, which has no role.
+    this.fieldError = form.locator('[data-component="input"]').locator('.input__error')
   }
 
   async expectLoaded() {

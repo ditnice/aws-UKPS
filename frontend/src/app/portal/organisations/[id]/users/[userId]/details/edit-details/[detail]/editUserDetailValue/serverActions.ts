@@ -54,7 +54,7 @@ export const updateUserDetailsAction = async (
     }
 
     if (isValidationProblemDetails(error)) {
-      return { ...initialFormState, values, ...getFormStateServerErrors(error.errors) }
+      return { ...initialFormState, values, ...getFormStateServerErrors(error.errors, []) }
     }
 
     if (error || !response?.ok) {

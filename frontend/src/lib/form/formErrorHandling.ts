@@ -17,7 +17,7 @@ export const lowerCamelCaseKeys = (errors: Errors): Errors => {
  * `fieldNames`, the fields that show their own errors, are left out of the form-level errors so
  * they are not shown twice.
  */
-export const getFormStateServerErrors = (errors: Errors, fieldNames: string[] = []) => {
+export const getFormStateServerErrors = (errors: Errors, fieldNames: string[]) => {
   const fields = lowerCamelCaseKeys(errors)
   return {
     errorMap: { onServer: { fields } },
