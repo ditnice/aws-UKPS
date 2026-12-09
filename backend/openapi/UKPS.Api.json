@@ -297,7 +297,7 @@
             }
           },
           "401": {
-            "description": "The code was invalid, or the authentication session has expired, in which case the\nresponse code is AuthenticationFailCode.AuthenticationSessionExpired.",
+            "description": "The code or authentication session was invalid.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7377,7 +7377,6 @@
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
           "TokenRevoked",
-          "AuthenticationSessionExpired",
           null
         ],
         "type": "string"
