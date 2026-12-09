@@ -9,7 +9,7 @@ import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails
 import { UserDetails } from '@/lib/users/UserDetails'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigate'
-import { buildChangePasswordHref } from './change-sign-in/navigations'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'

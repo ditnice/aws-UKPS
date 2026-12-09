@@ -10,7 +10,6 @@ export const dynamic = 'force-dynamic'
 export default async function ChangePassword() {
   return (
     <>
-      <div>Test Content</div>
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()}>Back</BackLink>}
         heading="Change your password"
