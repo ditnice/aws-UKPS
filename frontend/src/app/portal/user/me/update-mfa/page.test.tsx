@@ -116,13 +116,15 @@ describe('Setup MFA page', () => {
     it('renders the explanatory copy', async () => {
       await renderPage()
 
-      expect(screen.getByText(/scan a QR code with the app/i)).toBeInTheDocument()
+      expect(
+        screen.getByText(/we will first generate a one-time passcode \(OTP\)/i),
+      ).toBeInTheDocument()
     })
 
     it('renders a submit button to generate the OTP', async () => {
       const { container } = await renderPage()
 
-      const button = screen.getByRole('button', { name: 'Continue' })
+      const button = screen.getByRole('button', { name: 'Confirm' })
       expect(button).toHaveAttribute('type', 'submit')
       expect(container.querySelector('form')).toContainElement(button)
     })
@@ -132,9 +134,7 @@ describe('Setup MFA page', () => {
 
       const cancel = screen.getByRole('link', { name: 'Cancel' })
       expect(cancel).toHaveAttribute('href', '/my-details')
-      expect(cancel.parentElement).toContainElement(
-        screen.getByRole('button', { name: 'Continue' }),
-      )
+      expect(cancel.parentElement).toContainElement(screen.getByRole('button', { name: 'Confirm' }))
     })
 
     it('does not render the MFA setup form or look up the OTP cookie', async () => {
@@ -170,7 +170,7 @@ describe('Setup MFA page', () => {
 
       expect(
         screen.getByText(
-          'Sorry, there was a problem. Try again. If it keeps happening, contact support.',
+          'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
         ),
       ).toHaveAttribute('role', 'alert')
     })
@@ -187,7 +187,7 @@ describe('Setup MFA page', () => {
     it('still renders the generate form alongside the error', async () => {
       await renderPage({ error: 'generate-failed' })
 
-      expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
     })
 
     it('continues to display the caution alert alongside an error', async () => {
@@ -225,9 +225,9 @@ describe('Setup MFA page', () => {
 
       await renderPage({ verify: '1' })
 
-      expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Cancel' })).not.toBeInTheDocument()
-      expect(screen.queryByText(/scan a QR code with the app/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/we will first generate/i)).not.toBeInTheDocument()
     })
 
     it('redirects back to the start when there is no OTP challenge (expired or direct visit)', async () => {

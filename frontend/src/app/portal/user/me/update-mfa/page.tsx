@@ -21,7 +21,7 @@ type PageProps = {
 
 const errorMessages: Record<string, string> = {
   'generate-failed':
-    'Sorry, there was a problem. Try again. If it keeps happening, contact support.',
+    'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
 }
 
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
@@ -59,12 +59,8 @@ const Page = async ({ searchParams }: PageProps) => {
   return (
     <PageWrapper>
       <p>
-        You&apos;ll need your phone or another device with an authenticator app, such as Google
-        Authenticator or Microsoft Authenticator.
-      </p>
-      <p>
-        On the next screen, you&apos;ll scan a QR code with the app and then enter the 6-digit code
-        it shows.
+        To update your two-factor authentication, we will first generate a one-time passcode (OTP).
+        You will be asked to enter the code to confirm your identity.
       </p>
       {error && (
         <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>
