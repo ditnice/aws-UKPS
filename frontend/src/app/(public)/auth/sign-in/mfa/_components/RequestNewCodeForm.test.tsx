@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { login } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
@@ -16,6 +17,10 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
   setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
 }))
 
 vi.mock('@/client/generated', async (importOriginal) => ({
@@ -142,6 +147,9 @@ describe('RequestNewCodeForm', () => {
     await submitWithPassword()
 
     await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+      mfaMethodUsed: undefined,
+    })
   })
 
   it('shows an error when the password is incorrect', async () => {

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 
 import { login } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
 
@@ -17,6 +18,10 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
   setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
 }))
 
 vi.mock('@/client/generated', () => ({
@@ -148,6 +153,9 @@ describe('SignInForm', () => {
         credentials: 'include',
       })
 
+      expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+        mfaMethodUsed: undefined,
+      })
       expect(replace).toHaveBeenCalledWith('/portal/organisations/select')
     })
   })

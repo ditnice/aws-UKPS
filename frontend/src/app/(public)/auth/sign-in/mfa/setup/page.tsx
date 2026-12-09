@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 
 import { buildPortalRecordActionHref } from '@/app/portal/organisations/[id]/records/_lib/recordActionAlert'
+import { MfaMethod } from '@/client/generated'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import SetupMfaForm from '@/lib/auth/mfa/SetupMfaForm'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
@@ -52,9 +53,11 @@ export default function SignInMfaSetup() {
           setSuccess(true)
           clearSetup()
           // Through the portal root, which knows the organisation, to show the success banner
-          void navigateOnSuccessfulAuth(
-            getSafeReturnTo(setup.returnTo) ?? buildPortalRecordActionHref('mfa-setup-complete'),
-          )
+          void navigateOnSuccessfulAuth({
+            returnTo:
+              getSafeReturnTo(setup.returnTo) ?? buildPortalRecordActionHref('mfa-setup-complete'),
+            mfaMethodUsed: MfaMethod.AUTHENTICATOR_APP,
+          })
         }}
       />
     </>
