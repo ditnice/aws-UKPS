@@ -157,7 +157,7 @@ describe('resetPasswordAction', () => {
     it('returns the submitted values merged with the server errors', async () => {
       const result = await run()
 
-      expect(mocks.getFormStateServerErrors).toHaveBeenCalledWith(problem.errors)
+      expect(mocks.getFormStateServerErrors).toHaveBeenCalledWith(problem.errors, ['email'])
       expect(result).toEqual({ ...initialFormState, values, ...serverErrors })
     })
 

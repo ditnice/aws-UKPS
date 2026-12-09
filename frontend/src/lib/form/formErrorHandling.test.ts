@@ -42,14 +42,14 @@ describe('getFormStateServerErrors', () => {
   }
 
   it('puts each error on its field, keyed in lower camel case', () => {
-    expect(getFormStateServerErrors(errors).errorMap.onServer.fields).toEqual({
+    expect(getFormStateServerErrors(errors, []).errorMap.onServer.fields).toEqual({
       confirmationCode: ['The confirmation code is incorrect'],
       email: ['Enter a valid email address'],
     })
   })
 
   it('returns every error as a form-level error when no field names are given', () => {
-    expect(getFormStateServerErrors(errors).errors).toEqual([
+    expect(getFormStateServerErrors(errors, []).errors).toEqual([
       'The confirmation code is incorrect',
       'Enter a valid email address',
     ])

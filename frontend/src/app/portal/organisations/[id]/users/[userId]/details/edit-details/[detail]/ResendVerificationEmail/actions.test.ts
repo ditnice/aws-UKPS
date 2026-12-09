@@ -2,19 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { resendVerificationEmail } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { errorMessages } from '@/lib/form/errorMessages'
 
 import { resendWorkEmailVerification } from './actions' // adjust to your file name
 
 class RedirectError extends Error {
-  constructor(public url: string) {
+  constructor(
+    public url: string,
+    public type?: string,
+  ) {
     super('NEXT_REDIRECT')
   }
 }
 
 vi.mock('next/navigation', () => ({
-  redirect: vi.fn((url: string) => {
-    throw new RedirectError(url)
+  RedirectType: { push: 'push', replace: 'replace' },
+  redirect: vi.fn((url: string, type?: string) => {
+    throw new RedirectError(url, type)
   }),
   // Mirror the real behaviour: framework errors are rethrown, others are swallowed
   unstable_rethrow: vi.fn((error: unknown) => {
@@ -51,7 +54,7 @@ describe('resendWorkEmailVerification', () => {
   it('redirects back to the edit email page with verificationLinkResent when the request succeeds', async () => {
     vi.mocked(resendVerificationEmail).mockResolvedValue({ response: { ok: true } } as never)
 
-    await expect(run()).rejects.toMatchObject({ url: onSuccess })
+    await expect(run()).rejects.toMatchObject({ url: onSuccess, type: 'replace' })
   })
 
   it('redirects back to the edit email page with an error when the response is not ok', async () => {
@@ -60,13 +63,13 @@ describe('resendWorkEmailVerification', () => {
       error: { message: 'nope' },
     } as never)
 
-    await expect(run()).rejects.toMatchObject({ url: onError })
+    await expect(run()).rejects.toMatchObject({ url: onError, type: 'replace' })
   })
 
   it('redirects back to the edit email page with an error when the API call throws', async () => {
     vi.mocked(resendVerificationEmail).mockRejectedValue(new Error('network down'))
 
-    await expect(run()).rejects.toMatchObject({ url: onError })
+    await expect(run()).rejects.toMatchObject({ url: onError, type: 'replace' })
   })
 
   it('rethrows framework errors instead of redirecting to the error page', async () => {
@@ -80,10 +83,11 @@ describe('resendWorkEmailVerification', () => {
     ['a non-integer organisation id', 7.5, 42],
     ['a non-positive user id', 7, 0],
     ['a string user id', 7, '42'],
-  ])('returns an error without calling the API for %s', async (_, orgId, uId) => {
-    const result = await resendWorkEmailVerification(orgId, uId, undefined, new FormData())
+  ])('throws without calling the API for %s', async (_, orgId, uId) => {
+    await expect(
+      resendWorkEmailVerification(orgId, uId, undefined, new FormData()),
+    ).rejects.toThrow('Invalid resend verification email arguments')
 
-    expect(result).toEqual({ status: 'error', message: errorMessages.genericWithRetry })
     expect(resendVerificationEmail).not.toHaveBeenCalled()
   })
 })
