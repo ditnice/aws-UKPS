@@ -2991,7 +2991,33 @@ public class UserServiceTests : DatabaseTestBase
 
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
         dto.MfaMethod.ShouldBe("Sms");
-        dto.MfaPhoneNumber.ShouldBe("+4** ***23");
+        dto.MfaPhoneNumber.ShouldBe("+44******0123");
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsSmsMfaWithAnObfuscatedPhoneNumberShowingCountryCode_WhenTheUserHasANonUkNumber()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        AddCognitoAccount(user);
+        await _harness.Cognito.Mock.AdminUpdateUserAttributesAsync(
+            new AdminUpdateUserAttributesRequest
+            {
+                Username = user.CognitoUsername.Value,
+                UserAttributes = [new() { Name = "phone_number", Value = "+12025550123" }],
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                TestContext.Current.CancellationToken
+            );
+
+        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
+        dto.MfaMethod.ShouldBe("Sms");
+        dto.MfaPhoneNumber.ShouldBe("+1******0123");
     }
 
     [Theory]
