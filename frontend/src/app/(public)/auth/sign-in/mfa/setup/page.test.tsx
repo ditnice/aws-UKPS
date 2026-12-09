@@ -2,7 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { respondToMultiFactorAuthenticationSetupChallenge } from '@/client/generated'
+import { MfaMethod, respondToMultiFactorAuthenticationSetupChallenge } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { fillInput } from '@/test-utils/userInteractions'
 
 import { signInMfaSetupStorageKey } from './_lib/signInMfaSetupStorage'
@@ -10,7 +11,16 @@ import SignInMfaSetup from './page'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
-vi.mock('@/client/generated', () => ({
+vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
+  setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
+}))
+
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
   respondToMultiFactorAuthenticationSetupChallenge: vi.fn(),
   verifyMultiFactorAuthentication: vi.fn(),
   verifyMultiFactorAuthenticationUpdate: vi.fn(),
@@ -104,6 +114,9 @@ describe('SignInMfaSetup', () => {
         credentials: 'include',
       })
       expect(sessionStorage.getItem(signInMfaSetupStorageKey)).toBeNull()
+      expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+        mfaMethodUsed: MfaMethod.AUTHENTICATOR_APP,
+      })
       expect(replace).toHaveBeenCalledWith(
         `/portal/organisations/select?returnTo=${encodeURIComponent('/portal?action=mfa-setup-complete')}`,
       )
