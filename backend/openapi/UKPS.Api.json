@@ -297,7 +297,7 @@
             }
           },
           "401": {
-            "description": "The code was invalid, or the authentication session has expired, in which case the\nresponse code is AuthenticationFailCode.AuthenticationSessionExpired.",
+            "description": "The code or authentication session was invalid.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7377,7 +7377,6 @@
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
           "TokenRevoked",
-          "AuthenticationSessionExpired",
           null
         ],
         "type": "string"
@@ -7698,15 +7697,26 @@
         "type": "object",
         "properties": {
           "mfaMethod": {
-            "type": "string",
-            "description": "Gets the MFA method in use for the current user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "backupMfaMethod": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the backup MFA method configured for the user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the backup MFA method configured for the user.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "mfaPhoneNumber": {
             "type": "string",
@@ -10248,15 +10258,26 @@
         "type": "object",
         "properties": {
           "mfaMethod": {
-            "type": "string",
-            "description": "Gets the MFA method in use for the current user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "backupMfaMethod": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the backup MFA method configured for the user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the backup MFA method configured for the user.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "mfaPhoneNumber": {
             "type": "string",

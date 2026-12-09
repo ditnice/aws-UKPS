@@ -1,11 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
+import type { CurrentUserInformationDto } from '@/client/generated'
 import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 
 import { UserAuthenticationDetails } from './UserAuthenticationDetails'
 
-const user = { ...fakeCurrentUserInformationDto(), backupMfaMethod: 'Sms' }
+const user: CurrentUserInformationDto = {
+  ...fakeCurrentUserInformationDto(),
+  backupMfaMethod: 'Sms',
+}
 
 const actions = {
   changePassword: '/change-password',

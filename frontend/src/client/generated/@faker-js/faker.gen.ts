@@ -38,8 +38,7 @@ export const fakeAuthenticationFailCode = (options?: Options): AuthenticationFai
         'SelectedOrganisationMismatch',
         'PendingEmailRequiredVerification',
         'PendingEmailExpired',
-        'TokenRevoked',
-        'AuthenticationSessionExpired'
+        'TokenRevoked'
     ]);
 };
 
@@ -940,8 +939,8 @@ export const fakeUserRole = (options?: Options): UserRole => {
 export const fakeCurrentUserInformationDto = (options?: Options): CurrentUserInformationDto => {
     const f = options?.faker ?? faker;
     return {
-        mfaMethod: f.string.sample(),
-        backupMfaMethod: f.datatype.boolean() ? f.string.sample() : null,
+        mfaMethod: f.datatype.boolean() ? fakeMfaMethod(options) : null,
+        backupMfaMethod: f.datatype.boolean() ? fakeMfaMethod(options) : null,
         mfaPhoneNumber: f.string.sample(),
         hasMultipleOrganisations: f.datatype.boolean(),
         userId: f.number.int(),
@@ -978,8 +977,8 @@ export const fakeUpdateOrgMembershipUserRoleCommandDto = (options?: Options): Up
 export const fakeUserInformationAdminViewDto = (options?: Options): UserInformationAdminViewDto => {
     const f = options?.faker ?? faker;
     return {
-        mfaMethod: f.string.sample(),
-        backupMfaMethod: f.datatype.boolean() ? f.string.sample() : null,
+        mfaMethod: f.datatype.boolean() ? fakeMfaMethod(options) : null,
+        backupMfaMethod: f.datatype.boolean() ? fakeMfaMethod(options) : null,
         mfaPhoneNumber: f.string.sample(),
         hasMultipleOrganisations: f.datatype.boolean(),
         userId: f.number.int(),

@@ -15,8 +15,7 @@ export const AuthenticationFailCode = {
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
     PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
-    TOKEN_REVOKED: 'TokenRevoked',
-    AUTHENTICATION_SESSION_EXPIRED: 'AuthenticationSessionExpired'
+    TOKEN_REVOKED: 'TokenRevoked'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -196,14 +195,8 @@ export type CreateRecordDto = {
  * their multi-factor authentication (MFA) settings.
  */
 export type CurrentUserInformationDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the backup MFA method configured for the user.
-     */
-    backupMfaMethod: null | string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -2045,14 +2038,8 @@ export type UserDetailsDto = {
  * including their multi-factor authentication (MFA) settings.
  */
 export type UserInformationAdminViewDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the backup MFA method configured for the user.
-     */
-    backupMfaMethod: null | string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -2488,8 +2475,7 @@ export type RespondToMultiFactorAuthenticationSetupChallengeErrors = {
      */
     400: AuthenticationProblemDetails;
     /**
-     * The code was invalid, or the authentication session has expired, in which case the
-     * response code is AuthenticationFailCode.AuthenticationSessionExpired.
+     * The code or authentication session was invalid.
      */
     401: AuthenticationProblemDetails;
 };

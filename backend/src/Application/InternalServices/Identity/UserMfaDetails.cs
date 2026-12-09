@@ -1,4 +1,6 @@
 // backend/src/Application/InternalServices/Identity/UserMfaDetails.cs
+using UKPS.Api.Application.Authentication.Dtos;
+
 namespace UKPS.Api.Application.InternalServices.Identity;
 
 /// <summary>
@@ -7,15 +9,15 @@ namespace UKPS.Api.Application.InternalServices.Identity;
 internal sealed record UserMfaDetails
 {
     /// <summary>
-    /// The MFA method in use: "Sms" or "AuthenticatorApp".
+    /// The MFA method in use.
     /// </summary>
-    public required string MfaMethod { get; init; }
+    public required MfaMethod MfaMethod { get; init; }
 
     /// <summary>
-    /// The backup MFA method in use, when more than one method is enabled.
-    /// "Sms" or "AuthenticatorApp", or <see langword="null"/> when there is no backup method.
+    /// The backup MFA method in use, when more than one method is enabled, or
+    /// <see langword="null"/> when there is no backup method.
     /// </summary>
-    public string? BackupMfaMethod { get; init; }
+    public MfaMethod? BackupMfaMethod { get; init; }
 
     /// <summary>
     /// The user's phone number, obfuscated for display (e.g. "+44******0123").

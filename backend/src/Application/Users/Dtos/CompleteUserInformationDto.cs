@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using UKPS.Api.Application.Authentication.Dtos;
 
 namespace UKPS.Api.Application.Users.Dtos;
 
@@ -14,14 +15,14 @@ namespace UKPS.Api.Application.Users.Dtos;
 public abstract record CompleteUserInformationDto : UserInformationDto
 {
     /// <summary>
-    /// Gets the MFA method in use for the current user.
+    /// Gets the MFA method in use for the current user, or <see langword="null"/> when no method is known.
     /// </summary>
-    public required string MfaMethod { get; init; }
+    public required MfaMethod? MfaMethod { get; init; }
 
     /// <summary>
     /// Gets the backup MFA method configured for the user.
     /// </summary>
-    public required string? BackupMfaMethod { get; init; }
+    public required MfaMethod? BackupMfaMethod { get; init; }
 
     /// <summary>
     /// Gets the obfuscated phone number used for SMS MFA, if applicable.
@@ -34,7 +35,7 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     public bool HasMultipleOrganisations { get; init; }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="CurrentUserInformationDto"/> record.
+    /// Initializes a new instance of the <see cref="CompleteUserInformationDto"/> record.
     /// </summary>
     /// <remarks>
     /// Intended for object initializers and serializers. All required members
@@ -43,7 +44,7 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     protected CompleteUserInformationDto() { }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="CurrentUserInformationDto"/> record
+    /// Initializes a new instance of the <see cref="CompleteUserInformationDto"/> record
     /// by copying an existing <see cref="UserInformationDto"/> and adding the
     /// current user's MFA details and organisation selection information.
     /// </summary>
@@ -60,8 +61,8 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     /// </param>
     [SetsRequiredMembers]
     protected CompleteUserInformationDto(
-        string mfaMethod,
-        string? backupMfaMethod,
+        MfaMethod? mfaMethod,
+        MfaMethod? backupMfaMethod,
         string mfaPhoneNumber,
         bool hasMultipleOrganisations,
         UserInformationDto userInformationDto
