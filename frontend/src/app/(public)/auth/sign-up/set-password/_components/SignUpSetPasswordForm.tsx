@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
+import { useSignIn } from '@/app/(public)/auth/sign-in/_lib/useSignIn'
 import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { Button } from '@/components/Button/Button'
@@ -30,7 +31,10 @@ type SignUpSetPasswordFormProps = {
 
 export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps) {
   const router = useRouter()
+  const { signIn } = useSignIn()
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // Stays set while navigating away, as the setup token is consumed and resubmitting would fail.
+  const [succeeded, setSucceeded] = useState(false)
   const form = useForm({
     defaultValues: {
       password: '',
@@ -56,7 +60,18 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
         })
 
         if (!result.error) {
-          router.push(getSignInPageHref({ passwordSet: true }))
+          setSucceeded(true)
+          const failure = await signIn({
+            email: result.data.workEmail,
+            password: value.password,
+          }).catch((error: unknown) => {
+            console.error('Signing in after setting the password threw', { error })
+            return 'Unexpected'
+          })
+          if (failure) {
+            console.error('Signing in after setting the password failed', { failure })
+            router.push(getSignInPageHref({ passwordSet: true }))
+          }
           return
         }
 
@@ -85,6 +100,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
+        if (succeeded) return
         void submitForm(form)
       }}
     >
@@ -117,7 +133,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
 
       {submitError ? <p>{submitError}</p> : null}
 
-      <Button type="submit" variant="cta">
+      <Button disabled={succeeded} type="submit" variant="cta">
         Continue
       </Button>
     </form>

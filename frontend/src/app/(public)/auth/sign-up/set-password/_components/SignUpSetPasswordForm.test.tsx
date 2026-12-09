@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useSignIn } from '@/app/(public)/auth/sign-in/_lib/useSignIn'
 import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
@@ -12,6 +13,8 @@ import { SignUpSetPasswordForm } from './SignUpSetPasswordForm'
 
 const { push: mockPush } = router
 const setupToken = 'test-setup-token'
+const workEmail = 'name@example.com'
+const signIn = vi.fn<ReturnType<typeof useSignIn>['signIn']>()
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
@@ -19,11 +22,17 @@ vi.mock('@/client/generated/sdk.gen', () => ({
   setupUser: vi.fn(),
 }))
 
+vi.mock('@/app/(public)/auth/sign-in/_lib/useSignIn', () => ({
+  useSignIn: vi.fn(),
+}))
+
 beforeEach(() => {
   vi.mocked(setupUser).mockResolvedValue({
-    data: undefined,
+    data: { workEmail },
     error: undefined,
   })
+  signIn.mockReset().mockResolvedValue(undefined)
+  vi.mocked(useSignIn).mockReturnValue({ signIn })
 })
 
 afterEach(() => {
@@ -167,7 +176,7 @@ describe('SignUpSetPasswordForm', () => {
     })
   })
 
-  it('submits the setup token and password, then redirects to sign in', async () => {
+  it('submits the setup token and password, then signs in with the new password', async () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
@@ -181,8 +190,57 @@ describe('SignUpSetPasswordForm', () => {
         },
         credentials: 'include',
       })
+      expect(signIn).toHaveBeenCalledWith({ email: workEmail, password: 'fourteen-chars' })
+    })
+    expect(mockPush).not.toHaveBeenCalled()
+  })
+
+  it('disables continue once the password is created', async () => {
+    renderForm()
+
+    await enterPassword('fourteen-chars')
+    await clickContinue()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+    })
+    expect(setupUser).toHaveBeenCalledOnce()
+  })
+
+  it('redirects to sign in and logs if signing in with the new password fails', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    signIn.mockResolvedValue('Unexpected')
+    renderForm()
+
+    await enterPassword('fourteen-chars')
+    await clickContinue()
+
+    await waitFor(() => {
       expect(mockPush).toHaveBeenCalledWith(getSignInPageHref({ passwordSet: true }))
     })
+    expect(consoleError).toHaveBeenCalledWith('Signing in after setting the password failed', {
+      failure: 'Unexpected',
+    })
+  })
+
+  it('redirects to sign in and logs if signing in with the new password throws', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const error = new Error('Network error')
+    signIn.mockRejectedValue(error)
+    renderForm()
+
+    await enterPassword('fourteen-chars')
+    await clickContinue()
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith(getSignInPageHref({ passwordSet: true }))
+    })
+    expect(consoleError).toHaveBeenCalledWith('Signing in after setting the password threw', {
+      error,
+    })
+    expect(
+      screen.queryByText('We could not create your password. Try again later.'),
+    ).not.toBeInTheDocument()
   })
 
   it('shows a password error for a 400 response', async () => {

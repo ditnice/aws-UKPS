@@ -35,7 +35,10 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
-using UserSetupResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
+using UserSetupResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
+    UKPS.Api.Application.Authentication.Errors.UserSetupError
+>;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
@@ -521,6 +524,25 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
         _harness.Cognito.GetUser(cognitoUsername).ShouldNotBeNull().EmailVerified.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldReturnWorkEmail()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.OnboardingRecord!.SetupToken == entity.SetupToken, Ct);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess().WorkEmail.ShouldBe(user.WorkEmail);
     }
 
     [Fact]

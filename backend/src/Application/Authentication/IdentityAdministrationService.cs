@@ -28,7 +28,10 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
-using SetupUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
+using SetupUserResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
+    UKPS.Api.Application.Authentication.Errors.UserSetupError
+>;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
@@ -804,7 +807,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             cancellationToken
         );
 
-        return SetupUserResult.Ok();
+        return SetupUserResult.Ok(
+            new UserSetupDto { WorkEmail = userRecord.ResultingUser.WorkEmail }
+        );
     }
 
     private async Task<SetupSmsMfaResult?> ValidateAndRecordSmsSetupAttemptAsync(

@@ -36,18 +36,59 @@ test.describe('sign-up', () => {
     await expect(password).toHaveAttribute('aria-invalid', 'true')
   })
 
-  test('sends the user to sign in once the password is created', async ({ page }) => {
+  test('signs the user in and sends them to MFA setup once the password is created', async ({
+    page,
+  }) => {
     await page.route('**/backend-api/auth/setup-user', async (route) => {
-      await route.fulfill({ status: 204 })
+      await route.fulfill({ json: { workEmail: 'name@example.com' }, status: 200 })
+    })
+    await page.route('**/backend-api/auth/login', async (route) => {
+      await route.fulfill({
+        contentType: 'application/problem+json',
+        json: {
+          authenticationSession: 'test-authentication-session',
+          challengeType: 'MultiFactorAuthenticationSetupRequired',
+          otpAuthUri: 'otpauth://totp/test?secret=JBSWY3DPEHPK3PXP',
+          status: 401,
+        },
+        status: 401,
+      })
     })
     await page.goto('/auth/sign-up/set-password?setupToken=test-token')
 
     const password = page.getByLabel('Password', { exact: true })
 
-    // Hydration can reset a value filled against the server-rendered markup.
+    // Hydration can reset a value filled against the server-rendered markup. Only resubmit while
+    // still on the form, as the MFA setup route can take a while to compile in dev.
     await expect(async () => {
-      await password.fill('fourteen-chars')
-      await page.getByRole('button', { name: 'Continue' }).click()
+      if (await password.isVisible()) {
+        await password.fill('fourteen-chars')
+        await page.getByRole('button', { name: 'Continue' }).click()
+      }
+      await expect(page).toHaveURL('/auth/sign-in/mfa/setup', { timeout: 1_000 })
+    }).toPass()
+  })
+
+  test('sends the user to sign in if signing in with the new password fails', async ({ page }) => {
+    await page.route('**/backend-api/auth/setup-user', async (route) => {
+      await route.fulfill({ json: { workEmail: 'name@example.com' }, status: 200 })
+    })
+    await page.route('**/backend-api/auth/login', async (route) => {
+      await route.fulfill({ status: 500 })
+    })
+    await page.goto('/auth/sign-up/set-password?setupToken=test-token')
+
+    const password = page.getByLabel('Password', { exact: true })
+
+    const heading = page.getByRole('heading', { name: 'Create a password' })
+
+    // Hydration can reset a value filled against the server-rendered markup. Only resubmit while
+    // still on the form, as the sign-in page also has a password field.
+    await expect(async () => {
+      if (await heading.isVisible()) {
+        await password.fill('fourteen-chars')
+        await page.getByRole('button', { name: 'Continue' }).click()
+      }
       await expect(page).toHaveURL('/auth/sign-in?passwordSet=true', { timeout: 1_000 })
     }).toPass()
 

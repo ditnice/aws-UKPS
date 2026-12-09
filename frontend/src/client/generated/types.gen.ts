@@ -2179,6 +2179,16 @@ export const UserRole = {
 export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 /**
+ * Represents the outcome of a successful user setup.
+ */
+export type UserSetupDto = {
+    /**
+     * Gets the work email address the user signs in with.
+     */
+    workEmail: string;
+};
+
+/**
  * Represents the different types of users in the system.
  */
 export const UserType = {
@@ -2575,9 +2585,9 @@ export type SetupUserError = SetupUserErrors[keyof SetupUserErrors];
 
 export type SetupUserResponses = {
     /**
-     * No Content
+     * OK
      */
-    204: void;
+    200: UserSetupDto;
 };
 
 export type SetupUserResponse = SetupUserResponses[keyof SetupUserResponses];

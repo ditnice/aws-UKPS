@@ -32,7 +32,10 @@ using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
     System.Guid,
     UKPS.Api.Application.Authentication.Errors.ResendSetupTokenError
 >;
-using SetupUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
+using SetupUserResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
+    UKPS.Api.Application.Authentication.Errors.UserSetupError
+>;
 
 namespace UKPS.Api.Tests.WebApi.Controllers;
 
@@ -636,11 +639,11 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     }
 
     [Fact]
-    public async Task SetupUser_ShouldReturnNoContentOnSuccess()
+    public async Task SetupUser_ShouldReturnWorkEmailOnSuccess()
     {
         _mockedAuthorisationService
             .SetupUser(Arg.Any<SetupUserCommand>(), Arg.Any<CancellationToken>())
-            .Returns(SetupUserResult.Ok());
+            .Returns(SetupUserResult.Ok(new UserSetupDto { WorkEmail = "user@example.com" }));
 
         var response = await _client.PostAsJsonAsync(
             new Uri(SetupUserUrl, UriKind.Relative),
@@ -648,7 +651,11 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
             TestContext.Current.CancellationToken
         );
 
-        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        UserSetupDto? body = await response.Content.ReadFromJsonAsync<UserSetupDto>(
+            TestContext.Current.CancellationToken
+        );
+        body.ShouldNotBeNull().WorkEmail.ShouldBe("user@example.com");
         AssertCookiesDoNotExist(response.Headers);
     }
 

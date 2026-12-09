@@ -12,7 +12,10 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.SmsMultiFactorAuthenticationSetupDto,
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
-using SetupUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
+using SetupUserResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
+    UKPS.Api.Application.Authentication.Errors.UserSetupError
+>;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
@@ -539,9 +542,10 @@ public class AuthenticationController : ControllerBase
     /// A token that can be used to cancel the asynchronous operation.
     /// </param>
     /// <returns>
-    /// An <see cref="ActionResult"/> indicating whether the user setup was completed successfully.
-    /// Returns <see cref="StatusCodes.Status204NoContent"/> when the password is set. The user then
-    /// signs in and completes multi-factor authentication setup via the MFA_SETUP challenge.
+    /// An <see cref="ActionResult{TValue}"/> indicating whether the user setup was completed successfully.
+    /// Returns <see cref="StatusCodes.Status200OK"/> with the user's work email when the password is
+    /// set, so the client can sign the user in and complete multi-factor authentication setup via the
+    /// MFA_SETUP challenge.
     /// Returns <see cref="StatusCodes.Status400BadRequest"/> when the request body was missing or
     /// malformed, or the supplied password does not meet the required standards.
     /// Returns <see cref="StatusCodes.Status404NotFound"/> when the setup token cannot be found.
@@ -550,12 +554,12 @@ public class AuthenticationController : ControllerBase
     /// Returns <see cref="StatusCodes.Status410Gone"/> when the setup token has expired.
     /// </returns>
     [HttpPost("setup-user", Name = nameof(SetupUser))]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<UserSetupDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status410Gone)]
-    public async Task<ActionResult> SetupUser(
+    public async Task<ActionResult<UserSetupDto>> SetupUser(
         [FromBody] SetupUserCommand setupUserCommand,
         CancellationToken cancellationToken
     )
@@ -565,8 +569,8 @@ public class AuthenticationController : ControllerBase
             cancellationToken
         );
 
-        return result.Match(
-            NoContent,
+        return result.Match<ActionResult<UserSetupDto>>(
+            dto => Ok(dto),
             err =>
                 err.Match<ActionResult>(
                     consumed: () => Conflict(_setupTokenConsumed),

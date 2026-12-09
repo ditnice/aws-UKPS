@@ -12,7 +12,10 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
-using SetupUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
+using SetupUserResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
+    UKPS.Api.Application.Authentication.Errors.UserSetupError
+>;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
@@ -60,7 +63,7 @@ public interface IIdentityAdministrationService
     /// <param name="command">The command containing the setup token and new password details.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>
-    /// A result indicating whether the user setup completed successfully or the reason it failed.
+    /// The set-up user's sign-in details, or the reason setup failed.
     /// </returns>
     Task<SetupUserResult> SetupUser(SetupUserCommand command, CancellationToken cancellationToken);
 

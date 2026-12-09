@@ -793,8 +793,25 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "No Content"
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSetupDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSetupDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserSetupDto"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad Request",
@@ -10300,6 +10317,19 @@
         ],
         "type": "string",
         "description": "Represents the different roles a user can have within the system."
+      },
+      "UserSetupDto": {
+        "required": [
+          "workEmail"
+        ],
+        "type": "object",
+        "properties": {
+          "workEmail": {
+            "type": "string",
+            "description": "Gets the work email address the user signs in with."
+          }
+        },
+        "description": "Represents the outcome of a successful user setup."
       },
       "UserType": {
         "enum": [
