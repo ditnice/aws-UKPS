@@ -10,6 +10,7 @@ import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { getSafeReturnTo, signInPath } from '@/lib/auth/routing'
 
 import { useSignInMfaSetupStore } from './_lib/signInMfaSetupStorage'
+import { buildSignInMfaSetupSmsEnterPhoneNumberHref } from './sms/enter-phone-number/navigation'
 
 export default function SignInMfaSetup() {
   const setupState = useSignInMfaSetupStore()
@@ -46,7 +47,7 @@ export default function SignInMfaSetup() {
           otpAuthUri: setup.otpAuthUri,
           returnTo: setup.returnTo,
         }}
-        hideAlternativeOptions
+        alternativeHref={buildSignInMfaSetupSmsEnterPhoneNumberHref()}
         onSuccess={() => {
           setSuccess(true)
           clearSetup()

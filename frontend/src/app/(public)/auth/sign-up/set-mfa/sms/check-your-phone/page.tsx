@@ -61,6 +61,7 @@ export default function CheckYourPhone() {
       try {
         const result = await verifySmsMultiFactorAuthentication({
           body: {
+            $type: 'setupToken',
             authenticationSession,
             code: normaliseSecurityCode(securityCode),
             setupToken,
