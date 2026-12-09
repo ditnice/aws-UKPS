@@ -6,6 +6,7 @@ export const switchOrganisationPath = '/portal/organisations/switch'
 
 export type SignInOptions = {
   emailVerified?: true
+  passwordSet?: true
   mfaPreference?: MfaMethod
 }
 export function buildSignInHref(
@@ -16,6 +17,10 @@ export function buildSignInHref(
 
   if (signInOptions?.emailVerified !== undefined) {
     additionalSearchParams.emailVerified = String(signInOptions.emailVerified)
+  }
+
+  if (signInOptions?.passwordSet !== undefined) {
+    additionalSearchParams.passwordSet = String(signInOptions.passwordSet)
   }
 
   if (signInOptions?.mfaPreference !== undefined) {

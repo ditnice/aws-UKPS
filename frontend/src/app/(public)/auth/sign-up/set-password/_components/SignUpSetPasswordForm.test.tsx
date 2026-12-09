@@ -2,13 +2,11 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
-
-import { PasswordProvider } from '../../../_lib/PasswordContext'
-import { signUpMfaSetupStorageKey } from '../../_lib/mfaSetupStorage'
 
 import { SignUpSetPasswordForm } from './SignUpSetPasswordForm'
 
@@ -23,25 +21,17 @@ vi.mock('@/client/generated/sdk.gen', () => ({
 
 beforeEach(() => {
   vi.mocked(setupUser).mockResolvedValue({
-    data: {
-      authenticationSession: 'test-authentication-session',
-      otpAuthUri: 'otpauth://totp/test',
-    },
+    data: undefined,
     error: undefined,
   })
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
-  sessionStorage.clear()
 })
 
 function renderForm() {
-  render(
-    <PasswordProvider>
-      <SignUpSetPasswordForm setupToken={setupToken} />
-    </PasswordProvider>,
-  )
+  render(<SignUpSetPasswordForm setupToken={setupToken} />)
 }
 
 async function enterPassword(password: string) {
@@ -177,7 +167,7 @@ describe('SignUpSetPasswordForm', () => {
     })
   })
 
-  it('submits the setup token and password, stores MFA setup data, and redirects', async () => {
+  it('submits the setup token and password, then redirects to sign in', async () => {
     renderForm()
 
     await enterPassword('fourteen-chars')
@@ -191,33 +181,8 @@ describe('SignUpSetPasswordForm', () => {
         },
         credentials: 'include',
       })
-      expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBe(
-        JSON.stringify({
-          authenticationSession: 'test-authentication-session',
-          otpAuthUri: 'otpauth://totp/test',
-          setupToken,
-        }),
-      )
-      expect(mockPush).toHaveBeenCalledWith('/auth/sign-up/set-mfa')
+      expect(mockPush).toHaveBeenCalledWith(getSignInPageHref({ passwordSet: true }))
     })
-  })
-
-  it('shows a specific error if MFA setup data cannot be stored', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('Storage disabled')
-    })
-    renderForm()
-
-    await enterPassword('fourteen-chars')
-    await clickContinue()
-
-    expect(
-      await screen.findByText(
-        'Your password was created, but we could not continue to two-factor authentication setup. Return to your sign-up link and try again.',
-      ),
-    ).toBeInTheDocument()
-    expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it('shows a password error for a 400 response', async () => {
@@ -235,7 +200,6 @@ describe('SignUpSetPasswordForm', () => {
       await screen.findByText('The password does not meet the expected standards'),
     ).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it('shows a setup link error for a 410 response', async () => {
@@ -256,7 +220,6 @@ describe('SignUpSetPasswordForm', () => {
       await screen.findByText('The setup token has expired and can no longer be used.'),
     ).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it('shows a setup link error for a 409 response', async () => {
@@ -279,7 +242,6 @@ describe('SignUpSetPasswordForm', () => {
       ),
     ).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it('shows a setup link error for a 404 response', async () => {
@@ -298,7 +260,6 @@ describe('SignUpSetPasswordForm', () => {
 
     expect(await screen.findByText('The supplied setup token does not exist.')).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it.each([
@@ -321,7 +282,6 @@ describe('SignUpSetPasswordForm', () => {
 
       expect(await screen.findByText(message)).toBeInTheDocument()
       expect(mockPush).not.toHaveBeenCalled()
-      expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
     },
   )
 
@@ -338,7 +298,6 @@ describe('SignUpSetPasswordForm', () => {
 
     expect(await screen.findByText('Backend explanation.')).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it('shows a generic error if password setup fails without a response', async () => {
@@ -355,24 +314,6 @@ describe('SignUpSetPasswordForm', () => {
       await screen.findByText('We could not create your password. Try again later.'),
     ).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
-  })
-
-  it.each([
-    { authenticationSession: 'test-authentication-session', otpAuthUri: '' },
-    { authenticationSession: '', otpAuthUri: 'otpauth://totp/test' },
-  ])('shows a generic error when successful response data is incomplete', async (data) => {
-    vi.mocked(setupUser).mockResolvedValue({ data, error: undefined })
-    renderForm()
-
-    await enterPassword('fourteen-chars')
-    await clickContinue()
-
-    expect(
-      await screen.findByText('We could not create your password. Try again later.'),
-    ).toBeInTheDocument()
-    expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 
   it('shows a generic error if password setup fails unexpectedly', async () => {
@@ -386,6 +327,5 @@ describe('SignUpSetPasswordForm', () => {
       await screen.findByText('We could not create your password. Try again later.'),
     ).toBeInTheDocument()
     expect(mockPush).not.toHaveBeenCalled()
-    expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
   })
 })

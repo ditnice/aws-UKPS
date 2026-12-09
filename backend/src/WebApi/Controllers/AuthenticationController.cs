@@ -12,14 +12,7 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.SmsMultiFactorAuthenticationSetupDto,
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
-using SetupUserResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
-    UKPS.Api.Application.Authentication.Errors.UserSetupError
->;
-using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
->;
+using SetupUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
@@ -362,9 +355,7 @@ public class AuthenticationController : ControllerBase
     [ProducesResponseType(typeof(SmsMultiFactorAuthenticationSetupDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    [ProducesResponseType(StatusCodes.Status410Gone)]
     public async Task<ActionResult<SmsMultiFactorAuthenticationSetupDto>> SetupSmsMfa(
         [FromBody] SetupSmsMfaCommand command,
         CancellationToken cancellationToken
@@ -380,8 +371,6 @@ public class AuthenticationController : ControllerBase
             err =>
                 err.Match<ActionResult>(
                     invalidPhoneNumber: () => BadRequest("The supplied phone number is invalid."),
-                    doesNotExist: () => NotFound(),
-                    expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
                     unauthorised: () => Unauthorized(),
                     alreadyCompleted: () => Conflict(_mfaSetupAlreadyCompleted),
                     tooManyAttempts: () => StatusCode(StatusCodes.Status429TooManyRequests),
@@ -403,7 +392,8 @@ public class AuthenticationController : ControllerBase
     [HttpPost("verify-sms-mfa", Name = nameof(VerifySmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> VerifySmsMultiFactorAuthentication(
         [FromBody] VerifySmsMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
@@ -419,19 +409,8 @@ public class AuthenticationController : ControllerBase
             HandleLoginSuccess,
             err =>
                 err.Match<ActionResult>(
-                    invalidCode: _ =>
-                        BadRequest(
-                            new ProblemDetails
-                            {
-                                Title = "Invalid multi-factor authentication code.",
-                                Detail =
-                                    "The supplied authentication code is invalid or has expired.",
-                                Status = StatusCodes.Status400BadRequest,
-                            }
-                        ),
-                    doesNotExist: _ => NotFound(),
+                    invalidCode: _ => BadRequest(_invalidMfaSetupCode),
                     alreadyCompleted: _ => Conflict(),
-                    expired: _ => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
                     sessionExpired: _ => Unauthorized(),
                     rateLimited: _ => StatusCode(StatusCodes.Status429TooManyRequests)
                 )
@@ -561,20 +540,18 @@ public class AuthenticationController : ControllerBase
     /// </param>
     /// <returns>
     /// An <see cref="ActionResult"/> indicating whether the user setup was completed successfully.
-    /// Returns <see cref="StatusCodes.Status200OK"/> when setup completes successfully.
+    /// Returns <see cref="StatusCodes.Status204NoContent"/> when the password is set. The user then
+    /// signs in and completes multi-factor authentication setup via the MFA_SETUP challenge.
     /// Returns <see cref="StatusCodes.Status400BadRequest"/> when the request body was missing or
     /// malformed, or the supplied password does not meet the required standards.
-    /// Returns <see cref="StatusCodes.Status401Unauthorized"/> when the underlying identity
-    /// provider rejects the request.
     /// Returns <see cref="StatusCodes.Status404NotFound"/> when the setup token cannot be found.
     /// Returns <see cref="StatusCodes.Status409Conflict"/> when the setup token has already been
     /// consumed.
     /// Returns <see cref="StatusCodes.Status410Gone"/> when the setup token has expired.
     /// </returns>
     [HttpPost("setup-user", Name = nameof(SetupUser))]
-    [ProducesResponseType<MultiFactorAuthenticationSetupDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status410Gone)]
@@ -589,70 +566,14 @@ public class AuthenticationController : ControllerBase
         );
 
         return result.Match(
-            Ok,
+            NoContent,
             err =>
-            {
-                return err.Match<ActionResult>(
+                err.Match<ActionResult>(
                     consumed: () => Conflict(_setupTokenConsumed),
                     invalidPassword: () =>
                         BadRequest("The password does not meet the expected standards."),
                     expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
-                    doesNotExist: () => NotFound(_setupTokenNotFound),
-                    unauthorised: () => Unauthorized()
-                );
-            }
-        );
-    }
-
-    /// <summary>
-    /// Verifies the user's multi-factor authentication setup by validating the
-    /// provided authentication code.
-    /// </summary>
-    /// <param name="command">
-    /// The command containing the setup token, authentication code, and authentication
-    /// session required to complete multi-factor authentication verification.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
-    /// <returns>
-    /// A task representing the asynchronous verification operation.
-    /// </returns>
-    /// <response code="200">
-    /// The multi-factor authentication setup was successfully verified.
-    /// </response>
-    /// <response code="400">
-    /// The request contained invalid data or the multi-factor authentication
-    /// verification could not be completed.
-    /// </response>
-    /// <response code="404">
-    /// The multi-factor authentication onboarding record was not found.
-    /// </response>
-    [HttpPost("verify-mfa", Name = nameof(VerifyMultiFactorAuthentication))]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> VerifyMultiFactorAuthentication(
-        [FromBody] VerifyMultiFactorAuthenticationCommand command,
-        CancellationToken cancellationToken
-    )
-    {
-        VerifyMultiFactorAuthenticationResult result =
-            await _authorisationAdministrationService.VerifyMultiFactorAuthentication(
-                command,
-                cancellationToken
-            );
-
-        return result.Match(
-            HandleLoginSuccess,
-            err =>
-                err.Match<ActionResult>(
-                    invalidCode: _ => BadRequest(_invalidMfaSetupCode),
-                    doesNotExist: _ => NotFound(),
-                    alreadyCompleted: _ => Conflict(),
-                    expired: _ => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
-                    sessionExpired: _ => Unauthorized(),
-                    rateLimited: _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                    doesNotExist: () => NotFound(_setupTokenNotFound)
                 )
         );
     }

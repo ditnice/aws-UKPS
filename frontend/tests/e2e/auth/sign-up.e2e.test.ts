@@ -36,28 +36,25 @@ test.describe('sign-up', () => {
     await expect(password).toHaveAttribute('aria-invalid', 'true')
   })
 
-  test('loads MFA setup from same-tab session storage', async ({ page }) => {
-    await page.addInitScript(() => {
-      sessionStorage.setItem(
-        'signUpMfaSetup:v1',
-        JSON.stringify({
-          authenticationSession: 'test-authentication-session',
-          otpAuthUri: 'otpauth://totp/UKPS:test@example.com?secret=JBSWY3DPEHPK3PXP',
-          setupToken: 'test-token',
-        }),
-      )
+  test('sends the user to sign in once the password is created', async ({ page }) => {
+    await page.route('**/backend-api/auth/setup-user', async (route) => {
+      await route.fulfill({ status: 204 })
     })
+    await page.goto('/auth/sign-up/set-password?setupToken=test-token')
 
-    await page.goto('/auth/sign-up/set-mfa')
+    const password = page.getByLabel('Password', { exact: true })
 
-    await expect(
-      page.getByRole('heading', { name: 'Set up two-factor authentication' }),
-    ).toBeVisible()
-    await expect(page.getByLabel('QR code for authenticator setup')).toBeVisible()
-    await expect(page.getByLabel('Enter your authentication code')).toBeVisible()
+    // Hydration can reset a value filled against the server-rendered markup.
+    await expect(async () => {
+      await password.fill('fourteen-chars')
+      await page.getByRole('button', { name: 'Continue' }).click()
+      await expect(page).toHaveURL('/auth/sign-in?passwordSet=true', { timeout: 1_000 })
+    }).toPass()
+
+    await expect(page.getByRole('heading', { name: 'Password created' })).toBeVisible()
   })
 
-  test('completes invitation, password and MFA setup', async () => {
+  test('completes invitation, password, sign-in and MFA setup', async () => {
     test.fixme(true, 'Authenticated dev has no per-user Cognito and database cleanup.')
   })
 })

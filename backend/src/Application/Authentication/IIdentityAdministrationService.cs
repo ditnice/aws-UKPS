@@ -12,14 +12,7 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
-using SetupUserResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
-    UKPS.Api.Application.Authentication.Errors.UserSetupError
->;
-using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
->;
+using SetupUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.UserSetupError>;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
@@ -155,25 +148,6 @@ public interface IIdentityAdministrationService
     Task<ChangePasswordResult> ChangePassword(
         string accessToken,
         ChangePasswordCommand command,
-        CancellationToken cancellationToken
-    );
-
-    /// <summary>
-    /// Verifies the user's multi-factor authentication setup by validating the
-    /// provided authentication code and completing the MFA configuration process.
-    /// </summary>
-    /// <param name="command">
-    /// The command containing the setup token, authentication code, and authentication
-    /// session required to verify the MFA configuration.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
-    /// <returns>
-    /// A task representing the asynchronous verification operation.
-    /// </returns>
-    Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
-        VerifyMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
     );
 

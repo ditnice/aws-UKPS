@@ -408,48 +408,8 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Gone",
             "content": {
               "text/plain": {
                 "schema": {
@@ -523,8 +483,28 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "text/plain": {
                 "schema": {
@@ -813,48 +793,11 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/MultiFactorAuthenticationSetupDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MultiFactorAuthenticationSetupDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MultiFactorAuthenticationSetupDto"
-                }
-              }
-            }
+          "204": {
+            "description": "No Content"
           },
           "400": {
             "description": "Bad Request",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -915,81 +858,6 @@
           },
           "410": {
             "description": "Gone",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/verify-mfa": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Verifies the user's multi-factor authentication setup by validating the\nprovided authentication code.",
-        "operationId": "VerifyMultiFactorAuthentication",
-        "requestBody": {
-          "description": "The token used to cancel the operation.",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerifyMultiFactorAuthenticationCommand"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerifyMultiFactorAuthenticationCommand"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/VerifyMultiFactorAuthenticationCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The multi-factor authentication setup was successfully verified."
-          },
-          "400": {
-            "description": "The request contained invalid data or the multi-factor authentication\nverification could not be completed.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The multi-factor authentication onboarding record was not found.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7975,25 +7843,6 @@
         "type": "string",
         "description": "A multi-factor authentication method."
       },
-      "MultiFactorAuthenticationSetupDto": {
-        "required": [
-          "otpAuthUri",
-          "authenticationSession"
-        ],
-        "type": "object",
-        "properties": {
-          "otpAuthUri": {
-            "type": "string",
-            "description": "Gets the OTP authentication URI used to configure an authenticator application.",
-            "format": "uri"
-          },
-          "authenticationSession": {
-            "type": "string",
-            "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication setup flow."
-          }
-        },
-        "description": "Represents the details required for a user to complete multi-factor authentication setup."
-      },
       "MultiFactorAuthenticationUpdateDto": {
         "required": [
           "otpAuthUri"
@@ -9855,69 +9704,12 @@
       },
       "SetupSmsMfaCommand": {
         "required": [
-          "$type"
-        ],
-        "type": "object",
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithSetupToken"
-          },
-          {
-            "$ref": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithWorkEmail"
-          }
-        ],
-        "description": "Represents the details required to set up SMS multi-factor authentication for a user.",
-        "discriminator": {
-          "propertyName": "$type",
-          "mapping": {
-            "setupToken": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithSetupToken",
-            "workEmail": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithWorkEmail"
-          }
-        }
-      },
-      "SetupSmsMfaCommandSetupSmsMfaCommandWithSetupToken": {
-        "required": [
-          "setupToken",
-          "phoneNumber",
-          "password"
-        ],
-        "properties": {
-          "$type": {
-            "enum": [
-              "setupToken"
-            ],
-            "type": "string"
-          },
-          "setupToken": {
-            "type": "string",
-            "description": "Gets the unique token used to identify and validate the pending user setup request.",
-            "format": "uuid"
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "Gets the phone number to assign to the user account."
-          },
-          "password": {
-            "pattern": ".*\\S.*",
-            "type": "string",
-            "description": "Gets the password used to authenticate with the identity provider."
-          }
-        },
-        "description": "Sets up SMS multi-factor authentication for a user identified by their setup token."
-      },
-      "SetupSmsMfaCommandSetupSmsMfaCommandWithWorkEmail": {
-        "required": [
           "workEmail",
           "phoneNumber",
           "password"
         ],
+        "type": "object",
         "properties": {
-          "$type": {
-            "enum": [
-              "workEmail"
-            ],
-            "type": "string"
-          },
           "workEmail": {
             "type": "string",
             "description": "Gets the work email address used to identify the user."
@@ -9932,7 +9724,7 @@
             "description": "Gets the password used to authenticate with the identity provider."
           }
         },
-        "description": "Sets up SMS multi-factor authentication for a user identified by their work email."
+        "description": "Represents the details required to set up SMS multi-factor authentication for a user."
       },
       "SetupUserCommand": {
         "required": [
@@ -10568,30 +10360,6 @@
           }
         }
       },
-      "VerifyMultiFactorAuthenticationCommand": {
-        "required": [
-          "setupToken",
-          "authenticationSession",
-          "code"
-        ],
-        "type": "object",
-        "properties": {
-          "setupToken": {
-            "type": "string",
-            "description": "Gets the unique token associated with the user onboarding record.",
-            "format": "uuid"
-          },
-          "authenticationSession": {
-            "type": "string",
-            "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
-          },
-          "code": {
-            "type": "string",
-            "description": "Gets the verification code generated by the user's authenticator application."
-          }
-        },
-        "description": "Represents the details required to verify a user's multi-factor authentication setup."
-      },
       "VerifyMultiFactorAuthenticationUpdateCommand": {
         "required": [
           "code"
@@ -10620,68 +10388,12 @@
       },
       "VerifySmsMultiFactorAuthenticationCommand": {
         "required": [
-          "$type"
-        ],
-        "type": "object",
-        "anyOf": [
-          {
-            "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithSetupToken"
-          },
-          {
-            "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithWorkEmail"
-          }
-        ],
-        "description": "Represents the details required to verify a user's SMS multi-factor authentication setup.",
-        "discriminator": {
-          "propertyName": "$type",
-          "mapping": {
-            "setupToken": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithSetupToken",
-            "workEmail": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithWorkEmail"
-          }
-        }
-      },
-      "VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithSetupToken": {
-        "required": [
-          "setupToken",
-          "code",
-          "authenticationSession"
-        ],
-        "properties": {
-          "$type": {
-            "enum": [
-              "setupToken"
-            ],
-            "type": "string"
-          },
-          "setupToken": {
-            "type": "string",
-            "description": "Gets the unique token associated with the user onboarding record.",
-            "format": "uuid"
-          },
-          "code": {
-            "type": "string",
-            "description": "Gets the verification code generated by the user's authenticator application."
-          },
-          "authenticationSession": {
-            "type": "string",
-            "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
-          }
-        },
-        "description": "Verifies SMS multi-factor authentication setup for a user identified by their setup token."
-      },
-      "VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithWorkEmail": {
-        "required": [
           "workEmail",
           "code",
           "authenticationSession"
         ],
+        "type": "object",
         "properties": {
-          "$type": {
-            "enum": [
-              "workEmail"
-            ],
-            "type": "string"
-          },
           "workEmail": {
             "type": "string",
             "description": "Gets the work email address used to identify the user."
@@ -10695,7 +10407,7 @@
             "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
           }
         },
-        "description": "Verifies SMS multi-factor authentication setup for a user identified by their work email."
+        "description": "Represents the details required to verify a user's SMS multi-factor authentication setup."
       },
       "VerifySmsMultiFactorAuthenticationUpdateCommand": {
         "required": [

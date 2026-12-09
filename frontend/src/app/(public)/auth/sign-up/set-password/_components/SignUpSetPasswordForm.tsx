@@ -5,15 +5,13 @@ import { useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
+import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
-
-import { usePassword } from '../../../_lib/PasswordContext'
-import { useMfaSetupStore } from '../../_lib/mfaSetupStorage'
 
 const signUpSetPasswordSchema = z.object({
   password: z
@@ -31,9 +29,7 @@ type SignUpSetPasswordFormProps = {
 }
 
 export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps) {
-  const mfaSetupStorage = useMfaSetupStore()
   const router = useRouter()
-  const { setPassword } = usePassword()
   const [submitError, setSubmitError] = useState<string | null>(null)
   const form = useForm({
     defaultValues: {
@@ -60,25 +56,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
         })
 
         if (!result.error) {
-          if (!result.data?.otpAuthUri || !result.data.authenticationSession) {
-            throw new Error('Expected multi-factor authentication setup data.')
-          }
-
-          const saved = mfaSetupStorage.set({
-            authenticationSession: result.data.authenticationSession,
-            otpAuthUri: result.data.otpAuthUri,
-            setupToken,
-          })
-
-          if (!saved) {
-            setSubmitError(
-              'Your password was created, but we could not continue to two-factor authentication setup. Return to your sign-up link and try again.',
-            )
-            return
-          }
-
-          setPassword(value.password)
-          router.push('/auth/sign-up/set-mfa')
+          router.push(getSignInPageHref({ passwordSet: true }))
           return
         }
 

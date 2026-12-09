@@ -23,7 +23,6 @@ vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
 vi.mock('@/client/generated', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/client/generated')>()),
   respondToMultiFactorAuthenticationSetupChallenge: vi.fn(),
-  verifyMultiFactorAuthentication: vi.fn(),
   verifyMultiFactorAuthenticationUpdate: vi.fn(),
 }))
 
