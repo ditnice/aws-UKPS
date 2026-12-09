@@ -8,7 +8,8 @@ import { ChangePasswordForm } from './_components/ChangePasswordForm'
 export default async function ChangePassword() {
   return (
     <>
-      <PageHeader
+      <div>Test Content</div>
+      {/* <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()}>Back</BackLink>}
         heading="Change your password"
       ></PageHeader>
@@ -16,7 +17,7 @@ export default async function ChangePassword() {
         When you change your password, you will be signed out. You will need to sign in again using
         your new password.
       </p>
-      <ChangePasswordForm />
+      <ChangePasswordForm /> */}
     </>
   )
 }
