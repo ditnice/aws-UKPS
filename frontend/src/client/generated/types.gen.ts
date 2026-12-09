@@ -195,14 +195,8 @@ export type CreateRecordDto = {
  * their multi-factor authentication (MFA) settings.
  */
 export type CurrentUserInformationDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the backup MFA method configured for the user.
-     */
-    backupMfaMethod: null | string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -2044,14 +2038,8 @@ export type UserDetailsDto = {
  * including their multi-factor authentication (MFA) settings.
  */
 export type UserInformationAdminViewDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the backup MFA method configured for the user.
-     */
-    backupMfaMethod: null | string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */

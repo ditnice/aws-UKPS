@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 using NSubstitute.ReceivedExtensions;
 using Shouldly;
+using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -1380,9 +1381,12 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     /// </summary>
     private sealed class CurrentUserInformationDtoFaker : Faker<CurrentUserInformationDto>
     {
-        public const string SmsMfaMethod = "Sms";
-
-        private static readonly string[] _mfaMethods = [SmsMfaMethod, "Authenticator", "Email"];
+        private static readonly MfaMethod?[] _mfaMethods =
+        [
+            MfaMethod.Sms,
+            MfaMethod.AuthenticatorApp,
+            null,
+        ];
 
         public CurrentUserInformationDtoFaker()
             : this(new UserInformationDtoFaker()) { }
@@ -1394,7 +1398,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // Copy the base user information through the copy constructor; the
             // current-user-only members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new CurrentUserInformationDto(
-                mfaMethod: string.Empty,
+                mfaMethod: null,
                 backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
@@ -1413,7 +1417,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(
                 x => x.MfaPhoneNumber,
                 (f, x) =>
-                    x.MfaMethod.Equals(SmsMfaMethod, StringComparison.Ordinal)
+                    x.MfaMethod == MfaMethod.Sms
                         ? $"*******{f.Random.ReplaceNumbers("####")}"
                         : string.Empty
             );
@@ -1422,11 +1426,11 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
 
     private sealed class UserInformationAdminViewDtoFaker : Faker<UserInformationAdminViewDto>
     {
-        private static readonly string[] _mfaMethods =
+        private static readonly MfaMethod?[] _mfaMethods =
         [
-            CurrentUserInformationDtoFaker.SmsMfaMethod,
-            "Authenticator",
-            "Unknown",
+            MfaMethod.Sms,
+            MfaMethod.AuthenticatorApp,
+            null,
         ];
 
         public UserInformationAdminViewDtoFaker()
@@ -1434,7 +1438,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // Copy the base user information through the copy constructor; the admin-view
             // members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new UserInformationAdminViewDto(
-                mfaMethod: string.Empty,
+                mfaMethod: null,
                 backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
@@ -1453,10 +1457,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(
                 x => x.MfaPhoneNumber,
                 (f, x) =>
-                    x.MfaMethod.Equals(
-                        CurrentUserInformationDtoFaker.SmsMfaMethod,
-                        StringComparison.Ordinal
-                    )
+                    x.MfaMethod == MfaMethod.Sms
                         ? $"*******{f.Random.ReplaceNumbers("####")}"
                         : string.Empty
             );

@@ -209,9 +209,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
-        return details?.MfaMethod.Equals("Sms", StringComparison.Ordinal) ?? false
-            ? MfaMethod.Sms
-            : MfaMethod.AuthenticatorApp;
+        return details?.MfaMethod == MfaMethod.Sms ? MfaMethod.Sms : MfaMethod.AuthenticatorApp;
     }
 
     private static MfaMethod[] ParseMfasCanChoose(Dictionary<string, string>? challengeParameters)
@@ -940,8 +938,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
 
         // An authenticator app is always treated as the primary method when it is enabled
-        string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
-        string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
+        MfaMethod method = authenticatorAppEnabled ? MfaMethod.AuthenticatorApp : MfaMethod.Sms;
+        MfaMethod? secondaryMethod = smsEnabled && authenticatorAppEnabled ? MfaMethod.Sms : null;
 
         string phoneNumber = smsEnabled
             ? await GetObfuscatedPhoneNumber(cognitoUsername, cancellationToken)
