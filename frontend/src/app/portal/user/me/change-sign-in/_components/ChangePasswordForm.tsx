@@ -1,6 +1,12 @@
 'use client'
 
-import { revalidateLogic, useForm } from '@tanstack/react-form'
+import {
+  FormAsyncValidateOrFn,
+  FormValidateOrFn,
+  ReactFormExtendedApi,
+  revalidateLogic,
+  useForm,
+} from '@tanstack/react-form'
 import { useRouter } from 'next/navigation'
 import { type ChangeEvent } from 'react'
 import { z } from 'zod'
@@ -10,7 +16,6 @@ import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
-import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 const changePasswordSchema = z.object({
@@ -87,6 +92,25 @@ export function ChangePasswordForm() {
       })
     },
   })
+
+  function submitForm(
+    form: ReactFormExtendedApi<
+      { currentPassword: string; newPassword: string },
+      FormValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormAsyncValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormAsyncValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormAsyncValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      z.ZodObject<{ currentPassword: z.ZodString; newPassword: z.ZodString }, z.core.$strip>,
+      FormAsyncValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      FormAsyncValidateOrFn<{ currentPassword: string; newPassword: string }> | undefined,
+      unknown
+    >,
+  ) {
+    throw new Error('Function not implemented.')
+  }
 
   return (
     <>
