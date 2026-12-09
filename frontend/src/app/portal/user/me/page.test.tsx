@@ -10,7 +10,7 @@ import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails
 import { navigationState } from '@/test-utils/nextNavigation'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigate'
-import { buildChangePasswordHref } from './change-sign-in/navigations'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { SearchParams } from './navigation'
 import Me from './page'
 import { buildUpdateUserMfaLink } from './update-mfa/navigate'

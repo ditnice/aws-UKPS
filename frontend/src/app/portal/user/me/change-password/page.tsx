@@ -1,9 +1,9 @@
-// import { BackLink } from '@/components/BackLink/BackLink'
-// import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { BackLink } from '@/components/BackLink/BackLink'
+import { PageHeader } from '@/components/PageHeader/PageHeader'
 
-// import { buildMyDetailsHref } from '../navigation'
+import { buildMyDetailsHref } from '../navigation'
 
-// import { ChangePasswordForm } from './_components/ChangePasswordForm'
+import { ChangePasswordForm } from './_components/ChangePasswordForm'
 
 export default async function ChangePassword() {
   return (
