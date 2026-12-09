@@ -229,7 +229,7 @@ describe('updateUserEmailAction', () => {
     ['a non-positive user id', organisationId, -1, false],
     ['a string user id', organisationId, '123', false],
     ['a non-boolean viewingCurrentUser', organisationId, userId, 'true'],
-  ])('throws without calling the API for %s', async (_, orgId, uId, viewing) => {
+  ])('returns a generic error without calling the API for %s', async (_, orgId, uId, viewing) => {
     const result = await updateUserEmailAction(orgId, uId, viewing, undefined, formData)
 
     expect(result).toEqual({ ...initialFormState, errors: [errorMessages.genericWithRetry] })
