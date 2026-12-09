@@ -54,7 +54,6 @@ const currentUser: CurrentUserInformationDto = {
   mfaPhoneNumber: '',
   backupMfaMethod: null,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
-  actions: [],
 }
 
 const organisations = [

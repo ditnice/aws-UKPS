@@ -14,11 +14,7 @@ import {
 
 import { UserDetails } from './UserDetails'
 
-const user: UserInformationDto = {
-  ...fakeUserInformationDto(),
-  pendingWorkEmail: undefined,
-  actions: ['ManageUserDetails'],
-}
+const user: UserInformationDto = { ...fakeUserInformationDto(), pendingWorkEmail: undefined }
 
 const expectedDetails: UserDetail[] = ['fullName', 'email', 'contactNumber']
 
@@ -75,11 +71,5 @@ describe('UserDetails', () => {
 
     // Every link should map to one of the editable details, nothing extra
     expect(hrefs.sort()).toEqual(expectedDetails.map(buildExpectedHref).sort())
-  })
-
-  it('does not render change links when the user details cannot be managed', () => {
-    render(<UserDetails user={{ ...user, actions: ['EditUserRole', 'RemoveUser'] }} />)
-
-    expect(screen.queryByRole('link', { name: /change/i })).not.toBeInTheDocument()
   })
 })

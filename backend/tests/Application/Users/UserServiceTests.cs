@@ -192,7 +192,6 @@ public class UserServiceTests : DatabaseTestBase
                     BackupMfaMethod = null,
                     MfaPhoneNumber = string.Empty,
                     AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
-                    Actions = result.Actions, // Actions are ignored for this test
                 }
             );
         }
@@ -336,32 +335,6 @@ public class UserServiceTests : DatabaseTestBase
         var userInformation = await Service.GetCurrentUser(TestContext.Current.CancellationToken);
 
         userInformation.PendingWorkEmail.ShouldBeNull();
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super)]
-    [InlineData(UserRole.Champion)]
-    [InlineData(UserRole.Standard)]
-    public async Task GetCurrentUser_OnlyOffersManagingOwnDetails(UserRole role)
-    {
-        (User user, UserOrgMembership[] memberships) = await AddUserWithManyMemberships(
-            1,
-            organisationStatus: UserOrgStatus.Active
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                OrganisationId = memberships[0].OrganisationId,
-                UserRole = role,
-                CognitoUsername = user.CognitoUsername,
-            }
-        );
-
-        CurrentUserInformationDto result = await Service.GetCurrentUser(
-            TestContext.Current.CancellationToken
-        );
-
-        result.Actions.ShouldBe([UserMembershipAction.ManageUserDetails]);
     }
 
     [Fact]
@@ -1160,77 +1133,6 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData(UserRole.Super, UserRole.Super, false)]
-    [InlineData(UserRole.Super, UserRole.Champion, true)]
-    [InlineData(UserRole.Super, UserRole.Standard, true)]
-    [InlineData(UserRole.Champion, UserRole.Super, false)]
-    [InlineData(UserRole.Champion, UserRole.Champion, true)]
-    [InlineData(UserRole.Champion, UserRole.Standard, true)]
-    public async Task GetUsers_ShouldNotOfferEditingSuperUserRoles(
-        UserRole callerRole,
-        UserRole targetRole,
-        bool shouldOfferEditRole
-    )
-    {
-        (User target, UserOrgMembership membership) = await AddUserWithMembership(
-            status: UserOrgMembershipStatus.Active,
-            role: targetRole
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        var result = await Service.GetUsers(
-            CreateGetUsersQuery(organisationId: membership.OrganisationId, email: target.WorkEmail),
-            TestContext.Current.CancellationToken
-        );
-
-        UserListItemDto user = result.ShouldBeSuccess().Items.Single();
-        user.Actions.Contains(UserMembershipAction.EditUserRole).ShouldBe(shouldOfferEditRole);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, UserRole.Super, false)]
-    [InlineData(UserRole.Super, UserRole.Champion, true)]
-    [InlineData(UserRole.Super, UserRole.Standard, true)]
-    [InlineData(UserRole.Champion, UserRole.Super, false)]
-    [InlineData(UserRole.Champion, UserRole.Champion, true)]
-    [InlineData(UserRole.Champion, UserRole.Standard, true)]
-    public async Task GetUserDetailsWithinOrganisation_ShouldNotOfferEditingSuperUserRoles(
-        UserRole callerRole,
-        UserRole targetRole,
-        bool shouldOfferEditRole
-    )
-    {
-        (User user, UserOrgMembership membership) = await AddUserWithMembership(
-            status: UserOrgMembershipStatus.Active,
-            role: targetRole
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
-            user.Id,
-            membership.OrganisationId,
-            TestContext.Current.CancellationToken
-        );
-
-        result
-            .ShouldBeSuccess()
-            .Actions.Contains(UserMembershipAction.EditUserRole)
-            .ShouldBe(shouldOfferEditRole);
-    }
-
-    [Theory]
     [InlineData(UserRole.Super, UserOrgStatus.AwaitingSetup, true)]
     [InlineData(UserRole.Super, UserOrgStatus.Active, true)]
     [InlineData(UserRole.Super, UserOrgStatus.Inactive, true)]
@@ -1268,7 +1170,7 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task GetUsers_OnlyManagingOwnDetailsIsPermittedForTheCurrentUser()
+    public async Task GetUsers_NoActionsAreShownAsPermittedForTheCurrentUser()
     {
         var membership = _faker.PickRandom(ViewableMemberships);
         var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
@@ -1282,15 +1184,14 @@ public class UserServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         var users = result.ShouldBeSuccess().Items;
-        var foundRows = users.Where(x => x.UserId == membership.UserId).ToArray();
-        foundRows.ShouldNotBeEmpty();
-        foundRows.ShouldAllBe(row =>
-            row.Actions.SequenceEqual(
-                row.Status == UserOrgStatus.Active || row.Status == UserOrgStatus.Inactive
-                    ? new[] { UserMembershipAction.ManageUserDetails }
-                    : Array.Empty<UserMembershipAction>()
+        var foundUser = users.First(x =>
+            string.Equals(
+                x.EmailAddress,
+                membership.User.WorkEmail,
+                StringComparison.OrdinalIgnoreCase
             )
         );
+        foundUser.Actions.ShouldBeEmpty();
     }
 
     [Theory]
@@ -1314,11 +1215,7 @@ public class UserServiceTests : DatabaseTestBase
             new() { Status = [status] },
             TestContext.Current.CancellationToken
         );
-        var users = result
-            .ShouldBeSuccess()
-            .Items.Where(x =>
-                !(action == UserMembershipAction.EditUserRole && x.Role == UserRole.Super)
-            );
+        var users = result.ShouldBeSuccess().Items;
         users.ShouldAllBe(x => x.Actions.Contains(action) == shouldContainAction);
     }
 
@@ -2504,7 +2401,6 @@ public class UserServiceTests : DatabaseTestBase
                 UserRole = membership.UserRole,
                 Status = (UserOrgStatus)membership.Status,
                 AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
-                Actions = dto.Actions, // ignored for this
             }
         );
     }
@@ -2712,158 +2608,6 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.AwaitingSetup)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Active)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Inactive)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Deactivated)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Removed)]
-    [InlineData(UserRole.Champion, (int)UserOrgMembershipStatus.AwaitingSetup)]
-    [InlineData(UserRole.Champion, (int)UserOrgMembershipStatus.Active)]
-    [InlineData(UserRole.Champion, (int)UserOrgMembershipStatus.Inactive)]
-    [InlineData(UserRole.Champion, (int)UserOrgMembershipStatus.Deactivated)]
-    [InlineData(UserRole.Champion, (int)UserOrgMembershipStatus.Removed)]
-    public async Task GetUserDetailsWithinOrganisation_ReturnsActionsPermittedForTheMembershipStatus(
-        UserRole callerRole,
-        int statusValue
-    )
-    {
-        var status = (UserOrgMembershipStatus)statusValue;
-        (User user, UserOrgMembership membership) = await AddUserWithMembership(status: status);
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-        UserMembershipAction[] superOnlyActions =
-        [
-            UserMembershipAction.RemoveUser,
-            UserMembershipAction.ManageUserDetails,
-        ];
-        UserMembershipAction[] expected = UserOrgMembership
-            .GetPermittedActions(status)
-            .Where(action => callerRole == UserRole.Super || !superOnlyActions.Contains(action))
-            .ToArray();
-
-        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
-            user.Id,
-            membership.OrganisationId,
-            TestContext.Current.CancellationToken
-        );
-
-        result.ShouldBeSuccess().Actions.ShouldBe(expected, ignoreOrder: true);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, true)]
-    [InlineData(UserRole.Champion, false)]
-    public async Task GetUserDetailsWithinOrganisation_OnlyAllowsSuperUsersToManageDetails(
-        UserRole callerRole,
-        bool shouldOfferManageDetails
-    )
-    {
-        (User user, UserOrgMembership membership) = await AddUserWithMembership(
-            status: UserOrgMembershipStatus.Active
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
-            user.Id,
-            membership.OrganisationId,
-            TestContext.Current.CancellationToken
-        );
-
-        result
-            .ShouldBeSuccess()
-            .Actions.Contains(UserMembershipAction.ManageUserDetails)
-            .ShouldBe(shouldOfferManageDetails);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, UserOrgStatus.AwaitingSetup, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Active, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Inactive, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Deactivated, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Removed, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.AwaitingSetup, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Active, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Inactive, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Deactivated, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Removed, false)]
-    public async Task GetUserDetailsWithinOrganisation_ShouldOfferRemovalOnlyToSuperUsersInRemovableStates(
-        UserRole callerRole,
-        UserOrgStatus status,
-        bool shouldOfferRemoval
-    )
-    {
-        (User user, UserOrgMembership membership) = await AddUserWithMembership(
-            status: (UserOrgMembershipStatus)status
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
-            user.Id,
-            membership.OrganisationId,
-            TestContext.Current.CancellationToken
-        );
-
-        result
-            .ShouldBeSuccess()
-            .Actions.Contains(UserMembershipAction.RemoveUser)
-            .ShouldBe(shouldOfferRemoval);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Active, true)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Inactive, true)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.AwaitingSetup, false)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Deactivated, false)]
-    [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Removed, false)]
-    [InlineData(UserRole.Champion, (int)UserOrgMembershipStatus.Active, true)]
-    public async Task GetUserDetailsWithinOrganisation_WhenViewingYourself_OnlyOffersManagingOwnDetails(
-        UserRole callerRole,
-        int statusValue,
-        bool shouldOfferManageDetails
-    )
-    {
-        (User user, UserOrgMembership membership) = await AddUserWithMembership(
-            status: (UserOrgMembershipStatus)statusValue
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-                CognitoUsername = user.CognitoUsername,
-            }
-        );
-        UserMembershipAction[] expected = shouldOfferManageDetails
-            ? [UserMembershipAction.ManageUserDetails]
-            : [];
-
-        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
-            user.Id,
-            membership.OrganisationId,
-            TestContext.Current.CancellationToken
-        );
-
-        result.ShouldBeSuccess().Actions.ShouldBe(expected);
-    }
-
-    [Theory]
     [InlineData((int)UserOrgMembershipStatus.AwaitingSetup)]
     [InlineData((int)UserOrgMembershipStatus.Active)]
     [InlineData((int)UserOrgMembershipStatus.Inactive)]
@@ -2903,7 +2647,6 @@ public class UserServiceTests : DatabaseTestBase
                     UserRole = membership.UserRole,
                     Status = (UserOrgStatus)membership.Status,
                     AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
-                    Actions = dto.Actions, // covered by the dedicated actions tests
                 }
             )
         );
@@ -3226,29 +2969,6 @@ public class UserServiceTests : DatabaseTestBase
             .ShouldBeOfType<GetUsersError.UserNotFound>();
         notFound.UserId.ShouldBe(user.Id);
         notFound.OrganisationId.ShouldBe(membership.OrganisationId);
-    }
-
-    [Fact]
-    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsActionsForTheMembership()
-    {
-        (User user, UserOrgMembership membership) = await AddUserWithMembership(
-            status: UserOrgMembershipStatus.Active
-        );
-        _harness.UpdateCurrentUser(x => x with { UserRole = UserRole.Super });
-
-        GetUserInformationAdminViewResult result =
-            await Service.GetUserDetailsWithinOrganisationAdminView(
-                user.Id,
-                membership.OrganisationId,
-                TestContext.Current.CancellationToken
-            );
-
-        result
-            .ShouldBeSuccess()
-            .Actions.ShouldBe(
-                UserOrgMembership.GetPermittedActions(UserOrgMembershipStatus.Active),
-                ignoreOrder: true
-            );
     }
 
     [Fact]
@@ -3817,15 +3537,13 @@ public class UserServiceTests : DatabaseTestBase
 
     private async Task<(User User, UserOrgMembership Membership)> AddUserWithMembership(
         Action<Faker<User>>? configureUser = null,
-        UserOrgMembershipStatus status = UserOrgMembershipStatus.Active,
-        UserRole role = UserRole.Standard
+        UserOrgMembershipStatus status = UserOrgMembershipStatus.Active
     )
     {
         (User user, UserOrgMembership[] memberships) = await AddUserWithManyMemberships(
             1,
             configureUser,
-            status,
-            role: role
+            status
         );
         return (user, memberships.Single());
     }
@@ -3834,8 +3552,7 @@ public class UserServiceTests : DatabaseTestBase
         int numberOfMemberships,
         Action<Faker<User>>? configureUser = null,
         UserOrgMembershipStatus status = UserOrgMembershipStatus.Active,
-        UserOrgStatus? organisationStatus = null,
-        UserRole role = UserRole.Standard
+        UserOrgStatus? organisationStatus = null
     )
     {
         Faker<User> userFaker = new UserFaker();
@@ -3843,7 +3560,7 @@ public class UserServiceTests : DatabaseTestBase
         User user = userFaker.Generate();
         UserOrgMembership[] memberships = new UserOrgMembershipFaker()
             .RuleFor(x => x.Status, _ => status)
-            .RuleFor(x => x.UserRole, _ => role)
+            .RuleFor(x => x.UserRole, _ => UserRole.Standard)
             .Generate(numberOfMemberships)
             .Select(x =>
                 x.Update(x =>
@@ -4458,8 +4175,8 @@ public class UserServiceTests : DatabaseTestBase
         );
         var safeAfter = safeAfterResult.ShouldBeSuccess();
 
-        blockedAfter.ShouldBeEquivalentTo(blockedBefore);
-        safeAfter.ShouldBeEquivalentTo(safeBefore);
+        blockedAfter.ShouldBe(blockedBefore);
+        safeAfter.ShouldBe(safeBefore);
     }
 
     [Fact]

@@ -26,7 +26,6 @@ const user: UserInformationDto = {
   workEmail: 'julie.brooks@example.com',
   userRole: 'Standard',
   status: 'Active',
-  actions: ['EditUserRole', 'DeactivateMembership', 'RemoveUser'],
 }
 const currentUser: CurrentUserInformationDto = {
   ...fakeCurrentUserInformationDto(),
@@ -85,22 +84,29 @@ describe('ManageUserAccess (direct invocation)', () => {
     ).toBeInTheDocument()
   })
 
-  it('offers only the actions returned for the selected user', async () => {
-    mockUserResponse({ actions: ['ReactivateMembership'] })
+  it('renders the remove user action when the current user is a Super user', async () => {
+    mockCurrentUserResponse({ userRole: 'Super' })
 
     render(await ManageUserAccess({ params }))
 
-    expect(screen.getAllByRole('radio')).toHaveLength(1)
-    expect(screen.getByRole('radio', { name: 'Reactivate user' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('radio', {
+        name: 'Remove user',
+      }),
+    ).toBeInTheDocument()
   })
 
-  it('shows that no actions are available when none are returned', async () => {
-    mockUserResponse({ actions: [] })
+  it('uses the current user role rather than the selected user role when displaying the remove action', async () => {
+    mockUserResponse({ userRole: 'Super' })
+    mockCurrentUserResponse({ userRole: 'Champion' })
 
     render(await ManageUserAccess({ params }))
 
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-    expect(screen.getByText('No actions are available for this user.')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('radio', {
+        name: 'Remove user',
+      }),
+    ).toBeNull()
   })
 
   it('calls notFound when the user is not a member of the organisation', async () => {
@@ -109,6 +115,18 @@ describe('ManageUserAccess (direct invocation)', () => {
     await expect(ManageUserAccess({ params })).rejects.toBe(notFoundError)
 
     expect(notFound).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['Active', 4],
+    ['Inactive', 4],
+    ['AwaitingSetup', 1],
+    ['Deactivated', 2],
+  ] as const)('offers state-appropriate options for a %s user', async (status, actionCount) => {
+    mockUserResponse({ status })
+    render(await ManageUserAccess({ params }))
+    expect(screen.getAllByRole('radio')).toHaveLength(actionCount)
+    expect(screen.getByRole('radio', { name: 'Remove user' })).toBeInTheDocument()
   })
 
   it('rejects direct navigation to a removed user', async () => {

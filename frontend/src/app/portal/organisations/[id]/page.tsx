@@ -101,7 +101,6 @@ export default async function OrganisationPage({ params, searchParams }: Props) 
                   apiClient={apiClient}
                   organisationId={organisation.id}
                   query={query}
-                  currentUser={currentUser}
                 />
               </Suspense>
             }

@@ -41,7 +41,6 @@ const currentUser: CurrentUserInformationDto = {
   mfaPhoneNumber: '',
   backupMfaMethod: null,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
-  actions: [],
 }
 
 const params = Promise.resolve({ id: '2' })
