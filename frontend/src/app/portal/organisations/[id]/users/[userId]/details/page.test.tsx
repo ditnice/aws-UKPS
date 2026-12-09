@@ -102,7 +102,7 @@ describe('User details page', () => {
     )
 
     it('is hidden when the user has no MFA set up', async () => {
-      mockOtherUser({ mfaMethod: 'Unknown' })
+      mockOtherUser({ mfaMethod: null })
 
       await renderPage()
 
