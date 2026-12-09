@@ -1,6 +1,12 @@
 'use client'
 
-import { revalidateLogic, useForm } from '@tanstack/react-form'
+import {
+  FormAsyncValidateOrFn,
+  FormValidateOrFn,
+  ReactFormExtendedApi,
+  revalidateLogic,
+  useForm,
+} from '@tanstack/react-form'
 import { useRouter } from 'next/navigation'
 import { type ChangeEvent } from 'react'
 import { z } from 'zod'
