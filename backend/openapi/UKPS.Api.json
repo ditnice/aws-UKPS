@@ -2087,8 +2087,8 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
+          "409": {
+            "description": "Another approved organisation already has this name, or the organisation is not the\ncaller's selected organisation.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2107,8 +2107,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {

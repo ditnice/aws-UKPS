@@ -238,6 +238,51 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
     }
 
     [Fact]
+    public async Task UpdateOrganisationDetails_NameHeldByAnotherOrganisation_ReturnsNameConflict()
+    {
+        Organisation holder = CreateOrganisation(UserOrgStatus.Active);
+        holder.OrganisationName = " NEW pharma ltd ";
+        Organisation organisation = CreateOrganisation(UserOrgStatus.Active);
+        Context.Organisations.AddRange(holder, organisation);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        UpdateOrganisationResult result = await Service.UpdateOrganisationDetails(
+            organisation.Id,
+            CreateUpdateDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<UpdateOrganisationDetailsError.OrganisationNameConflict>();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        Organisation saved = await verifyContext.Organisations.SingleAsync(
+            o => o.Id == organisation.Id,
+            TestContext.Current.CancellationToken
+        );
+        saved.OrganisationName.ShouldBe("Gov Pharma Ltd");
+    }
+
+    [Fact]
+    public async Task UpdateOrganisationDetails_NameUnchanged_ReturnsDto()
+    {
+        Organisation organisation = CreateOrganisation(UserOrgStatus.Active);
+        Context.Organisations.Add(organisation);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        UpdateOrganisationResult result = await Service.UpdateOrganisationDetails(
+            organisation.Id,
+            CreateUpdateDto() with
+            {
+                OrganisationName = organisation.OrganisationName,
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
     public async Task CreateOrganisation_AllFieldsProvided_ReturnsDto()
     {
         CreateOrganisationDto createDto = new()

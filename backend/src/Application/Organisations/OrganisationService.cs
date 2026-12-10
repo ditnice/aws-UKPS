@@ -83,7 +83,17 @@ internal sealed class OrganisationService : IOrganisationService
         organisation.HeadOfficeEmail = organisationDetails.HeadOfficeEmail;
         organisation.HeadOfficeTelephone = organisationDetails.HeadOfficeTelephone;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        {
+            return UpdateOrganisationResult.Err(
+                new UpdateOrganisationDetailsError.OrganisationNameConflict()
+            );
+        }
 
         return UpdateOrganisationResult.Ok(MapToDto(organisation));
     }

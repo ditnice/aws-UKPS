@@ -3056,7 +3056,8 @@ export type UpdateOrganisationDetailsErrors = {
      */
     404: ProblemDetails;
     /**
-     * Conflict
+     * Another approved organisation already has this name, or the organisation is not the
+     * caller's selected organisation.
      */
     409: AuthenticationProblemDetails;
 };
