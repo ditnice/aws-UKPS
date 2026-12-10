@@ -8392,6 +8392,48 @@
         "type": "string",
         "description": "Whether a record waiting in the QA worklist is being reviewed for the first time."
       },
+      "QaReviewChangeDto": {
+        "required": [
+          "taskId",
+          "taskTitle",
+          "previous",
+          "updated"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "description": "Gets the identifier of the task the question belongs to."
+          },
+          "taskTitle": {
+            "type": "string",
+            "description": "Gets the title of the task the question belongs to, which groups the changes on the page."
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the question and answer on the published revision; null when the question did not\napply there, such as a conditional question newly asked in the submitted revision.",
+                "$ref": "#/components/schemas/RecordAnswersQuestionDto"
+              }
+            ]
+          },
+          "updated": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the question and answer on the submitted revision; null when the question no longer\napplies there, such as a conditional question hidden by a changed answer.",
+                "$ref": "#/components/schemas/RecordAnswersQuestionDto"
+              }
+            ]
+          }
+        },
+        "description": "A question whose answer differs between the published revision of a record and the revision\nsubmitted for QA review."
+      },
       "QaReviewDecisionDto": {
         "required": [
           "decision"
@@ -8425,7 +8467,8 @@
           "recordId",
           "organisationName",
           "qaRecordType",
-          "sections"
+          "sections",
+          "changes"
         ],
         "type": "object",
         "properties": {
@@ -8455,9 +8498,16 @@
               "$ref": "#/components/schemas/RecordAnswersSectionDto"
             },
             "description": "Gets the sections with a question that applies, in form order."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QaReviewChangeDto"
+            },
+            "description": "Gets the questions whose answers differ from the published revision: those in the submitted\nrevision in form order, then any that no longer apply. Empty for a first submission.\nIReadOnlyList&lt;RecordAnswersSectionDto&gt; QaReviewDto.Sections still holds the whole record."
           }
         },
-        "description": "A record waiting for QA review, with every answer that applies on its latest revision."
+        "description": "A record waiting for QA review, with every answer that applies on its latest revision and, for\na change to a published record, the answers that differ from the published revision."
       },
       "QaWorklistItemDto": {
         "required": [
