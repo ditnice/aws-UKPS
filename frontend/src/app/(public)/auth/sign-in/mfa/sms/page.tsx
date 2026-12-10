@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation'
 
+import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
-import { getSafeReturnTo } from '@/lib/auth/routing'
+import { buildSignInHref, getSafeReturnTo } from '@/lib/auth/routing'
 
 import { getSignInMfaChallenge } from '../_components/signInMfaChallenge'
 import { SignInMfaForm } from '../_components/SignInMfaForm'
@@ -19,9 +20,15 @@ export default async function SignInSmsMfa({
     notFound()
   }
 
+  const backLink = challenge.alternativeAvailableMethods?.includes('AuthenticatorApp') ? (
+    <BackLink href={buildSignInHref(returnTo, { mfaPreference: 'AuthenticatorApp' })}>
+      Use authenticator device instead
+    </BackLink>
+  ) : undefined
+
   return (
     <>
-      <PageHeader heading="Check your phone" />
+      <PageHeader heading="Check your phone" backLink={backLink} />
       <p>We have sent you a text message with a security code.</p>
       <SignInMfaForm
         method="Sms"
