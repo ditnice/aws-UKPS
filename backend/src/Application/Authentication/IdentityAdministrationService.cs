@@ -157,10 +157,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (preferenceApplied)
         {
-            await TryAddCurrentUserMfaUpdatedAuditAsync(
-                MfaMethod.AuthenticatorApp,
-                cancellationToken
-            );
+            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.AuthenticatorApp);
         }
 
         return VerifyMultiFactorAuthenticationUpdateResult.Ok();
@@ -422,15 +419,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (preferenceApplied)
         {
-            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.Sms, cancellationToken);
+            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.Sms);
         }
     }
 
     // MFA change already applied in Cognito; audit failure must not fail the request.
-    private async Task TryAddCurrentUserMfaUpdatedAuditAsync(
-        MfaMethod method,
-        CancellationToken cancellationToken
-    )
+    // Uses CancellationToken.None: once Cognito is updated, a client cancel must not skip the audit.
+    private async Task TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod method)
     {
         CognitoUsername cognitoUsername = _currentUserInfoService
             .GetCurrentUserInfo()
@@ -438,7 +433,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         int? userId = await _appDbContext
             .Users.Where(u => u.CognitoUsername == cognitoUsername)
             .Select(u => (int?)u.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+            .FirstOrDefaultAsync(CancellationToken.None);
 
         if (userId is not { } id)
         {
@@ -449,7 +444,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         AddMfaUpdatedAudit(id, method);
         try
         {
-            await _appDbContext.SaveChangesAsync(cancellationToken);
+            await _appDbContext.SaveChangesAsync(CancellationToken.None);
         }
         catch (DbUpdateException ex)
         {
