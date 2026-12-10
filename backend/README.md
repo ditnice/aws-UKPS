@@ -29,7 +29,7 @@ To check the committed OpenAPI document, run from the repository root:
 ```sh
 pnpm --dir frontend install --frozen-lockfile
 just regenerate
-git status --porcelain -- backend/openapi/UKPS.Api.json
+git status --porcelain -- frontend/openapi/UKPS.Api.json
 ```
 
 The final command should produce no output. If it does, commit the regenerated `UKPS.Api.json` and rerun the check. The frontend client that `just regenerate` writes to `frontend/src/client/generated/` is git-ignored, so there's nothing to commit for it. No running frontend, database service, or AWS credentials are required for generation.

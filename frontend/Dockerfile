@@ -39,10 +39,6 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
 
 COPY . .
-# `pnpm build` generates the API client from the backend's OpenAPI document, which lives outside
-# this build context: pass it in as the `openapi` context (see docker-compose.yml), e.g.
-# `docker build --build-context openapi=backend/openapi frontend`.
-COPY --from=openapi UKPS.Api.json /backend/openapi/UKPS.Api.json
 RUN mkdir -p public
 RUN mkdir -p media
 RUN pnpm build
