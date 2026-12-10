@@ -39,6 +39,8 @@ COPY src/app/portal/organisations/[[]id]/_lib/userLabels.ts ./src/app/portal/org
 COPY src/app/portal/user/me/navigation.ts ./src/app/portal/user/me/navigation.ts
 # registration-request.e2e.test.ts checks the form's error messages.
 COPY src/lib/form/errorMessages.ts ./src/lib/form/errorMessages.ts
+# success-banner.authenticated.e2e.test.ts builds the task list URL with the app's href helper.
+COPY src/lib/dynamic-form/links.ts ./src/lib/dynamic-form/links.ts
 
 RUN mkdir -p e2e-results && chmod a+rwx e2e-results
 
