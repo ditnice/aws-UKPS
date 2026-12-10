@@ -17,6 +17,14 @@ import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { usePassword } from '../../../../_lib/PasswordContext'
+import {
+  isPhoneNumberAlreadyVerified,
+  phoneNumberAlreadyVerifiedMessage,
+} from '../../../../_lib/phoneNumberAlreadyVerified'
+import {
+  isSetupAlreadyCompleted,
+  setupAlreadyCompletedMessage,
+} from '../../../../_lib/setupAlreadyCompleted'
 import { useMfaSetupStore } from '../../../_lib/mfaSetupStorage'
 import { useSmsMfaSetupStore } from '../../../_lib/mfaSmsSetupStorage'
 
@@ -53,7 +61,7 @@ export default function EnterPhoneNumber() {
 
       try {
         const result = await setupSmsMfa({
-          body: { setupToken, phoneNumber, password: submittedPassword },
+          body: { $type: 'setupToken', setupToken, phoneNumber, password: submittedPassword },
           credentials: 'include',
         })
 
@@ -83,6 +91,18 @@ export default function EnterPhoneNumber() {
               },
             },
           })
+          return
+        }
+
+        if (
+          isPhoneNumberAlreadyVerified({ status: result.response?.status, error: result.error })
+        ) {
+          setSubmitError(phoneNumberAlreadyVerifiedMessage)
+          return
+        }
+
+        if (isSetupAlreadyCompleted({ status: result.response?.status, error: result.error })) {
+          setSubmitError(setupAlreadyCompletedMessage)
           return
         }
 

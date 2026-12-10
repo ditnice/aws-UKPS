@@ -1,7 +1,7 @@
 'use server'
 
 import { initialFormState, ServerValidateError } from '@tanstack/react-form-nextjs'
-import { redirect } from 'next/navigation'
+import { redirect, RedirectType } from 'next/navigation'
 
 import { cancelPendingEmailChange, updateUserEmail } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
@@ -10,7 +10,7 @@ import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
 import { editUserDetailArgsSchema } from '../boundActionArgs'
-import { buildReturnLink, buildSuccessRedirect } from '../navigation'
+import { buildReturnLink, buildSuccessRedirect, buildUpdateUserDetailsHref } from '../navigation'
 
 import { serverValidate } from './shared'
 
@@ -45,6 +45,7 @@ export const updateUserEmailAction = async (
           ...args,
           detail: 'email',
         }),
+        RedirectType.replace,
       )
     }
 
@@ -61,7 +62,11 @@ export const updateUserEmailAction = async (
     }
 
     if (isValidationProblemDetails(error)) {
-      return { ...initialFormState, values, ...getFormStateServerErrors(error.errors) }
+      return {
+        ...initialFormState,
+        values,
+        ...getFormStateServerErrors(error.errors, Object.keys(values)),
+      }
     }
 
     if (error || !response?.ok) {
@@ -90,7 +95,7 @@ export const cancelPendingEmailChangeAction = async (
     viewingCurrentUser,
   })
   if (!parsedArgs.success) {
-    return { errors: [errorMessages.genericWithRetry] }
+    throw new Error('Invalid cancel pending email change arguments')
   }
   const args = parsedArgs.data
 
@@ -100,10 +105,17 @@ export const cancelPendingEmailChangeAction = async (
   })
 
   if (response?.ok) {
-    redirect(buildReturnLink(args))
+    redirect(buildReturnLink(args), RedirectType.replace)
   }
 
   if (error || !response?.ok) {
-    return { errors: [errorMessages.genericWithRetry] }
+    redirect(
+      buildUpdateUserDetailsHref({
+        ...args,
+        detail: 'email',
+        error: true,
+      }),
+      RedirectType.replace,
+    )
   }
 }

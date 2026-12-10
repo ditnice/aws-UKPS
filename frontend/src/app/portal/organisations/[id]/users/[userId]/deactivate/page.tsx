@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 
 import { getUserDetailsWithinOrganisation } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
@@ -23,7 +23,16 @@ export default async function DeactivateUserPage({ params }: DeactivateUserPageP
 
   return (
     <>
-      <PageHeader heading="Deactivate user" backLink={<BackLinkBrowser />} />
+      <PageHeader
+        heading="Deactivate user"
+        backLink={
+          <BackLink
+            href={`/portal/organisations/${organisationId}/manage-user-access/${selectedUserId}`}
+          >
+            Back
+          </BackLink>
+        }
+      />
       <PageContent organisationId={organisationId} userId={selectedUserId} />
     </>
   )

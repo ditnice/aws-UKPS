@@ -59,7 +59,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
       })
 
       if (!result.error) {
-        await navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth({ returnTo, mfaMethodUsed: undefined })
         return
       }
 

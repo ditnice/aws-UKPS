@@ -71,7 +71,7 @@ export function SignInForm({ returnTo, mfaPreference }: SignInFormProps) {
       })
 
       if (!result.error) {
-        await navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth({ returnTo, mfaMethodUsed: undefined })
         return
       }
 
@@ -114,6 +114,7 @@ export function SignInForm({ returnTo, mfaPreference }: SignInFormProps) {
           return
         }
 
+        setPassword(value.password)
         router.push(buildSignInMfaSetupHref())
         return
       }

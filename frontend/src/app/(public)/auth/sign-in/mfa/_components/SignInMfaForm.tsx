@@ -82,7 +82,7 @@ export function SignInMfaForm({
       })
       if (!response.error) {
         setSucceeded(true)
-        await navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth({ returnTo, mfaMethodUsed: method })
         return
       }
       if (

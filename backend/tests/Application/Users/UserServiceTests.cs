@@ -10,6 +10,7 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
@@ -188,7 +189,7 @@ public class UserServiceTests : DatabaseTestBase
                     UserRole = currentUserMembership.UserRole,
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
-                    MfaMethod = "Unknown",
+                    MfaMethod = null,
                     BackupMfaMethod = null,
                     MfaPhoneNumber = string.Empty,
                     AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
@@ -226,11 +227,11 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData("SMS_MFA", "Sms")]
-    [InlineData("SOFTWARE_TOKEN_MFA", "AuthenticatorApp")]
+    [InlineData("SMS_MFA", MfaMethod.Sms)]
+    [InlineData("SOFTWARE_TOKEN_MFA", MfaMethod.AuthenticatorApp)]
     public async Task GetCurrentUser_ShouldFallbackToPreferredMfaSetting_WhenUserMfaSettingListIsEmpty(
         string preferredMfaSetting,
-        string expectedMfaMethod
+        MfaMethod expectedMfaMethod
     )
     {
         User currentUser = _faker.PickRandom(ViewableUsers);
@@ -2631,7 +2632,7 @@ public class UserServiceTests : DatabaseTestBase
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
         dto.ShouldBe(
             new UserInformationAdminViewDto(
-                mfaMethod: "Unknown",
+                mfaMethod: null,
                 backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
@@ -2683,7 +2684,7 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe("Unknown");
+        dto.MfaMethod.ShouldBeNull();
         dto.MfaPhoneNumber.ShouldBeEmpty();
     }
 
@@ -2707,7 +2708,7 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe("AuthenticatorApp");
+        dto.MfaMethod.ShouldBe(MfaMethod.AuthenticatorApp);
         dto.MfaPhoneNumber.ShouldBeEmpty();
     }
 
@@ -2733,8 +2734,34 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe("Sms");
-        dto.MfaPhoneNumber.ShouldBe("+4** ***23");
+        dto.MfaMethod.ShouldBe(MfaMethod.Sms);
+        dto.MfaPhoneNumber.ShouldBe("+44******0123");
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsSmsMfaWithAnObfuscatedPhoneNumberShowingCountryCode_WhenTheUserHasANonUkNumber()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        AddCognitoAccount(user);
+        await _harness.Cognito.Mock.AdminUpdateUserAttributesAsync(
+            new AdminUpdateUserAttributesRequest
+            {
+                Username = user.CognitoUsername.Value,
+                UserAttributes = [new() { Name = "phone_number", Value = "+12025550123" }],
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                TestContext.Current.CancellationToken
+            );
+
+        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
+        dto.MfaMethod.ShouldBe(MfaMethod.Sms);
+        dto.MfaPhoneNumber.ShouldBe("+1******0123");
     }
 
     [Theory]

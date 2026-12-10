@@ -297,7 +297,7 @@
             }
           },
           "401": {
-            "description": "The code was invalid, or the authentication session has expired, in which case the\nresponse code is AuthenticationFailCode.AuthenticationSessionExpired.",
+            "description": "The code or authentication session was invalid.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -410,6 +410,26 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7357,7 +7377,6 @@
           "PendingEmailRequiredVerification",
           "PendingEmailExpired",
           "TokenRevoked",
-          "AuthenticationSessionExpired",
           null
         ],
         "type": "string"
@@ -7678,15 +7697,26 @@
         "type": "object",
         "properties": {
           "mfaMethod": {
-            "type": "string",
-            "description": "Gets the MFA method in use for the current user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "backupMfaMethod": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the backup MFA method configured for the user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the backup MFA method configured for the user.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "mfaPhoneNumber": {
             "type": "string",
@@ -9825,12 +9855,39 @@
       },
       "SetupSmsMfaCommand": {
         "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithSetupToken"
+          },
+          {
+            "$ref": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithWorkEmail"
+          }
+        ],
+        "description": "Represents the details required to set up SMS multi-factor authentication for a user.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "setupToken": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithSetupToken",
+            "workEmail": "#/components/schemas/SetupSmsMfaCommandSetupSmsMfaCommandWithWorkEmail"
+          }
+        }
+      },
+      "SetupSmsMfaCommandSetupSmsMfaCommandWithSetupToken": {
+        "required": [
           "setupToken",
           "phoneNumber",
           "password"
         ],
-        "type": "object",
         "properties": {
+          "$type": {
+            "enum": [
+              "setupToken"
+            ],
+            "type": "string"
+          },
           "setupToken": {
             "type": "string",
             "description": "Gets the unique token used to identify and validate the pending user setup request.",
@@ -9846,7 +9903,36 @@
             "description": "Gets the password used to authenticate with the identity provider."
           }
         },
-        "description": "Represents the command used to complete user setup by validating a setup token\nand assigning a phone number to the user for SMS MFA."
+        "description": "Sets up SMS multi-factor authentication for a user identified by their setup token."
+      },
+      "SetupSmsMfaCommandSetupSmsMfaCommandWithWorkEmail": {
+        "required": [
+          "workEmail",
+          "phoneNumber",
+          "password"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "workEmail"
+            ],
+            "type": "string"
+          },
+          "workEmail": {
+            "type": "string",
+            "description": "Gets the work email address used to identify the user."
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "Gets the phone number to assign to the user account."
+          },
+          "password": {
+            "pattern": ".*\\S.*",
+            "type": "string",
+            "description": "Gets the password used to authenticate with the identity provider."
+          }
+        },
+        "description": "Sets up SMS multi-factor authentication for a user identified by their work email."
       },
       "SetupUserCommand": {
         "required": [
@@ -10172,15 +10258,26 @@
         "type": "object",
         "properties": {
           "mfaMethod": {
-            "type": "string",
-            "description": "Gets the MFA method in use for the current user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "backupMfaMethod": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Gets the backup MFA method configured for the user."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the backup MFA method configured for the user.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           },
           "mfaPhoneNumber": {
             "type": "string",
@@ -10523,12 +10620,39 @@
       },
       "VerifySmsMultiFactorAuthenticationCommand": {
         "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithSetupToken"
+          },
+          {
+            "$ref": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithWorkEmail"
+          }
+        ],
+        "description": "Represents the details required to verify a user's SMS multi-factor authentication setup.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "setupToken": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithSetupToken",
+            "workEmail": "#/components/schemas/VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithWorkEmail"
+          }
+        }
+      },
+      "VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithSetupToken": {
+        "required": [
           "setupToken",
           "code",
           "authenticationSession"
         ],
-        "type": "object",
         "properties": {
+          "$type": {
+            "enum": [
+              "setupToken"
+            ],
+            "type": "string"
+          },
           "setupToken": {
             "type": "string",
             "description": "Gets the unique token associated with the user onboarding record.",
@@ -10543,7 +10667,35 @@
             "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
           }
         },
-        "description": "Represents the details required to verify a user's SMS multi-factor authentication setup."
+        "description": "Verifies SMS multi-factor authentication setup for a user identified by their setup token."
+      },
+      "VerifySmsMultiFactorAuthenticationCommandVerifySmsMultiFactorAuthenticationCommandWithWorkEmail": {
+        "required": [
+          "workEmail",
+          "code",
+          "authenticationSession"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "workEmail"
+            ],
+            "type": "string"
+          },
+          "workEmail": {
+            "type": "string",
+            "description": "Gets the work email address used to identify the user."
+          },
+          "code": {
+            "type": "string",
+            "description": "Gets the verification code generated by the user's authenticator application."
+          },
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the authentication session identifier required to complete the\nmulti-factor authentication verification flow."
+          }
+        },
+        "description": "Verifies SMS multi-factor authentication setup for a user identified by their work email."
       },
       "VerifySmsMultiFactorAuthenticationUpdateCommand": {
         "required": [
