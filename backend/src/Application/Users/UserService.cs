@@ -54,6 +54,7 @@ internal partial class UserService(
     IEmailService emailService,
     IEmailVerificationLinkCreator emailVerificationLinkCreator,
     ISignInLinkCreator signInLinkCreator,
+    AuthorisedUserActionsFinder authorisedUserActionsFinder,
     IOptions<AccountRecoveryOptions> accountRecoveryOptions,
     ILogger<UserService> logger
 ) : IUserService
@@ -407,7 +408,18 @@ internal partial class UserService(
             : Result<UserOrgMembership, GetUsersError>.Ok(membership);
     }
 
-    private static UserInformationDto MapUserToUserInformationDto(
+    private UserMembershipAction[] GetPermittedActions(UserInformationTrackingProjection m) =>
+        authorisedUserActionsFinder.GetPermittedActions(
+            new()
+            {
+                CognitoUsername = m.CognitoUsername,
+                HasRegistrationRequest = m.RegistrationRequestId.HasValue,
+                MembershipStatus = m.MembershipStatus,
+                UserRole = m.UserRole,
+            }
+        );
+
+    private UserInformationDto MapUserToUserInformationDto(
         UserOrgMembership membership,
         DateTime currentTime,
         TimeSpan pendingEmailChangeTimeout
@@ -431,6 +443,15 @@ internal partial class UserService(
                 .TryGetSuccessValue(out var data)
                 ? new() { Value = data.WorkEmail, VerifiedByEmail = data.Verified }
                 : null,
+            Actions = authorisedUserActionsFinder.GetPermittedActions(
+                new()
+                {
+                    CognitoUsername = user.CognitoUsername,
+                    HasRegistrationRequest = false,
+                    MembershipStatus = membership.Status,
+                    UserRole = membership.UserRole,
+                }
+            ),
         };
     }
 
@@ -506,47 +527,6 @@ internal partial class UserService(
             x.RejectedAt == null && x.ApprovedAt == null
         );
         return activeMostRecentValues;
-    }
-
-    private UserMembershipAction[] GetPermittedActions(UserInformationTrackingProjection m)
-    {
-        var currentUserInfo = currentUserInfoService.GetCurrentUserInfo();
-
-        if (m.CognitoUsername is not null && currentUserInfo.CognitoUsername == m.CognitoUsername)
-        {
-            return [];
-        }
-
-        if (currentUserInfo.UserRole is not (UserRole.Champion or UserRole.Super))
-        {
-            return [];
-        }
-
-        if (m.RegistrationRequestId.HasValue)
-        {
-            return [UserMembershipAction.ApproveMembership, UserMembershipAction.RejectMembership];
-        }
-
-        if (m.MembershipStatus.HasValue)
-        {
-            UserMembershipAction[] actionsOnlyPermittedToSuperUsers =
-            [
-                UserMembershipAction.RemoveUser,
-                UserMembershipAction.ManageUserDetails,
-            ];
-
-            return UserOrgMembership
-                .GetPermittedActions(m.MembershipStatus.Value)
-                .Where(action =>
-                    currentUserInfo.UserRole == UserRole.Super
-                    || !actionsOnlyPermittedToSuperUsers.Contains(action)
-                )
-                .ToArray();
-        }
-
-        throw new InvalidOperationException(
-            "UserInformationTrackingProjection was in an invalid state"
-        );
     }
 
     private static IQueryable<UserInformationTrackingProjection> Sort(

@@ -58,13 +58,7 @@ export default async function ManageUserAccess({ params }: Props) {
       {user.userId === currentUser.userId ? (
         <p>You cannot manage your own access from this page.</p>
       ) : (
-        <ManageUserAccessActions
-          organisationId={organisationId}
-          selectedUserId={selectedUserId}
-          currentUserRole={currentUser.userRole}
-          selectedUserRole={user.userRole}
-          status={user.status}
-        />
+        <ManageUserAccessActions user={user} />
       )}
     </>
   )

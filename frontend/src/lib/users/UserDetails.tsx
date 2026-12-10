@@ -15,6 +15,7 @@ type UserDetailsProps = {
   user: UserInformationDto
 }
 export const UserDetails = ({ user }: UserDetailsProps) => {
+  const canModifyDetails = user.actions.includes('ManageUserDetails')
   const workEmailValue = (
     <div className={styles.workEmailValue}>
       <div>{user.workEmail}</div>
@@ -39,7 +40,7 @@ export const UserDetails = ({ user }: UserDetailsProps) => {
         <>
           {details.map((d) => (
             <SummaryListRow key={d.label} label={d.label} value={d.value}>
-              {d.changeLinkDetailValue && (
+              {canModifyDetails && d.changeLinkDetailValue && (
                 <Link
                   href={buildUpdateUserDetailsHref({
                     userId: user.userId,
