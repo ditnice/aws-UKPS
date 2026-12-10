@@ -22,7 +22,7 @@ export default async function SignInSmsMfa({
 
   const backLink = challenge.alternativeAvailableMethods?.includes('AuthenticatorApp') ? (
     <BackLink href={buildSignInHref(returnTo, { mfaPreference: 'AuthenticatorApp' })}>
-      Use authenticator device instead
+      Back
     </BackLink>
   ) : undefined
 

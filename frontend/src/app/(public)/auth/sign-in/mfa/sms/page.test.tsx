@@ -84,16 +84,16 @@ describe('SignInSmsMfa (direct invocation)', () => {
 
     render(await SignInSmsMfa({ searchParams: Promise.resolve({ returnTo: '/portal/records/1' }) }))
 
-    expect(screen.getByRole('link', { name: 'Use authenticator device instead' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
       'href',
       '/auth/sign-in?returnTo=%2Fportal%2Frecords%2F1&mfaPreference=AuthenticatorApp',
     )
   })
 
-  it('does not show the authenticator back link when the authenticator is unavailable', async () => {
+  it('does not show the back link when the authenticator is unavailable', async () => {
     render(await SignInSmsMfa({ searchParams: Promise.resolve({}) }))
 
-    expect(screen.queryByRole('link', { name: 'Use authenticator device instead' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Back' })).toBeNull()
   })
 
   it('is not found without the challenge cookie', async () => {
