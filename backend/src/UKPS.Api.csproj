@@ -40,6 +40,9 @@
     <PackageReference Include="EFCore.NamingConventions" Version="10.0.1" />
     <PackageReference Include="libphonenumber-csharp" Version="9.0.45" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Not used directly: overrides the vulnerable 10.0.2 that Microsoft.IdentityModel.Tokens
+         (via JwtBearer) brings in. GHSA-jhxf-6qff-p2jg. Remove once it requires 10.0.16 or later. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageReference
