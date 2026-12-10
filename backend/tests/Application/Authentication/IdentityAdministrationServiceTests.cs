@@ -1549,6 +1549,232 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifyMultiFactorAuthentication_WhenValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        var (setupToken, session, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        VerifyMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifyMultiFactorAuthentication(
+                new VerifyMultiFactorAuthenticationCommand()
+                {
+                    SetupToken = setupToken,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = session,
+                },
+                Ct
+            );
+        result.ShouldBeSuccess();
+
+        int userId = await GetUserId(userIdentityId);
+        await ShouldHaveSingleMfaUpdatedAudit(userId, MfaMethod.AuthenticatorApp);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        var (setupToken, session, _) = await CreateAndDoInitialUserSetup();
+
+        await _harness.Service.VerifyMultiFactorAuthentication(
+            new VerifyMultiFactorAuthenticationCommand()
+            {
+                SetupToken = setupToken,
+                Code = "9999",
+                AuthenticationSession = session,
+            },
+            Ct
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        var (setupToken, _, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommandWithSetupToken
+                {
+                    SetupToken = setupToken,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+                },
+                Ct
+            );
+        result.ShouldBeSuccess();
+
+        int userId = await GetUserId(userIdentityId);
+        await ShouldHaveSingleMfaUpdatedAudit(userId, MfaMethod.Sms);
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        var (setupToken, _, _) = await CreateAndDoInitialUserSetup();
+
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        await _harness.Service.VerifySmsMultiFactorAuthentication(
+            new VerifySmsMultiFactorAuthenticationCommandWithSetupToken
+            {
+                SetupToken = setupToken,
+                Code = "9999",
+                AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+            },
+            Ct
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WithValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenPreferenceUpdateFails_ShouldNotAddMfaUpdatedAudit()
+    {
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+        var result = await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        result.IsOk.ShouldBeTrue();
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WithInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.ERROR }
+            );
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness.Cognito.MarkPhoneNumberAsVerified(_creator.CognitoUsername);
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.Sms);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        await Should.ThrowAsync<CodeMismatchException>(async () =>
+            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                "1234",
+                Ct
+            )
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    private async Task<int> GetUserId(CognitoUsername cognitoUsername)
+    {
+        return await _harness
+            .GetClearedContext()
+            .Users.Where(x => x.CognitoUsername == cognitoUsername)
+            .Select(x => x.Id)
+            .SingleAsync(Ct);
+    }
+
+    private async Task ShouldHaveSingleMfaUpdatedAudit(int userId, MfaMethod method)
+    {
+        UserAudit audit = (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.Where(x => x.EventType == IamEventType.MfaUpdated)
+                .ToListAsync(Ct)
+        ).ShouldHaveSingleItem();
+
+        audit.UserId.ShouldBe(userId);
+        audit.UpdatedBy.ShouldBe(userId);
+        audit.UpdatedAt.ShouldBe(_testTime);
+        audit.NewValue.ShouldBe(method.ToString());
+        audit.OldValue.ShouldBeNull();
+        audit.FieldPath.ShouldBeNull();
+    }
+
+    private async Task ShouldHaveNoMfaUpdatedAudits()
+    {
+        (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.AnyAsync(x => x.EventType == IamEventType.MfaUpdated, Ct)
+        ).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task VerifyMultiFactorAuthenticationUpdate_WhenEmailFails_ShouldStillReturnSuccessAndLogError()
     {
         ArrangeSoftwareTokenVerificationSucceeds();
