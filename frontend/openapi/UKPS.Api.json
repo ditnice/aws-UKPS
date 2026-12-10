@@ -7692,6 +7692,7 @@
           "userRole",
           "status",
           "allowedPharmaceuticalEntity",
+          "actions",
           "hasMultipleOrganisations"
         ],
         "type": "object",
@@ -7779,6 +7780,13 @@
                 "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
               }
             ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserMembershipAction"
+            },
+            "description": "Gets the actions that can currently be performed on the user's organisation membership."
           }
         },
         "description": "Represents the information for the currently authenticated user, including\ntheir multi-factor authentication (MFA) settings."
@@ -10253,6 +10261,7 @@
           "userRole",
           "status",
           "allowedPharmaceuticalEntity",
+          "actions",
           "hasMultipleOrganisations"
         ],
         "type": "object",
@@ -10340,6 +10349,13 @@
                 "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
               }
             ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserMembershipAction"
+            },
+            "description": "Gets the actions that can currently be performed on the user's organisation membership."
           }
         },
         "description": "Represents the information about a user within an organisation as viewed by a super user,\nincluding their multi-factor authentication (MFA) settings."
@@ -10355,7 +10371,8 @@
           "organisationName",
           "userRole",
           "status",
-          "allowedPharmaceuticalEntity"
+          "allowedPharmaceuticalEntity",
+          "actions"
         ],
         "type": "object",
         "properties": {
@@ -10412,6 +10429,13 @@
                 "$ref": "#/components/schemas/PendingWorkEmailChangeDto"
               }
             ]
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserMembershipAction"
+            },
+            "description": "Gets the actions that can currently be performed on the user's organisation membership."
           }
         },
         "description": "Represents information about a user and their membership within an organisation."
