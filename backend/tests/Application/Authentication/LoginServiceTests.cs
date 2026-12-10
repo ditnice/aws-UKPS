@@ -540,6 +540,68 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldEnableTheAuthenticatorApp()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge),
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Is<AdminSetUserMFAPreferenceRequest>(r =>
+                    r.Username == _harness.Cognito.TestUser.Username
+                    && r.SoftwareTokenMfaSettings.Enabled == true
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSettingThePreferenceFails_ShouldStillSucceed()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        _harness
+            .Cognito.Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Throws(new AmazonCognitoIdentityProviderException("boom"));
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldNotSetMfaPreference()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge) with
+            {
+                Code = "000000",
+            },
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldRecordLastActive()
     {
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();

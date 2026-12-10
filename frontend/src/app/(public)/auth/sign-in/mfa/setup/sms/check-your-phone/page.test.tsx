@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PasswordProvider } from '@/app/(public)/auth/_lib/PasswordContext'
-import { signUpSmsMfaSetupStorageKey } from '@/app/(public)/auth/sign-up/_lib/mfaSmsSetupStorage'
+import { smsMfaSetupStorageKey } from '@/app/(public)/auth/sign-in/mfa/setup/_lib/smsSetupStorage'
 import { MfaMethod } from '@/client/generated'
 import { verifySmsMultiFactorAuthentication } from '@/client/generated/sdk.gen'
 import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
@@ -47,7 +47,7 @@ let user: ReturnType<typeof userEvent.setup>
 beforeEach(() => {
   vi.stubGlobal('location', { ...globalThis.location, replace })
   sessionStorage.setItem(signInMfaSetupStorageKey, JSON.stringify(mfaSetup))
-  sessionStorage.setItem(signUpSmsMfaSetupStorageKey, JSON.stringify(smsSetup))
+  sessionStorage.setItem(smsMfaSetupStorageKey, JSON.stringify(smsSetup))
   vi.mocked(verifySmsMultiFactorAuthentication).mockResolvedValue({
     data: undefined,
     error: undefined,
@@ -74,7 +74,7 @@ const enterCodeAndSubmit = async (code: string) => {
 
 describe('CheckYourPhone', () => {
   it('renders an error with a link back to sign-in if setup details are missing', async () => {
-    sessionStorage.removeItem(signUpSmsMfaSetupStorageKey)
+    sessionStorage.removeItem(smsMfaSetupStorageKey)
 
     renderPage()
 
@@ -98,7 +98,6 @@ describe('CheckYourPhone', () => {
     await waitFor(() => {
       expect(verifySmsMultiFactorAuthentication).toHaveBeenCalledWith({
         body: {
-          $type: 'workEmail',
           authenticationSession: smsSetup.authenticationSession,
           code: '123456',
           workEmail: mfaSetup.username,
@@ -106,7 +105,7 @@ describe('CheckYourPhone', () => {
         credentials: 'include',
       })
       expect(sessionStorage.getItem(signInMfaSetupStorageKey)).toBeNull()
-      expect(sessionStorage.getItem(signUpSmsMfaSetupStorageKey)).toBeNull()
+      expect(sessionStorage.getItem(smsMfaSetupStorageKey)).toBeNull()
       expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
         mfaMethodUsed: MfaMethod.SMS,
       })
