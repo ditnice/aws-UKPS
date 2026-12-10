@@ -141,7 +141,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
-        data.ShouldBe(expectedValue);
+        data.ShouldBeEquivalentTo(expectedValue);
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
-        content.ShouldBe(expected);
+        content.ShouldBeEquivalentTo(expected);
     }
 
     [Fact]
@@ -419,7 +419,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
-        content.ShouldBe(expected);
+        content.ShouldBeEquivalentTo(expected);
     }
 
     [Fact]
@@ -1499,6 +1499,13 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
                             VerifiedByEmail = f.Random.Bool(),
                         }
                         : null
+            );
+            RuleFor(
+                x => x.Actions,
+                f =>
+                    f.Make(f.Random.Int(0, 3), () => f.PickRandom<UserMembershipAction>())
+                        .Distinct()
+                        .ToList()
             );
         }
     }

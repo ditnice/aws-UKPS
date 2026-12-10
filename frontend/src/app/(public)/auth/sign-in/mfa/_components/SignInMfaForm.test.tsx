@@ -98,6 +98,48 @@ describe('SignInMfaForm', () => {
       '/auth/account-recovery',
     )
   })
+  it('links the authenticator help link to SMS sign-in when SMS is available', () => {
+    render(
+      <SignInMfaForm
+        username={exampleUserEmail}
+        session={exampleSession}
+        method="AuthenticatorApp"
+        alternativeAvailableMethods={['Sms']}
+        returnTo="/portal/records/1"
+      />,
+    )
+    expect(
+      screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
+    ).toHaveAttribute('href', '/auth/sign-in?returnTo=%2Fportal%2Frecords%2F1&mfaPreference=Sms')
+  })
+  it('links the phone help link to account recovery even when the authenticator is available', () => {
+    render(
+      <SignInMfaForm
+        username={exampleUserEmail}
+        session={exampleSession}
+        method="Sms"
+        alternativeAvailableMethods={['AuthenticatorApp']}
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'I do not have access to my phone' })).toHaveAttribute(
+      'href',
+      '/auth/account-recovery',
+    )
+  })
+  it.each<MfaMethod>(['AuthenticatorApp', 'Sms'])(
+    'does not render "use other method instead" links for %s',
+    (method) => {
+      render(
+        <SignInMfaForm
+          username={exampleUserEmail}
+          session={exampleSession}
+          method={method}
+          alternativeAvailableMethods={['AuthenticatorApp', 'Sms']}
+        />,
+      )
+      expect(screen.queryByRole('link', { name: /instead/ })).toBeNull()
+    },
+  )
   it('passes returnTo to the request a new code page for SMS', () => {
     render(
       <SignInMfaForm
