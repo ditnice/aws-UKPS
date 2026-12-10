@@ -36,7 +36,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     /// therefore not cancelled when the request is aborted, only by this bound, which the frontend
     /// proxy waits longer than, so a completed rotation always reaches the browser.
     /// </remarks>
-    internal static readonly TimeSpan RefreshTimeout = TimeSpan.FromSeconds(10);
+    internal static readonly TimeSpan _refreshTimeout = TimeSpan.FromSeconds(10);
 
     private readonly IAmazonCognitoIdentityProvider _cognito;
     private readonly IOptions<CognitoOptions> _options;
@@ -209,9 +209,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
-        return details?.MfaMethod.Equals("Sms", StringComparison.Ordinal) ?? false
-            ? MfaMethod.Sms
-            : MfaMethod.AuthenticatorApp;
+        return details?.MfaMethod == MfaMethod.Sms ? MfaMethod.Sms : MfaMethod.AuthenticatorApp;
     }
 
     private static MfaMethod[] ParseMfasCanChoose(Dictionary<string, string>? challengeParameters)
@@ -312,8 +310,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         LogRefreshingCognitoToken(_options.Value.ClientId, refreshToken?.Length ?? 0);
-        // Not tied to the request being aborted; see RefreshTimeout.
-        using var timeout = new CancellationTokenSource(RefreshTimeout);
+        // Not tied to the request being aborted; see _refreshTimeout.
+        using var timeout = new CancellationTokenSource(_refreshTimeout);
         try
         {
             var cognitoResponse = await _cognito.GetTokensFromRefreshTokenAsync(
@@ -736,6 +734,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             {
                 UserPoolId = _options.Value.UserPoolId,
                 Username = cognitoUsername.Value,
+                // Cognito refuses to enable SMS MFA for an unverified number; the SMS MFA challenge
+                // that follows proves possession instead.
                 UserAttributes =
                 [
                     new AttributeType { Name = "phone_number", Value = phoneNumber },
@@ -938,8 +938,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
 
         // An authenticator app is always treated as the primary method when it is enabled
-        string method = authenticatorAppEnabled ? "AuthenticatorApp" : "Sms";
-        string? secondaryMethod = smsEnabled && authenticatorAppEnabled ? "Sms" : null;
+        MfaMethod method = authenticatorAppEnabled ? MfaMethod.AuthenticatorApp : MfaMethod.Sms;
+        MfaMethod? secondaryMethod = smsEnabled && authenticatorAppEnabled ? MfaMethod.Sms : null;
 
         string phoneNumber = smsEnabled
             ? await GetObfuscatedPhoneNumber(cognitoUsername, cancellationToken)
@@ -951,6 +951,25 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             BackupMfaMethod = secondaryMethod,
             MfaPhoneNumber = phoneNumber,
         };
+    }
+
+    public async Task<bool> IsPhoneNumberVerified(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        var response = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        return response.UserAttributes.Any(attr =>
+            attr.Name.Equals("phone_number_verified", StringComparison.Ordinal)
+            && attr.Value.Equals("true", StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     private async Task<string> GetObfuscatedPhoneNumber(

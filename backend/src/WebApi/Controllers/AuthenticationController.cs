@@ -89,6 +89,20 @@ public class AuthenticationController : ControllerBase
             "The request could not be authenticated because the CSRF token was missing or invalid.",
         Status = StatusCodes.Status401Unauthorized,
     };
+    private readonly ProblemDetails _phoneNumberAlreadyVerified = new ProblemDetails
+    {
+        Type = "phone-number-already-verified",
+        Title = "Phone number already verified.",
+        Detail = "The user already has a verified phone number.",
+        Status = StatusCodes.Status409Conflict,
+    };
+    private readonly ProblemDetails _mfaSetupAlreadyCompleted = new ProblemDetails
+    {
+        Type = "mfa-setup-already-completed",
+        Title = "Setup already completed.",
+        Detail = "The user has already completed setup.",
+        Status = StatusCodes.Status409Conflict,
+    };
     private readonly ProblemDetails _invalidMfaSetupCode = new ProblemDetails
     {
         Title = "Invalid multi-factor authentication code.",
@@ -317,8 +331,7 @@ public class AuthenticationController : ControllerBase
     /// The supplied request was invalid.
     /// </response>
     /// <response code="401">
-    /// The code was invalid, or the authentication session has expired, in which case the
-    /// response code is <see cref="AuthenticationFailCode.AuthenticationSessionExpired"/>.
+    /// The code or authentication session was invalid.
     /// </response>
     [HttpPost("mfa-setup", Name = nameof(RespondToMultiFactorAuthenticationSetupChallenge))]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -350,6 +363,7 @@ public class AuthenticationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status410Gone)]
     public async Task<ActionResult<SmsMultiFactorAuthenticationSetupDto>> SetupSmsMfa(
         [FromBody] SetupSmsMfaCommand command,
@@ -369,10 +383,11 @@ public class AuthenticationController : ControllerBase
                     doesNotExist: () => NotFound(),
                     expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
                     unauthorised: () => Unauthorized(),
-                    alreadyCompleted: () => Conflict(),
+                    alreadyCompleted: () => Conflict(_mfaSetupAlreadyCompleted),
                     tooManyAttempts: () => StatusCode(StatusCodes.Status429TooManyRequests),
                     tooSoon: () => StatusCode(StatusCodes.Status429TooManyRequests),
-                    concurrentRequest: () => Conflict()
+                    concurrentRequest: () => Conflict(),
+                    phoneNumberAlreadyVerified: () => Conflict(_phoneNumberAlreadyVerified)
                 )
         );
     }
@@ -863,17 +878,6 @@ public class AuthenticationController : ControllerBase
                         Detail = "The pending email change for the account provided has expired",
                         Status = StatusCodes.Status400BadRequest,
                         Code = AuthenticationFailCode.PendingEmailExpired,
-                    }
-                ),
-            sessionExpired: () =>
-                Unauthorized(
-                    new AuthenticationProblemDetails()
-                    {
-                        Title = "Authentication Session Expired",
-                        Detail =
-                            "The authentication session has expired. Sign in again to continue.",
-                        Status = StatusCodes.Status401Unauthorized,
-                        Code = AuthenticationFailCode.AuthenticationSessionExpired,
                     }
                 )
         );

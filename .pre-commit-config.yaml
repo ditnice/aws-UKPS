@@ -9,7 +9,7 @@ repos:
         args: ['--allow-missing-credentials']
       - id: detect-private-key
       - id: end-of-file-fixer
-        exclude: ^(backend/openapi/UKPS\.Api\.json|frontend/src/payload-types\.ts|frontend/src/migrations/.*)$
+        exclude: ^(frontend/openapi/UKPS\.Api\.json|frontend/src/payload-types\.ts|frontend/src/migrations/.*)$
       - id: trailing-whitespace
         exclude: (\.snap$|^frontend/src/migrations/.*)
       - id: check-yaml
@@ -76,11 +76,21 @@ repos:
       # frontend/). A change to their config or dependencies re-checks the whole frontend via the
       # *-all hooks. Staged-only ESLint can't see breakage in unstaged files (e.g. an import of a
       # renamed or deleted module), so run `pnpm lint:check` after moving files around.
+      # ESLint needs the hey-api client, which isn't committed. frontend-generate-client generates it
+      # once, before frontend-eslint: pre-commit splits long file lists across parallel ESLint
+      # processes, and generating in each would delete the client while another is linting.
       - id: frontend-prettier
         name: Prettier (frontend)
         language: system
         entry: bash -c 'cd frontend && pnpm exec prettier --check --ignore-unknown "${@#frontend/}"' --
         files: ^frontend/
+
+      - id: frontend-generate-client
+        name: Generate API client for ESLint (frontend)
+        language: system
+        entry: bash -c 'cd frontend && pnpm --silent generate:api >/dev/null'
+        files: ^frontend/.*\.(js|jsx|ts|tsx|mjs)$
+        pass_filenames: false
 
       - id: frontend-eslint
         name: ESLint (frontend)
@@ -153,6 +163,6 @@ repos:
       - id: frontend-generate-api
         name: Generate frontend API client when OpenAPI spec changes
         language: system
-        entry: bash -c 'if ! git diff --quiet -- backend/openapi/UKPS.Api.json || ! git diff --cached --quiet -- backend/openapi/UKPS.Api.json; then cd frontend && pnpm generate:api; fi && git diff --exit-code -- backend/openapi/UKPS.Api.json frontend/src/client/generated'
+        entry: bash -c 'if ! git diff --quiet -- frontend/openapi/UKPS.Api.json || ! git diff --cached --quiet -- frontend/openapi/UKPS.Api.json; then (cd frontend && pnpm generate:api); fi && git diff --exit-code -- frontend/openapi/UKPS.Api.json'
         always_run: true
         pass_filenames: false

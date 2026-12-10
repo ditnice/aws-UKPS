@@ -2,7 +2,9 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { MfaMethod } from '@/client/generated'
 import { verifyMultiFactorAuthentication } from '@/client/generated/sdk.gen'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { fillInput } from '@/test-utils/userInteractions'
 
@@ -24,6 +26,10 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
   setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
 }))
 
 vi.mock('@/client/generated/sdk.gen', () => ({
@@ -211,6 +217,9 @@ describe('SignUpSetMfa', () => {
 
     await waitFor(() => {
       expect(sessionStorage.getItem(signUpMfaSetupStorageKey)).toBeNull()
+      expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+        mfaMethodUsed: MfaMethod.AUTHENTICATOR_APP,
+      })
       expect(replace).toHaveBeenCalledWith(
         `/portal/organisations/select?returnTo=${encodeURIComponent('/portal?action=mfa-setup-complete')}`,
       )

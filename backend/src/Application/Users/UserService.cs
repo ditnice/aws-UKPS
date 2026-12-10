@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
@@ -103,8 +104,8 @@ internal partial class UserService(
         CancellationToken cancellationToken
     )
     {
-        string mfaMethod = "Unknown";
-        string? backupMfaMethod = null;
+        MfaMethod? mfaMethod = null;
+        MfaMethod? backupMfaMethod = null;
         string mfaPhoneNumber = string.Empty;
         try
         {
@@ -130,7 +131,11 @@ internal partial class UserService(
         return new(mfaMethod, backupMfaMethod, mfaPhoneNumber);
     }
 
-    private record MfaInformation(string MfaMethod, string? BackupMfaMethod, string MfaPhoneNumber);
+    private record MfaInformation(
+        MfaMethod? MfaMethod,
+        MfaMethod? BackupMfaMethod,
+        string MfaPhoneNumber
+    );
 
     public async Task<UpdateCurrentOrganisationResult> UpdateCurrentOrganisation(
         UpdateCurrentOrganisationCommand command,

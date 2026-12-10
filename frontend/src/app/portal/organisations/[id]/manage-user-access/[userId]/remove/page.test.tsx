@@ -48,7 +48,7 @@ const user: UserInformationDto = {
 
 const currentUser: CurrentUserInformationDto = {
   ...user,
-  mfaMethod: 'Unknown',
+  mfaMethod: null,
   mfaPhoneNumber: '',
   backupMfaMethod: null,
   hasMultipleOrganisations: false,

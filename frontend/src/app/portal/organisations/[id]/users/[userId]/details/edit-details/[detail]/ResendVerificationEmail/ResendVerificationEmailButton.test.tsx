@@ -20,7 +20,7 @@ const getButton = () => screen.getByRole('button', { name: /resend email/i })
 describe('ResendVerificationEmailButton', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockAction.mockResolvedValue({ status: 'idle' })
+    mockAction.mockResolvedValue(undefined)
   })
 
   it('renders an enabled submit button and no feedback initially', () => {
@@ -42,12 +42,7 @@ describe('ResendVerificationEmailButton', () => {
     await user.click(getButton())
 
     await waitFor(() => expect(mockAction).toHaveBeenCalledTimes(1))
-    expect(mockAction).toHaveBeenCalledWith(
-      ORGANISATION_ID,
-      42,
-      { status: 'idle' },
-      expect.any(FormData),
-    )
+    expect(mockAction).toHaveBeenCalledWith(ORGANISATION_ID, 42, undefined, expect.any(FormData))
   })
 
   it('uses the userId passed in props', async () => {
@@ -58,23 +53,13 @@ describe('ResendVerificationEmailButton', () => {
 
     await user.click(getButton())
     await waitFor(() =>
-      expect(mockAction).toHaveBeenLastCalledWith(
-        ORGANISATION_ID,
-        1,
-        expect.anything(),
-        expect.anything(),
-      ),
+      expect(mockAction).toHaveBeenLastCalledWith(ORGANISATION_ID, 1, undefined, expect.anything()),
     )
 
     rerender(<ResendVerificationEmailButton userId={2} organisationId={ORGANISATION_ID} />)
     await user.click(getButton())
     await waitFor(() =>
-      expect(mockAction).toHaveBeenLastCalledWith(
-        ORGANISATION_ID,
-        2,
-        expect.anything(),
-        expect.anything(),
-      ),
+      expect(mockAction).toHaveBeenLastCalledWith(ORGANISATION_ID, 2, undefined, expect.anything()),
     )
   })
 })

@@ -5,6 +5,8 @@ import { buildMyDetailsHref } from '../navigation'
 
 import { ChangePasswordForm } from './_components/ChangePasswordForm'
 
+export const dynamic = 'force-dynamic'
+
 export default async function ChangePassword() {
   return (
     <>

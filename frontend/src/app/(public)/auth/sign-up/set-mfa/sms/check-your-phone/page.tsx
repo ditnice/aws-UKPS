@@ -6,6 +6,7 @@ import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
 import { buildPortalRecordActionHref } from '@/app/portal/organisations/[id]/records/_lib/recordActionAlert'
+import { MfaMethod } from '@/client/generated'
 import { verifySmsMultiFactorAuthentication } from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
@@ -61,6 +62,7 @@ export default function CheckYourPhone() {
       try {
         const result = await verifySmsMultiFactorAuthentication({
           body: {
+            $type: 'setupToken',
             authenticationSession,
             code: normaliseSecurityCode(securityCode),
             setupToken,
@@ -75,7 +77,10 @@ export default function CheckYourPhone() {
 
           clearPassword()
           // Through the portal root, which knows the organisation, to show the success banner
-          await navigateOnSuccessfulAuth(buildPortalRecordActionHref('mfa-setup-complete'))
+          await navigateOnSuccessfulAuth({
+            returnTo: buildPortalRecordActionHref('mfa-setup-complete'),
+            mfaMethodUsed: MfaMethod.SMS,
+          })
           return
         }
 

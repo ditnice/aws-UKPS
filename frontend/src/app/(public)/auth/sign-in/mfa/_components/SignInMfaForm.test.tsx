@@ -2,7 +2,8 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
+import { MfaMethod, respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { fillInput } from '@/test-utils/userInteractions'
 
@@ -16,7 +17,12 @@ vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
   setNoPrimaryMfaFlagCookieAction: vi.fn(),
 }))
 
-vi.mock('@/client/generated', () => ({
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
+}))
+
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
   respondToMultiFactorAuthenticationChallenge: vi.fn(),
 }))
 
@@ -124,6 +130,26 @@ describe('SignInMfaForm', () => {
       expect(replace).toHaveBeenCalledWith('/portal/organisations/select')
     })
   })
+  it.each([MfaMethod.SMS, MfaMethod.AUTHENTICATOR_APP])(
+    'records the %s method used on successful authentication',
+    async (method) => {
+      render(
+        <SignInMfaForm
+          username={exampleUserEmail}
+          session={exampleSession}
+          method={method}
+          alternativeAvailableMethods={undefined}
+        />,
+      )
+      await updateForm(validFormValues)
+      await clickContinue()
+      await waitFor(() => {
+        expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+          mfaMethodUsed: method,
+        })
+      })
+    },
+  )
   it('redirects to the organisation selection page with the returnTo path on successful authentication', async () => {
     render(
       <SignInMfaForm
