@@ -686,13 +686,10 @@ public class LoginServiceTests : DatabaseTestBase
                     new UpdateEmailToCompletePendingEmailError.NotVerified()
                 )
             );
-        UserOrgMembership membership = await AddMembershipAwaitingSetup();
-
         var newEmail = "pending@email.com";
-        var context = _harness.GetClearedContext();
-        var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
-        await context.SaveChangesAsync(Ct);
+        // Must precede the awaiting-setup membership: email changes are refused while setup is pending.
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
             _defaultLoginRequest with

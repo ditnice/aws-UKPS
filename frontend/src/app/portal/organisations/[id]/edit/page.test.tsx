@@ -42,6 +42,7 @@ const currentUser: CurrentUserInformationDto = {
   mfaMethod: null,
   mfaPhoneNumber: '',
   backupMfaMethod: null,
+  actions: [],
 }
 
 const params = Promise.resolve({ id: '2' })

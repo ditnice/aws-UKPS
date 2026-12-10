@@ -246,6 +246,10 @@ export type CurrentUserInformationDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -2045,6 +2049,10 @@ export type UserInformationAdminViewDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -2092,6 +2100,10 @@ export type UserInformationDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**

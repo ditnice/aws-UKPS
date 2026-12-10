@@ -15,6 +15,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { createAccountRecoveryHref } from '../../account-recovery/navigation'
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
@@ -168,7 +169,7 @@ export function SignInForm({ returnTo, mfaPreference }: SignInFormProps) {
 
         <Details summary="I cannot access my account">
           If you cannot access your account, visit the{' '}
-          <Link href="/auth/account-recovery" target="_blank" rel="noopener noreferrer">
+          <Link href={createAccountRecoveryHref()} target="_blank" rel="noopener noreferrer">
             account recovery (opens in a new tab)
           </Link>{' '}
           page.
