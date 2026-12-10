@@ -10,13 +10,19 @@ namespace UKPS.Api.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+            CREATE FUNCTION ukps.normalise_organisation_name(text) RETURNS text
+                LANGUAGE sql IMMUTABLE PARALLEL SAFE
+                AS $$ SELECT lower(btrim($1)) $$;
+            """);
+
             migrationBuilder.AddColumn<string>(
                 name: "normalised_organisation_name",
                 schema: "ukps",
                 table: "organisations",
                 type: "text",
                 nullable: false,
-                computedColumnSql: "lower(btrim(organisation_name))",
+                computedColumnSql: "ukps.normalise_organisation_name(organisation_name)",
                 stored: true);
 
             migrationBuilder.CreateIndex(
@@ -40,6 +46,8 @@ namespace UKPS.Api.Persistence.Migrations
                 name: "normalised_organisation_name",
                 schema: "ukps",
                 table: "organisations");
+
+            migrationBuilder.Sql("DROP FUNCTION ukps.normalise_organisation_name(text);");
         }
     }
 }

@@ -78,7 +78,7 @@ internal sealed class OrganisationService : IOrganisationService
             return UpdateOrganisationResult.Err(new UpdateOrganisationDetailsError.NotFound(id));
         }
 
-        organisation.OrganisationName = organisationDetails.OrganisationName;
+        organisation.OrganisationName = organisationDetails.OrganisationName.Trim();
         organisation.HeadOfficeAddress = organisationDetails.HeadOfficeAddress;
         organisation.HeadOfficeEmail = organisationDetails.HeadOfficeEmail;
         organisation.HeadOfficeTelephone = organisationDetails.HeadOfficeTelephone;
@@ -133,10 +133,10 @@ internal sealed class OrganisationService : IOrganisationService
 
         // Only an approved organisation holds its name, so a registration awaiting review cannot
         // block this one.
-        bool OrganisationExists = await _dbContext
+        bool nameHeld = await _dbContext
             .Organisations.WhereHoldsName(command.OrganisationName)
             .AnyAsync(cancellationToken);
-        if (OrganisationExists)
+        if (nameHeld)
         {
             return Result<OrganisationDetailsDto, CreateOrganisationError>.Err(
                 new CreateOrganisationError.OrganisationNameConflict()
@@ -145,7 +145,7 @@ internal sealed class OrganisationService : IOrganisationService
 
         var organisation = new Organisation()
         {
-            OrganisationName = command.OrganisationName,
+            OrganisationName = command.OrganisationName.Trim(),
             OrganisationType = OrganisationType.PharmaCompany,
             AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
             HeadOfficeAddress = command.HeadOfficeAddress,
@@ -157,19 +157,7 @@ internal sealed class OrganisationService : IOrganisationService
             // last active needs to be added
         };
         _dbContext.Organisations.Add(organisation);
-
-        try
-        {
-            await _dbContext.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException updateException)
-            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
-        {
-            return Result<OrganisationDetailsDto, CreateOrganisationError>.Err(
-                new CreateOrganisationError.OrganisationNameConflict()
-            );
-        }
-
+        await _dbContext.SaveChangesAsync(cancellationToken);
         return Result<OrganisationDetailsDto, CreateOrganisationError>.Ok(MapToDto(organisation));
     }
 

@@ -264,7 +264,7 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
     }
 
     [Fact]
-    public async Task UpdateOrganisationDetails_NameUnchanged_ReturnsDto()
+    public async Task UpdateOrganisationDetails_OwnNameWithSpaces_SavesTrimmedName()
     {
         Organisation organisation = CreateOrganisation(UserOrgStatus.Active);
         Context.Organisations.Add(organisation);
@@ -274,12 +274,12 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
             organisation.Id,
             CreateUpdateDto() with
             {
-                OrganisationName = organisation.OrganisationName,
+                OrganisationName = $" {organisation.OrganisationName} ",
             },
             TestContext.Current.CancellationToken
         );
 
-        result.ShouldBeSuccess();
+        result.ShouldBeSuccess().OrganisationName.ShouldBe("Gov Pharma Ltd");
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
         CreateOrganisationDto createDto = new()
         {
             HeadOfficeAddress = "10 Downing Street\nLondon\nSW1A 2AA",
-            OrganisationName = "Gov Pharma Ltd",
+            OrganisationName = " Gov Pharma Ltd ",
             HeadOfficeEmail = "info@pharma.gov.uk",
             HeadOfficeTelephone = "020 1234 5678",
         };
