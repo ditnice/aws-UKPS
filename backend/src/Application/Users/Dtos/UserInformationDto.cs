@@ -60,6 +60,11 @@ public record UserInformationDto
     public required PharmaceuticalEntity AllowedPharmaceuticalEntity { get; init; }
 
     /// <summary>
+    /// Gets the type of the user's organisation, e.g. horizon scanning.
+    /// </summary>
+    public required OrganisationType OrganisationType { get; init; }
+
+    /// <summary>
     /// Gets the details of a requested change to the user's work email address that has not yet been
     /// completed, or <see langword="null"/> if there is no pending change.
     /// </summary>
@@ -95,6 +100,7 @@ public record UserInformationDto
         OrganisationMembershipId = userInformation.OrganisationMembershipId;
         OrganisationId = userInformation.OrganisationId;
         OrganisationName = userInformation.OrganisationName;
+        OrganisationType = userInformation.OrganisationType;
         UserRole = userInformation.UserRole;
         Status = userInformation.Status;
         AllowedPharmaceuticalEntity = userInformation.AllowedPharmaceuticalEntity;

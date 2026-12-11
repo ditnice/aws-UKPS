@@ -11,6 +11,7 @@ internal static class AuthorisationTestConstants
         {
             OrganisationId = 1,
             UserRole = UserRole.Super,
+            OrganisationType = OrganisationType.Internal,
             Email = "exampleuser@email.com",
             CognitoUsername = CognitoUsername.Parse("24a97ae0-d7d2-4c6b-88de-d835b13e8038"),
         };

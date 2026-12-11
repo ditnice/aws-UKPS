@@ -7577,6 +7577,7 @@
           "userRole",
           "status",
           "allowedPharmaceuticalEntity",
+          "organisationType",
           "actions",
           "hasMultipleOrganisations"
         ],
@@ -7654,6 +7655,10 @@
           "allowedPharmaceuticalEntity": {
             "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
+          },
+          "organisationType": {
+            "description": "Gets the type of the user's organisation, e.g. horizon scanning.",
+            "$ref": "#/components/schemas/OrganisationType"
           },
           "pendingWorkEmail": {
             "oneOf": [
@@ -10115,6 +10120,7 @@
           "userRole",
           "status",
           "allowedPharmaceuticalEntity",
+          "organisationType",
           "actions",
           "hasMultipleOrganisations"
         ],
@@ -10193,6 +10199,10 @@
             "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
+          "organisationType": {
+            "description": "Gets the type of the user's organisation, e.g. horizon scanning.",
+            "$ref": "#/components/schemas/OrganisationType"
+          },
           "pendingWorkEmail": {
             "oneOf": [
               {
@@ -10226,6 +10236,7 @@
           "userRole",
           "status",
           "allowedPharmaceuticalEntity",
+          "organisationType",
           "actions"
         ],
         "type": "object",
@@ -10272,6 +10283,10 @@
           "allowedPharmaceuticalEntity": {
             "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
+          },
+          "organisationType": {
+            "description": "Gets the type of the user's organisation, e.g. horizon scanning.",
+            "$ref": "#/components/schemas/OrganisationType"
           },
           "pendingWorkEmail": {
             "oneOf": [

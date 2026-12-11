@@ -435,6 +435,7 @@ internal partial class UserService(
             OrganisationMembershipId = membership.Id,
             OrganisationId = membership.Organisation!.Id,
             OrganisationName = membership.Organisation.OrganisationName,
+            OrganisationType = membership.Organisation.OrganisationType,
             UserRole = membership.UserRole,
             Status = membership.Status.ConvertToUserOrgStatus(),
             AllowedPharmaceuticalEntity = membership.Organisation.AllowedPharmaceuticalEntity,

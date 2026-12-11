@@ -47,6 +47,7 @@ const currentUser: CurrentUserInformationDto = {
   organisationMembershipId: 10,
   organisationId: 1,
   organisationName: 'First organisation',
+  organisationType: 'PharmaCompany',
   userRole: 'Standard',
   status: 'Active',
   hasMultipleOrganisations: true,

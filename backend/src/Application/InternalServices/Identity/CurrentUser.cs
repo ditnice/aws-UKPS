@@ -24,6 +24,11 @@ public sealed record CurrentUser
     public required UserRole UserRole { get; init; }
 
     /// <summary>
+    /// Gets the organisation type associated with the current user.
+    /// </summary>
+    public required OrganisationType OrganisationType { get; init; }
+
+    /// <summary>
     /// The email address of the current user.
     /// </summary>
     public required string Email { get; init; }
