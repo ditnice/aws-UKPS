@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getQaReview, getUsersMe } from '@/client/generated'
-import type { QaReviewDto, UserRole } from '@/client/generated'
+import type { QaReviewDto, RecordAnswersQuestionDto, UserRole } from '@/client/generated'
 
 import QaReviewPage from './page'
 
@@ -23,8 +23,16 @@ vi.mock('@/client/server-api', () => ({
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 vi.mock('./_components/QaReviewAnswers', () => ({
-  QaReviewAnswers: ({ sections }: { sections: unknown[] }) => (
-    <div data-testid="qa-review-answers">{sections.length} sections</div>
+  QaReviewAnswers: ({
+    sections,
+    changedQuestionKeys,
+  }: {
+    sections: unknown[]
+    changedQuestionKeys?: ReadonlySet<string>
+  }) => (
+    <div data-testid="qa-review-answers">
+      {sections.length} sections, {changedQuestionKeys?.size ?? 0} changed
+    </div>
   ),
 }))
 
@@ -40,7 +48,21 @@ const review: QaReviewDto = {
   companyCode: 'ABC1',
   qaRecordType: 'New',
   sections: [],
+  changes: [],
 }
+
+const formulation = (value: string): RecordAnswersQuestionDto => ({
+  id: 'formulation',
+  pageId: 'page',
+  label: 'Formulation',
+  type: 'Text',
+  multiple: false,
+  values: [value],
+  selectedOptions: null,
+  itemLabel: null,
+  items: null,
+  checkAnswersAddLabel: null,
+})
 
 function mockCurrentUser(userRole: UserRole) {
   vi.mocked(getUsersMe).mockResolvedValue({
@@ -117,6 +139,34 @@ describe('QaReviewPage', () => {
 
     expect(screen.getByTestId('qa-review-answers')).toHaveTextContent('1 sections')
     expect(screen.getByTestId('qa-decision-form')).toHaveTextContent('record 42')
+  })
+
+  it('shows what changed and marks the changed answers of an updated record', async () => {
+    mockReview({
+      qaRecordType: 'Updated',
+      changes: [
+        {
+          taskId: 'indication-details',
+          taskTitle: 'Indication details',
+          previous: formulation('Tablet'),
+          updated: formulation('Injection'),
+        },
+      ],
+    })
+
+    await renderPage()
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Updated sections' })).toBeVisible()
+    expect(screen.getByRole('heading', { level: 2, name: 'Entire record' })).toBeVisible()
+    expect(screen.getByTestId('qa-review-answers')).toHaveTextContent('1 changed')
+  })
+
+  it('shows no changes for a new record', async () => {
+    await renderPage()
+
+    expect(screen.queryByRole('heading', { name: 'Updated sections' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Entire record' })).not.toBeInTheDocument()
+    expect(screen.getByTestId('qa-review-answers')).toHaveTextContent('0 changed')
   })
 
   it('links Back to the worklist', async () => {

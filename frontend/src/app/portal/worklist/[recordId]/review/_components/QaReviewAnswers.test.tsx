@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import type { RecordAnswersQuestionDto, RecordAnswersSectionDto } from '@/client/generated'
 
+import { changedQuestionKey } from '../_lib/qaChanges'
+
 import { QaReviewAnswers } from './QaReviewAnswers'
 
 afterEach(cleanup)
@@ -40,6 +42,10 @@ const task = (id: string, title: string, questions: RecordAnswersQuestionDto[]) 
 /** The value of the row with the given label; a summary list puts each value after its label. */
 const rowValue = (label: string) =>
   screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent
+
+/** The value cell of the row with the given label, which holds its tag. */
+const rowValueCell = (label: string) =>
+  screen.getByText(label, { selector: 'dt' }).nextElementSibling
 
 const mandatory = section({
   id: 'indication',
@@ -137,6 +143,72 @@ describe('QaReviewAnswers', () => {
 
     expect(screen.getByRole('heading', { level: 3, name: 'Clinical trial 1' })).toBeInTheDocument()
     expect(screen.getByText('S-1')).toBeInTheDocument()
+  })
+
+  it('tags only the questions it is told have changed', () => {
+    render(
+      <QaReviewAnswers
+        sections={[mandatory]}
+        changedQuestionKeys={new Set([changedQuestionKey('indication-details', 'indication')])}
+      />,
+    )
+
+    expect(screen.getAllByText('Changed')).toHaveLength(1)
+    expect(rowValueCell('Indication')).toHaveTextContent('Changed')
+    expect(rowValueCell('BNF chapter')).not.toHaveTextContent('Changed')
+  })
+
+  it('tags nothing when no questions are marked as changed', () => {
+    render(<QaReviewAnswers sections={[mandatory]} />)
+
+    expect(screen.queryByText('Changed')).not.toBeInTheDocument()
+  })
+
+  it('does not tag a question with the same id in another task', () => {
+    const twoTasks = section({
+      tasks: [
+        task('first', 'First task', [question({ id: 'shared', label: 'First question' })]),
+        task('second', 'Second task', [question({ id: 'shared', label: 'Second question' })]),
+      ],
+    })
+
+    render(
+      <QaReviewAnswers
+        sections={[twoTasks]}
+        changedQuestionKeys={new Set([changedQuestionKey('first', 'shared')])}
+      />,
+    )
+
+    expect(rowValueCell('First question')).toHaveTextContent('Changed')
+    expect(rowValueCell('Second question')).not.toHaveTextContent('Changed')
+  })
+
+  it('tags a changed group once', () => {
+    const withTrials = section({
+      tasks: [
+        task('trials', 'Clinical trials', [
+          question({
+            id: 'trials',
+            label: 'Enter clinical trial details',
+            type: 'Group',
+            itemLabel: 'Clinical trial',
+            items: [
+              { questions: [question({ id: 'study', label: 'Study name', values: ['S-1'] })] },
+              { questions: [question({ id: 'study', label: 'Study name', values: ['S-2'] })] },
+            ],
+          }),
+        ]),
+      ],
+    })
+
+    render(
+      <QaReviewAnswers
+        sections={[withTrials]}
+        changedQuestionKeys={new Set([changedQuestionKey('trials', 'trials')])}
+      />,
+    )
+
+    expect(screen.getAllByText('Changed')).toHaveLength(1)
   })
 
   it('shows nothing for a record with no sections', () => {
