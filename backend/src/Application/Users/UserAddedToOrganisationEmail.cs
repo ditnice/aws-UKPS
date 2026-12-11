@@ -1,11 +1,13 @@
 using System.Net;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal class UserAddedToOrganisationEmail : IEmail
 {
     public string Subject => "UKPS Added to Organisation";
+    public EmailTemplateType Template => EmailTemplateType.AddedToOrganisationInvitedByChampion;
     public required string OrganisationName { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)

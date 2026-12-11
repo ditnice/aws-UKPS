@@ -1,4 +1,5 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Organisations;
 
@@ -8,6 +9,7 @@ namespace UKPS.Api.Application.Organisations;
 internal sealed record OrganisationRegistrationReceivedEmail : IEmail
 {
     public string Subject => "UKPS Organisation Registration Request Received";
+    public EmailTemplateType Template => EmailTemplateType.OrganisationApplicationSubmitted;
 
     public string GetHtmlContent(EmailContextData contextData)
     {

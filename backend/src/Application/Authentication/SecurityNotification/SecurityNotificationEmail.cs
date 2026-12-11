@@ -1,4 +1,5 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Authentication.SecurityNotification;
 
@@ -6,6 +7,18 @@ internal sealed record SecurityNotificationEmail : IEmail
 {
     public string Subject => $"Your {FormattedChangedValue} was changed";
     public required ChangedUserData ChangedValue { get; init; }
+
+    public EmailTemplateType Template =>
+        ChangedValue switch
+        {
+            ChangedUserData.Password => EmailTemplateType.PasswordChanged,
+            ChangedUserData.Email => EmailTemplateType.EmailChanged,
+            ChangedUserData.AuthenticatorApp => EmailTemplateType.MfaUpdated,
+            ChangedUserData.PhoneNumber => EmailTemplateType.PhoneNumberChanged,
+            _ => throw new InvalidOperationException(
+                $"No email template is defined for {nameof(ChangedUserData)}.{ChangedValue}."
+            ),
+        };
 
     private string FormattedChangedValue =>
         ChangedValue switch

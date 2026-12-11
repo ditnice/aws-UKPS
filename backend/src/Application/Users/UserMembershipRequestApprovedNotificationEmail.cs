@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal class UserMembershipRequestApprovedNotificationEmail : IEmail
 {
     public string Subject => "UKPS Membership Request Approved";
+    public EmailTemplateType Template => EmailTemplateType.AccountSetupApprovedByChampion;
 
     public required Uri Link { get; init; }
 

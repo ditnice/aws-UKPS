@@ -153,6 +153,9 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         sent.RecipientAddress.ShouldBe("jo.bloggs@acme.example");
         sent.PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
         sent.Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
+        sent.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.OrganisationRegistration, request.Id)
+        );
     }
 
     [Theory]

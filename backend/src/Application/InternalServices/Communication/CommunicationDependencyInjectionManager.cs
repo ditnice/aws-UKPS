@@ -12,6 +12,7 @@ internal static class CommunicationDependencyInjectionManager
         services.AddScoped<EmailQueueMessageHandler>();
         services.AddAWSService<IAmazonSQS>();
         services.AddAWSService<IAmazonSimpleEmailServiceV2>();
+        services.AddScoped<EmailAuditWriter>();
         services.AddScoped<SesEmailService>();
         services.AddScoped<IEmailService, QueuedEmailService>();
         return services;

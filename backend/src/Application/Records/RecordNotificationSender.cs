@@ -3,6 +3,7 @@ using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Entities.RecordWorkflow;
+using UKPS.Api.Persistence.Enums;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace UKPS.Api.Application.Records;
@@ -38,6 +39,7 @@ internal sealed partial class RecordNotificationSender(
                     PersonIdentifier = recipient.CognitoUsername,
                     RecipientAddress = recipient.WorkEmail,
                     Email = email,
+                    RelatedEntity = new(EmailRelatedEntityType.Record, record.Id),
                 })
                 .ToList();
 

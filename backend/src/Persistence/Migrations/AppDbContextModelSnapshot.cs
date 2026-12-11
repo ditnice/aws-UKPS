@@ -33,22 +33,26 @@ namespace UKPS.Api.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("Recipients")
+                    b.Property<string>("RecipientIdentifier")
                         .IsRequired()
                         .HasColumnType("text")
-                        .HasColumnName("recipients");
+                        .HasColumnName("recipient_identifier");
 
                     b.Property<int?>("RelatedEntityId")
                         .HasColumnType("integer")
                         .HasColumnName("related_entity_id");
 
-                    b.Property<string>("RelatedEntityType")
-                        .HasColumnType("text")
+                    b.Property<int?>("RelatedEntityType")
+                        .HasColumnType("integer")
                         .HasColumnName("related_entity_type");
 
                     b.Property<DateTime>("SentAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("sent_at");
+
+                    b.Property<string>("SesMessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("ses_message_id");
 
                     b.Property<int>("TemplateId")
                         .HasColumnType("integer")
@@ -57,8 +61,14 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_email_audits");
 
+                    b.HasIndex("SentAt")
+                        .HasDatabaseName("ix_email_audits_sent_at");
+
                     b.HasIndex("TemplateId")
                         .HasDatabaseName("ix_email_audits_template_id");
+
+                    b.HasIndex("RelatedEntityType", "RelatedEntityId")
+                        .HasDatabaseName("ix_email_audits_related_entity_type_related_entity_id");
 
                     b.ToTable("email_audits", "ukps");
                 });
@@ -66,31 +76,16 @@ namespace UKPS.Api.Persistence.Migrations
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Email.EmailTemplate", b =>
                 {
                     b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Body")
-                        .HasColumnType("text")
-                        .HasColumnName("body");
 
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");
 
-                    b.Property<string>("GovnotifyTemplateId")
-                        .HasColumnType("text")
-                        .HasColumnName("govnotify_template_id");
-
-                    b.Property<bool>("IsActive")
+                    b.Property<bool>("IsArchived")
                         .HasColumnType("boolean")
-                        .HasColumnName("is_active");
-
-                    b.Property<string>("Subject")
-                        .HasColumnType("text")
-                        .HasColumnName("subject");
+                        .HasColumnName("is_archived");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -100,7 +95,349 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_email_templates");
 
+                    b.HasIndex("Title")
+                        .IsUnique()
+                        .HasDatabaseName("ix_email_templates_title");
+
                     b.ToTable("email_templates", "ukps");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Description = "Organisation application submitted",
+                            IsArchived = false,
+                            Title = "OrganisationApplicationSubmitted"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Description = "Organisation application approved",
+                            IsArchived = false,
+                            Title = "OrganisationApplicationApproved"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Description = "Organisation application rejected",
+                            IsArchived = false,
+                            Title = "OrganisationApplicationRejected"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Description = "Organisation awaiting approval",
+                            IsArchived = false,
+                            Title = "OrganisationAwaitingApproval"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            Description = "Pre-registration organisation type changed",
+                            IsArchived = false,
+                            Title = "PreRegistrationOrganisationTypeChanged"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            Description = "Post registration organisation type changed",
+                            IsArchived = false,
+                            Title = "PostRegistrationOrganisationTypeChanged"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            Description = "Sign user agreement email",
+                            IsArchived = false,
+                            Title = "SignUserAgreement"
+                        },
+                        new
+                        {
+                            Id = 8,
+                            Description = "Organisation access removed",
+                            IsArchived = false,
+                            Title = "OrganisationAccessRemoved"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            Description = "Organisation access reinstated",
+                            IsArchived = false,
+                            Title = "OrganisationAccessReinstated"
+                        },
+                        new
+                        {
+                            Id = 10,
+                            Description = "Champion user notified of user agreement being shared",
+                            IsArchived = false,
+                            Title = "ChampionNotifiedUserAgreementShared"
+                        },
+                        new
+                        {
+                            Id = 11,
+                            Description = "User agreement signed",
+                            IsArchived = false,
+                            Title = "UserAgreementSigned"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            Description = "Account setup – Champion user",
+                            IsArchived = false,
+                            Title = "ChampionAccountSetup"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            Description = "Account setup confirmation – Invited by a champion user",
+                            IsArchived = false,
+                            Title = "AccountSetupInvitedByChampion"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            Description = "Account setup confirmation – Approved by champion user",
+                            IsArchived = false,
+                            Title = "AccountSetupApprovedByChampion"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            Description = "Request to access UKPS submitted",
+                            IsArchived = false,
+                            Title = "AccessRequestSubmitted"
+                        },
+                        new
+                        {
+                            Id = 16,
+                            Description = "User rejection email",
+                            IsArchived = false,
+                            Title = "UserRegistrationRejected"
+                        },
+                        new
+                        {
+                            Id = 17,
+                            Description = "Champion user created",
+                            IsArchived = false,
+                            Title = "ChampionRoleGranted"
+                        },
+                        new
+                        {
+                            Id = 18,
+                            Description = "Champion user role revoked",
+                            IsArchived = false,
+                            Title = "ChampionRoleRevoked"
+                        },
+                        new
+                        {
+                            Id = 19,
+                            Description = "Account activated",
+                            IsArchived = false,
+                            Title = "AccountActivated"
+                        },
+                        new
+                        {
+                            Id = 20,
+                            Description = "Account deactivated",
+                            IsArchived = false,
+                            Title = "AccountDeactivated"
+                        },
+                        new
+                        {
+                            Id = 21,
+                            Description = "Account reactivated",
+                            IsArchived = false,
+                            Title = "AccountReactivated"
+                        },
+                        new
+                        {
+                            Id = 22,
+                            Description = "Account removed",
+                            IsArchived = false,
+                            Title = "AccountRemoved"
+                        },
+                        new
+                        {
+                            Id = 23,
+                            Description = "Added to organisation - Invited by a champion user",
+                            IsArchived = false,
+                            Title = "AddedToOrganisationInvitedByChampion"
+                        },
+                        new
+                        {
+                            Id = 24,
+                            Description = "Added to organisation - Approved by champion user",
+                            IsArchived = false,
+                            Title = "AddedToOrganisationApprovedByChampion"
+                        },
+                        new
+                        {
+                            Id = 25,
+                            Description = "Record archival warning email – 90 days",
+                            IsArchived = false,
+                            Title = "RecordArchivalWarning90Days"
+                        },
+                        new
+                        {
+                            Id = 26,
+                            Description = "Record archival warning email – Inactivity",
+                            IsArchived = false,
+                            Title = "RecordArchivalWarningInactivity"
+                        },
+                        new
+                        {
+                            Id = 27,
+                            Description = "Archival email",
+                            IsArchived = false,
+                            Title = "RecordArchived"
+                        },
+                        new
+                        {
+                            Id = 28,
+                            Description = "Record discarded",
+                            IsArchived = false,
+                            Title = "RecordDiscarded"
+                        },
+                        new
+                        {
+                            Id = 29,
+                            Description = "Record discarded warning",
+                            IsArchived = false,
+                            Title = "RecordDiscardedWarning"
+                        },
+                        new
+                        {
+                            Id = 30,
+                            Description = "Record on hold email",
+                            IsArchived = false,
+                            Title = "RecordOnHold"
+                        },
+                        new
+                        {
+                            Id = 31,
+                            Description = "Record on hold reminder",
+                            IsArchived = false,
+                            Title = "RecordOnHoldReminder"
+                        },
+                        new
+                        {
+                            Id = 32,
+                            Description = "Information confirmed as current",
+                            IsArchived = false,
+                            Title = "RecordConfirmedAsCurrent"
+                        },
+                        new
+                        {
+                            Id = 33,
+                            Description = "Update record email",
+                            IsArchived = false,
+                            Title = "RecordUpdateReminder"
+                        },
+                        new
+                        {
+                            Id = 34,
+                            Description = "Vaccine update record reminder",
+                            IsArchived = false,
+                            Title = "VaccineRecordUpdateReminder"
+                        },
+                        new
+                        {
+                            Id = 35,
+                            Description = "Record submission email",
+                            IsArchived = false,
+                            Title = "RecordSubmitted"
+                        },
+                        new
+                        {
+                            Id = 36,
+                            Description = "Record approval email",
+                            IsArchived = false,
+                            Title = "RecordApproved"
+                        },
+                        new
+                        {
+                            Id = 37,
+                            Description = "Record rejection email",
+                            IsArchived = false,
+                            Title = "RecordRejected"
+                        },
+                        new
+                        {
+                            Id = 38,
+                            Description = "Record approved with requested changes",
+                            IsArchived = false,
+                            Title = "RecordApprovedWithChanges"
+                        },
+                        new
+                        {
+                            Id = 39,
+                            Description = "Service readiness becomes mandatory",
+                            IsArchived = false,
+                            Title = "ServiceReadinessMandatory"
+                        },
+                        new
+                        {
+                            Id = 40,
+                            Description = "Confirm email change",
+                            IsArchived = false,
+                            Title = "ConfirmEmailChange"
+                        },
+                        new
+                        {
+                            Id = 41,
+                            Description = "Email changed successfully",
+                            IsArchived = false,
+                            Title = "EmailChanged"
+                        },
+                        new
+                        {
+                            Id = 42,
+                            Description = "Password reset successful",
+                            IsArchived = false,
+                            Title = "PasswordChanged"
+                        },
+                        new
+                        {
+                            Id = 43,
+                            Description = "Password reset",
+                            IsArchived = false,
+                            Title = "PasswordReset"
+                        },
+                        new
+                        {
+                            Id = 44,
+                            Description = "MFA added",
+                            IsArchived = false,
+                            Title = "MfaAdded"
+                        },
+                        new
+                        {
+                            Id = 45,
+                            Description = "MFA recovery",
+                            IsArchived = false,
+                            Title = "MfaRecovery"
+                        },
+                        new
+                        {
+                            Id = 46,
+                            Description = "MFA updated",
+                            IsArchived = false,
+                            Title = "MfaUpdated"
+                        },
+                        new
+                        {
+                            Id = 47,
+                            Description = "Phone number changed",
+                            IsArchived = false,
+                            Title = "PhoneNumberChanged"
+                        },
+                        new
+                        {
+                            Id = 48,
+                            Description = "Company code updated",
+                            IsArchived = false,
+                            Title = "CompanyCodeUpdated"
+                        });
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.Organisation", b =>

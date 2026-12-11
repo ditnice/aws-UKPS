@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal sealed record MfaRecoveryEmail : IEmail
 {
     public string Subject => "Reset your UK PharmaScan authenticator";
+    public EmailTemplateType Template => EmailTemplateType.MfaRecovery;
     public required Uri SignInLink { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)

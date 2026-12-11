@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Shouldly;
 using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -136,11 +137,13 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         );
         result.ShouldBeSuccess();
 
-        UserSignUpRequestEmail email = _harness
-            .Emails.Sent.ShouldHaveSingleItem()
-            .ShouldBeOfType<UserSignUpRequestEmail>();
+        SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        UserSignUpRequestEmail email = sent.Email.ShouldBeOfType<UserSignUpRequestEmail>();
 
         email.Link.ShouldBe(testLink);
+        sent.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.Organisation, command.OrganisationId)
+        );
     }
 
     [Fact]
@@ -374,9 +377,12 @@ public class UserAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
-        UserAddedToOrganisationEmail email = _harness
-            .Emails.Sent.ShouldHaveSingleItem()
-            .ShouldBeOfType<UserAddedToOrganisationEmail>();
+        SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        UserAddedToOrganisationEmail email =
+            sent.Email.ShouldBeOfType<UserAddedToOrganisationEmail>();
+        sent.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.Organisation, command.OrganisationId)
+        );
 
         string expectedName = await Context
             .Organisations.Where(o => o.Id == command.OrganisationId)
