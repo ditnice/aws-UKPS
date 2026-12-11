@@ -118,6 +118,27 @@ public class QaReviewChangesTests
     }
 
     [Fact]
+    public void Between_WhenAGroupItemsQuestionsAreInADifferentOrder_ShouldReturnTheWholeGroup()
+    {
+        // Equal values, so only the question IDs tell the two items apart.
+        RecordAnswersQuestionDto before = Group(
+            Item(Question("study_name", "Yes"), Question("study_phase", "Yes"))
+        );
+        RecordAnswersQuestionDto after = Group(
+            Item(Question("study_phase", "Yes"), Question("study_name", "Yes"))
+        );
+
+        IReadOnlyList<QaReviewChangeDto> result = QaReviewChanges.Between(
+            Sections(before),
+            Sections(after)
+        );
+
+        QaReviewChangeDto change = result.ShouldHaveSingleItem();
+        change.Previous.ShouldBeSameAs(before);
+        change.Updated.ShouldBeSameAs(after);
+    }
+
+    [Fact]
     public void Between_WhenAGroupIsUnchanged_ShouldReturnNoChanges()
     {
         IReadOnlyList<QaReviewChangeDto> result = QaReviewChanges.Between(

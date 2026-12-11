@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getQaReview, getUsersMe } from '@/client/generated'
 import type { QaReviewDto, RecordAnswersQuestionDto, UserRole } from '@/client/generated'
+import {
+  fakeQaReviewDto,
+  fakeRecordAnswersQuestionDto,
+} from '@/client/generated/@faker-js/faker.gen'
 
 import QaReviewPage from './page'
 
@@ -43,6 +47,7 @@ vi.mock('./_components/QaDecisionForm', () => ({
 }))
 
 const review: QaReviewDto = {
+  ...fakeQaReviewDto(),
   recordId: 42,
   organisationName: 'Zeezapin Direct',
   companyCode: 'ABC1',
@@ -51,17 +56,19 @@ const review: QaReviewDto = {
   changes: [],
 }
 
-const formulation = (value: string): RecordAnswersQuestionDto => ({
-  id: 'formulation',
-  pageId: 'page',
-  label: 'Formulation',
+const formulation = (value: string) =>
+  question({ id: 'formulation', label: 'Formulation', values: [value] })
+
+const question = (overrides: Partial<RecordAnswersQuestionDto>): RecordAnswersQuestionDto => ({
+  ...fakeRecordAnswersQuestionDto(),
+  // Pin what the rendering branches on; faker would randomise these.
   type: 'Text',
   multiple: false,
-  values: [value],
+  values: [],
   selectedOptions: null,
   itemLabel: null,
   items: null,
-  checkAnswersAddLabel: null,
+  ...overrides,
 })
 
 function mockCurrentUser(userRole: UserRole) {

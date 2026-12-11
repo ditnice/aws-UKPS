@@ -2,12 +2,17 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { QaReviewChangeDto, RecordAnswersQuestionDto } from '@/client/generated'
+import {
+  fakeQaReviewChangeDto,
+  fakeRecordAnswersQuestionDto,
+} from '@/client/generated/@faker-js/faker.gen'
 
 import { QaUpdatedSections } from './QaUpdatedSections'
 
 afterEach(cleanup)
 
 const question = (overrides: Partial<RecordAnswersQuestionDto>): RecordAnswersQuestionDto => ({
+  ...fakeRecordAnswersQuestionDto(),
   id: 'question',
   pageId: 'page',
   label: 'Question',
@@ -22,6 +27,7 @@ const question = (overrides: Partial<RecordAnswersQuestionDto>): RecordAnswersQu
 })
 
 const change = (overrides: Partial<QaReviewChangeDto>): QaReviewChangeDto => ({
+  ...fakeQaReviewChangeDto(),
   taskId: 'indication-details',
   taskTitle: 'Indication details',
   previous: null,

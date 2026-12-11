@@ -101,6 +101,7 @@ internal static class QaReviewChanges
     {
         if (a.Items is null && b.Items is null)
         {
+            // Order matters: the record shows values in this order, so a reorder is a visible change.
             return a.Values.SequenceEqual(b.Values, StringComparer.Ordinal);
         }
 
@@ -114,12 +115,17 @@ internal static class QaReviewChanges
             return false;
         }
 
+        // Items are compared by position (the order shown), and each item's questions by Id too,
+        // so a different form layout between revisions counts as a change.
         return a
             .Items.Zip(b.Items)
             .All(pair =>
                 pair.First.Questions.Count == pair.Second.Questions.Count
                 && pair.First.Questions.Zip(pair.Second.Questions)
-                    .All(q => SameAnswer(q.First, q.Second))
+                    .All(q =>
+                        string.Equals(q.First.Id, q.Second.Id, StringComparison.Ordinal)
+                        && SameAnswer(q.First, q.Second)
+                    )
             );
     }
 }

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
 import type { QaReviewChangeDto, RecordAnswersQuestionDto } from '@/client/generated'
+import { fakeRecordAnswersQuestionDto } from '@/client/generated/@faker-js/faker.gen'
 
 import { changedQuestionKey, getChangedQuestionKeys } from './qaChanges'
 
 const question = (id: string): RecordAnswersQuestionDto => ({
+  ...fakeRecordAnswersQuestionDto(),
   id,
   pageId: 'page',
   label: id,
