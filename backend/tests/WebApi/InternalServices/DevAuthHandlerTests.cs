@@ -59,6 +59,37 @@ public sealed class DevAuthHandlerTests
     }
 
     [Theory]
+    [InlineData("Super", OrganisationType.Internal)]
+    [InlineData("Champion", OrganisationType.PharmaCompany)]
+    [InlineData("standard", OrganisationType.PharmaCompany)]
+    public async Task Authenticate_WithRoleCookie_ShouldActInAnOrganisationOfThatRolesType(
+        string cookieValue,
+        OrganisationType expectedType
+    )
+    {
+        ClaimsPrincipal principal = await AuthenticateAsync(
+            new DevAuthenticationClaims(),
+            cookieValue
+        );
+
+        principal.FindFirstValue(UkpsClaimTypes.OrganisationType).ShouldBe(expectedType.ToString());
+        principal.FindAll(UkpsClaimTypes.OrganisationType).Count().ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Authenticate_WithoutRoleCookie_ShouldActInAnInternalOrganisation()
+    {
+        ClaimsPrincipal principal = await AuthenticateAsync(
+            new DevAuthenticationClaims(),
+            roleCookie: null
+        );
+
+        principal
+            .FindFirstValue(UkpsClaimTypes.OrganisationType)
+            .ShouldBe(nameof(OrganisationType.Internal));
+    }
+
+    [Theory]
     [InlineData("Admin")]
     [InlineData("1")]
     [InlineData("")]

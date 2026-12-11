@@ -45,8 +45,41 @@ public class WebApiCurrentUserInfoServiceTests
     }
 
     [Theory]
+    [InlineData(OrganisationType.PharmaCompany)]
+    [InlineData(OrganisationType.HorizonScanning)]
+    [InlineData(OrganisationType.Strategic)]
+    [InlineData(OrganisationType.Internal)]
+    public void GetCurrentUserInfo_ShouldReturnTheOrganisationTypeFromTheClaim(
+        OrganisationType organisationType
+    )
+    {
+        var service = CreateServiceWithOverrides(
+            new Claim(UkpsClaimTypes.OrganisationType, organisationType.ToString())
+        );
+
+        CurrentUser result = service.GetCurrentUserInfo();
+
+        result.OrganisationType.ShouldBe(organisationType);
+    }
+
+    [Theory]
+    [InlineData("123")]
+    [InlineData("NotAnOrganisationType")]
+    public void GetCurrentUserInfo_ShouldThrow_WhenOrganisationTypeClaimIsInvalid(string claimValue)
+    {
+        var service = CreateServiceWithOverrides(
+            new Claim(UkpsClaimTypes.OrganisationType, claimValue)
+        );
+
+        var exception = Should.Throw<InvalidOperationException>(() => service.GetCurrentUserInfo());
+
+        exception.Message.ShouldBe($"Invalid {UkpsClaimTypes.OrganisationType} claim value.");
+    }
+
+    [Theory]
     [InlineData(UkpsClaimTypes.OrganisationId)]
     [InlineData(UkpsClaimTypes.UserRole)]
+    [InlineData(UkpsClaimTypes.OrganisationType)]
     [InlineData(UkpsClaimTypes.Email)]
     [InlineData(UkpsClaimTypes.Username)]
     public void GetCurrentUserInfo_ShouldThrow_WhenExpectedClaimIsMissing(string missingClaimType)

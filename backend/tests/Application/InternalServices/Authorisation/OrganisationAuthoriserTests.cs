@@ -101,7 +101,87 @@ public class OrganisationAuthoriserTests
         CanPerform(UserRole.Super, (Operation)operation, OtherOrganisationId).ShouldBeTrue();
     }
 
-    private static bool CanPerform(UserRole role, Operation operation, int organisationId)
+    // Champions would otherwise get every operation on their own organisation, so horizon
+    // scanners (of any role) are denied the record write operations explicitly.
+    [Theory]
+    [InlineData(UserRole.Standard, (int)Operation.CreateRecord)]
+    [InlineData(UserRole.Standard, (int)Operation.EditRecordContent)]
+    [InlineData(UserRole.Standard, (int)Operation.ChangeRecordStatus)]
+    [InlineData(UserRole.Standard, (int)Operation.DiscardRecord)]
+    [InlineData(UserRole.Standard, (int)Operation.ConfirmRecord)]
+    [InlineData(UserRole.Champion, (int)Operation.CreateRecord)]
+    [InlineData(UserRole.Champion, (int)Operation.EditRecordContent)]
+    [InlineData(UserRole.Champion, (int)Operation.ChangeRecordStatus)]
+    [InlineData(UserRole.Champion, (int)Operation.DiscardRecord)]
+    [InlineData(UserRole.Champion, (int)Operation.ConfirmRecord)]
+    public void HorizonScanner_IsDeniedEveryRecordWriteOperationInTheirOwnOrganisation(
+        UserRole role,
+        int operation
+    )
+    {
+        CanPerform(role, (Operation)operation, OwnOrganisationId, OrganisationType.HorizonScanning)
+            .ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData((int)Operation.Read, OwnOrganisationId, true)]
+    [InlineData((int)Operation.Read, OtherOrganisationId, false)]
+    [InlineData((int)Operation.Update, OwnOrganisationId, true)]
+    [InlineData((int)Operation.Update, OtherOrganisationId, false)]
+    public void HorizonScannerChampion_KeepsReadAndUpdateOnTheirOwnOrganisationOnly(
+        int operation,
+        int organisationId,
+        bool expected
+    )
+    {
+        CanPerform(
+                UserRole.Champion,
+                (Operation)operation,
+                organisationId,
+                OrganisationType.HorizonScanning
+            )
+            .ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Standard)]
+    [InlineData(UserRole.Champion)]
+    [InlineData(UserRole.Super)]
+    public void ViewAllRecords_IsAllowedOnAnyOrganisationForHorizonScanners(UserRole role)
+    {
+        CanPerform(
+                role,
+                Operation.ViewAllRecords,
+                OtherOrganisationId,
+                OrganisationType.HorizonScanning
+            )
+            .ShouldBeTrue();
+    }
+
+    // Champion and Super users get the widest access to their own or every organisation, so
+    // these are the roles that could reach ViewAllRecords by mistake.
+    [Theory]
+    [InlineData(OrganisationType.PharmaCompany, UserRole.Champion)]
+    [InlineData(OrganisationType.PharmaCompany, UserRole.Super)]
+    [InlineData(OrganisationType.Strategic, UserRole.Champion)]
+    [InlineData(OrganisationType.Strategic, UserRole.Super)]
+    [InlineData(OrganisationType.Internal, UserRole.Champion)]
+    [InlineData(OrganisationType.Internal, UserRole.Super)]
+    public void ViewAllRecords_IsDeniedOutsideHorizonScanningOrganisations(
+        OrganisationType organisationType,
+        UserRole role
+    )
+    {
+        CanPerform(role, Operation.ViewAllRecords, OtherOrganisationId, organisationType)
+            .ShouldBeFalse();
+    }
+
+    private static bool CanPerform(
+        UserRole role,
+        Operation operation,
+        int organisationId,
+        OrganisationType organisationType = OrganisationType.PharmaCompany
+    )
     {
         ICurrentUserInfoService currentUserInfoService = Substitute.For<ICurrentUserInfoService>();
         currentUserInfoService
@@ -111,6 +191,7 @@ public class OrganisationAuthoriserTests
                 {
                     OrganisationId = OwnOrganisationId,
                     UserRole = role,
+                    OrganisationType = organisationType,
                 }
             );
         return new OrganisationAuthoriser(currentUserInfoService)
