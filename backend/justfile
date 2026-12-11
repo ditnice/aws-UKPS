@@ -26,6 +26,19 @@ generate-migration name:
 test:
     dotnet test
 
+test-timings class="*" top="20":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir=tests/TestResults/Timings
+    rm -rf "$dir"
+    dotnet test --parallel none --filter-class "{{class}}" --results-directory "$dir" --report-xunit-trx --report-xunit-trx-filename results.trx --report-xunit-html --report-xunit-html-filename results.html
+    rows=$(grep -oP '<UnitTestResult [^>]*' "$dir/results.trx" | sed -E 's/.*testName="([^"]*)".*duration="([^"]*)".*/\2 \1/' | sed 's/&quot;/"/g')
+    echo -e "\nSlowest tests:"
+    sort -r <<< "$rows" | head -{{top}}
+    echo -e "\nSlowest classes (summed):"
+    awk '{split($1,t,":"); n=$2; sub(/\(.*/,"",n); sub(/\.[^.]*$/,"",n); c[n]+=t[1]*3600+t[2]*60+t[3]} END{for(k in c) printf "%8.1fs %s\n",c[k],k}' <<< "$rows" | sort -rn | head -{{top}}
+    echo -e "\nHTML report: $(realpath "$dir/results.html")"
+
 coverage:
     rm -rf tests/TestResults/Coverage tests/TestResults/CoverageReport
     dotnet test --coverlet --coverlet-output-format cobertura --coverlet-include "[UKPS.Api]*" --coverlet-exclude-by-file "**/Program.cs" --coverlet-exclude-by-file "**/obj/**/*.cs" --coverlet-threshold 80 --coverlet-threshold-type line,branch --coverlet-threshold-stat Total --results-directory tests/TestResults/Coverage
