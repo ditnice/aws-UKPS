@@ -16,4 +16,9 @@ public sealed record ReauthenticationChallengeDto
     /// Gets the session to send back with the code.
     /// </summary>
     public required string AuthenticationSession { get; init; }
+
+    /// <summary>
+    /// Gets the user's other MFA methods, to restart with as <c>Preference</c> if this one is unavailable.
+    /// </summary>
+    public required IReadOnlyList<MfaMethod> AlternativeMfaMethods { get; init; }
 }

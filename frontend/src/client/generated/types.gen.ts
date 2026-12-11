@@ -802,6 +802,10 @@ export type ReauthenticationChallengeDto = {
      * Gets the session to send back with the code.
      */
     authenticationSession: string;
+    /**
+     * Gets the user's other MFA methods, to restart with as `Preference` if this one is unavailable.
+     */
+    alternativeMfaMethods: Array<MfaMethod>;
 };
 
 /**
@@ -1849,6 +1853,7 @@ export type StartReauthenticationCommand = {
      * Gets the signed-in user's current password.
      */
     password: string;
+    preference?: null | MfaMethod;
 };
 
 /**

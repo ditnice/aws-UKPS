@@ -8679,7 +8679,8 @@
       "ReauthenticationChallengeDto": {
         "required": [
           "challengeType",
-          "authenticationSession"
+          "authenticationSession",
+          "alternativeMfaMethods"
         ],
         "type": "object",
         "properties": {
@@ -8690,6 +8691,13 @@
           "authenticationSession": {
             "type": "string",
             "description": "Gets the session to send back with the code."
+          },
+          "alternativeMfaMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MfaMethod"
+            },
+            "description": "Gets the user's other MFA methods, to restart with as `Preference` if this one is unavailable."
           }
         },
         "description": "The MFA challenge the user must answer to finish re-authenticating."
@@ -10125,6 +10133,17 @@
           "password": {
             "type": "string",
             "description": "Gets the signed-in user's current password."
+          },
+          "preference": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method the user would prefer to be challenged with, when more than one is enabled.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
           }
         },
         "description": "Starts re-authentication of the signed-in user before a sensitive change."

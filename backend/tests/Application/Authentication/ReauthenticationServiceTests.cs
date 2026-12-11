@@ -102,6 +102,35 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             );
     }
 
+    [Theory]
+    [InlineData(null, UkpsChallengeType.MultiFactorAuthenticationRequired, MfaMethod.Sms)]
+    [InlineData(
+        MfaMethod.Sms,
+        UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
+        MfaMethod.AuthenticatorApp
+    )]
+    public async Task Start_WhenSeveralMfaMethods_ShouldHonourPreferenceAndReturnAlternatives(
+        MfaMethod? preference,
+        UkpsChallengeType expectedChallenge,
+        MfaMethod expectedAlternative
+    )
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand
+            {
+                Password = TestUserPassword,
+                Preference = preference,
+            },
+            Ct
+        );
+
+        ReauthenticationChallengeDto challenge = result.ShouldBeSuccess();
+        challenge.ChallengeType.ShouldBe(expectedChallenge);
+        challenge.AlternativeMfaMethods.ShouldBe([expectedAlternative]);
+    }
+
     [Fact]
     public async Task Start_WhenPasswordIncorrect_ShouldReturnIncorrectPassword()
     {
@@ -374,6 +403,20 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task TryConsumeStepUpToken_WhenCurrentUserHasNoRow_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                CognitoUsername = new CognitoUsername() { Value = "no-such-user" },
+            }
+        );
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Complete_WhenCalledAgain_ShouldReplaceTheEarlierToken()
     {
         StepUpTokenDto first = (await CompleteWithValidCode()).ShouldBeSuccess();
@@ -422,6 +465,10 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     [InlineData(nameof(ExpiredCodeException), typeof(CompleteReauthenticationError.InvalidCode))]
     [InlineData(
         nameof(PasswordResetRequiredException),
+        typeof(CompleteReauthenticationError.InvalidCode)
+    )]
+    [InlineData(
+        nameof(InvalidParameterException),
         typeof(CompleteReauthenticationError.InvalidCode)
     )]
     [InlineData(
@@ -593,6 +640,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             nameof(UserNotConfirmedException) => new UserNotConfirmedException(name),
             nameof(UserNotFoundException) => new UserNotFoundException(name),
             nameof(ExpiredCodeException) => new ExpiredCodeException(name),
+            nameof(InvalidParameterException) => new InvalidParameterException(name),
             nameof(TooManyFailedAttemptsException) => new TooManyFailedAttemptsException(name),
             nameof(LimitExceededException) => new LimitExceededException(name),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),

@@ -67,7 +67,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             result = await _identityService.InitiateAuthentication(
                 username,
                 command.Password,
-                preferredMfaMethod: null,
+                command.Preference,
                 cancellationToken
             );
         }
@@ -134,8 +134,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                     credentials.RefreshToken,
                     CancellationToken.None
                 );
+                // Not cancellable: the Cognito session and code are already used up.
                 return CompleteReauthenticationResult.Ok(
-                    await IssueStepUpToken(username, cancellationToken)
+                    await IssueStepUpToken(username, CancellationToken.None)
                 );
             },
             onErr: _ =>
@@ -160,12 +161,13 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
         // Read without tracking, so a stale copy of the user is never left in the context.
-        User user = await _appDbContext
+        User? user = await _appDbContext
             .Users.AsNoTracking()
-            .SingleAsync(x => x.CognitoUsername == username, cancellationToken);
+            .SingleOrDefaultAsync(x => x.CognitoUsername == username, cancellationToken);
 
         if (
-            user.StepUpTokenHash is not { } storedHash
+            user is null
+            || user.StepUpTokenHash is not { } storedHash
             || user.StepUpTokenExpiresAt is not { } storedExpiresAt
         )
         {
@@ -186,9 +188,10 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                 && x.StepUpTokenHash == storedHash
                 && x.StepUpTokenExpiresAt == storedExpiresAt
             )
+            // Not cancellable: a cancel after the commit would lose the token with nothing to restore.
             .ExecuteUpdateAsync(
                 s => s.SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
-                cancellationToken
+                CancellationToken.None
             );
 
         if (cleared == 0)
@@ -309,6 +312,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                         {
                             ChallengeType = challenge.ChallengeType,
                             AuthenticationSession = challenge.AuthenticationSession,
+                            AlternativeMfaMethods = challenge.AlternativeMfaMethods ?? [],
                         }
                     )
                     : StartReauthenticationResult.Err(
@@ -334,7 +338,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         {
             TooManyRequestsException or LimitExceededException or TooManyFailedAttemptsException =>
                 new CompleteReauthenticationError.TooManyRequests(),
+            // InvalidParameterException: a malformed session, or one started for another challenge.
             ExpiredCodeException
+            or InvalidParameterException
             or PasswordResetRequiredException
             or UserNotConfirmedException
             or UserNotFoundException => new CompleteReauthenticationError.InvalidCode(),

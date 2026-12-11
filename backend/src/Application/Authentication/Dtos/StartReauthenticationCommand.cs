@@ -12,4 +12,9 @@ public record StartReauthenticationCommand
     /// </summary>
     [Required(AllowEmptyStrings = false)]
     public required string Password { get; init; }
+
+    /// <summary>
+    /// Gets the MFA method the user would prefer to be challenged with, when more than one is enabled.
+    /// </summary>
+    public MfaMethod? Preference { get; init; }
 }

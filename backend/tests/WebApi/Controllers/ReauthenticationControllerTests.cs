@@ -54,18 +54,21 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
         {
             ChallengeType = UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
             AuthenticationSession = "session",
+            AlternativeMfaMethods = [MfaMethod.AuthenticatorApp],
         };
         MockStart(StartReauthenticationResult.Ok(challenge));
 
         var response = await Post(StartPath, _startCommand);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (
+        var body = (
             await response.Content.ReadFromJsonAsync<ReauthenticationChallengeDto>(
                 TestJsonOptions.Default,
                 TestContext.Current.CancellationToken
             )
-        ).ShouldBe(challenge);
+        ).ShouldNotBeNull();
+        body.ShouldBe(challenge with { AlternativeMfaMethods = body.AlternativeMfaMethods });
+        body.AlternativeMfaMethods.ShouldBe(challenge.AlternativeMfaMethods);
         await _mockedService.Received(1).Start(_startCommand, Arg.Any<CancellationToken>());
     }
 

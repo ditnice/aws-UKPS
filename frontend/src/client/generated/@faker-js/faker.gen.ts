@@ -746,7 +746,8 @@ export const fakeSortDirection = (options?: Options): SortDirection => {
 export const fakeStartReauthenticationCommand = (options?: Options): StartReauthenticationCommand => {
     const f = options?.faker ?? faker;
     return {
-        password: f.internet.password()
+        password: f.internet.password(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { preference: f.datatype.boolean() ? fakeMfaMethod(options) : null }
     };
 };
 
@@ -844,7 +845,8 @@ export const fakeReauthenticationChallengeDto = (options?: Options): Reauthentic
     const f = options?.faker ?? faker;
     return {
         challengeType: fakeUkpsChallengeType(options),
-        authenticationSession: f.string.sample()
+        authenticationSession: f.string.sample(),
+        alternativeMfaMethods: f.helpers.multiple(() => fakeMfaMethod(options))
     };
 };
 
