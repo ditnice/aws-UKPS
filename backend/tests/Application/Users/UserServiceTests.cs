@@ -2168,7 +2168,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         User currentUser = await CreateExistingCurrentUser();
         _harness.UpdateCurrentUser(x => x with { UserRole = currentUserRole });
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, currentUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             currentUser.Id,
@@ -2201,7 +2201,7 @@ public class UserServiceTests : DatabaseTestBase
         User caller = await AddEntity(_userFaker.Generate(), Ct);
         // The main harness acts as the target user, so it can read back their details.
         string originalValue = GetEditableUserDetail(await Service.GetCurrentUser(Ct), property);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, targetUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await ServiceAsAnotherUser(
                 currentUserRole,
@@ -2300,7 +2300,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2329,7 +2329,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2418,17 +2418,34 @@ public class UserServiceTests : DatabaseTestBase
             .Service;
     }
 
-    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(EditableUserDetail property)
+    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(
+        EditableUserDetail property,
+        User user
+    )
     {
-        return _updateUserDetailsCommandFaker.Generate() with
+        string? currentValue = property switch
         {
-            Property = property,
-            Value = property switch
+            EditableUserDetail.FullName => user.FullName,
+            EditableUserDetail.WorkPhone => user.WorkTelephone,
+            _ => throw new UnreachableException(),
+        };
+
+        // The phone faker picks from a short list, so make sure the value actually changes.
+        string value;
+        do
+        {
+            value = property switch
             {
                 EditableUserDetail.FullName => _faker.Name.FullName(),
                 EditableUserDetail.WorkPhone => new TelephoneNumberFaker().Generate(),
                 _ => throw new UnreachableException(),
-            },
+            };
+        } while (string.Equals(value, currentValue, StringComparison.Ordinal));
+
+        return _updateUserDetailsCommandFaker.Generate() with
+        {
+            Property = property,
+            Value = value,
         };
     }
 
