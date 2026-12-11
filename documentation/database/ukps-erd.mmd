@@ -562,7 +562,6 @@ erDiagram
     subgraph email["Email"]
         email_audits:::email {
             integer id PK
-            text recipient_address
             text recipient_identifier
             integer related_entity_id "nullable"
             integer related_entity_type "nullable"

@@ -36,11 +36,6 @@ namespace UKPS.Api.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("RecipientAddress")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("recipient_address");
-
                     b.Property<string>("RecipientIdentifier")
                         .IsRequired()
                         .HasColumnType("text")

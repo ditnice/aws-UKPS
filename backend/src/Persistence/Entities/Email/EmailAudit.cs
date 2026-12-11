@@ -3,16 +3,16 @@ using UKPS.Api.Persistence.Enums;
 namespace UKPS.Api.Persistence.Entities.Email;
 
 /// <summary>
-/// One row per email accepted by SES. The body is not stored, as it can contain live links.
+/// One row per email accepted by SES. The body is not stored, as it can contain live links, and the
+/// recipient is held by identifier rather than email address, to keep personal data out of the audit.
 /// </summary>
 internal sealed class EmailAudit
 {
     public int Id { get; set; }
     public int TemplateId { get; set; }
     public DateTime SentAt { get; set; }
-    public required string RecipientAddress { get; set; }
 
-    /// <summary>Cognito username or registration request reference of the recipient.</summary>
+    /// <summary>The recipient's <c>PersonIdentifier</c>: a Cognito username or registration request reference.</summary>
     public required string RecipientIdentifier { get; set; }
 
     public string? SesMessageId { get; set; }

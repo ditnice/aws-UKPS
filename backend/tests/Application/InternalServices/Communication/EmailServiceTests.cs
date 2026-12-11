@@ -181,7 +181,6 @@ public class EmailServiceTests : DatabaseTestBase
             await Context.EmailAudits.ToListAsync(TestContext.Current.CancellationToken)
         ).ShouldHaveSingleItem();
         audit.TemplateId.ShouldBe((int)EmailTemplateType.AccountSetupInvitedByChampion);
-        audit.RecipientAddress.ShouldBe(command.RecipientAddress);
         audit.RecipientIdentifier.ShouldBe(command.PersonIdentifier.ToString());
         audit.SesMessageId.ShouldBe(_sesMessageId);
         audit.SentAt.ShouldBe(_currentTime);
@@ -227,7 +226,7 @@ public class EmailServiceTests : DatabaseTestBase
         EmailAudit audit = (
             await Context.EmailAudits.ToListAsync(TestContext.Current.CancellationToken)
         ).ShouldHaveSingleItem();
-        audit.RecipientAddress.ShouldBe(_validEmailCommand.RecipientAddress);
+        audit.RecipientIdentifier.ShouldBe(_validEmailCommand.PersonIdentifier.ToString());
     }
 
     [Fact]

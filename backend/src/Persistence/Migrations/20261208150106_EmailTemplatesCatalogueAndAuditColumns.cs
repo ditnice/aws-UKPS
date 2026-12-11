@@ -41,11 +41,10 @@ namespace UKPS.Api.Persistence.Migrations
                 nullable: false,
                 defaultValue: false);
 
-            migrationBuilder.RenameColumn(
+            migrationBuilder.DropColumn(
                 name: "recipients",
                 schema: "ukps",
-                table: "email_audits",
-                newName: "recipient_address");
+                table: "email_audits");
 
             migrationBuilder.AlterColumn<int>(
                 name: "id",
@@ -471,11 +470,13 @@ namespace UKPS.Api.Persistence.Migrations
                 schema: "ukps",
                 table: "email_audits");
 
-            migrationBuilder.RenameColumn(
-                name: "recipient_address",
+            migrationBuilder.AddColumn<string>(
+                name: "recipients",
                 schema: "ukps",
                 table: "email_audits",
-                newName: "recipients");
+                type: "text",
+                nullable: false,
+                defaultValue: "");
 
             migrationBuilder.AlterColumn<int>(
                 name: "id",
