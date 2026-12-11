@@ -8,6 +8,7 @@ import { createServerApiClient } from '@/client/server-api'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { createAccountRecoveryHref } from '../../account-recovery/navigation'
 import { createPasswordUpdateSuccessHref } from '../success/navigation'
 
 import { serverValidate } from './confirmResetPasswordShared'
@@ -29,7 +30,7 @@ export const confirmResetPasswordAction = async (prev: unknown, formData: FormDa
 
     // Cognito's rate limits: the user needs the support team to recover their account.
     if (response?.status === 429) {
-      redirect('/auth/account-recovery')
+      redirect(createAccountRecoveryHref())
     }
 
     if (error || !response?.ok) {

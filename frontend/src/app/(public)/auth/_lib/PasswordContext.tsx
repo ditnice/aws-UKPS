@@ -11,8 +11,7 @@ type PasswordContextValue = {
 }
 
 // Holds the user's password in client-side memory only (never storage), so a flow can reuse it on
-// later pages without asking again. Each flow's layout mounts its own provider, so sign-in and
-// sign-up do not share a password, and it is lost on a full page load.
+// later pages without asking again. Lost on a full page load.
 const PasswordContext = createContext<PasswordContextValue | undefined>(undefined)
 
 export function PasswordProvider({

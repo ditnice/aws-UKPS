@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { UserOrgStatus, UserRole } from '@/client/generated/types.gen'
+import { fakeUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
+import type { UserMembershipAction } from '@/client/generated/types.gen'
 import { router } from '@/test-utils/nextNavigation'
 
 import ManageUserAccessActions from './ManageUserAccessActions'
@@ -15,18 +16,18 @@ beforeEach(() => {
   user = userEvent.setup()
 })
 
-function renderActions(
-  status: UserOrgStatus = 'Active',
-  currentUserRole: UserRole = 'Super',
-  selectedUserRole: UserRole = 'Standard',
-) {
+const allActions: UserMembershipAction[] = [
+  'EditUserRole',
+  'DeactivateMembership',
+  'ReactivateMembership',
+  'RemoveUser',
+  'ManageUserDetails',
+]
+
+const renderActions = (actions: UserMembershipAction[] = allActions) => {
   render(
     <ManageUserAccessActions
-      organisationId={2}
-      selectedUserId={4}
-      status={status}
-      currentUserRole={currentUserRole}
-      selectedUserRole={selectedUserRole}
+      user={{ ...fakeUserInformationDto(), organisationId: 2, userId: 4, actions }}
     />,
   )
 }
@@ -53,43 +54,23 @@ describe('ManageUserAccessActions', () => {
     }
   })
 
-  it('offers only removal for an awaiting-setup user managed by a Super user', () => {
-    renderActions('AwaitingSetup')
-    expect(screen.getAllByRole('radio')).toHaveLength(1)
+  it('offers only the actions permitted for the user', () => {
+    renderActions(['ReactivateMembership', 'RemoveUser'])
+
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(screen.getByRole('radio', { name: 'Reactivate user' })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Remove user' })).toBeInTheDocument()
   })
 
-  it('offers only reactivation for a deactivated user managed by a Champion', () => {
-    renderActions('Deactivated', 'Champion')
-    expect(screen.queryByRole('radio', { name: 'Remove user' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('radio', { name: 'Deactivate user' })).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Reactivate user' })).toBeInTheDocument()
-  })
-
-  it.each(['Removed', 'RequestedAccess', 'Rejected'] as const)(
-    'does not render a form for %s users',
-    (status) => {
-      renderActions(status)
+  it.each([[[]], [['ApproveMembership', 'RejectMembership']]] as const)(
+    'does not render a form when no manageable actions are permitted (%j)',
+    (actions) => {
+      renderActions([...actions])
       expect(screen.getByText('No actions are available for this user.')).toBeInTheDocument()
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument()
     },
   )
-
-  it('does not offer management to Standard users', () => {
-    renderActions('Active', 'Standard')
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-  })
-
-  it('does not offer removal to Champion users', () => {
-    renderActions('Active', 'Champion')
-    expect(screen.queryByRole('radio', { name: 'Remove user' })).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Deactivate user' })).toBeInTheDocument()
-  })
-
-  it('does not offer role changes for a Super user', () => {
-    renderActions('Active', 'Super', 'Super')
-    expect(screen.queryByRole('radio', { name: 'Change user permissions' })).not.toBeInTheDocument()
-  })
 
   it('shows a selection error without navigating when Continue is clicked without an action', async () => {
     renderActions()
@@ -137,7 +118,7 @@ describe('ManageUserAccessActions', () => {
     ['Reactivate user', '/portal/organisations/2/users/4/reactivate'],
     ['Manage user details and sign in method', '/portal/organisations/2/users/4/details'],
   ])('requests navigation to the selected %s action', async (action, href) => {
-    renderActions(action === 'Reactivate user' ? 'Deactivated' : 'Active')
+    renderActions()
 
     await user.click(screen.getByRole('radio', { name: action }))
     await user.click(screen.getByRole('button', { name: 'Continue' }))

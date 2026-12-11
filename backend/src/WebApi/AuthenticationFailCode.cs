@@ -61,10 +61,4 @@ public enum AuthenticationFailCode
     /// password change. The user must sign in again.
     /// </summary>
     TokenRevoked = 10,
-
-    /// <summary>
-    /// The authentication session used to respond to a challenge has expired, so the user must
-    /// sign in again.
-    /// </summary>
-    AuthenticationSessionExpired = 11,
 }

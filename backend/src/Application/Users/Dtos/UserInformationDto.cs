@@ -66,6 +66,11 @@ public record UserInformationDto
     public PendingWorkEmailChangeDto? PendingWorkEmail { get; init; }
 
     /// <summary>
+    /// Gets the actions that can currently be performed on the user's organisation membership.
+    /// </summary>
+    public required IReadOnlyCollection<UserMembershipAction> Actions { get; init; }
+
+    /// <summary>
     /// Initialises a new instance of the <see cref="UserInformationDto"/> record.
     /// </summary>
     public UserInformationDto() { }
@@ -94,5 +99,6 @@ public record UserInformationDto
         Status = userInformation.Status;
         AllowedPharmaceuticalEntity = userInformation.AllowedPharmaceuticalEntity;
         PendingWorkEmail = userInformation.PendingWorkEmail;
+        Actions = userInformation.Actions;
     }
 }

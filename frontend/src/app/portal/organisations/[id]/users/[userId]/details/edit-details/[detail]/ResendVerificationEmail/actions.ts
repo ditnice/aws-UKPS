@@ -1,26 +1,22 @@
 'use server'
 
-import { redirect, unstable_rethrow } from 'next/navigation'
+import { redirect, RedirectType, unstable_rethrow } from 'next/navigation'
 
 import { resendVerificationEmail } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { errorMessages } from '@/lib/form/errorMessages'
 
 import { userTargetArgsSchema } from '../boundActionArgs'
 import { buildUpdateUserDetailsHref } from '../navigation'
-
-export type ResendVerificationState =
-  { status: 'idle' } | { status: 'success' } | { status: 'error'; message: string }
 
 export const resendWorkEmailVerification = async (
   organisationId: unknown,
   userId: unknown,
   _prevState: unknown,
   _formData: FormData,
-): Promise<ResendVerificationState> => {
+): Promise<void> => {
   const parsedArgs = userTargetArgsSchema.safeParse({ organisationId, userId })
   if (!parsedArgs.success) {
-    return { status: 'error', message: errorMessages.genericWithRetry }
+    throw new Error('Invalid resend verification email arguments')
   }
   const args = parsedArgs.data
 
@@ -42,12 +38,12 @@ export const resendWorkEmailVerification = async (
     })
 
     if (response?.ok) {
-      redirect(onSuccess)
+      redirect(onSuccess, RedirectType.replace)
     }
 
-    redirect(onError)
+    redirect(onError, RedirectType.replace)
   } catch (error) {
     unstable_rethrow(error)
-    redirect(onError)
+    redirect(onError, RedirectType.replace)
   }
 }

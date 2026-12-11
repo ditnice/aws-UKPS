@@ -83,13 +83,13 @@ Monorepo: `backend/` (.NET 10, EF Core, Postgres), `frontend/` (Next.js 16, Payl
 - Audit entities already exist: `RecordEvent`, `RecordEventFieldChange` (`FieldPath` = `section.field`, e.g. `medicines_product_detail.indication`).
 - Tests: xUnit in `backend/tests/`, with `ServiceTestHarness`, `PostgresFixture`, `ApiFactory`, `FakeDateTimeProvider`.
 - Commands (`backend/justfile`): `just format`, `just build`, `just test`, `just generate-migration <Name>`. Run `dotnet csharpier format .` before finishing.
-- OpenAPI spec is checked in at `backend/openapi/UKPS.Api.json`; regenerate it when endpoints change.
+- OpenAPI spec is checked in at `frontend/openapi/UKPS.Api.json`; regenerate it when endpoints change.
 
 ### Frontend conventions to follow
 - Example hand-built form to mirror: `frontend/src/app/portal/organisations/[id]/edit/_components/EditOrganisationDetailsForm.tsx` (TanStack `useForm` + `revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' })` + Zod + `getFieldErrorMessage` + `submitForm`). For putting a 400's errors on fields with `updateFormApiErrors`, see `frontend/src/app/portal/organisations/[id]/records/create/CreateMedicineRecordForm.tsx`.
 - Submit with `submitForm(form, meta?)` from `src/lib/form/formErrorHandling.ts`, never `form.handleSubmit()` (a lint rule enforces this). With submit-only validation, a plain `handleSubmit` will not submit a corrected form, because the previous attempt's errors are still on it.
 - Components: `frontend/src/components/` (`Input`, `Textarea`, `Select`, `Button`, `PageHeader`, `Placeholder/ErrorState`); NDS radio/checkbox via `@nice-digital/nds-radio` / `nds-checkbox` (see `app/portal/components/(examples)/`).
-- API client is generated: `pnpm generate:api` → `src/client/generated/`. Server-side calls via `src/client/server-api.ts`.
+- API client is generated: `pnpm generate:api` → `src/client/generated/` (git-ignored; `pnpm dev` and `pnpm build` regenerate it). Server-side calls via `src/client/server-api.ts`.
 - Error helpers: `src/lib/form/` (`errorMessages.ts`, `formErrorHandling.ts`, `getFieldErrorMessage.ts`), `src/lib/responses/typeGuards.ts`.
 - Tests: `pnpm test:unit` (Vitest, `*.test.tsx` beside source), `pnpm test:e2e` (Playwright). Lint/format: `pnpm lint:check`.
 - Existing record UI lives under `/portal/organisations/[id]/records` (list only). There is **no record detail page** yet.

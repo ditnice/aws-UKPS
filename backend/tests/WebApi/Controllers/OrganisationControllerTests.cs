@@ -221,6 +221,32 @@ public class OrganisationControllerTests : IClassFixture<WebApplicationFactory<P
     }
 
     [Fact]
+    public async Task UpdateOrganisationDetails_NameConflict_ReturnsConflict()
+    {
+        _organisationServiceMock
+            .UpdateOrganisationDetails(
+                Arg.Any<int>(),
+                Arg.Any<UpdateOrganisationDetailsDto>(),
+                TestContext.Current.CancellationToken
+            )
+            .Returns(
+                Result<OrganisationDetailsDto, UpdateOrganisationDetailsError>.Err(
+                    new UpdateOrganisationDetailsError.OrganisationNameConflict()
+                )
+            );
+
+        ActionResult<OrganisationDetailsDto> result = await _controller.UpdateOrganisationDetails(
+            1,
+            CreateUpdateOrganisationDetailsDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .Result.ShouldBeOfType<ObjectResult>()
+            .StatusCode.ShouldBe((int)HttpStatusCode.Conflict);
+    }
+
+    [Fact]
     public async Task UpdateOrganisationDetails_OrganisationDoesNotExist_ReturnsNotFound()
     {
         ActionResult<OrganisationDetailsDto> result = await _controller.UpdateOrganisationDetails(
