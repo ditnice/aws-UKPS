@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { MfaMethod, UserInformationAdminViewDto } from '@/client/generated'
 import {
   fakeProblemDetails,
   fakeUserInformationAdminViewDto,
@@ -22,7 +23,10 @@ vi.mock('./dataRetrieval', () => ({
 
 const resetMfaButtonName = 'Reset authenticator'
 
-const user = { ...fakeUserInformationAdminViewDto(), mfaMethod: 'Sms' }
+const user: UserInformationAdminViewDto = {
+  ...fakeUserInformationAdminViewDto(),
+  mfaMethod: 'Sms',
+}
 
 const mockOtherUser = (overrides: Partial<typeof user> = {}) =>
   vi.mocked(getUser).mockResolvedValue({
@@ -87,7 +91,7 @@ describe('User details page', () => {
   })
 
   describe('reset MFA button', () => {
-    it.each(['Sms', 'AuthenticatorApp'])(
+    it.each<MfaMethod>(['Sms', 'AuthenticatorApp'])(
       'links to the MFA reset page when the user has %s MFA',
       async (mfaMethod) => {
         mockOtherUser({ mfaMethod })
@@ -102,7 +106,7 @@ describe('User details page', () => {
     )
 
     it('is hidden when the user has no MFA set up', async () => {
-      mockOtherUser({ mfaMethod: 'Unknown' })
+      mockOtherUser({ mfaMethod: null })
 
       await renderPage()
 

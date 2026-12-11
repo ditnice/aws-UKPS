@@ -2,17 +2,27 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { respondToMultiFactorAuthenticationSetupChallenge } from '@/client/generated'
+import { MfaMethod, respondToMultiFactorAuthenticationSetupChallenge } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { fillInput } from '@/test-utils/userInteractions'
 
 import { signInMfaSetupStorageKey } from './_lib/signInMfaSetupStorage'
 import SignInMfaSetup from './page'
+import { buildSignInMfaSetupSmsEnterPhoneNumberHref } from './sms/enter-phone-number/navigation'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
-vi.mock('@/client/generated', () => ({
+vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
+  setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
+}))
+
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
   respondToMultiFactorAuthenticationSetupChallenge: vi.fn(),
-  verifyMultiFactorAuthentication: vi.fn(),
   verifyMultiFactorAuthenticationUpdate: vi.fn(),
 }))
 
@@ -76,7 +86,7 @@ describe('SignInMfaSetup', () => {
     ).toBeInTheDocument()
   })
 
-  it('renders the QR code and setup key without the alternative method link', async () => {
+  it('renders the QR code, setup key and a link to set up SMS instead', async () => {
     render(<SignInMfaSetup />)
 
     expect(
@@ -85,8 +95,8 @@ describe('SignInMfaSetup', () => {
     expect(screen.getByLabelText('QR code for authenticator setup')).toBeInTheDocument()
     expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument()
     expect(
-      screen.queryByRole('link', { name: 'I want to use a different way to sign in' }),
-    ).not.toBeInTheDocument()
+      screen.getByRole('link', { name: 'I want to use a different way to sign in' }),
+    ).toHaveAttribute('href', buildSignInMfaSetupSmsEnterPhoneNumberHref())
   })
 
   it('submits the code with the stored session, clears setup details and shows the setup complete banner', async () => {
@@ -104,6 +114,9 @@ describe('SignInMfaSetup', () => {
         credentials: 'include',
       })
       expect(sessionStorage.getItem(signInMfaSetupStorageKey)).toBeNull()
+      expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+        mfaMethodUsed: MfaMethod.AUTHENTICATOR_APP,
+      })
       expect(replace).toHaveBeenCalledWith(
         `/portal/organisations/select?returnTo=${encodeURIComponent('/portal?action=mfa-setup-complete')}`,
       )

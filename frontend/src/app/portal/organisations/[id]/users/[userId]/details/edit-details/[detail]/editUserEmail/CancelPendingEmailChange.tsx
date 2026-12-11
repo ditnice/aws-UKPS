@@ -3,7 +3,6 @@
 import { startTransition, useActionState } from 'react'
 
 import { Button } from '@/components/Button/Button'
-import { ErrorState } from '@/components/Placeholder/ErrorState'
 
 import { cancelPendingEmailChangeAction } from './serverActions'
 
@@ -13,8 +12,6 @@ type Props = {
   viewingCurrentUser: boolean
 }
 
-type State = { errors: string[] } | undefined
-
 const CancelPendingEmailChange = ({ organisationId, userId, viewingCurrentUser }: Props) => {
   const boundAction = cancelPendingEmailChangeAction.bind(
     null,
@@ -22,10 +19,9 @@ const CancelPendingEmailChange = ({ organisationId, userId, viewingCurrentUser }
     userId,
     viewingCurrentUser,
   )
-  const [state, action, isPending] = useActionState<State, FormData>(
-    async () => boundAction(),
-    undefined,
-  )
+  const [, action, isPending] = useActionState(async () => {
+    await boundAction()
+  }, undefined)
 
   return (
     <form
@@ -33,11 +29,10 @@ const CancelPendingEmailChange = ({ organisationId, userId, viewingCurrentUser }
       onSubmit={(e) => {
         e.preventDefault()
         startTransition(() => {
-          action(new FormData())
+          action()
         })
       }}
     >
-      {state?.errors?.length ? <ErrorState>{state.errors[0]}</ErrorState> : null}
       <Button type="submit" variant="secondary" disabled={isPending}>
         Cancel email change
       </Button>

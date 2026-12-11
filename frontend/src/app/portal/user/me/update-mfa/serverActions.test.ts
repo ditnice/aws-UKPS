@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { initiateUpdateMultiFactorAuthentication } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { clearMfaMethodUsedCookieAction } from '@/lib/auth/clearMfaMethodUsedCookieAction'
 
-import { setOtpCookieData } from './mfaHelpers'
-import { generateOtp } from './serverActions'
+import { clearOtpCookieData, setOtpCookieData } from './mfaHelpers'
+import { completeMfaSetup, generateOtp } from './serverActions'
 
 vi.mock('@/client/generated', () => ({
   initiateUpdateMultiFactorAuthentication: vi.fn(),
@@ -17,6 +18,11 @@ vi.mock('@/client/server-api', () => ({
 
 vi.mock('./mfaHelpers', () => ({
   setOtpCookieData: vi.fn(),
+  clearOtpCookieData: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/clearMfaMethodUsedCookieAction', () => ({
+  clearMfaMethodUsedCookieAction: vi.fn(),
 }))
 
 // The real redirect() throws a NEXT_REDIRECT error to halt execution.
@@ -138,5 +144,23 @@ describe('generateOtp', () => {
 
       expect(redirect).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('completeMfaSetup', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('clears the OTP and MFA method used cookies, then redirects', async () => {
+    await expect(completeMfaSetup('/portal/user/me')).rejects.toThrow(
+      'NEXT_REDIRECT:/portal/user/me',
+    )
+
+    expect(clearOtpCookieData).toHaveBeenCalledTimes(1)
+    expect(clearMfaMethodUsedCookieAction).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(clearMfaMethodUsedCookieAction).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(redirect).mock.invocationCallOrder[0],
+    )
   })
 })

@@ -1,3 +1,4 @@
+import { taskListHref } from '../../../src/lib/dynamic-form/links'
 import { expect, test } from '../fixtures/test'
 import { forRoles } from '../helpers/roles'
 import { mutatesDataTag } from '../helpers/test-environment'
@@ -41,7 +42,7 @@ test.describe(
       await expect(page).not.toHaveURL(/action=/)
 
       // Discard one: the records list shows the banner once, and the parameter leaves the URL.
-      // Through the record page, as a user would: the discard page needs the record type, which
+      // Through the task list, as a user would: the discard page needs the record type, which
       // the links carry.
       await page.goto(recordsPath)
       await recordsTable
@@ -58,7 +59,8 @@ test.describe(
       await recordsTable
         .getByRole('link', { name: new RegExp(`^Manage record ${recordToOpenId}$`) })
         .click()
-      await expect(page).toHaveURL(new RegExp(`${recordsPath}/${recordToOpenId}`))
+
+      await expect(page).toHaveURL(taskListHref(Number(recordToOpenId)))
 
       await page.goBack()
 

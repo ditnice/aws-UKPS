@@ -28,6 +28,8 @@ RUN pnpm exec playwright install --with-deps chromium firefox webkit \
     && chmod -R a+rX /ms-playwright
 
 COPY playwright.config.ts tsconfig.json ./
+# The tests use the generated API client (which isn't committed) only through `import type`,
+# which Playwright strips when it transpiles them, so the client isn't generated here.
 COPY tests/e2e ./tests/e2e
 # invite-user.authenticated.e2e.test.ts imports this helper from the app source.
 COPY src/app/portal/organisations/[[]id]/_lib/userActionAlert.ts ./src/app/portal/organisations/[id]/_lib/userActionAlert.ts
@@ -37,6 +39,8 @@ COPY src/app/portal/organisations/[[]id]/_lib/userLabels.ts ./src/app/portal/org
 COPY src/app/portal/user/me/navigation.ts ./src/app/portal/user/me/navigation.ts
 # registration-request.e2e.test.ts checks the form's error messages.
 COPY src/lib/form/errorMessages.ts ./src/lib/form/errorMessages.ts
+# success-banner.authenticated.e2e.test.ts builds the task list URL with the app's href helper.
+COPY src/lib/dynamic-form/links.ts ./src/lib/dynamic-form/links.ts
 
 RUN mkdir -p e2e-results && chmod a+rwx e2e-results
 
