@@ -6,7 +6,7 @@ internal enum Operation
 
     /// <summary>
     /// Creating a record. Granted to standard and champion users for their own organisation. Not
-    /// granted to super users.
+    /// granted to super users or to users in horizon scanning organisations.
     /// </summary>
     CreateRecord = 1,
 
@@ -22,31 +22,36 @@ internal enum Operation
 
     /// <summary>
     /// Answering record content form pages on a draft revision. Granted to standard and champion
-    /// users for their own organisation, unlike <see cref="Update"/>. Never granted to super users.
+    /// users for their own organisation, unlike <see cref="Update"/>. Never granted to super users
+    /// or to users in horizon scanning organisations.
     /// </summary>
     EditRecordContent = 6,
 
     /// <summary>
     /// Putting a record on hold, resuming it or archiving it. Granted to standard and champion
-    /// users for their own organisation. Not granted to super users.
+    /// users for their own organisation. Not granted to super users or to users in horizon
+    /// scanning organisations.
     /// </summary>
     ChangeRecordStatus = 7,
 
     /// <summary>
     /// Discarding a record that has never been submitted. Granted to standard and champion users
-    /// for their own organisation. Not granted to super users.
+    /// for their own organisation. Not granted to super users or to users in horizon scanning
+    /// organisations.
     /// </summary>
     DiscardRecord = 8,
 
     /// <summary>
     /// Confirming that a record's information or hold is current. Granted to standard and champion
-    /// users for their own organisation. Not granted to super users.
+    /// users for their own organisation. Not granted to super users or to users in horizon
+    /// scanning organisations.
     /// </summary>
     ConfirmRecord = 9,
 
     /// <summary>
-    /// Viewing records from every organisation. Granted only to horizon scanners, who see records
-    /// at a published, on hold or archived status. Not granted to anyone else.
+    /// Viewing records from every organisation. Granted only to users in horizon scanning
+    /// organisations. Not granted to anyone else. This only authorises the access: the query that
+    /// uses it decides which records are returned (e.g. by status).
     /// </summary>
     ViewAllRecords = 10,
 }
