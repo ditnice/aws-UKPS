@@ -43,7 +43,7 @@ const DeactivateUserControls = ({
     <>
       {hasError && (
         <ErrorState data-testid="action-error">
-          A error occurred when attempting to deactivate the user.
+          An error occurred when attempting to deactivate the user.
         </ErrorState>
       )}
       <ButtonGroup>

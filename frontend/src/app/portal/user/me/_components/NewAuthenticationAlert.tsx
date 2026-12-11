@@ -1,17 +1,12 @@
-import Link from 'next/link'
-
 import { Alert } from '@/components/Alert/Alert'
-
-import { buildMyDetailsHref } from '../navigation'
 
 export const NewAuthenticationAlert = () => {
   return (
     <Alert type="caution">
-      <h3>If you continue, your current authentication device will be removed</h3>
+      <h3>This will replace how you get your sign-in codes</h3>
       <p>
-        Setting up a new authentication device will replace your current method and you cannot undo
-        this. You can change your authentication device at any time in{' '}
-        <Link href={buildMyDetailsHref()}>manage my details</Link>.
+        Once you finish setting up your new method, you will no longer be able to use your current
+        one to sign in. Your current method will keep working until then.
       </p>
     </Alert>
   )

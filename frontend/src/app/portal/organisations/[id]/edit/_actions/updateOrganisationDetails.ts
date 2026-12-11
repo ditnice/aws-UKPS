@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { updateOrganisationDetails } from '@/client/generated/sdk.gen'
 import type { UpdateOrganisationDetailsDto } from '@/client/generated/types.gen'
 import { createServerApiClient } from '@/client/server-api'
+import { errorMessages } from '@/lib/form/errorMessages'
 import { positiveIdSchema } from '@/lib/validation/positiveId'
 
 import { editOrganisationDetailsSchema } from '../_lib/organisationDetailsSchema'
@@ -28,11 +29,16 @@ export async function updateOrganisationDetailsAction(
 
   const apiClient = await createServerApiClient()
 
-  const { error } = await updateOrganisationDetails({
+  const { error, response } = await updateOrganisationDetails({
     client: apiClient,
     path: { id: parsedId.data },
     body: parsedValues.data,
   })
+
+  // The API client redirects for organisation selection conflicts, so this is a name conflict.
+  if (response?.status === 409) {
+    return { status: 'error', message: errorMessages.organisationNameTaken }
+  }
 
   if (error) {
     return {

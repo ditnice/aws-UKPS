@@ -49,6 +49,8 @@ export const errorMessages = {
   securityCodeFormat: 'Enter a 6-digit security code',
   passwordFormat: 'Password must be at least 8 characters long',
 
+  organisationNameTaken: 'An organisation with this name already exists. Enter a different name.',
+
   passwordTooLong: 'Your password must be 256 characters or less',
   passwordWhitespace: 'Your password cannot contain spaces',
 

@@ -1,7 +1,7 @@
 'use server'
 
 import { initialFormState, ServerValidateError } from '@tanstack/react-form-nextjs'
-import { redirect } from 'next/navigation'
+import { redirect, RedirectType } from 'next/navigation'
 
 import { EditableUserDetail, updateUserDetails } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
@@ -50,11 +50,16 @@ export const updateUserDetailsAction = async (
           ...args,
           detail: detailsByProperty[values.property],
         }),
+        RedirectType.replace,
       )
     }
 
     if (isValidationProblemDetails(error)) {
-      return { ...initialFormState, values, ...getFormStateServerErrors(error.errors) }
+      return {
+        ...initialFormState,
+        values,
+        ...getFormStateServerErrors(error.errors, Object.keys(values)),
+      }
     }
 
     if (error || !response?.ok) {

@@ -8,18 +8,10 @@ describe('NewAuthenticationAlert', () => {
     render(<NewAuthenticationAlert />)
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'If you continue, your current authentication device will be removed',
+      'This will replace how you get your sign-in codes',
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Setting up a new authentication device will replace your current method and you cannot undo this. You can change your authentication device at any time in manage my details.',
+      'Once you finish setting up your new method, you will no longer be able to use your current one to sign in. Your current method will keep working until then.',
     )
-  })
-
-  it('links to the manage my details page', () => {
-    render(<NewAuthenticationAlert />)
-
-    const link = screen.getByRole('link', { name: /manage my details/i })
-
-    expect(link).toHaveAttribute('href', '/portal/user/me')
   })
 })

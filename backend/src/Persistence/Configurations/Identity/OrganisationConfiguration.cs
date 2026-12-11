@@ -13,7 +13,10 @@ internal sealed class OrganisationConfiguration : IEntityTypeConfiguration<Organ
         builder.Property(x => x.OrganisationName).IsRequired();
         builder
             .Property(x => x.NormalisedOrganisationName)
-            .HasComputedColumnSql("lower(btrim(organisation_name))", stored: true);
+            .HasComputedColumnSql(
+                "ukps.normalise_organisation_name(organisation_name)",
+                stored: true
+            );
         builder
             .HasIndex(x => x.NormalisedOrganisationName)
             .IsUnique()

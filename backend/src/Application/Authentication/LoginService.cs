@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -23,7 +24,7 @@ using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
 
 namespace UKPS.Api.Application.Authentication;
 
-internal class LoginService : ILoginService
+internal partial class LoginService : ILoginService
 {
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
@@ -31,6 +32,7 @@ internal class LoginService : ILoginService
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly AccountRecoveryOptions _accountRecoveryOptions;
+    private readonly ILogger<LoginService> _logger;
 
     public LoginService(
         IIdentityService identityService,
@@ -38,7 +40,8 @@ internal class LoginService : ILoginService
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
-        IOptions<AccountRecoveryOptions> accountRecoveryOptions
+        IOptions<AccountRecoveryOptions> accountRecoveryOptions,
+        ILogger<LoginService> logger
     )
     {
         _identityService = identityService;
@@ -47,6 +50,7 @@ internal class LoginService : ILoginService
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
         _accountRecoveryOptions = accountRecoveryOptions.Value;
+        _logger = logger;
     }
 
     public async Task<InitiateAuthenticationResult> Login(
@@ -125,6 +129,8 @@ internal class LoginService : ILoginService
         {
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
+
+        await ApplyTotpMfaPreferenceAsync(user.CognitoUsername, cancellationToken);
 
         return await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
@@ -380,4 +386,34 @@ internal class LoginService : ILoginService
     }
 
     private sealed record UserLookupResult(User User, bool FoundFromPendingEmail);
+
+    // Best effort: the user is already authenticated, so a failure here shouldn't fail sign-in.
+    private async Task ApplyTotpMfaPreferenceAsync(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _identityService.SetUserMfaPreference(
+                cognitoUsername,
+                new MfaOptions() { AuthenticatorAppEnabled = true },
+                cancellationToken
+            );
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "An error occurred whilst updating the user's MFA preference."
+    )]
+    private partial void LogMfaPreferenceUpdateFailed(Exception exception);
 }

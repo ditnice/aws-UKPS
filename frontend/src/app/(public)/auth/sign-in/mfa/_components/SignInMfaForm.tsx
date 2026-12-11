@@ -15,6 +15,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { createAccountRecoveryHref } from '../../../account-recovery/navigation'
 import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
 import { buildSignInSmsMfaRequestNewCodeHref } from '../sms/request-new-code/navigation'
@@ -82,7 +83,7 @@ export function SignInMfaForm({
       })
       if (!response.error) {
         setSucceeded(true)
-        await navigateOnSuccessfulAuth(returnTo)
+        await navigateOnSuccessfulAuth({ returnTo, mfaMethodUsed: method })
         return
       }
       if (
@@ -167,36 +168,30 @@ export function SignInMfaForm({
             </Link>
           </li>
         )}
-        {alternativeAvailableMethods
-          ?.filter((x) => x !== method)
-          .map((x) => {
-            switch (x) {
-              case 'AuthenticatorApp':
-                return (
-                  <li key={x}>
-                    <Link href={buildSignInHref(returnTo, { mfaPreference: x })}>
-                      Use authenticator device instead
-                    </Link>
-                  </li>
-                )
-              case 'Sms':
-                return (
-                  <li key={x}>
-                    <Link href={buildSignInHref(returnTo, { mfaPreference: x })}>
-                      Use SMS instead
-                    </Link>
-                  </li>
-                )
-            }
-          })}
         <li>
-          <Link href="/auth/account-recovery">
-            {method === 'Sms'
-              ? 'I do not have access to my phone'
-              : 'I do not have access to my authenticator'}
-          </Link>
+          <RecoveryLink {...{ method, alternativeAvailableMethods, returnTo }} />
         </li>
       </ul>
     </form>
+  )
+}
+
+type RecoveryLinkProps = {
+  method: MfaMethod
+  alternativeAvailableMethods: MfaMethod[] | undefined | null
+  returnTo: string | undefined
+}
+const RecoveryLink = ({ method, alternativeAvailableMethods, returnTo }: RecoveryLinkProps) => {
+  const smsAvailable = alternativeAvailableMethods?.includes('Sms')
+  const link =
+    method === 'AuthenticatorApp' && smsAvailable
+      ? buildSignInHref(returnTo, { mfaPreference: 'Sms' })
+      : createAccountRecoveryHref()
+  return (
+    <Link href={link}>
+      {method === 'Sms'
+        ? 'I do not have access to my phone'
+        : 'I do not have access to my authenticator'}
+    </Link>
   )
 }

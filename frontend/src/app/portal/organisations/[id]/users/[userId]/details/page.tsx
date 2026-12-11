@@ -14,12 +14,11 @@ import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigations'
 import { getUser } from './dataRetrieval'
 import { PageParams, parseTypedParams, searchParamNames } from './navigation'
 
-const mfaMethodsSetUp = ['Sms', 'AuthenticatorApp']
-
 const Page = async (params: PageParams) => {
   const { userId, organisationId, updated, requestedNewEmail, mfaReset } =
     await parseTypedParams(params)
   const { user, error, viewingCurrentUser } = await getUser(organisationId, userId)
+  const hasMfaSetUp = user?.mfaMethod === 'Sms' || user?.mfaMethod === 'AuthenticatorApp'
 
   return (
     <>
@@ -63,7 +62,7 @@ const Page = async (params: PageParams) => {
       ) : (
         <>
           <UserAuthenticationDetails currentUser={user} />
-          {!viewingCurrentUser && mfaMethodsSetUp.includes(user.mfaMethod) && (
+          {!viewingCurrentUser && hasMfaSetUp && (
             <Button
               elementType={Link}
               href={buildConfirmResetUsersMfaHref({ organisationId, userId })}

@@ -1,14 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { MfaMethod } from '@/client/generated'
+
 import { navigateOnSuccessfulAuth } from './navigateOnSuccessfulAuth'
 import { buildSelectOrganisationHref } from './routing'
 
 const mocks = vi.hoisted(() => ({
   setNoPrimaryMfaFlagCookieAction: vi.fn(),
+  setMfaMethodUsedCookieAction: vi.fn(),
 }))
 
 vi.mock('./setNoPrimaryMfaFlagCookieAction', () => ({
   setNoPrimaryMfaFlagCookieAction: mocks.setNoPrimaryMfaFlagCookieAction,
+}))
+
+vi.mock('./setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: mocks.setMfaMethodUsedCookieAction,
 }))
 
 afterEach(() => {
@@ -23,7 +30,7 @@ describe('navigateOnSuccessfulAuth', () => {
     vi.stubGlobal('location', { replace })
     mocks.setNoPrimaryMfaFlagCookieAction.mockResolvedValueOnce(undefined)
 
-    await navigateOnSuccessfulAuth('/portal')
+    await navigateOnSuccessfulAuth({ returnTo: '/portal', mfaMethodUsed: undefined })
 
     expect(mocks.setNoPrimaryMfaFlagCookieAction).toHaveBeenCalledOnce()
     expect(replace).toHaveBeenCalledWith(buildSelectOrganisationHref('/portal'))
@@ -38,7 +45,32 @@ describe('navigateOnSuccessfulAuth', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     mocks.setNoPrimaryMfaFlagCookieAction.mockRejectedValueOnce(new Error('network'))
 
-    await expect(navigateOnSuccessfulAuth('/portal')).resolves.toBeUndefined()
+    await expect(
+      navigateOnSuccessfulAuth({ returnTo: '/portal', mfaMethodUsed: undefined }),
+    ).resolves.toBeUndefined()
+
+    expect(replace).toHaveBeenCalledWith(buildSelectOrganisationHref('/portal'))
+  })
+
+  it('passes the MFA method used to the MFA method used cookie action', async () => {
+    vi.stubGlobal('location', { replace: vi.fn() })
+
+    await navigateOnSuccessfulAuth({ returnTo: '/portal', mfaMethodUsed: MfaMethod.SMS })
+
+    expect(mocks.setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+      mfaMethodUsed: MfaMethod.SMS,
+    })
+  })
+
+  it('navigates even when setting the MFA method used cookie fails', async () => {
+    const replace = vi.fn()
+    vi.stubGlobal('location', { replace })
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mocks.setMfaMethodUsedCookieAction.mockRejectedValueOnce(new Error('network'))
+
+    await expect(
+      navigateOnSuccessfulAuth({ returnTo: '/portal', mfaMethodUsed: MfaMethod.SMS }),
+    ).resolves.toBeUndefined()
 
     expect(replace).toHaveBeenCalledWith(buildSelectOrganisationHref('/portal'))
   })

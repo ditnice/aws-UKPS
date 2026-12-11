@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Shouldly;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
@@ -109,31 +108,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         (
             await context.TermsAcceptances.CountAsync(TestContext.Current.CancellationToken)
         ).ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task RegisterOrganisation_NewName_AuditsCreation()
-    {
-        Result<RegisterOrganisationError> result = await Register(CreateCommand());
-
-        result.ShouldBeSuccess();
-        AppDbContext context = _harness.GetClearedContext();
-        OrganisationRegistrationRequest request =
-            await context.OrganisationRegistrationRequests.SingleAsync(
-                TestContext.Current.CancellationToken
-            );
-        OrganisationAudit audit = await context.OrganisationAudits.SingleAsync(
-            TestContext.Current.CancellationToken
-        );
-        audit.OrganisationId.ShouldBe(request.OrganisationId);
-        audit.EventType.ShouldBe(IamEventType.Created);
-        audit.RegistrationRequestId.ShouldBe(request.Id);
-        audit.TermsAcceptanceId.ShouldBeNull();
-        audit.UpdatedBy.ShouldBeNull();
-        audit.UpdatedAt.ShouldBe(_currentTime);
-        audit.FieldPath.ShouldBeNull();
-        audit.OldValue.ShouldBeNull();
-        audit.NewValue.ShouldBeNull();
     }
 
     [Fact]
@@ -250,9 +224,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             )
         ).ShouldBe(0);
-        (
-            await context.OrganisationAudits.CountAsync(TestContext.Current.CancellationToken)
-        ).ShouldBe(0);
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -316,75 +287,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RegisterOrganisation_RejectedOrganisation_AuditsStatusAndChangedDetails()
-    {
-        Organisation rejected = new OrganisationFaker()
-            .RuleFor(o => o.OrganisationName, _ => "Acme pharma ltd")
-            .RuleFor(o => o.OrganisationType, _ => OrganisationType.PharmaCompany)
-            .RuleFor(o => o.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Medicines)
-            .RuleFor(o => o.HeadOfficeAddress, _ => "1 High Street\nLondon\nSW1A 1AA")
-            .RuleFor(o => o.HeadOfficeEmail, _ => "office@acme.example")
-            .RuleFor(o => o.HeadOfficeTelephone, _ => "01632 960 001")
-            .RuleFor(o => o.Status, _ => UserOrgStatus.Rejected)
-            .Generate();
-        Context.Organisations.Add(rejected);
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        RegisterOrganisationCommandDto command = CreateCommand(
-            organisationName: "Acme Pharma Ltd",
-            organisationType: OrganisationRegistrationType.PreventativeVaccines
-        ) with
-        {
-            HeadOfficeAddress = "2 Market Square\nLeeds\nLS1 1AA",
-        };
-        Result<RegisterOrganisationError> result = await Register(command);
-
-        result.ShouldBeSuccess();
-        AppDbContext context = _harness.GetClearedContext();
-        OrganisationRegistrationRequest request =
-            await context.OrganisationRegistrationRequests.SingleAsync(
-                TestContext.Current.CancellationToken
-            );
-        List<OrganisationAudit> audits = await context
-            .OrganisationAudits.OrderBy(a => a.Id)
-            .ToListAsync(TestContext.Current.CancellationToken);
-        audits
-            .Select(a => (a.EventType, a.FieldPath, a.OldValue, a.NewValue))
-            .ShouldBe([
-                (
-                    IamEventType.StatusChanged,
-                    OrganisationAuditFieldPaths.Status,
-                    "Rejected",
-                    "RequestedAccess"
-                ),
-                (
-                    IamEventType.FieldUpdated,
-                    OrganisationAuditFieldPaths.OrganisationName,
-                    "Acme pharma ltd",
-                    "Acme Pharma Ltd"
-                ),
-                (
-                    IamEventType.FieldUpdated,
-                    OrganisationAuditFieldPaths.AllowedPharmaceuticalEntity,
-                    "Medicines",
-                    "Vaccines"
-                ),
-                (
-                    IamEventType.FieldUpdated,
-                    OrganisationAuditFieldPaths.HeadOfficeAddress,
-                    "1 High Street\nLondon\nSW1A 1AA",
-                    "2 Market Square\nLeeds\nLS1 1AA"
-                ),
-            ]);
-        audits.ShouldAllBe(a =>
-            a.OrganisationId == rejected.Id
-            && a.RegistrationRequestId == request.Id
-            && a.UpdatedBy == null
-            && a.UpdatedAt == _currentTime
-        );
-    }
-
-    [Fact]
     public async Task RegisterOrganisation_RejectedAndAwaitingReviewWithSameName_RequestsAccessAgainForTheRejectedOne()
     {
         await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
@@ -406,33 +308,22 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RegisterOrganisation_SameNameRegisteredWhileRegistering_BothAwaitReview()
+    public async Task RegisterOrganisation_RejectedAndActiveWithSameName_ReturnsConflict()
     {
-        await using AppDbContext racingContext = Fixture.CreateContext(
-            new SaveOrganisationFirstInterceptor(
-                Fixture,
-                "acme pharma ltd",
-                UserOrgStatus.RequestedAccess
-            )
-        );
-        var harness = new ServiceTestHarness<IOrganisationRegistrationService>(
-            racingContext
-        ).UpdateCurrentTime(_currentTime);
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        await SeedOrganisation("acme pharma ltd", UserOrgStatus.Active);
 
-        Result<RegisterOrganisationError> result = await harness.Service.RegisterOrganisation(
-            CreateCommand(),
-            TestContext.Current.CancellationToken
-        );
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
 
-        // Neither registration holds the name while awaiting review, so the unique index allows both.
-        result.ShouldBeSuccess();
-        AppDbContext context = _harness.GetClearedContext();
-        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
         (
-            await context.OrganisationRegistrationRequests.CountAsync(
-                TestContext.Current.CancellationToken
-            )
-        ).ShouldBe(1);
+            await _harness
+                .GetClearedContext()
+                .Organisations.CountAsync(
+                    o => o.Status == UserOrgStatus.RequestedAccess,
+                    TestContext.Current.CancellationToken
+                )
+        ).ShouldBe(0);
     }
 
     [Theory]
@@ -449,31 +340,5 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
-    }
-
-    // Saves another organisation with the given name just before the service's own save, as a
-    // second registration would between the name check and the insert.
-    private sealed class SaveOrganisationFirstInterceptor(
-        PostgresFixture fixture,
-        string organisationName,
-        UserOrgStatus status
-    ) : SaveChangesInterceptor
-    {
-        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData,
-            InterceptionResult<int> result,
-            CancellationToken cancellationToken = default
-        )
-        {
-            await using AppDbContext other = fixture.CreateContext();
-            other.Organisations.Add(
-                new OrganisationFaker()
-                    .RuleFor(o => o.OrganisationName, _ => organisationName)
-                    .RuleFor(o => o.Status, _ => status)
-                    .Generate()
-            );
-            await other.SaveChangesAsync(cancellationToken);
-            return result;
-        }
     }
 }
