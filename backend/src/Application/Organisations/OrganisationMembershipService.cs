@@ -274,7 +274,6 @@ internal sealed class OrganisationMembershipService(
             OrganisationId = entity.OrganisationId,
             UserRole = entity.UserRole,
             Status = entity.Status.ConvertToUserOrgStatus(),
-            AllowedPharmaceuticalEntity = entity.AllowedPharmaceuticalEntity,
             CreatedAt = entity.CreatedAt,
         };
     }

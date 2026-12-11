@@ -7,8 +7,7 @@ internal static class ConstraintNames
     public static string UserAuditRequiresOrganisation =>
         "fk_user_audits_organisations_organisation_id";
 
-    public static string UserMembershipUniqueUserAndOrgId =>
-        "ix_user_org_membership_user_org_entity";
+    public static string UserMembershipUniqueUserAndOrgId => "ix_user_org_membership_user_org";
     public static string UserUniqueNormalisedEmail => "ix_app_user_normalised_work_email";
     public static string OrganisationUniqueNormalisedName =>
         "ix_organisations_normalised_organisation_name";

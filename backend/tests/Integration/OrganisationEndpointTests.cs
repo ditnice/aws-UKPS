@@ -509,7 +509,6 @@ public class OrganisationEndpointTests : DatabaseTestBase
                 x.Id = 1;
                 x.UserId = 1;
                 x.OrganisationId = 1;
-                x.AllowedPharmaceuticalEntity = PharmaceuticalEntity.Both;
             });
         Context.UserOrgMemberships.Add(membership);
         await Context.SaveChangesAsync();

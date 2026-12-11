@@ -1078,6 +1078,13 @@ RARE_DISEASE_PATTERN = re.compile(
 
 # --- Organisations ----------------------------------------------------------------------------
 
+# Pharmaceutical companies allowed vaccines only. They own no records: the source data is all medicines.
+VACCINE_ORGANISATIONS = [
+    "Larkspur Vaccines",
+    "Halden Immunology",
+    "Corvane Biologics",
+]
+
 HORIZON_SCANNING_ORGANISATIONS = [
     "Northern Horizon Scanning Research Centre",
     "Midlands Medicines Intelligence Unit",

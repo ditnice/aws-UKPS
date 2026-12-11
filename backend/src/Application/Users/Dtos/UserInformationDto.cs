@@ -54,7 +54,8 @@ public record UserInformationDto
     public required UserOrgStatus Status { get; init; }
 
     /// <summary>
-    /// Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+    /// Gets whether the user can interact with medicines, vaccines or both: the organisation's
+    /// allowed pharmaceutical entity.
     /// </summary>
     public required PharmaceuticalEntity AllowedPharmaceuticalEntity { get; init; }
 

@@ -7652,7 +7652,7 @@
             "$ref": "#/components/schemas/UserOrgStatus"
           },
           "allowedPharmaceuticalEntity": {
-            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "pendingWorkEmail": {
@@ -8023,7 +8023,6 @@
           "organisationId",
           "userRole",
           "status",
-          "allowedPharmaceuticalEntity",
           "createdAt"
         ],
         "type": "object",
@@ -8050,10 +8049,6 @@
           "status": {
             "description": "Gets the status of the user within the organisation.",
             "$ref": "#/components/schemas/UserOrgStatus"
-          },
-          "allowedPharmaceuticalEntity": {
-            "description": "Gets the pharmaceutical entity that the user is allowed to access.",
-            "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "createdAt": {
             "type": "string",
@@ -8211,7 +8206,7 @@
           "Both"
         ],
         "type": "string",
-        "description": "Flags enum stored as integer. Organisation and TermsAcceptance can use Both;\nUserOrgMembership uses Medicines or Vaccines only.\nRepresents the types of pharmaceutical entities."
+        "description": "Flags enum stored as integer. Organisation and TermsAcceptance can use Both.\nRepresents the types of pharmaceutical entities."
       },
       "ProblemDetails": {
         "type": "object",
@@ -10145,7 +10140,7 @@
             "$ref": "#/components/schemas/UserOrgStatus"
           },
           "allowedPharmaceuticalEntity": {
-            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "pendingWorkEmail": {
@@ -10225,7 +10220,7 @@
             "$ref": "#/components/schemas/UserOrgStatus"
           },
           "allowedPharmaceuticalEntity": {
-            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "pendingWorkEmail": {

@@ -490,7 +490,6 @@ internal sealed partial class User
         new()
         {
             Status = status,
-            AllowedPharmaceuticalEntity = PharmaceuticalEntity.Both, // URP 435 - Decide what initial value should be set.
             UserRole = UserRole.Standard,
             CreatedAt = now,
             OrganisationId = organisationId,

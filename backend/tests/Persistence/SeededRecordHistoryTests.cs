@@ -54,12 +54,24 @@ public sealed class SeededRecordHistoryTests
                 new Dictionary<OrganisationType, int>
                 {
                     [OrganisationType.Internal] = 1,
-                    [OrganisationType.PharmaCompany] = 35,
+                    [OrganisationType.PharmaCompany] = 38,
                     [OrganisationType.HorizonScanning] = 10,
                     [OrganisationType.Strategic] = 4,
                 },
                 ignoreOrder: true
             );
+    }
+
+    [Fact]
+    public void Records_ShouldBelongToOrganisationsAllowedMedicines()
+    {
+        Payload.Organisations.ShouldContain(o =>
+            o.OrganisationType == OrganisationType.PharmaCompany
+            && o.AllowedPharmaceuticalEntity == PharmaceuticalEntity.Vaccines
+        );
+        Payload.Records.ShouldAllBe(r =>
+            r.Organisation!.AllowedPharmaceuticalEntity.HasFlag(PharmaceuticalEntity.Medicines)
+        );
     }
 
     [Fact]

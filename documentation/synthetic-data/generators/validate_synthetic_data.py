@@ -195,6 +195,8 @@ def main():
             error("organisation exists", record)
         elif date.fromisoformat(organisations[record["organisationName"]]["createdAt"]) > created:
             error("organisation created before its records", record)
+        elif organisations[record["organisationName"]]["allowedPharmaceuticalEntity"] == "Vaccines":
+            error("medicine records belong to organisations allowed medicines", record)
 
         # Names.
         company_codes[names["companyCode"]] += 1

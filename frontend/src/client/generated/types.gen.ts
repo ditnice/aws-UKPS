@@ -242,7 +242,8 @@ export type CurrentUserInformationDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     * Gets whether the user can interact with medicines, vaccines or both: the organisation's
+     * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
@@ -542,10 +543,6 @@ export type OrganisationMembershipDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the pharmaceutical entity that the user is allowed to access.
-     */
-    allowedPharmaceuticalEntity: PharmaceuticalEntity;
-    /**
      * Gets the date and time when the organisation membership was created.
      */
     createdAt: string;
@@ -665,8 +662,7 @@ export type PendingWorkEmailChangeDto = {
 };
 
 /**
- * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
- * UserOrgMembership uses Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both.
  * Represents the types of pharmaceutical entities.
  */
 export const PharmaceuticalEntity = {
@@ -676,8 +672,7 @@ export const PharmaceuticalEntity = {
 } as const;
 
 /**
- * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
- * UserOrgMembership uses Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both.
  * Represents the types of pharmaceutical entities.
  */
 export type PharmaceuticalEntity = typeof PharmaceuticalEntity[keyof typeof PharmaceuticalEntity];
@@ -2045,7 +2040,8 @@ export type UserInformationAdminViewDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     * Gets whether the user can interact with medicines, vaccines or both: the organisation's
+     * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
@@ -2096,7 +2092,8 @@ export type UserInformationDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     * Gets whether the user can interact with medicines, vaccines or both: the organisation's
+     * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
