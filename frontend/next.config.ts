@@ -38,6 +38,10 @@ const niceDesignSystemPackages = [
 
 const nextConfig: NextConfig = {
   output: 'standalone',
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   images: {
     localPatterns: [
       {

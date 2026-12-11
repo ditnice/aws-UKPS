@@ -2,9 +2,11 @@ import { notFound } from 'next/navigation'
 
 import { getUserDetailsWithinOrganisation } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+
+import { buildViewUserDetailsHref } from '../details/navigation'
 
 import { parseTypedProps } from './navigations'
 import ResetUserMfaControls from './ResetUserMfaControls'
@@ -19,7 +21,12 @@ const ConfirmResetUsersMfaPage = async ({ params }: ConfirmResetUsersMfaPageProp
 
   return (
     <>
-      <PageHeader heading="Reset authenticator" backLink={<BackLinkBrowser />} />
+      <PageHeader
+        heading="Reset authenticator"
+        backLink={
+          <BackLink href={buildViewUserDetailsHref({ organisationId, userId })}>Back</BackLink>
+        }
+      />
       <PageContent organisationId={organisationId} userId={userId} />
     </>
   )

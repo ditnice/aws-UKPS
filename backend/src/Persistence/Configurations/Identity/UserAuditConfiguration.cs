@@ -22,6 +22,12 @@ internal sealed class UserAuditConfiguration : IEntityTypeConfiguration<UserAudi
             .OnDelete(DeleteBehavior.Restrict);
 
         builder
+            .HasOne(x => x.Organisation)
+            .WithMany()
+            .HasForeignKey(x => x.OrganisationId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder
             .HasOne(x => x.UpdatedByUser)
             .WithMany()
             .HasForeignKey(x => x.UpdatedBy)

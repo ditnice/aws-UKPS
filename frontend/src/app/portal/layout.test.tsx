@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import PortalLayout, { metadata } from './layout'
+import PortalLayout, { dynamic, metadata } from './layout'
 
 import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
@@ -49,6 +49,12 @@ const buildContext = (
   userRole: 'Super',
   hasMultipleOrganisations: false,
   ...overrides,
+})
+
+describe('dynamic', () => {
+  it('forces every portal route to render dynamically', () => {
+    expect(dynamic).toBe('force-dynamic')
+  })
 })
 
 describe('metadata', () => {

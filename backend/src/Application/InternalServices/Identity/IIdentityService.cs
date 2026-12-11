@@ -100,6 +100,11 @@ internal interface IIdentityService
         CancellationToken cancellationToken
     );
 
+    Task<bool> IsPhoneNumberVerified(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    );
+
     Task<UserMfaDetails?> GetUserMfaDetails(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken

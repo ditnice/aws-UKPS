@@ -1,7 +1,7 @@
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { Alert } from '@/components/Alert/Alert'
-import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
@@ -61,7 +61,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
           <p>You can change your security settings at any time from manage my details.</p>
         </Alert>
       )}
-      <PageHeader backLink={<BackLinkBrowser />} heading="Manage details" />
+      <PageHeader backLink={<BackLink href="/portal">Back</BackLink>} heading="Manage details" />
       {!me || error ? (
         <ErrorState>{errorMessages.failedToRetrieveCurrentUser}</ErrorState>
       ) : (

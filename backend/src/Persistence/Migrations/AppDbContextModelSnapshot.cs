@@ -514,6 +514,13 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("last_active");
 
+                    b.Property<string>("NormalisedOrganisationName")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("normalised_organisation_name")
+                        .HasComputedColumnSql("ukps.normalise_organisation_name(organisation_name)", true);
+
                     b.Property<string>("OrganisationName")
                         .IsRequired()
                         .HasColumnType("text")
@@ -529,6 +536,11 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_organisations");
+
+                    b.HasIndex("NormalisedOrganisationName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_organisations_normalised_organisation_name")
+                        .HasFilter("status NOT IN (0, 3)");
 
                     b.ToTable("organisations", "ukps");
                 });
@@ -570,6 +582,14 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("reason");
 
+                    b.Property<int?>("RegistrationRequestId")
+                        .HasColumnType("integer")
+                        .HasColumnName("registration_request_id");
+
+                    b.Property<int?>("TermsAcceptanceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("terms_acceptance_id");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("updated_at");
@@ -583,6 +603,12 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasIndex("OrganisationId")
                         .HasDatabaseName("ix_organisation_audit_organisation_id");
+
+                    b.HasIndex("RegistrationRequestId")
+                        .HasDatabaseName("ix_organisation_audits_registration_request_id");
+
+                    b.HasIndex("TermsAcceptanceId")
+                        .HasDatabaseName("ix_organisation_audits_terms_acceptance_id");
 
                     b.HasIndex("UpdatedBy")
                         .HasDatabaseName("ix_organisation_audits_updated_by");
@@ -893,6 +919,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("old_value");
 
+                    b.Property<int?>("OrganisationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("organisation_id");
+
                     b.Property<string>("Reason")
                         .HasColumnType("text")
                         .HasColumnName("reason");
@@ -911,6 +941,9 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_user_audits");
+
+                    b.HasIndex("OrganisationId")
+                        .HasDatabaseName("ix_user_audits_organisation_id");
 
                     b.HasIndex("UpdatedBy")
                         .HasDatabaseName("ix_user_audits_updated_by");
@@ -3203,6 +3236,18 @@ namespace UKPS.Api.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_organisation_audits_organisations_organisation_id");
 
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.OrganisationRegistrationRequest", "RegistrationRequest")
+                        .WithMany()
+                        .HasForeignKey("RegistrationRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organisation_audits_organisation_registration_requests_regi");
+
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.TermsAcceptance", "TermsAcceptance")
+                        .WithMany()
+                        .HasForeignKey("TermsAcceptanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_organisation_audits_terms_acceptances_terms_acceptance_id");
+
                     b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "UpdatedByUser")
                         .WithMany()
                         .HasForeignKey("UpdatedBy")
@@ -3210,6 +3255,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasConstraintName("fk_organisation_audits_users_updated_by");
 
                     b.Navigation("Organisation");
+
+                    b.Navigation("RegistrationRequest");
+
+                    b.Navigation("TermsAcceptance");
 
                     b.Navigation("UpdatedByUser");
                 });
@@ -3272,6 +3321,12 @@ namespace UKPS.Api.Persistence.Migrations
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserAudit", b =>
                 {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.Organisation", "Organisation")
+                        .WithMany()
+                        .HasForeignKey("OrganisationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_user_audits_organisations_organisation_id");
+
                     b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "UpdatedByUser")
                         .WithMany()
                         .HasForeignKey("UpdatedBy")
@@ -3284,6 +3339,8 @@ namespace UKPS.Api.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_user_audits_users_user_id");
+
+                    b.Navigation("Organisation");
 
                     b.Navigation("UpdatedByUser");
 

@@ -12,6 +12,7 @@ import { updateUserDetailsAction } from './serverActions'
 import { serverValidate } from './shared'
 
 vi.mock('next/navigation', () => ({
+  RedirectType: { push: 'push', replace: 'replace' },
   redirect: vi.fn(),
 }))
 
@@ -152,7 +153,7 @@ describe('updateUserDetailsAction', () => {
           updateUserDetailsAction(organisationId, userId, currentUser, undefined, formData),
         ).rejects.toThrow('NEXT_REDIRECT')
 
-        expect(redirect).toHaveBeenCalledWith(expected)
+        expect(redirect).toHaveBeenCalledWith(expected, 'replace')
       },
     )
 
@@ -193,7 +194,7 @@ describe('updateUserDetailsAction', () => {
         formData,
       )
 
-      expect(getFormStateServerErrors).toHaveBeenCalledWith(apiErrors)
+      expect(getFormStateServerErrors).toHaveBeenCalledWith(apiErrors, Object.keys(values))
       expect(result).toEqual({ ...initialFormState, values, ...mappedErrors })
       expect(redirect).not.toHaveBeenCalled()
     })

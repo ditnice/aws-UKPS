@@ -1,6 +1,6 @@
 import Link from 'next/link'
 
-import { CurrentUserInformationDto } from '@/client/generated'
+import type { CurrentUserInformationDto, MfaMethod } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import {
@@ -22,11 +22,12 @@ type UserAuthenticationDetailsProps = {
   }
 }
 
-const formatMfaMethod = (method: string, phoneNumber: string): string => {
+const formatMfaMethod = (method: MfaMethod | null | undefined, phoneNumber: string): string => {
   if (method === 'Sms') {
     return phoneNumber ? `Text message (${phoneNumber})` : 'Text message'
   }
   if (method === 'AuthenticatorApp') return 'Authenticator app'
+  if (!method) return 'Unknown'
   return method
 }
 

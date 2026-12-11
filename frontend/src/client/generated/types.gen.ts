@@ -15,8 +15,7 @@ export const AuthenticationFailCode = {
     SELECTED_ORGANISATION_MISMATCH: 'SelectedOrganisationMismatch',
     PENDING_EMAIL_REQUIRED_VERIFICATION: 'PendingEmailRequiredVerification',
     PENDING_EMAIL_EXPIRED: 'PendingEmailExpired',
-    TOKEN_REVOKED: 'TokenRevoked',
-    AUTHENTICATION_SESSION_EXPIRED: 'AuthenticationSessionExpired'
+    TOKEN_REVOKED: 'TokenRevoked'
 } as const;
 
 export type AuthenticationFailCode = typeof AuthenticationFailCode[keyof typeof AuthenticationFailCode];
@@ -196,14 +195,8 @@ export type CreateRecordDto = {
  * their multi-factor authentication (MFA) settings.
  */
 export type CurrentUserInformationDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the backup MFA method configured for the user.
-     */
-    backupMfaMethod: null | string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -253,6 +246,10 @@ export type CurrentUserInformationDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -413,21 +410,6 @@ export const MfaMethod = { AUTHENTICATOR_APP: 'AuthenticatorApp', SMS: 'Sms' } a
  * A multi-factor authentication method.
  */
 export type MfaMethod = typeof MfaMethod[keyof typeof MfaMethod];
-
-/**
- * Represents the details required for a user to complete multi-factor authentication setup.
- */
-export type MultiFactorAuthenticationSetupDto = {
-    /**
-     * Gets the OTP authentication URI used to configure an authenticator application.
-     */
-    otpAuthUri: string;
-    /**
-     * Gets the authentication session identifier required to complete the
-     * multi-factor authentication setup flow.
-     */
-    authenticationSession: string;
-};
 
 /**
  * Represents the details required for a user to complete multi-factor authentication update.
@@ -1774,14 +1756,13 @@ export type SaveRecordPageDto = {
 };
 
 /**
- * Represents the command used to complete user setup by validating a setup token
- * and assigning a phone number to the user for SMS MFA.
+ * Represents the details required to set up SMS multi-factor authentication for a user.
  */
 export type SetupSmsMfaCommand = {
     /**
-     * Gets the unique token used to identify and validate the pending user setup request.
+     * Gets the work email address used to identify the user.
      */
-    setupToken: string;
+    workEmail: string;
     /**
      * Gets the phone number to assign to the user account.
      */
@@ -2017,14 +1998,8 @@ export type UserDetailsDto = {
  * including their multi-factor authentication (MFA) settings.
  */
 export type UserInformationAdminViewDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
-    /**
-     * Gets the backup MFA method configured for the user.
-     */
-    backupMfaMethod: null | string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -2074,6 +2049,10 @@ export type UserInformationAdminViewDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -2121,6 +2100,10 @@ export type UserInformationDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -2208,6 +2191,16 @@ export const UserRole = {
 export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 /**
+ * Represents the outcome of a successful user setup.
+ */
+export type UserSetupDto = {
+    /**
+     * Gets the work email address the user signs in with.
+     */
+    workEmail: string;
+};
+
+/**
  * Represents the different types of users in the system.
  */
 export const UserType = {
@@ -2232,25 +2225,6 @@ export type ValidationProblemDetails = {
     errors: {
         [key: string]: Array<string>;
     };
-};
-
-/**
- * Represents the details required to verify a user's multi-factor authentication setup.
- */
-export type VerifyMultiFactorAuthenticationCommand = {
-    /**
-     * Gets the unique token associated with the user onboarding record.
-     */
-    setupToken: string;
-    /**
-     * Gets the authentication session identifier required to complete the
-     * multi-factor authentication verification flow.
-     */
-    authenticationSession: string;
-    /**
-     * Gets the verification code generated by the user's authenticator application.
-     */
-    code: string;
 };
 
 /**
@@ -2279,9 +2253,9 @@ export type VerifyPendingEmailAddressCommand = {
  */
 export type VerifySmsMultiFactorAuthenticationCommand = {
     /**
-     * Gets the unique token associated with the user onboarding record.
+     * Gets the work email address used to identify the user.
      */
-    setupToken: string;
+    workEmail: string;
     /**
      * Gets the verification code generated by the user's authenticator application.
      */
@@ -2430,8 +2404,7 @@ export type RespondToMultiFactorAuthenticationSetupChallengeErrors = {
      */
     400: AuthenticationProblemDetails;
     /**
-     * The code was invalid, or the authentication session has expired, in which case the
-     * response code is AuthenticationFailCode.AuthenticationSessionExpired.
+     * The code or authentication session was invalid.
      */
     401: AuthenticationProblemDetails;
 };
@@ -2462,13 +2435,9 @@ export type SetupSmsMfaErrors = {
      */
     401: ProblemDetails;
     /**
-     * Not Found
+     * Conflict
      */
-    404: ProblemDetails;
-    /**
-     * Gone
-     */
-    410: ProblemDetails;
+    409: ProblemDetails;
 };
 
 export type SetupSmsMfaError = SetupSmsMfaErrors[keyof SetupSmsMfaErrors];
@@ -2495,9 +2464,13 @@ export type VerifySmsMultiFactorAuthenticationErrors = {
      */
     400: ProblemDetails;
     /**
-     * Not Found
+     * Unauthorized
      */
-    404: ProblemDetails;
+    401: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
 };
 
 export type VerifySmsMultiFactorAuthenticationError = VerifySmsMultiFactorAuthenticationErrors[keyof VerifySmsMultiFactorAuthenticationErrors];
@@ -2607,10 +2580,6 @@ export type SetupUserErrors = {
      */
     400: ProblemDetails;
     /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
      * Not Found
      */
     404: ProblemDetails;
@@ -2630,41 +2599,10 @@ export type SetupUserResponses = {
     /**
      * OK
      */
-    200: MultiFactorAuthenticationSetupDto;
+    200: UserSetupDto;
 };
 
 export type SetupUserResponse = SetupUserResponses[keyof SetupUserResponses];
-
-export type VerifyMultiFactorAuthenticationData = {
-    /**
-     * The token used to cancel the operation.
-     */
-    body: VerifyMultiFactorAuthenticationCommand;
-    path?: never;
-    query?: never;
-    url: '/auth/verify-mfa';
-};
-
-export type VerifyMultiFactorAuthenticationErrors = {
-    /**
-     * The request contained invalid data or the multi-factor authentication
-     * verification could not be completed.
-     */
-    400: ProblemDetails;
-    /**
-     * The multi-factor authentication onboarding record was not found.
-     */
-    404: ProblemDetails;
-};
-
-export type VerifyMultiFactorAuthenticationError = VerifyMultiFactorAuthenticationErrors[keyof VerifyMultiFactorAuthenticationErrors];
-
-export type VerifyMultiFactorAuthenticationResponses = {
-    /**
-     * The multi-factor authentication setup was successfully verified.
-     */
-    200: unknown;
-};
 
 export type InitiateForgottenPasswordProcedureData = {
     /**
@@ -3056,7 +2994,8 @@ export type UpdateOrganisationDetailsErrors = {
      */
     404: ProblemDetails;
     /**
-     * Conflict
+     * Another approved organisation already has this name, or the organisation is not the
+     * caller's selected organisation.
      */
     409: AuthenticationProblemDetails;
 };
@@ -3291,7 +3230,7 @@ export type RegisterOrganisationErrors = {
      */
     400: ValidationProblemDetails;
     /**
-     * An organisation with the same name exists and has not been rejected.
+     * An approved organisation already has this name.
      */
     409: ProblemDetails;
 };
