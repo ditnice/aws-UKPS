@@ -1,0 +1,221 @@
+# Approval bodies
+
+Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
+
+**Built:** the data model, and the permission rules (`RegistrationReviewPolicy`).
+**Proposed:** the endpoints and screens that use them, and the status changes they make.
+
+**Contents**
+
+- [The three bodies](#the-three-bodies)
+- [Who acts for a body](#who-acts-for-a-body)
+- [Which body manages an organisation](#which-body-manages-an-organisation)
+- [Organisation statuses](#organisation-statuses)
+- [What each body can do](#what-each-body-can-do)
+- [Changing the scope](#changing-the-scope)
+- [Overturning a rejection](#overturning-a-rejection)
+- [Revoking and restoring access](#revoking-and-restoring-access)
+- [Registering again after a rejection](#registering-again-after-a-rejection)
+- [How decisions are recorded](#how-decisions-are-recorded)
+- [Open questions](#open-questions)
+- [Not built yet](#not-built-yet)
+
+## The three bodies
+
+ABPI, JCVI and NICE are ordinary organisations with champion and standard users. Their members can ask to join them, like any other organisation. Two things are different about them:
+
+- `organisations.approval_body` marks each one. A unique filtered index (`ux_organisation_approval_body`) allows only one organisation per body.
+- They don't register through onboarding. They are created directly.
+
+| Body | `approval_body` | `organisation_type` | `allowed_pharmaceutical_entity` |
+| --- | --- | --- | --- |
+| National Institute for Health and Care Excellence | `nice` | `horizon_scanning` | `medicines` |
+| Joint Committee on Vaccination and Immunisation | `jcvi` | `horizon_scanning` | `vaccines` |
+| Association of the British Pharmaceutical Industry | `abpi` | `strategic` | `medicines` |
+
+JCVI is the only horizon scanning organisation that can view vaccine records.
+
+The dev seed data appends all three after the synthetic organisations. Staging and production don't have them yet.
+
+<br>
+
+## Who acts for a body
+
+Every enabled member of a body's organisation acts for that body while it is their selected organisation ([ADR-002](../ADR/ADR-002-acting-organisation-and-organisation-switching.md)). Champion and standard members have the same review permissions.
+
+`TokenValidationHandler` adds an `approval_body` claim when the selected organisation is an approval body, and `CurrentUser.ApprovalBody` reads it. Every other user has no approval body, and can see no registrations. Approval body organisations never register, and are never reviewed: every `RegistrationReviewPolicy` method takes the organisation's own `approval_body`, and allows nothing when it's set, whichever body is acting. So NICE can't, for example, revoke its own access.
+
+<br>
+
+## Which body manages an organisation
+
+An organisation's **scope** is the registration type it is currently stored as: its `organisation_type` and `allowed_pharmaceutical_entity`, mapped by `OrganisationRegistrationTypeMapping`.
+
+| Scope | Managed by | Also visible to |
+| --- | --- | --- |
+| Treatment medicines | ABPI | NICE |
+| Preventative vaccines | JCVI | NICE |
+| Medicines and vaccines | ABPI | JCVI, NICE |
+| Horizon scanning | NICE | |
+| Strategic reporting | NICE | |
+
+Visibility depends only on scope, so each body sees the same organisations in every status (`RegistrationReviewPolicy.CanView`). ABPI and JCVI never see horizon scanning or strategic organisations.
+
+The managing body is worked out from the scope, not stored. So when the managing body changes a requested registration's scope, it moves to the body that manages the new one. For example, if JCVI widens a vaccines request to medicines and vaccines, ABPI now manages it, and JCVI can only view it.
+
+<br>
+
+## Organisation statuses
+
+`organisations.status` is a `UserOrgStatus`. That enum is shared with memberships, and each value means the same thing for both: `awaiting_setup`, for example, is access granted but the account that will use it not yet set up. `approved_pending_signature` only applies to organisations. `inactive` and `deactivated` only apply to memberships.
+
+| Design status | `organisations.status` | What it means |
+| --- | --- | --- |
+| Requested | `requested_access` | The latest registration request awaits review |
+| Rejected | `rejected` | The latest request was rejected |
+| Approved, pending signature | `approved_pending_signature` | Approved; the agreement is sent and awaits signature |
+| Signed, awaiting setup | `awaiting_setup` | The agreement is signed; the champion hasn't signed in and set up their account |
+| Active | `active` | The champion has set up their account |
+| Removed | `removed` | NICE has revoked the organisation's access |
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Requested: registers
+    Requested --> Requested: managing body changes the scope
+    Requested --> Rejected: managing body rejects
+    Requested --> PendingSignature: managing body approves
+    Rejected --> Requested: registers again
+    Rejected --> PendingSignature: NICE overturns, or changes the scope
+    PendingSignature --> AwaitingSetup: signing authority signs
+    AwaitingSetup --> Active: champion sets up their account
+    Active --> Active: NICE changes the scope
+    Active --> Removed: NICE revokes access
+    Removed --> Active: NICE restores access
+    state "Approved, pending signature" as PendingSignature
+    state "Signed, awaiting setup" as AwaitingSetup
+```
+
+Members can only select an organisation while it is `active` (`UserOrgMembership.IsOrganisationActive`). So the champion's first sign-in has to make the organisation `active` as part of finishing their setup.
+
+<br>
+
+## What each body can do
+
+`RegistrationReviewPolicy.GetPermittedActions` takes the acting body, the organisation's scope, its status and its own approval body. It describes the organisation and its latest registration request; earlier requests are [frozen](#registering-again-after-a-rejection).
+
+| Status | ABPI | JCVI | NICE |
+| --- | --- | --- | --- |
+| Requested | Manage medicines, and medicines and vaccines | Manage vaccines. View medicines and vaccines | Manage horizon scanning and strategic. View all pharma |
+| Rejected | View | View | View, overturn, change scope |
+| Approved, pending signature | View | View | View |
+| Signed, awaiting setup | View | View | View |
+| Active | View | View | View, revoke access, change scope |
+| Removed | View | View | View, restore access |
+
+**Manage** means view, approve, reject and change scope. Each body only views or acts on organisations whose scope it can see.
+
+<br>
+
+## Changing the scope
+
+`RegistrationReviewPolicy.CanChangeScope` says which new scopes are allowed:
+
+- **Requested:** the managing body can change the scope to any other registration type. For example, a vaccines request can become horizon scanning.
+- **Rejected:** NICE can change the scope to any other registration type. This is itself the approval: the organisation moves to Approved, pending signature, and the new managing body doesn't review it.
+- **Active:** NICE can change the scope, but each scope has at most one target:
+
+| From | To |
+| --- | --- |
+| Treatment medicines | Medicines and vaccines |
+| Preventative vaccines | Medicines and vaccines |
+| Strategic reporting | Horizon scanning |
+| Medicines and vaccines, or horizon scanning | Can't be changed |
+
+In every other status, nobody can change the scope.
+
+<br>
+
+## Overturning a rejection
+
+NICE can approve any rejected organisation, whether ABPI, JCVI or NICE itself rejected it. Like an approval, this sends the agreement and moves the organisation to Approved, pending signature.
+
+NICE can never overturn an approval, but it can [revoke the access](#revoking-and-restoring-access) of an active organisation.
+
+<br>
+
+## Revoking and restoring access
+
+Only NICE can do these, whatever the organisation's scope.
+
+- **Revoke access:** an active organisation moves to `removed`. This isn't overturning the approval: the request stays approved.
+- **Restore access:** a removed organisation moves back to `active`.
+
+Neither changes any membership. Every member of a removed organisation loses access at once, because members can only select an `active` organisation. Restoring access gives each member back the access they had.
+
+A removed organisation still holds its name, because only `requested_access` and `rejected` don't. Nobody can register under it again; NICE restores it instead.
+
+Each change is an `access_revoked` or `access_restored` row in `organisation_audits` (see [How decisions are recorded](#how-decisions-are-recorded)). There's no request to link to, so `registration_request_id` is NULL.
+
+<br>
+
+## Registering again after a rejection
+
+A rejected organisation can register again through the public journey (built: see [lifecycle stage 3](lifecycle.md#stage-3-rejected-organisation-requests-access-again)). This adds a new request and moves the organisation back to Requested, whatever scope it chooses. There's no "resubmitted" status. The new request behaves like any other: its scope decides which body manages it, which may be a body that has never seen the organisation.
+
+The rejected request becomes `superseded`: it's **frozen**. Nobody can act on it, overturn included, but every body that could see it still can. NICE sees every earlier request, so it can tell a resubmission from a first request.
+
+To support this, each request stores its own scope (`organisation_type` and `allowed_pharmaceutical_entity`), because the organisation's scope changes when it registers again. A request's scope changes with the organisation's until the request is approved or superseded, then stays fixed. (A rejected request's scope can still change, because NICE changing it approves the request under the new scope.) So a vaccines request that JCVI rejected stays visible to JCVI after the organisation registers again for medicines. `RegistrationReviewPolicy.CanView` decides who can see a frozen request from its own scope.
+
+<br>
+
+## How decisions are recorded
+
+There's no decisions table. As [Auditing](auditing.md#requests-record-their-own-decisions) describes, each request records its own decisions, and `organisation_audits` holds the history.
+
+**`organisation_registration_requests`** has these columns for the review:
+
+| Column | Set when |
+| --- | --- |
+| `status` | Always: `pending`, `approved`, `rejected`, or `superseded` once the organisation registers again after a rejection |
+| `organisation_type`, `allowed_pharmaceutical_entity` | Registered, and changed with the organisation's until the request is approved or superseded |
+| `approved_at`, `approved_by_user_id`, `approved_by_approval_body` | Approved: by the managing body, by a NICE overturn, or by NICE changing the scope of a rejected request |
+| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body`, `rejection_reason` | Rejected |
+
+Four check constraints apply:
+
+- `ck_organisation_registration_request_status_matches_decision`: `pending` has no decision; `approved` has an approval, and may keep an overturned rejection; `rejected` and `superseded` have a rejection only.
+- `ck_organisation_registration_request_rejection_before_approval`: both can be set only when the rejection came first. An overturn keeps the rejection, so "rejected by JCVI, overturned by NICE" can be read straight off the row. An approval can never be followed by a rejection.
+- `ck_organisation_registration_request_approved_by_approval_body`: an approval always records its body.
+- `ck_organisation_registration_request_rejected_by_approval_body`: a rejection always records its body.
+
+**`organisation_audits`** records each action as one row, with its own event type, and `updated_by` the user acting for the body. The row's values carry the status change the action caused, so there's no separate `status_changed` row:
+
+| Action | `event_type` | `field_path` | `old_value` → `new_value`, for example | `registration_request_id` |
+| --- | --- | --- | --- | --- |
+| Approve | `registration_approved` | `Status` | `RequestedAccess` → `ApprovedPendingSignature` | The request |
+| Reject | `registration_rejected` | `Status` | `RequestedAccess` → `Rejected` | The request |
+| NICE overturns a rejection | `rejection_overturned` | `Status` | `Rejected` → `ApprovedPendingSignature` | The request |
+| Change the scope | `scope_changed` | `Scope` | `PreventativeVaccines` → `TreatmentMedicinesAndPreventativeVaccines` | The latest request, or NULL when the organisation is active |
+| NICE changes the scope of a rejected organisation | `scope_changed`, then `registration_approved` | As above | As above | The request |
+| NICE revokes access | `access_revoked` | `Status` | `Active` → `Removed` | NULL |
+| NICE restores access | `access_restored` | `Status` | `Removed` → `Active` | NULL |
+
+`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names. As for other organisation rows, `reason` isn't a copy of `rejection_reason`.
+
+<br>
+
+## Open questions
+
+- **Is a reason asked for when revoking or restoring access?** If so, it would go in the audit row's `reason`, since there's no other column for it.
+- **Is the agreement resend** ([stage 5](lifecycle.md#stage-5-the-agreement-is-resent)) an approval body action, and if so whose? The designs show no actions while an organisation is pending signature.
+
+<br>
+
+## Not built yet
+
+- The endpoints and screens for every action above, the status changes they make, and their audit rows.
+- Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
+- Seeded registration requests, and dev-auth users who act for a body.
+- Creating the three organisations in staging and production.
+- Limiting horizon scanning and strategic users to their organisation's entities when they view records. The synthetic horizon scanning and strategic organisations are seeded with `both`.

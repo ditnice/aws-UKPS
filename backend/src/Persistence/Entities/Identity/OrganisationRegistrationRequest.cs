@@ -1,3 +1,5 @@
+using UKPS.Api.Persistence.Enums;
+
 namespace UKPS.Api.Persistence.Entities.Identity;
 
 /// <summary>
@@ -19,10 +21,22 @@ internal sealed class OrganisationRegistrationRequest
     public required string SignatoryEmail { get; init; }
     public required string SignatoryJobTitle { get; init; }
 
+    // The scope this request is reviewed under. It changes with the organisation's until the
+    // request is approved or superseded, then stays fixed, so the bodies it was relevant to can
+    // still see it after the organisation registers again with another scope.
+    public required OrganisationType OrganisationType { get; set; }
+    public required PharmaceuticalEntity AllowedPharmaceuticalEntity { get; set; }
+
+    public RegistrationRequestStatus Status { get; set; }
+
+    // A NICE overturn keeps the rejection and adds the approval, so both can be set, rejection
+    // first. An approval is never followed by a rejection.
     public DateTime? ApprovedAt { get; set; }
     public int? ApprovedByUserId { get; set; }
+    public ApprovalBody? ApprovedByApprovalBody { get; set; }
     public DateTime? RejectedAt { get; set; }
     public int? RejectedByUserId { get; set; }
+    public ApprovalBody? RejectedByApprovalBody { get; set; }
     public string? RejectionReason { get; set; }
     public int? ResultingChampionUserId { get; set; }
     public required DateTime CreatedAt { get; init; }

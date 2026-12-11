@@ -59,4 +59,28 @@ public enum IamEventType
     /// Indicates that terms have expired.
     /// </summary>
     TermsExpired = 10,
+
+    // Approval body actions on an organisation. Each row's field path and values say what
+    // changed: the organisation's status, or for ScopeChanged its registration type.
+
+    /// <summary>A registration was approved by the body that manages it.</summary>
+    RegistrationApproved = 11,
+
+    /// <summary>A registration was rejected by the body that manages it.</summary>
+    RegistrationRejected = 12,
+
+    /// <summary>NICE approved a rejected registration.</summary>
+    RejectionOverturned = 13,
+
+    /// <summary>
+    /// The organisation's scope was changed. On a rejected registration a
+    /// <see cref="RegistrationApproved"/> row follows, as the change approves it.
+    /// </summary>
+    ScopeChanged = 14,
+
+    /// <summary>NICE revoked an active organisation's access.</summary>
+    AccessRevoked = 15,
+
+    /// <summary>NICE restored a removed organisation's access.</summary>
+    AccessRestored = 16,
 }

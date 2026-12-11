@@ -1,28 +1,43 @@
 namespace UKPS.Api.Persistence.Enums;
 
 /// <summary>
-/// Represents the status of a user's association with an organisation.
+/// The status of an organisation, or of a user's access to one. Each value means the same thing
+/// for both; some only ever apply to one of them.
 /// </summary>
 public enum UserOrgStatus
 {
-    /// <summary>User/organisation has requested access and is awaiting review.</summary>
+    /// <summary>
+    /// Access has been asked for and awaits review: an organisation's latest registration
+    /// request, or a user's request to join.
+    /// </summary>
     RequestedAccess = 0,
 
-    /// <summary>User/organisation access has been approved but setup is not complete.</summary>
+    /// <summary>
+    /// Access is granted, but the account that will use it isn't set up yet: an invited or
+    /// approved user, or an organisation whose agreement is signed but whose champion hasn't
+    /// set up their account.
+    /// </summary>
     AwaitingSetup = 1,
 
-    /// <summary>User is active within the organisation; organisation has active users.</summary>
+    /// <summary>Access is granted and set up.</summary>
     Active = 2,
 
-    /// <summary>User/organisation access request was rejected.</summary>
+    /// <summary>The request for access was rejected.</summary>
     Rejected = 3,
 
-    /// <summary>User is no longer active within the organisation; organisation has no active users.</summary>
+    /// <summary>Users only. A membership that hasn't been used recently; it is still enabled.</summary>
     Inactive = 4,
 
-    /// <summary>User has been deactivated.</summary>
+    /// <summary>Users only. A membership a champion or super user has turned off; it can be reactivated.</summary>
     Deactivated = 5,
 
-    /// <summary>User has been removed from the organisation; a terminal state.</summary>
+    /// <summary>
+    /// Access has been taken away. Terminal for a user. NICE can restore an organisation's.
+    /// </summary>
     Removed = 6,
+
+    /// <summary>
+    /// Organisations only. The registration is approved and the agreement awaits signature.
+    /// </summary>
+    ApprovedPendingSignature = 7,
 }

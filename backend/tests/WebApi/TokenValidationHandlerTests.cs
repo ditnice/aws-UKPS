@@ -83,6 +83,30 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
         var identity = context.Principal!.Identity.ShouldBeOfType<ClaimsIdentity>();
 
         AssertIdentityMatchesUserAndMembership(identity, _user, UserMembership);
+        identity.FindFirst(UkpsClaimTypes.ApprovalBody).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_ShouldAppendApprovalBodyClaim_WhenSelectedOrganisationIsAnApprovalBody()
+    {
+        await Context
+            .Organisations.Where(x => x.Id == UserMembership.OrganisationId)
+            .ExecuteUpdateAsync(
+                x => x.SetProperty(o => o.ApprovalBody, ApprovalBody.Jcvi),
+                TestContext.Current.CancellationToken
+            );
+        Context.ChangeTracker.Clear();
+        var context = CreateTokenValidatedContext(
+            tokenUse: "access",
+            clientId: ClientId,
+            username: _user.CognitoUsername
+        );
+
+        await _handler.Handle(context, CancellationToken.None);
+
+        context.Result.ShouldBeNull();
+        var identity = context.Principal!.Identity.ShouldBeOfType<ClaimsIdentity>();
+        identity.FindFirst(UkpsClaimTypes.ApprovalBody)?.Value.ShouldBe(nameof(ApprovalBody.Jcvi));
     }
 
     [Fact]
