@@ -38,14 +38,48 @@ internal sealed class UserOrgMembership
     internal void FinaliseSetup() =>
         _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.FinaliseSetup);
 
-    internal StateMachineTransitionResult<UserOrgMembershipStatus> TryDeactivate() =>
-        _statusManager.TrySendCommand(UserOrgMembershipStateMachine.Command.Deactivate);
+    internal StateMachineTransitionResult<UserOrgMembershipStatus> TryDeactivate(
+        int updatedBy,
+        DateTime now
+    ) =>
+        TrySendAuditedCommand(
+            UserOrgMembershipStateMachine.Command.Deactivate,
+            IamEventType.Disabled,
+            updatedBy,
+            now
+        );
 
     internal void Deactivate() =>
         _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.Deactivate);
 
-    internal StateMachineTransitionResult<UserOrgMembershipStatus> TryReactivate() =>
-        _statusManager.TrySendCommand(UserOrgMembershipStateMachine.Command.Reactivate);
+    internal StateMachineTransitionResult<UserOrgMembershipStatus> TryReactivate(
+        int updatedBy,
+        DateTime now
+    ) =>
+        TrySendAuditedCommand(
+            UserOrgMembershipStateMachine.Command.Reactivate,
+            IamEventType.Enabled,
+            updatedBy,
+            now
+        );
+
+    internal void ChangeRole(UserRole userRole, int updatedBy, DateTime now)
+    {
+        if (UserRole == userRole)
+        {
+            return;
+        }
+
+        AddAudit(
+            IamEventType.RoleChanged,
+            UserAuditFieldPaths.MembershipUserRole,
+            UserRole.ToString(),
+            userRole.ToString(),
+            updatedBy,
+            now
+        );
+        UserRole = userRole;
+    }
 
     internal StateMachineTransitionResult<UserOrgMembershipStatus> TryRemove() =>
         _statusManager.TrySendCommand(UserOrgMembershipStateMachine.Command.Remove);
@@ -56,12 +90,69 @@ internal sealed class UserOrgMembership
     /// Records activity on the membership: an inactive membership becomes active again. Any
     /// other status is left unchanged.
     /// </summary>
-    internal void RecordActivity()
+    /// <returns>Whether the membership became active.</returns>
+    internal bool RecordActivity()
     {
-        if (Status == UserOrgMembershipStatus.Inactive)
+        if (Status != UserOrgMembershipStatus.Inactive)
         {
-            _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.MarkedAsActive);
+            return false;
         }
+
+        _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.MarkedAsActive);
+        return true;
+    }
+
+    private StateMachineTransitionResult<UserOrgMembershipStatus> TrySendAuditedCommand(
+        UserOrgMembershipStateMachine.Command command,
+        IamEventType eventType,
+        int updatedBy,
+        DateTime now
+    )
+    {
+        UserOrgMembershipStatus previousStatus = Status;
+        StateMachineTransitionResult<UserOrgMembershipStatus> result =
+            _statusManager.TrySendCommand(command);
+        if (result.HasChanged)
+        {
+            AddAudit(
+                eventType,
+                UserAuditFieldPaths.MembershipStatus,
+                previousStatus.ToString(),
+                Status.ToString(),
+                updatedBy,
+                now
+            );
+        }
+
+        return result;
+    }
+
+    // Membership changes are recorded on the user's audit history, with this organisation.
+    private void AddAudit(
+        IamEventType eventType,
+        string fieldPath,
+        string oldValue,
+        string newValue,
+        int updatedBy,
+        DateTime now
+    )
+    {
+        User user =
+            User
+            ?? throw new InvalidOperationException(
+                "Cannot audit the membership change because the membership's user has not been loaded."
+            );
+        user.UserAudits.Add(
+            UserAudit.ForMembership(
+                OrganisationId,
+                eventType,
+                fieldPath,
+                oldValue,
+                newValue,
+                updatedBy,
+                now
+            )
+        );
     }
 
     /// <summary>

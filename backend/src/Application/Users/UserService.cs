@@ -701,11 +701,14 @@ internal partial class UserService(
                 return UpdateUserDetailsResult.Err(validationError);
             }
 
+            // A super user may be editing another user's details, so the audit records who is signed in.
+            User currentUser = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
             Result<User.UpdateDetailsError> updateResult = user.UpdateDetails(
                 command.Property == EditableUserDetail.FullName ? command.Value : user.FullName,
                 command.Property == EditableUserDetail.WorkPhone
                     ? command.Value
                     : user.WorkTelephone,
+                currentUser.Id,
                 timeProvider.GetUtcNow()
             );
 

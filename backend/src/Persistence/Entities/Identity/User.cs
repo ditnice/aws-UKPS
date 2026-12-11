@@ -98,13 +98,15 @@ internal sealed partial class User
         return membership.OrganisationId;
     }
 
-    internal void FinaliseSetup()
+    internal void FinaliseSetup(DateTime now)
     {
         GuardAgainstUserMembershipsNotLoaded();
 
         foreach (var membership in UserOrgMemberships)
         {
+            UserOrgMembershipStatus previousStatus = membership.Status;
             membership.FinaliseSetup();
+            AddMembershipStatusAudit(membership, previousStatus, now);
         }
     }
 
@@ -113,7 +115,7 @@ internal sealed partial class User
     /// setting up multi-factor authentication when signing in rather than during sign-up.
     /// </summary>
     /// <returns><see langword="true"/> if any membership was awaiting setup.</returns>
-    internal bool FinaliseOutstandingSetup()
+    internal bool FinaliseOutstandingSetup(DateTime now)
     {
         GuardAgainstUserMembershipsNotLoaded();
 
@@ -123,7 +125,9 @@ internal sealed partial class User
 
         foreach (var membership in awaitingSetup)
         {
+            UserOrgMembershipStatus previousStatus = membership.Status;
             membership.FinaliseSetup();
+            AddMembershipStatusAudit(membership, previousStatus, now);
         }
 
         return awaitingSetup.Count > 0;
@@ -226,7 +230,10 @@ internal sealed partial class User
                     "Cannot record the sign-in because the membership's organisation has not been loaded."
                 );
             organisation.LastActive = dateTime;
-            membership.RecordActivity();
+            if (membership.RecordActivity())
+            {
+                AddMembershipStatusAudit(membership, UserOrgMembershipStatus.Inactive, dateTime);
+            }
         }
     }
 
@@ -255,6 +262,7 @@ internal sealed partial class User
     internal Result<UpdateDetailsError> UpdateDetails(
         string fullName,
         string? workTelephone,
+        int updatedBy,
         DateTime dateTime
     )
     {
@@ -264,12 +272,41 @@ internal sealed partial class User
             return guardResult;
         }
 
-        if (
-            string.Equals(FullName, fullName, StringComparison.Ordinal)
-            && string.Equals(WorkTelephone, workTelephone, StringComparison.Ordinal)
-        )
+        bool fullNameChanged = !string.Equals(FullName, fullName, StringComparison.Ordinal);
+        bool workTelephoneChanged = !string.Equals(
+            WorkTelephone,
+            workTelephone,
+            StringComparison.Ordinal
+        );
+        if (!fullNameChanged && !workTelephoneChanged)
         {
             return guardResult;
+        }
+
+        if (fullNameChanged)
+        {
+            UserAudits.Add(
+                UserAudit.ForField(
+                    UserAuditFieldPaths.FullName,
+                    FullName,
+                    fullName,
+                    updatedBy,
+                    dateTime
+                )
+            );
+        }
+
+        if (workTelephoneChanged)
+        {
+            UserAudits.Add(
+                UserAudit.ForField(
+                    UserAuditFieldPaths.WorkTelephone,
+                    WorkTelephone,
+                    workTelephone,
+                    updatedBy,
+                    dateTime
+                )
+            );
         }
 
         _fullName = fullName;
@@ -338,6 +375,16 @@ internal sealed partial class User
                     NewWorkEmail = newWorkEmail,
                 }
             );
+            // The user completes the change themselves, from the verification link.
+            UserAudits.Add(
+                UserAudit.ForField(
+                    UserAuditFieldPaths.WorkEmail,
+                    WorkEmail,
+                    newWorkEmail,
+                    Id,
+                    dateTime
+                )
+            );
             _workEmail = newWorkEmail;
             UpdatedAt = dateTime;
         }
@@ -372,6 +419,12 @@ internal sealed partial class User
         _workEmail = $"replaced.{_workEmail}";
     }
 
+    // TODO: when the champion is invited on signing (documentation/iam/lifecycle.md stage 6):
+    // - the audit's updated_by must be NULL while CreatedByUserId is the approving reviewer,
+    //   so CurrentUserId can't be used for both
+    // - create the membership as Champion; ChangeRole afterwards would add a role_changed audit
+    // - UserOnboardingService.GetCurrentUser throws, as nobody is signed in
+    // - an existing user goes through TryAddMembership, which needs a nullable actor too
     public static User CreateInitialisedUser(CreateInitialisedUserCommand command)
     {
         var userOnboardingRecord = new UserOnboardingRecord()
@@ -396,6 +449,17 @@ internal sealed partial class User
             UserType = command.UserType ?? UserType.PharmaUser,
             CreatedAt = command.Now,
             UserOrgMemberships = [membership],
+            // One row stands for every value on the new user.
+            UserAudits =
+            [
+                new UserAudit
+                {
+                    OrganisationId = command.OrganisationId,
+                    EventType = IamEventType.Created,
+                    UpdatedBy = command.CurrentUserId,
+                    UpdatedAt = command.Now,
+                },
+            ],
         };
     }
 
@@ -431,7 +495,7 @@ internal sealed partial class User
             OrganisationId = organisationId,
         };
 
-    internal bool TryAddMembership(int organisationId, DateTime now)
+    internal bool TryAddMembership(int organisationId, int updatedBy, DateTime now)
     {
         GuardAgainstUserMembershipsNotLoaded();
 
@@ -446,7 +510,38 @@ internal sealed partial class User
             : UserOrgMembershipStatus.Active;
 
         UserOrgMemberships.Add(CreateInitialMembership(organisationId, status, now));
+        UserAudits.Add(
+            UserAudit.ForMembership(
+                organisationId,
+                IamEventType.StatusChanged,
+                UserAuditFieldPaths.MembershipStatus,
+                null,
+                status.ToString(),
+                updatedBy,
+                now
+            )
+        );
         return true;
+    }
+
+    // Setup and sign-in change the user's own memberships, so the user is the one acting.
+    private void AddMembershipStatusAudit(
+        UserOrgMembership membership,
+        UserOrgMembershipStatus previousStatus,
+        DateTime now
+    )
+    {
+        UserAudits.Add(
+            UserAudit.ForMembership(
+                membership.OrganisationId,
+                IamEventType.StatusChanged,
+                UserAuditFieldPaths.MembershipStatus,
+                previousStatus.ToString(),
+                membership.Status.ToString(),
+                Id,
+                now
+            )
+        );
     }
 
     [MemberNotNull(nameof(UserOrgMemberships))]

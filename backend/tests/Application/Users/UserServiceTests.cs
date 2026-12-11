@@ -2168,7 +2168,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         User currentUser = await CreateExistingCurrentUser();
         _harness.UpdateCurrentUser(x => x with { UserRole = currentUserRole });
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, currentUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             currentUser.Id,
@@ -2179,6 +2179,9 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
         GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+        UserAudit audit = (await GetFieldUpdatedAudits(currentUser.Id)).ShouldHaveSingleItem();
+        audit.NewValue.ShouldBe(command.Value);
+        audit.UpdatedBy.ShouldBe(currentUser.Id);
     }
 
     [Theory]
@@ -2195,25 +2198,32 @@ public class UserServiceTests : DatabaseTestBase
     )
     {
         User targetUser = await CreateExistingCurrentUser();
+        User caller = await AddEntity(_userFaker.Generate(), Ct);
         // The main harness acts as the target user, so it can read back their details.
         string originalValue = GetEditableUserDetail(await Service.GetCurrentUser(Ct), property);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, targetUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await ServiceAsAnotherUser(
-                currentUserRole
+                currentUserRole,
+                caller.CognitoUsername
             )
             .UpdateUserDetails(targetUser.Id, command, Ct);
 
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
+        List<UserAudit> audits = await GetFieldUpdatedAudits(targetUser.Id);
         if (isAllowed)
         {
             result.ShouldBeSuccess();
             GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+            UserAudit audit = audits.ShouldHaveSingleItem();
+            audit.NewValue.ShouldBe(command.Value);
+            audit.UpdatedBy.ShouldBe(caller.Id);
         }
         else
         {
             result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.Unauthorised>();
             GetEditableUserDetail(updatedUser, property).ShouldBe(originalValue);
+            audits.ShouldBeEmpty();
         }
     }
 
@@ -2290,7 +2300,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2319,7 +2329,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2379,10 +2389,20 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
     }
 
+    private Task<List<UserAudit>> GetFieldUpdatedAudits(int userId) =>
+        _harness
+            .GetClearedContext()
+            .UserAudits.Where(a => a.UserId == userId && a.EventType == IamEventType.FieldUpdated)
+            .ToListAsync(Ct);
+
     /// <summary>
-    /// Creates a service acting as a different user (not any existing user) with the given role.
+    /// Creates a service acting as a different user with the given role. The user does not exist
+    /// in the database unless the username of one that does is given.
     /// </summary>
-    private IUserService ServiceAsAnotherUser(UserRole role)
+    private IUserService ServiceAsAnotherUser(
+        UserRole role,
+        CognitoUsername? cognitoUsername = null
+    )
     {
         return new ServiceTestHarness<IUserService>(_harness)
             .UpdateCurrentTime(_currentDateTime)
@@ -2390,7 +2410,7 @@ public class UserServiceTests : DatabaseTestBase
             .UpdateCurrentUser(x =>
                 x with
                 {
-                    CognitoUsername = CognitoUsername.GenerateNew(),
+                    CognitoUsername = cognitoUsername ?? CognitoUsername.GenerateNew(),
                     Email = "otheruser@email.com",
                     UserRole = role,
                 }
@@ -2398,17 +2418,34 @@ public class UserServiceTests : DatabaseTestBase
             .Service;
     }
 
-    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(EditableUserDetail property)
+    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(
+        EditableUserDetail property,
+        User user
+    )
     {
-        return _updateUserDetailsCommandFaker.Generate() with
+        string? currentValue = property switch
         {
-            Property = property,
-            Value = property switch
+            EditableUserDetail.FullName => user.FullName,
+            EditableUserDetail.WorkPhone => user.WorkTelephone,
+            _ => throw new UnreachableException(),
+        };
+
+        // The phone faker picks from a short list, so make sure the value actually changes.
+        string value;
+        do
+        {
+            value = property switch
             {
                 EditableUserDetail.FullName => _faker.Name.FullName(),
                 EditableUserDetail.WorkPhone => new TelephoneNumberFaker().Generate(),
                 _ => throw new UnreachableException(),
-            },
+            };
+        } while (string.Equals(value, currentValue, StringComparison.Ordinal));
+
+        return _updateUserDetailsCommandFaker.Generate() with
+        {
+            Property = property,
+            Value = value,
         };
     }
 
@@ -2477,7 +2514,7 @@ public class UserServiceTests : DatabaseTestBase
                 .Users.Include(x => x.UserOrgMemberships)
                 .FirstOrDefaultAsync(x => x.Id == userId, TestContext.Current.CancellationToken)
             ?? throw new InvalidOperationException("Could not find created user.");
-        user.FinaliseSetup();
+        user.FinaliseSetup(_currentDateTime);
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
         _harness = _harness.UpdateCurrentUser(user);
 
