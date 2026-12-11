@@ -1,7 +1,12 @@
 import { unstable_rethrow } from 'next/navigation'
 import 'server-only'
 
-import { AuthenticationFailCode, getUsersMe, type UserRole } from '@/client/generated'
+import {
+  AuthenticationFailCode,
+  getUsersMe,
+  type UserRole,
+  type OrganisationType,
+} from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 
 export type UserOrganisationContext = {
@@ -9,6 +14,7 @@ export type UserOrganisationContext = {
   organisationName: string
   hasMultipleOrganisations: boolean
   userRole: UserRole
+  organisationType: OrganisationType
 }
 
 const organisationSelectionFailCodes: ReadonlySet<AuthenticationFailCode | null | undefined> =
@@ -37,6 +43,7 @@ export async function getUserOrganisationContext(): Promise<UserOrganisationCont
           organisationName: data.organisationName,
           hasMultipleOrganisations: data.hasMultipleOrganisations,
           userRole: data.userRole,
+          organisationType: data.organisationType,
         }
       : undefined
   } catch (error) {
