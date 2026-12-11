@@ -186,6 +186,7 @@ public class UserServiceTests : DatabaseTestBase
                     OrganisationMembershipId = currentUserMembership.Id,
                     OrganisationId = currentUserMembership.OrganisationId,
                     OrganisationName = currentUserMembership.Organisation!.OrganisationName,
+                    OrganisationType = currentUserMembership.Organisation.OrganisationType,
                     UserRole = currentUserMembership.UserRole,
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
@@ -2515,6 +2516,7 @@ public class UserServiceTests : DatabaseTestBase
                 OrganisationMembershipId = membership.Id,
                 OrganisationId = membership.OrganisationId,
                 OrganisationName = membership.Organisation!.OrganisationName,
+                OrganisationType = membership.Organisation.OrganisationType,
                 UserRole = membership.UserRole,
                 Status = (UserOrgStatus)membership.Status,
                 AllowedPharmaceuticalEntity = membership.Organisation.AllowedPharmaceuticalEntity,
@@ -2914,6 +2916,7 @@ public class UserServiceTests : DatabaseTestBase
                     OrganisationMembershipId = membership.Id,
                     OrganisationId = membership.OrganisationId,
                     OrganisationName = membership.Organisation!.OrganisationName,
+                    OrganisationType = membership.Organisation.OrganisationType,
                     UserRole = membership.UserRole,
                     Status = (UserOrgStatus)membership.Status,
                     AllowedPharmaceuticalEntity = membership

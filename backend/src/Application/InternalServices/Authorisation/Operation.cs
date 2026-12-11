@@ -43,4 +43,10 @@ internal enum Operation
     /// users for their own organisation. Not granted to super users.
     /// </summary>
     ConfirmRecord = 9,
+
+    /// <summary>
+    /// Viewing records from every organisation. Granted only to horizon scanners, who see records
+    /// at a published, on hold or archived status. Not granted to anyone else.
+    /// </summary>
+    ViewAllRecords = 10,
 }

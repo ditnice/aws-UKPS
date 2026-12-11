@@ -57,6 +57,7 @@ internal class DevAuthenticationClaims
     public static IReadOnlyCollection<Claim> DefaultClaims { get; } =
     [
         new Claim(UkpsClaimTypes.UserRole, UserRole.Super.ToString()),
+        new Claim(UkpsClaimTypes.OrganisationType, nameof(OrganisationType.Internal)),
         new Claim(UkpsClaimTypes.OrganisationId, $"{DefaultOrganisationId}"),
         new Claim(UkpsClaimTypes.Email, DefaultUserEmail),
         new Claim(UkpsClaimTypes.Username, DefaultUserCognitoUsername.Value),
@@ -90,6 +91,7 @@ internal class DevAuthenticationClaims
             UkpsClaimTypes.Email,
             UkpsClaimTypes.Username,
             UkpsClaimTypes.OrganisationId,
+            UkpsClaimTypes.OrganisationType,
         ];
 
         return
@@ -101,6 +103,14 @@ internal class DevAuthenticationClaims
             new Claim(
                 UkpsClaimTypes.OrganisationId,
                 user.OrganisationId.ToString(CultureInfo.InvariantCulture)
+            ),
+            new Claim(
+                UkpsClaimTypes.OrganisationType,
+                (
+                    role == UserRole.Super
+                        ? OrganisationType.Internal
+                        : OrganisationType.PharmaCompany
+                ).ToString()
             ),
         ];
     }
