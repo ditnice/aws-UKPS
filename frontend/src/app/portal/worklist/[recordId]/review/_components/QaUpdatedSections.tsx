@@ -25,6 +25,11 @@ type QaUpdatedSectionsProps = {
   changes: readonly QaReviewChangeDto[]
 }
 
+/**
+ * The answers that differ from the published revision, one list per task with a Field, Current
+ * submission and Updated submission row each. Shows nothing for a first submission, which has no
+ * published revision to compare with.
+ */
 export const QaUpdatedSections = ({ changes }: QaUpdatedSectionsProps) => {
   if (changes.length === 0) {
     return null

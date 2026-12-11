@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { QaReviewChangeDto, RecordAnswersQuestionDto } from '@/client/generated'
@@ -34,13 +34,10 @@ const formulationChange = change({
   updated: question({ id: 'formulation', label: 'Formulation', values: ['Injection'] }),
 })
 
-/** The text of each cell of a table row, found by the row's label. */
-const cellsOfRow = (tableName: string, label: string) => {
-  const table = screen.getByRole('table', { name: tableName })
-  const row = within(table).getByRole('row', { name: new RegExp(label) })
-  return within(row)
-    .getAllByRole('cell')
-    .map((cell) => cell.textContent)
+/** The text of each value cell of the row with the given label. */
+const valuesOfRow = (label: string) => {
+  const row = screen.getByText(label, { selector: 'dt' }).parentElement
+  return Array.from(row?.querySelectorAll('dd') ?? []).map((cell) => cell.textContent)
 }
 
 describe('QaUpdatedSections', () => {
@@ -50,7 +47,7 @@ describe('QaUpdatedSections', () => {
     expect(container).toBeEmptyDOMElement()
   })
 
-  it('has an Updated sections heading and a table for each task with changes', () => {
+  it('has an Updated sections heading and a column heading row for each task with changes', () => {
     render(
       <QaUpdatedSections
         changes={[
@@ -69,10 +66,10 @@ describe('QaUpdatedSections', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'MHRA procedure and dates' }),
     ).toBeVisible()
-    expect(screen.getAllByRole('table')).toHaveLength(2)
+    expect(screen.getAllByText('Field', { selector: 'dt' })).toHaveLength(2)
   })
 
-  it('puts the changes of one task in one table with a header row', () => {
+  it('puts the changes of one task under one heading with one column heading row', () => {
     render(
       <QaUpdatedSections
         changes={[
@@ -85,20 +82,20 @@ describe('QaUpdatedSections', () => {
       />,
     )
 
-    const table = screen.getByRole('table', { name: 'Indication details' })
-
-    expect(
-      within(table)
-        .getAllByRole('columnheader')
-        .map((header) => header.textContent),
-    ).toEqual(['Field', 'Current submission', 'Updated submission'])
-    expect(within(table).getAllByRole('row')).toHaveLength(3)
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(1)
+    expect(screen.getAllByText('Field', { selector: 'dt' })).toHaveLength(1)
+    expect(valuesOfRow('Field')).toEqual(['Current submission', 'Updated submission'])
+    expect(screen.getByText('Formulation', { selector: 'dt' })).toBeVisible()
+    expect(screen.getByText('BNF chapter', { selector: 'dt' })).toBeVisible()
   })
 
-  it('shows the current and the updated answer of a changed question', () => {
+  it('shows the current and the updated answer of a changed question, each with its heading', () => {
     render(<QaUpdatedSections changes={[formulationChange]} />)
 
-    expect(cellsOfRow('Indication details', 'Formulation')).toEqual(['Tablet', 'Injection'])
+    expect(valuesOfRow('Formulation')).toEqual([
+      'Current submission: Tablet',
+      'Updated submission: Injection',
+    ])
   })
 
   it('shows "Not yet provided" as the current answer of a question that is new', () => {
@@ -112,7 +109,10 @@ describe('QaUpdatedSections', () => {
       />,
     )
 
-    expect(cellsOfRow('Indication details', 'Orphan status')).toEqual(['Not yet provided', 'Yes'])
+    expect(valuesOfRow('Orphan status')).toEqual([
+      'Current submission: Not yet provided',
+      'Updated submission: Yes',
+    ])
   })
 
   it('labels a question that no longer applies from its current answer', () => {
@@ -126,7 +126,10 @@ describe('QaUpdatedSections', () => {
       />,
     )
 
-    expect(cellsOfRow('Indication details', 'Orphan status')).toEqual(['Yes', 'Not yet provided'])
+    expect(valuesOfRow('Orphan status')).toEqual([
+      'Current submission: Yes',
+      'Updated submission: Not yet provided',
+    ])
   })
 
   it('shows how many items a changed group has', () => {
@@ -147,9 +150,9 @@ describe('QaUpdatedSections', () => {
       />,
     )
 
-    expect(cellsOfRow('Indication details', 'Clinical trials')).toEqual([
-      '1 clinical trial(s)',
-      '2 clinical trial(s)',
+    expect(valuesOfRow('Clinical trials')).toEqual([
+      'Current submission: 1 clinical trial(s)',
+      'Updated submission: 2 clinical trial(s)',
     ])
   })
 })
