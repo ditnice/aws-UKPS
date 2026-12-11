@@ -59,4 +59,9 @@ public enum IamEventType
     /// Indicates that terms have expired.
     /// </summary>
     TermsExpired = 10,
+
+    /// <summary>
+    /// Indicates that the user's multi-factor authentication method has been set or updated.
+    /// </summary>
+    MfaUpdated = 11,
 }
