@@ -2,10 +2,11 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { z } from 'zod'
 
-import { MfaMethod, respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
+import { login, MfaMethod, respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
@@ -15,11 +16,15 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { usePassword } from '../../../_lib/PasswordContext'
 import { createAccountRecoveryHref } from '../../../account-recovery/navigation'
 import EmailVerificationRequiredAlert from '../../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
+import { buildSignInMfaHref } from '../navigation'
+import { buildSignInMfaSmsHref } from '../sms/navigation'
 import { buildSignInSmsMfaRequestNewCodeHref } from '../sms/request-new-code/navigation'
 
+import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 import styles from './SignInMfaForm.module.scss'
 
 import type { ChangeEvent } from 'react'
@@ -58,6 +63,70 @@ export function SignInMfaForm({
   // The authentication session is single-use, so once it has been accepted the form stays disabled
   // while the full page load to the portal is in progress.
   const [succeeded, setSucceeded] = useState(false)
+  const [switchError, setSwitchError] = useState('')
+  const [isSwitching, setIsSwitching] = useState(false)
+  const router = useRouter()
+  const { password } = usePassword()
+
+  async function switchMfaMethod(targetMethod: MfaMethod) {
+    if (!password) {
+      router.push(buildSignInHref(returnTo, { mfaPreference: targetMethod }))
+      return
+    }
+
+    setIsSwitching(true)
+    setSwitchError('')
+
+    try {
+      const result = await login({
+        body: { username, password, preference: targetMethod },
+        credentials: 'include',
+      })
+
+      if (!result.error) {
+        await navigateOnSuccessfulAuth({ returnTo, mfaMethodUsed: undefined })
+        return
+      }
+
+      if (
+        result.error.code === 'PendingEmailRequiredVerification' ||
+        result.error.code === 'PendingEmailExpired'
+      ) {
+        setSwitchError(result.error.code)
+        return
+      }
+
+      const { challengeType, authenticationSession, alternativeMfaMethods } = result.error
+      if (
+        authenticationSession &&
+        (challengeType === 'SmsMultiFactorAuthenticationRequired' ||
+          challengeType === 'MultiFactorAuthenticationRequired')
+      ) {
+        await setSignInMfaChallengeAction({
+          username,
+          session: authenticationSession,
+          alternativeAvailableMethods: alternativeMfaMethods,
+        })
+        const mfaPath =
+          challengeType === 'SmsMultiFactorAuthenticationRequired'
+            ? buildSignInMfaSmsHref({ returnTo })
+            : buildSignInMfaHref({ returnTo })
+        router.push(mfaPath)
+        return
+      }
+
+      if (result.error.status === 401) {
+        router.push(buildSignInHref(returnTo, { mfaPreference: targetMethod }))
+        return
+      }
+
+      setSwitchError('We could not switch authentication method. Try again later.')
+    } catch {
+      setSwitchError('We could not switch authentication method. Try again later.')
+    } finally {
+      setIsSwitching(false)
+    }
+  }
 
   const form = useForm({
     defaultValues: {
@@ -118,17 +187,19 @@ export function SignInMfaForm({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        if (succeeded) return
+        if (succeeded || isSwitching) return
+        setSwitchError('')
         void submitForm(form)
       }}
     >
       <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>
         {(formError) => {
-          if (!formError) return null
-          if (formError === 'PendingEmailRequiredVerification')
+          const error = formError || switchError
+          if (!error) return null
+          if (error === 'PendingEmailRequiredVerification')
             return <EmailVerificationRequiredAlert />
-          if (formError === 'PendingEmailExpired') return <PendingEmailExpiredAlert />
-          return <ErrorState>{formError}</ErrorState>
+          if (error === 'PendingEmailExpired') return <PendingEmailExpiredAlert />
+          return <ErrorState>{error}</ErrorState>
         }}
       </form.Subscribe>
       <form.Field name="securityCode">
@@ -156,7 +227,7 @@ export function SignInMfaForm({
         }}
       </form.Field>
 
-      <Button disabled={succeeded} type="submit" variant="cta">
+      <Button disabled={succeeded || isSwitching} type="submit" variant="cta">
         Continue
       </Button>
 
@@ -168,6 +239,44 @@ export function SignInMfaForm({
             </Link>
           </li>
         )}
+        {alternativeAvailableMethods
+          ?.filter((x) => x !== method)
+          .map((x) => {
+            switch (x) {
+              case 'AuthenticatorApp':
+                return (
+                  <li key={x}>
+                    <Link
+                      href={buildSignInHref(returnTo, { mfaPreference: x })}
+                      onClick={(event) => {
+                        if (!password) return
+                        event.preventDefault()
+                        if (isSwitching) return
+                        void switchMfaMethod(x)
+                      }}
+                    >
+                      Use authenticator device instead
+                    </Link>
+                  </li>
+                )
+              case 'Sms':
+                return (
+                  <li key={x}>
+                    <Link
+                      href={buildSignInHref(returnTo, { mfaPreference: x })}
+                      onClick={(event) => {
+                        if (!password) return
+                        event.preventDefault()
+                        if (isSwitching) return
+                        void switchMfaMethod(x)
+                      }}
+                    >
+                      Use SMS instead
+                    </Link>
+                  </li>
+                )
+            }
+          })}
         <li>
           <RecoveryLink {...{ method, alternativeAvailableMethods, returnTo }} />
         </li>
