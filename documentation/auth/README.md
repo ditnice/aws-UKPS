@@ -93,3 +93,5 @@ Do not commit real values for:
 The root `.gitignore` ignores local auth bootstrap `.env` files and `*local*.sh` copies in this directory. Prefer keeping real values in your shell session or a local ignored file.
 
 See `sequences.md` for the normal application authentication and onboarding flows.
+
+See `step-up-authentication.md` for how to require re-authentication (password + MFA) on a sensitive endpoint.

@@ -453,6 +453,15 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnName("normalised_work_email")
                         .HasComputedColumnSql("ukps.normalise_email(work_email)", true);
 
+                    b.Property<DateTime?>("StepUpTokenExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("step_up_token_expires_at");
+
+                    b.Property<string>("StepUpTokenHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("step_up_token_hash");
+
                     b.Property<string>("Title")
                         .HasColumnType("text")
                         .HasColumnName("title");

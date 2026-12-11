@@ -90,6 +90,24 @@ export type CompanyCodeSuggestionsDto = {
 };
 
 /**
+ * Completes re-authentication by answering the MFA challenge returned when it was started.
+ */
+export type CompleteReauthenticationCommand = {
+    /**
+     * Gets the authentication session returned by the start of re-authentication.
+     */
+    authenticationSession: string;
+    /**
+     * Gets the code from the user's current authenticator app or text message.
+     */
+    code: string;
+    /**
+     * Gets the challenge type returned by the start of re-authentication.
+     */
+    challengeType: UkpsChallengeType;
+};
+
+/**
  * The kind of a condition that decides whether a question applies. Part of the HTTP API
  * contract: the member names are sent to the frontend, so never rename or remove one.
  */
@@ -704,6 +722,23 @@ export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
 export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
 
 /**
+ * A question whose answer differs between the published revision of a record and the revision
+ * submitted for QA review.
+ */
+export type QaReviewChangeDto = {
+    /**
+     * Gets the identifier of the task the question belongs to.
+     */
+    taskId: string;
+    /**
+     * Gets the title of the task the question belongs to, which groups the changes on the page.
+     */
+    taskTitle: string;
+    previous: null | RecordAnswersQuestionDto;
+    updated: null | RecordAnswersQuestionDto;
+};
+
+/**
  * Contains QA's decision on a record waiting for review.
  */
 export type QaReviewDecisionDto = {
@@ -716,7 +751,8 @@ export type QaReviewDecisionDto = {
 };
 
 /**
- * A record waiting for QA review, with every answer that applies on its latest revision.
+ * A record waiting for QA review, with every answer that applies on its latest revision and, for
+ * a change to a published record, the answers that differ from the published revision.
  */
 export type QaReviewDto = {
     /**
@@ -739,6 +775,12 @@ export type QaReviewDto = {
      * Gets the sections with a question that applies, in form order.
      */
     sections: Array<RecordAnswersSectionDto>;
+    /**
+     * Gets the questions whose answers differ from the published revision: those in the submitted
+     * revision in form order, then any that no longer apply. Empty for a first submission.
+     * IReadOnlyList&lt;RecordAnswersSectionDto&gt; QaReviewDto.Sections still holds the whole record.
+     */
+    changes: Array<QaReviewChangeDto>;
 };
 
 /**
@@ -765,6 +807,24 @@ export type QaWorklistItemDto = {
      * Gets whether this is a first submission or a change to a published record.
      */
     qaRecordType: QaRecordType;
+};
+
+/**
+ * The MFA challenge the user must answer to finish re-authenticating.
+ */
+export type ReauthenticationChallengeDto = {
+    /**
+     * Gets which MFA method the code must come from: the authenticator app or a text message.
+     */
+    challengeType: UkpsChallengeType;
+    /**
+     * Gets the session to send back with the code.
+     */
+    authenticationSession: string;
+    /**
+     * Gets the user's other MFA methods, to restart with as `Preference` if this one is unavailable.
+     */
+    alternativeMfaMethods: Array<MfaMethod>;
 };
 
 /**
@@ -1803,6 +1863,32 @@ export const SortDirection = { ASCENDING: 'Ascending', DESCENDING: 'Descending' 
  * Specifies the direction in which query results are sorted.
  */
 export type SortDirection = typeof SortDirection[keyof typeof SortDirection];
+
+/**
+ * Starts re-authentication of the signed-in user before a sensitive change.
+ */
+export type StartReauthenticationCommand = {
+    /**
+     * Gets the signed-in user's current password.
+     */
+    password: string;
+    preference?: null | MfaMethod;
+};
+
+/**
+ * A short-lived, single-use token proving the user has just re-authenticated.
+ * Send it in the `X-Step-Up-Token` header of the protected request.
+ */
+export type StepUpTokenDto = {
+    /**
+     * Gets the step-up token.
+     */
+    stepUpToken: string;
+    /**
+     * Gets when the token stops being accepted.
+     */
+    expiresAt: string;
+};
 
 /**
  * A record submission or check answers conflict, or a selected-organisation conflict. Schema only: runtime responses use the
@@ -3432,6 +3518,85 @@ export type GetQaWorklistResponses = {
 };
 
 export type GetQaWorklistResponse = GetQaWorklistResponses[keyof GetQaWorklistResponses];
+
+export type StartReauthenticationData = {
+    body: StartReauthenticationCommand;
+    path?: never;
+    query?: never;
+    url: '/reauthenticate';
+};
+
+export type StartReauthenticationErrors = {
+    /**
+     * The password is incorrect.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The user has no MFA method, so cannot re-authenticate.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too many requests were made.
+     */
+    429: ProblemDetails;
+};
+
+export type StartReauthenticationError = StartReauthenticationErrors[keyof StartReauthenticationErrors];
+
+export type StartReauthenticationResponses = {
+    /**
+     * The password was correct. The body names the MFA challenge and the session to answer it with.
+     */
+    200: ReauthenticationChallengeDto;
+};
+
+export type StartReauthenticationResponse = StartReauthenticationResponses[keyof StartReauthenticationResponses];
+
+export type CompleteReauthenticationData = {
+    body: CompleteReauthenticationCommand;
+    path?: never;
+    query?: never;
+    url: '/reauthenticate/verify';
+};
+
+export type CompleteReauthenticationErrors = {
+    /**
+     * The code is wrong, or the session has expired or run out of attempts. After repeated
+     * failures, start again from the password.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+    /**
+     * Too many requests were made.
+     */
+    429: ProblemDetails;
+};
+
+export type CompleteReauthenticationError = CompleteReauthenticationErrors[keyof CompleteReauthenticationErrors];
+
+export type CompleteReauthenticationResponses = {
+    /**
+     * The code was right. The body holds the step-up token.
+     */
+    200: StepUpTokenDto;
+};
+
+export type CompleteReauthenticationResponse = CompleteReauthenticationResponses[keyof CompleteReauthenticationResponses];
 
 export type GetOrganisationRecordsData = {
     body?: never;
