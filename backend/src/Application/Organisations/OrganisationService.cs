@@ -151,7 +151,7 @@ internal sealed class OrganisationService : IOrganisationService
             HeadOfficeAddress = command.HeadOfficeAddress,
             HeadOfficeEmail = command.HeadOfficeEmail,
             HeadOfficeTelephone = command.HeadOfficeTelephone,
-            Status = UserOrgStatus.RequestedAccess, // Check with Williams
+            Status = UserOrgStatus.RequestedAccess,
             CountryOrRegion = command.CountryOrRegion,
             CreatedAt = DateTime.UtcNow,
             // last active needs to be added
