@@ -32,4 +32,10 @@ public sealed record CurrentUser
     /// Gets the identifiers of the organisations the current user can select.
     /// </summary>
     public IReadOnlyCollection<int> SelectableOrganisationIds { get; init; } = [];
+
+    /// <summary>
+    /// Gets the approval body the current user acts for, when their selected organisation is
+    /// one.
+    /// </summary>
+    public ApprovalBody? ApprovalBody { get; init; }
 }

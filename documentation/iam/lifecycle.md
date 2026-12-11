@@ -74,8 +74,12 @@ stateDiagram-v2
         [*] --> RequestedAccess: 1. registers
         RequestedAccess --> Rejected: 2. reviewer rejects
         Rejected --> RequestedAccess: 3. requests access again
-        RequestedAccess --> AwaitingSetup: 4. reviewer approves
-        AwaitingSetup --> Active: 6. agreement signed
+        RequestedAccess --> ApprovedPendingSignature: 4. reviewer approves
+        Rejected --> ApprovedPendingSignature: NICE overturns, or changes the scope
+        ApprovedPendingSignature --> AwaitingSetup: 6. agreement signed
+        AwaitingSetup --> Active: 7. champion sets up their account
+        Active --> Removed: NICE revokes access
+        Removed --> Active: NICE restores access
     }
 ```
 
@@ -112,7 +116,7 @@ stateDiagram-v2
 | Acme Pharma Ltd | `organisations.id` 42 | A treatment medicines organisation |
 | Jo Bloggs | `app_user.id` 31, once invited | Registers the organisation, and becomes its champion |
 | Jane Smith | No account | Director, and the signing authority |
-| Reviewer | `app_user.id` 15 | Reviews treatment medicines registrations for ABPI. How reviewers are modelled is an [open question](auditing.md#open-questions) |
+| Reviewer | `app_user.id` 15 | A member of the ABPI organisation, so reviews treatment medicines registrations for ABPI. See [Approval bodies](approval-bodies.md) |
 | Sam Patel | `app_user.id` 32, once invited | Invited by the champion |
 | Alex Jones | `app_user.id` 33, once approved | Asks to join |
 
@@ -153,9 +157,11 @@ The database also generates `normalised_organisation_name` (`acme pharma ltd`: l
 
 **`organisation_registration_requests`: inserted**
 
-| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `approved_at` | `approved_by_user_id` | `rejected_at` | `rejected_by_user_id` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-04 10:15 |
+| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `organisation_type` | `allowed_pharmaceutical_entity` | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | `pharma_company` | `medicines` | `pending` | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-04 10:15 |
+
+The request stores the scope it is reviewed under, copied from the organisation. It changes with the organisation's until the request is approved or superseded, then stays fixed, so a rejected request stays visible to the bodies it was relevant to (see [Approval bodies](approval-bodies.md#registering-again-after-a-rejection)).
 
 No agreement is written yet.
 
@@ -185,15 +191,15 @@ The reviewer decides Acme doesn't meet the criteria and rejects the registration
 
 **`organisation_registration_requests`: updated**
 
-| `id` | `organisation_id` | ... | `rejected_at` | `rejected_by_user_id` | `rejection_reason` |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 42 | ... | ~~NULL~~ 2027-01-06 14:00 | ~~NULL~~ 15 | ~~NULL~~ `Incorrect address for this organisation` |
+| `id` | `organisation_id` | ... | `status` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `rejection_reason` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 42 | ... | ~~`pending`~~ `rejected` | ~~NULL~~ 2027-01-06 14:00 | ~~NULL~~ 15 | ~~NULL~~ `abpi` | ~~NULL~~ `Incorrect address for this organisation` |
 
 **`organisation_audits`: inserted**
 
 | `id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `registration_request_id` | `terms_acceptance_id` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 42 | `status_changed` | 15 | 2027-01-06 14:00 | `Status` | `RequestedAccess` | `Rejected` | 1 | NULL | NULL | NULL |
+| 2 | 42 | `registration_rejected` | 15 | 2027-01-06 14:00 | `Status` | `RequestedAccess` | `Rejected` | 1 | NULL | NULL | NULL |
 
 The reason lives on the request, which the audit row links to through `registration_request_id`, rather than being copied into `reason`.
 
@@ -210,7 +216,7 @@ Jo registers again under the same name (11 January, 09:30), this time typed as `
 - The status goes back to `requested_access`.
 - The name takes the new capitalisation, and the type, pharmaceutical entity and head office details are replaced with the new answers.
 - `id` and `created_at` stay the same.
-- A new registration request is added. The rejected one is kept, with its decision.
+- A new registration request is added, and behaves like any first request. The rejected one is kept, with its decision and scope, but moves to `superseded` and is frozen: nobody can act on it, and the bodies that could see it still can ([Approval bodies](approval-bodies.md#registering-again-after-a-rejection)). There's no separate "resubmitted" status.
 
 **`organisations`: updated**
 
@@ -220,11 +226,17 @@ Jo registers again under the same name (11 January, 09:30), this time typed as `
 
 Every answered column is written, even when unchanged. Only the changed ones get audit rows.
 
+**`organisation_registration_requests`: updated**
+
+| `id` | `organisation_id` | ... | `status` |
+| --- | --- | --- | --- |
+| 1 | 42 | ... | ~~`rejected`~~ `superseded` |
+
 **`organisation_registration_requests`: inserted**
 
-| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `approved_at` | `approved_by_user_id` | `rejected_at` | `rejected_by_user_id` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-11 09:30 |
+| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `organisation_type` | `allowed_pharmaceutical_entity` | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | `pharma_company` | `medicines` | `pending` | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-11 09:30 |
 
 **`organisation_audits`: inserted**
 
@@ -242,21 +254,23 @@ Every answered column is written, even when unchanged. Only the changed ones get
 
 **Proposed.**
 
-The reviewer approves the latest request (13 January, 11:00). The organisation moves to awaiting setup, and an agreement is created from the request and sent to Jane to sign, with a link that expires.
+The reviewer approves the latest request (13 January, 11:00). The organisation moves to approved, pending signature, and an agreement is created from the request and sent to Jane to sign, with a link that expires.
 
 **`organisations`: updated**
 
 | `id` | `organisation_name` | ... | `status` |
 | --- | --- | --- | --- |
-| 42 | `Acme Pharma Ltd` | ... | ~~`requested_access`~~ `awaiting_setup` |
+| 42 | `Acme Pharma Ltd` | ... | ~~`requested_access`~~ `approved_pending_signature` |
 
-`awaiting_setup` means approved and awaiting the agreement being signed. The organisation can't become active until then (see [stage 6](#stage-6-signing-authority-signs-and-the-champion-is-invited)).
+Approval bodies can only view the organisation from here until it is active (see [Approval bodies](approval-bodies.md#what-each-body-can-do)). It moves to `awaiting_setup` when the agreement is signed ([stage 6](#stage-6-signing-authority-signs-and-the-champion-is-invited)), and to `active` when the champion sets up their account ([stage 7](#stage-7-champion-sets-up-their-account)).
 
 **`organisation_registration_requests`: updated**
 
-| `id` | `organisation_id` | ... | `approved_at` | `approved_by_user_id` |
-| --- | --- | --- | --- | --- |
-| 2 | 42 | ... | ~~NULL~~ 2027-01-13 11:00 | ~~NULL~~ 15 |
+| `id` | `organisation_id` | ... | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 42 | ... | ~~`pending`~~ `approved` | ~~NULL~~ 2027-01-13 11:00 | ~~NULL~~ 15 | ~~NULL~~ `abpi` |
+
+Had Acme not registered again, NICE could instead have overturned the rejection of request 1 at stage 2. That row would keep its `rejected_*` values, gain `approved_*` values with `approved_by_approval_body` `nice`, and move to `approved`; the audit row would be `rejection_overturned`. Request 1 is `superseded` here, so it can't be overturned. See [Approval bodies](approval-bodies.md#overturning-a-rejection).
 
 **`terms_acceptances`: inserted**
 
@@ -270,7 +284,7 @@ The signatory is copied from the request, so each agreement records who it was a
 
 | `id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `registration_request_id` | `terms_acceptance_id` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 6 | 42 | `status_changed` | 15 | 2027-01-13 11:00 | `Status` | `RequestedAccess` | `AwaitingSetup` | 2 | NULL | NULL | NULL |
+| 6 | 42 | `registration_approved` | 15 | 2027-01-13 11:00 | `Status` | `RequestedAccess` | `ApprovedPendingSignature` | 2 | NULL | NULL | NULL |
 | 7 | 42 | `terms_requested` | 15 | 2027-01-13 11:00 | NULL | NULL | NULL | NULL | 101 | NULL | NULL |
 
 **Emails:** Jane receives the agreement link.
@@ -291,7 +305,7 @@ The rest of this walkthrough assumes Jane signs the first link.
 
 **Proposed.** The user creation at the end reuses the built `User.CreateInitialisedUser`.
 
-Jane opens the link, enters her full name, confirms she has read the agreement, and signs (15 January, 16:20). That activates the organisation and invites Jo as its champion, in one transaction.
+Jane opens the link, enters her full name, confirms she has read the agreement, and signs (15 January, 16:20). That moves the organisation to awaiting setup and invites Jo as its champion, in one transaction.
 
 **`terms_acceptances`: updated**
 
@@ -305,9 +319,9 @@ Jane opens the link, enters her full name, confirms she has read the agreement, 
 
 | `id` | `organisation_name` | ... | `status` |
 | --- | --- | --- | --- |
-| 42 | `Acme Pharma Ltd` | ... | ~~`awaiting_setup`~~ `active` |
+| 42 | `Acme Pharma Ltd` | ... | ~~`approved_pending_signature`~~ `awaiting_setup` |
 
-The organisation becomes active here, not when Jo finishes setting up. A membership can only be selected while its organisation is active (`UserOrgMembership.IsSelectable`), so Jo could not use the account otherwise.
+The organisation only becomes active when Jo sets up their account ([stage 7](#stage-7-champion-sets-up-their-account)).
 
 **`app_user`: inserted**
 
@@ -345,7 +359,7 @@ The name, email and phone come from the approved request. Pending email columns 
 | `id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `registration_request_id` | `terms_acceptance_id` | `reason` | `notes` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 8 | 42 | `terms_signed` | NULL | 2027-01-15 16:20 | NULL | NULL | NULL | NULL | 101 | NULL | NULL |
-| 9 | 42 | `status_changed` | NULL | 2027-01-15 16:20 | `Status` | `AwaitingSetup` | `Active` | NULL | 101 | NULL | NULL |
+| 9 | 42 | `status_changed` | NULL | 2027-01-15 16:20 | `Status` | `ApprovedPendingSignature` | `AwaitingSetup` | NULL | 101 | NULL | NULL |
 
 **`user_audits`: inserted**
 
@@ -385,9 +399,17 @@ Jo opens the setup link, sets a password and sets up MFA (15 January, 16:45). Th
 
 **`organisations`: updated**
 
-| `id` | ... | `last_active` |
-| --- | --- | --- |
-| 42 | ... | ~~NULL~~ 2027-01-15 16:45 |
+| `id` | ... | `status` | `last_active` |
+| --- | --- | --- | --- |
+| 42 | ... | ~~`awaiting_setup`~~ `active` | ~~NULL~~ 2027-01-15 16:45 |
+
+**Proposed:** the `status` change. Today setup only sets `last_active`. Setup has to make the organisation `active` in the same step, because a membership can only be selected while its organisation is active (`UserOrgMembership.IsSelectable`), so Jo couldn't use the account otherwise.
+
+**`organisation_audits`: inserted (proposed)**
+
+| `id` | `organisation_id` | `event_type` | `updated_by` | `updated_at` | `field_path` | `old_value` | `new_value` | `registration_request_id` | `terms_acceptance_id` | `reason` | `notes` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 | 42 | `status_changed` | 31 | 2027-01-15 16:45 | `Status` | `AwaitingSetup` | `Active` | NULL | NULL | NULL | NULL |
 
 **`user_audits`: inserted**
 
@@ -522,7 +544,7 @@ Only the user can change their own details, so `updated_by` is always them. `org
 - **Each registration attempt is its own request row, but the organisation row is reused.** A rejected organisation is reopened, including taking the new capitalisation of its name. The old details survive only in `organisation_audits`. [Stage 3](#stage-3-rejected-organisation-requests-access-again)
 - **There is no agreement until a request is approved**, so rejecting closes nothing. [Stage 2](#stage-2-reviewer-rejects-the-registration)
 - **The signatory is copied onto each agreement**, and `signed_name` records what the signer typed, which can differ. [Stages 4](#stage-4-reviewer-approves-and-the-agreement-is-sent) and [6](#stage-6-signing-authority-signs-and-the-champion-is-invited)
-- **The organisation must be active before the champion sets up their account**, or the champion can't select it. [Stage 6](#stage-6-signing-authority-signs-and-the-champion-is-invited)
+- **The organisation must become active as the champion finishes setting up**, or the champion can't select it. [Stage 7](#stage-7-champion-sets-up-their-account)
 - **The champion's onboarding record is created by the approving reviewer**, although nobody is signed in when it's written. [Stage 6](#stage-6-signing-authority-signs-and-the-champion-is-invited)
 - **New memberships are always `standard` with `both`** (URP 435), which is wrong for the champion. [Stage 6](#stage-6-signing-authority-signs-and-the-champion-is-invited)
 - **`user_audits.organisation_id` is NULL for user-level events**: detail changes and removal. [Stages 10](#stage-10-membership-changes) and [11](#stage-11-a-user-changes-their-details-or-email)

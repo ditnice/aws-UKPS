@@ -75,11 +75,24 @@ internal class TokenValidationHandler : ITokenValidationHandler
             return;
         }
 
+        AddMembershipClaims(identity, user, membership);
+    }
+
+    private static void AddMembershipClaims(
+        ClaimsIdentity? identity,
+        User user,
+        UserOrgMembership membership
+    )
+    {
         identity?.AddClaim(new Claim(UkpsClaimTypes.Email, user.WorkEmail));
         identity?.AddClaim(
             new Claim(UkpsClaimTypes.OrganisationId, $"{membership.OrganisationId}")
         );
         identity?.AddClaim(new Claim(UkpsClaimTypes.UserRole, $"{membership.UserRole}"));
+        if (membership.Organisation?.ApprovalBody is { } approvalBody)
+        {
+            identity?.AddClaim(new Claim(UkpsClaimTypes.ApprovalBody, $"{approvalBody}"));
+        }
 
         foreach (
             UserOrgMembership selectable in user.UserOrgMemberships!.Where(x => x.IsSelectable())

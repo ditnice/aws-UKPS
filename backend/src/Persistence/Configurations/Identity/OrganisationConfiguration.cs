@@ -22,6 +22,12 @@ internal sealed class OrganisationConfiguration : IEntityTypeConfiguration<Organ
         builder.Property(x => x.OrganisationType);
         // PharmaceuticalEntity is a [Flags] integer — stored as int, not a PG enum
         builder.Property(x => x.AllowedPharmaceuticalEntity);
+        // At most one organisation acts as each approval body.
+        builder
+            .HasIndex(x => x.ApprovalBody)
+            .IsUnique()
+            .HasFilter("approval_body IS NOT NULL")
+            .HasDatabaseName(ConstraintNames.OrganisationUniqueApprovalBody);
         builder.Property(x => x.CountryOrRegion);
         builder.Property(x => x.HeadOfficeAddress).IsRequired();
         builder.Property(x => x.HeadOfficeTelephone).IsRequired();

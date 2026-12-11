@@ -65,6 +65,9 @@ Links to other rows are real FK columns rather than IDs in `notes`, so they're e
 | `enabled`, `disabled` | A membership reactivated or deactivated |
 | `deleted` | A user removed |
 | `terms_requested`, `terms_signed`, `terms_expired` | An agreement was sent, signed, or expired |
+| `registration_approved`, `registration_rejected`, `rejection_overturned` | An [approval body](approval-bodies.md#how-decisions-are-recorded) decided a registration. The row carries the status change |
+| `scope_changed` | An approval body changed an organisation's scope. `field_path` `Scope`, values are registration types |
+| `access_revoked`, `access_restored` | NICE removed an active organisation's access, or gave it back. The row carries the status change |
 | `information_requested` | Unused. Kept for a reviewer asking for more information, if that's wanted |
 
 ### `field_path`
@@ -72,7 +75,7 @@ Links to other rows are real FK columns rather than IDs in `notes`, so they're e
 The C# property name, from `UserAuditFieldPaths` and `OrganisationAuditFieldPaths`:
 
 - **User details**: `FullName`, `WorkTelephone`, `WorkEmail` and so on.
-- **Organisation details**: `OrganisationName`, `OrganisationType`, `AllowedPharmaceuticalEntity`, `HeadOfficeAddress`, `HeadOfficeEmail`, `HeadOfficeTelephone` and `Status`.
+- **Organisation details**: `OrganisationName`, `OrganisationType`, `AllowedPharmaceuticalEntity`, `HeadOfficeAddress`, `HeadOfficeEmail`, `HeadOfficeTelephone` and `Status`, plus `Scope` for `scope_changed` rows: the registration type the two scope fields map to together.
 - **Membership changes** in `user_audits`, prefixed with `Membership.`: `Membership.Status` and `Membership.UserRole`.
 
 ### `old_value` and `new_value`
@@ -96,9 +99,14 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Action | Table | Event and field | `updated_by` | Code | Audit |
 | --- | --- | --- | --- | --- | --- |
 | Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Built | Built |
-| Reviewer rejects | Organisation | `status_changed` `Status`, `registration_request_id` | Reviewer | Proposed | Proposed |
+| Reviewer rejects | Organisation | `registration_rejected` `Status`, `registration_request_id` | Reviewer | Proposed | Proposed |
 | Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Built | Built |
-| Reviewer approves; agreement sent | Organisation | `status_changed` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Proposed | Proposed |
+| Reviewer approves; agreement sent | Organisation | `registration_approved` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Proposed | Proposed |
+| Reviewer changes the scope | Organisation | `scope_changed` `Scope`, the latest `registration_request_id` (NULL when active); plus the approval rows when NICE changes a rejected organisation | Reviewer | Proposed | Proposed |
+| NICE overturns a rejection; agreement sent | Organisation | `rejection_overturned` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | NICE user | Proposed | Proposed |
+| NICE revokes an organisation's access | Organisation | `access_revoked` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
+| NICE restores an organisation's access | Organisation | `access_restored` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
+| Champion sets up their account | Organisation | `status_changed` `Status` (`AwaitingSetup` → `Active`) | The champion | Proposed | Proposed |
 | Agreement resent | Organisation | `terms_requested`, the new `terms_acceptance_id` | Who resent it | Proposed | Proposed |
 | Agreement link expires | Organisation | `terms_expired`, `terms_acceptance_id` | NULL | Deferred | Deferred |
 | Signing authority signs | Organisation | `terms_signed` and `status_changed` `Status`, both with `terms_acceptance_id` | NULL | Proposed | Proposed |
@@ -120,14 +128,14 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 
 ## Requests record their own decisions
 
-`organisation_registration_requests` and `user_registration_requests` both record who decided, when, and (for organisations) why. The audit tables don't repeat that. The two kinds of request link to the audit history differently, because they relate to different things:
+`organisation_registration_requests` and `user_registration_requests` both record who decided, when, and (for organisations) why and for which [approval body](approval-bodies.md). The audit tables don't repeat that. The two kinds of request link to the audit history differently, because they relate to different things:
 
 | | Request to join | Organisation registration |
 | --- | --- | --- |
 | Requests per subject | One per person asking; a new attempt is a new request | Several per organisation, one per attempt |
 | What it leads to | A new user, linked from the request by `resulting_user_id` | A change to an existing organisation's status |
-| Audit row on approval | User `created`, found from the request through `resulting_user_id` | Organisation `status_changed`, with `registration_request_id` |
-| Audit row on rejection | None: no user exists | Organisation `status_changed`, with `registration_request_id` |
+| Audit row on approval | User `created`, found from the request through `resulting_user_id` | Organisation `registration_approved`, with `registration_request_id` |
+| Audit row on rejection | None: no user exists | Organisation `registration_rejected`, with `registration_request_id` |
 
 A request to join already points at what it produced, so its audit row needs no link back. An organisation has several requests and is changed rather than created by each one, so its audit rows need `registration_request_id` to say which attempt they came from. `reason` is left NULL rather than copying `rejection_reason`.
 
@@ -158,7 +166,6 @@ Points to note:
 
 ## Open questions
 
-- **Who are the reviewers?** ABPI, JCVI and NICE review registrations by organisation type, but no `UserType` or role represents them. They could be users in an `internal` organisation, super users, or a new user type.
 - **Is `information_requested` wanted?** A reviewer asking for more information before deciding.
 - **How long are audit rows kept**, and are registration requests and agreements anonymised when the champion is removed, or when an organisation is removed?
 - **Should `email_audits` be written?** It would give one place to see what each person was sent.

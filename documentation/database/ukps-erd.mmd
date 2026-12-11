@@ -52,24 +52,30 @@ erDiagram
         }
         organisation_registration_requests:::identity {
             integer id PK
+            integer allowed_pharmaceutical_entity
             timestamptz approved_at "nullable"
+            integer approved_by_approval_body "nullable"
             integer approved_by_user_id FK "nullable"
             text champion_email
             text champion_full_name
             text champion_telephone
             timestamptz created_at
             integer organisation_id FK
+            integer organisation_type
             timestamptz rejected_at "nullable"
+            integer rejected_by_approval_body "nullable"
             integer rejected_by_user_id FK "nullable"
             text rejection_reason "nullable"
             integer resulting_champion_user_id FK "nullable"
             text signatory_email
             text signatory_job_title
             text signatory_name
+            integer status
         }
         organisations:::identity {
             integer id PK
             integer allowed_pharmaceutical_entity
+            integer approval_body "nullable"
             text country_or_region "nullable"
             timestamptz created_at
             text head_office_address

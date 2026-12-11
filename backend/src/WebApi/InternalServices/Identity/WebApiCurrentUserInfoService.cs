@@ -88,6 +88,23 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
             Email = FindUserEmail(claimsPrincipal),
             CognitoUsername = FindCognitoUsername(claimsPrincipal),
             SelectableOrganisationIds = FindSelectableOrganisationIds(claimsPrincipal),
+            ApprovalBody = FindApprovalBody(claimsPrincipal),
         };
+    }
+
+    private static ApprovalBody? FindApprovalBody(ClaimsPrincipal claimsPrincipal)
+    {
+        string? approvalBodyClaim = claimsPrincipal.FindFirstValue(UkpsClaimTypes.ApprovalBody);
+        if (approvalBodyClaim is null)
+        {
+            return null;
+        }
+        return
+            Enum.TryParse<ApprovalBody>(approvalBodyClaim, out var approvalBody)
+            && Enum.IsDefined(approvalBody)
+            ? approvalBody
+            : throw new InvalidOperationException(
+                $"Invalid {UkpsClaimTypes.ApprovalBody} claim value."
+            );
     }
 }

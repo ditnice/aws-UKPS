@@ -41,7 +41,10 @@ internal sealed class OrganisationRegistrationService(
 
         // A rejected organisation with the same name requests access again.
         Organisation? organisation = await dbContext
-            .Organisations.WithName(organisationName)
+            .Organisations.Include(o =>
+                o.RegistrationRequests.Where(r => r.Status == RegistrationRequestStatus.Rejected)
+            )
+            .WithName(organisationName)
             .Where(o => o.Status == UserOrgStatus.Rejected)
             .OrderBy(o => o.Id)
             .FirstOrDefaultAsync(cancellationToken);
@@ -72,7 +75,7 @@ internal sealed class OrganisationRegistrationService(
     )
     {
         (OrganisationType organisationType, PharmaceuticalEntity pharmaceuticalEntity) =
-            MapOrganisationType(command.OrganisationType);
+            OrganisationRegistrationTypeMapping.ToOrganisation(command.OrganisationType);
         var organisation = new Organisation
         {
             OrganisationName = command.OrganisationName.Trim(),
@@ -102,12 +105,18 @@ internal sealed class OrganisationRegistrationService(
         UserOrgStatus previousStatus = organisation.Status;
 
         (organisation.OrganisationType, organisation.AllowedPharmaceuticalEntity) =
-            MapOrganisationType(command.OrganisationType);
+            OrganisationRegistrationTypeMapping.ToOrganisation(command.OrganisationType);
         organisation.OrganisationName = command.OrganisationName.Trim();
         organisation.HeadOfficeAddress = command.HeadOfficeAddress.Trim();
         organisation.HeadOfficeEmail = command.HeadOfficeEmail.Trim();
         organisation.HeadOfficeTelephone = command.HeadOfficeTelephone.Trim();
         organisation.Status = UserOrgStatus.RequestedAccess;
+
+        // The rejected request is frozen: still visible, but nobody can act on it.
+        foreach (OrganisationRegistrationRequest rejected in organisation.RegistrationRequests)
+        {
+            rejected.Status = RegistrationRequestStatus.Superseded;
+        }
 
         organisation.OrganisationAudits.Add(
             NewAudit(
@@ -188,9 +197,14 @@ internal sealed class OrganisationRegistrationService(
     private static OrganisationRegistrationRequest NewRequest(
         RegisterOrganisationCommandDto command,
         DateTime now
-    ) =>
-        new()
+    )
+    {
+        (OrganisationType organisationType, PharmaceuticalEntity pharmaceuticalEntity) =
+            OrganisationRegistrationTypeMapping.ToOrganisation(command.OrganisationType);
+        return new()
         {
+            OrganisationType = organisationType,
+            AllowedPharmaceuticalEntity = pharmaceuticalEntity,
             ChampionFullName = command.ChampionFullName.Trim(),
             ChampionEmail = command.ChampionEmail.Trim(),
             ChampionTelephone = command.ChampionTelephone.Trim(),
@@ -199,33 +213,5 @@ internal sealed class OrganisationRegistrationService(
             SignatoryJobTitle = command.SigningAuthorityRole.Trim(),
             CreatedAt = now,
         };
-
-    // Horizon scanning and strategic organisations can only view medicines for now.
-    private static (OrganisationType, PharmaceuticalEntity) MapOrganisationType(
-        OrganisationRegistrationType type
-    ) =>
-        type switch
-        {
-            OrganisationRegistrationType.TreatmentMedicines => (
-                OrganisationType.PharmaCompany,
-                PharmaceuticalEntity.Medicines
-            ),
-            OrganisationRegistrationType.PreventativeVaccines => (
-                OrganisationType.PharmaCompany,
-                PharmaceuticalEntity.Vaccines
-            ),
-            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines => (
-                OrganisationType.PharmaCompany,
-                PharmaceuticalEntity.Both
-            ),
-            OrganisationRegistrationType.HorizonScanning => (
-                OrganisationType.HorizonScanning,
-                PharmaceuticalEntity.Medicines
-            ),
-            OrganisationRegistrationType.StrategicReporting => (
-                OrganisationType.Strategic,
-                PharmaceuticalEntity.Medicines
-            ),
-            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
-        };
+    }
 }

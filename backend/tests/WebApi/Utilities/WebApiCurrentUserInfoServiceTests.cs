@@ -88,6 +88,46 @@ public class WebApiCurrentUserInfoServiceTests
     }
 
     [Fact]
+    public void GetCurrentUserInfo_ShouldReturnNoApprovalBody_WhenClaimIsMissing()
+    {
+        var service = CreateService(_defaults);
+
+        service.GetCurrentUserInfo().ApprovalBody.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(ApprovalBody.Nice)]
+    [InlineData(ApprovalBody.Jcvi)]
+    [InlineData(ApprovalBody.Abpi)]
+    public void GetCurrentUserInfo_ShouldReturnApprovalBody_WhenClaimIsPresent(
+        ApprovalBody approvalBody
+    )
+    {
+        var service = CreateService([
+            .. _defaults,
+            new Claim(UkpsClaimTypes.ApprovalBody, approvalBody.ToString()),
+        ]);
+
+        service.GetCurrentUserInfo().ApprovalBody.ShouldBe(approvalBody);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("7")]
+    [InlineData("Mhra")]
+    public void GetCurrentUserInfo_ShouldThrow_WhenApprovalBodyClaimIsInvalid(string claimValue)
+    {
+        var service = CreateService([
+            .. _defaults,
+            new Claim(UkpsClaimTypes.ApprovalBody, claimValue),
+        ]);
+
+        var exception = Should.Throw<InvalidOperationException>(() => service.GetCurrentUserInfo());
+
+        exception.Message.ShouldBe($"Invalid {UkpsClaimTypes.ApprovalBody} claim value.");
+    }
+
+    [Fact]
     public void GetCurrentUserInfo_ShouldThrow_WhenHttpContextIsNull()
     {
         var accessor = Substitute.For<IHttpContextAccessor>();

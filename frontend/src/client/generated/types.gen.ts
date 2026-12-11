@@ -2176,7 +2176,8 @@ export const UserMembershipAction = {
 export type UserMembershipAction = typeof UserMembershipAction[keyof typeof UserMembershipAction];
 
 /**
- * Represents the status of a user's association with an organisation.
+ * The status of an organisation, or of a user's access to one. Each value means the same thing
+ * for both; some only ever apply to one of them.
  */
 export const UserOrgStatus = {
     REQUESTED_ACCESS: 'RequestedAccess',
@@ -2185,11 +2186,13 @@ export const UserOrgStatus = {
     REJECTED: 'Rejected',
     INACTIVE: 'Inactive',
     DEACTIVATED: 'Deactivated',
-    REMOVED: 'Removed'
+    REMOVED: 'Removed',
+    APPROVED_PENDING_SIGNATURE: 'ApprovedPendingSignature'
 } as const;
 
 /**
- * Represents the status of a user's association with an organisation.
+ * The status of an organisation, or of a user's access to one. Each value means the same thing
+ * for both; some only ever apply to one of them.
  */
 export type UserOrgStatus = typeof UserOrgStatus[keyof typeof UserOrgStatus];
 

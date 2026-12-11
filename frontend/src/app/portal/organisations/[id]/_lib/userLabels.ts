@@ -23,6 +23,7 @@ export const roleLabels: Record<UserRole, string> = {
 
 export const statusLabels: Record<UserOrgStatus, string> = {
   Active: 'Active',
+  ApprovedPendingSignature: 'Approved, pending signature',
   AwaitingSetup: 'Pending',
   Deactivated: 'Deactivated',
   Inactive: 'Inactive',
@@ -33,6 +34,7 @@ export const statusLabels: Record<UserOrgStatus, string> = {
 
 export const statusTagColours: Record<UserOrgStatus, TagColour> = {
   Active: 'green',
+  ApprovedPendingSignature: 'blue',
   AwaitingSetup: 'blue',
   Deactivated: 'purple',
   Inactive: 'red',
@@ -45,9 +47,14 @@ function sortByLabel<T extends string>(values: T[], labels: Record<T, string>): 
   return values.sort((a, b) => labels[a].localeCompare(labels[b], 'en-GB'))
 }
 
-// Rejected is not filterable as the backend never returns it
+// Users never have these statuses: the backend never returns Rejected, and
+// ApprovedPendingSignature is only for organisations
+const unfilterableStatuses: UserOrgStatus[] = ['Rejected', 'ApprovedPendingSignature']
+
 export const filterableStatuses = sortByLabel(
-  (Object.keys(statusLabels) as UserOrgStatus[]).filter((status) => status !== 'Rejected'),
+  (Object.keys(statusLabels) as UserOrgStatus[]).filter(
+    (status) => !unfilterableStatuses.includes(status),
+  ),
   statusLabels,
 )
 

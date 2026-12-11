@@ -98,7 +98,49 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                     CreatedAt = ToUtc(o.CreatedAt),
                     LastActive = o.LastActive is { } lastActive ? ToUtc(lastActive) : null,
                 }),
+            // Added last so the synthetic organisations keep their ids.
+            ApprovalBodyOrganisation(
+                "National Institute for Health and Care Excellence",
+                OrganisationType.HorizonScanning,
+                PharmaceuticalEntity.Medicines,
+                ApprovalBody.Nice,
+                "nice.example"
+            ),
+            ApprovalBodyOrganisation(
+                "Joint Committee on Vaccination and Immunisation",
+                OrganisationType.HorizonScanning,
+                PharmaceuticalEntity.Vaccines,
+                ApprovalBody.Jcvi,
+                "jcvi.example"
+            ),
+            ApprovalBodyOrganisation(
+                "Association of the British Pharmaceutical Industry",
+                OrganisationType.Strategic,
+                PharmaceuticalEntity.Medicines,
+                ApprovalBody.Abpi,
+                "abpi.example"
+            ),
         ];
+
+    private Organisation ApprovalBodyOrganisation(
+        string name,
+        OrganisationType organisationType,
+        PharmaceuticalEntity pharmaceuticalEntity,
+        ApprovalBody approvalBody,
+        string domain
+    ) =>
+        new()
+        {
+            OrganisationName = name,
+            OrganisationType = organisationType,
+            AllowedPharmaceuticalEntity = pharmaceuticalEntity,
+            ApprovalBody = approvalBody,
+            HeadOfficeAddress = "1 Example Street\nLondon\nSW1A 1AA",
+            HeadOfficeTelephone = "020 7946 0000",
+            HeadOfficeEmail = $"office@{domain}",
+            Status = UserOrgStatus.Active,
+            CreatedAt = ToUtc(_dataSet.AsOf).AddYears(-1),
+        };
 
     /// <summary>Creates users of each organisation's type, with email addresses at its domain.</summary>
     private static User[] FakeUsers(Faker faker, SeedingDataPayload payload)

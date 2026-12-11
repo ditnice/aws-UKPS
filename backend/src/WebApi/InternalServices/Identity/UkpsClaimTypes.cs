@@ -36,4 +36,10 @@ internal static class UkpsClaimTypes
     /// organisation. The value is the organisation identifier.
     /// </summary>
     public const string SelectableOrganisationId = "selectable_organisation_id";
+
+    /// <summary>
+    /// The claim type representing the approval body the user acts for. Only present when their
+    /// selected organisation is an approval body.
+    /// </summary>
+    public const string ApprovalBody = "approval_body";
 }

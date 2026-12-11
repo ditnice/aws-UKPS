@@ -10398,10 +10398,11 @@
           "Rejected",
           "Inactive",
           "Deactivated",
-          "Removed"
+          "Removed",
+          "ApprovedPendingSignature"
         ],
         "type": "string",
-        "description": "Represents the status of a user's association with an organisation."
+        "description": "The status of an organisation, or of a user's access to one. Each value means the same thing\nfor both; some only ever apply to one of them."
       },
       "UserRole": {
         "enum": [

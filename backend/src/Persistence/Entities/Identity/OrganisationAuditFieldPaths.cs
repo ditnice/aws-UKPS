@@ -14,4 +14,8 @@ internal static class OrganisationAuditFieldPaths
     public const string HeadOfficeEmail = nameof(Organisation.HeadOfficeEmail);
     public const string HeadOfficeTelephone = nameof(Organisation.HeadOfficeTelephone);
     public const string Status = nameof(Organisation.Status);
+
+    // Not a property: the registration type that OrganisationType and
+    // AllowedPharmaceuticalEntity map to together, written by ScopeChanged rows.
+    public const string Scope = "Scope";
 }

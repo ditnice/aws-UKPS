@@ -36,9 +36,29 @@ public sealed class SeedingDatabaseTests : DatabaseTestBase
             await Context
                 .Records.IgnoreQueryFilters([RecordConfiguration.DiscardedFilter])
                 .CountAsync(ct)
-        ).ShouldBe(566);
+        ).ShouldBe(572);
         Organisation first = await Context.Organisations.SingleAsync(o => o.Id == 1, ct);
         first.OrganisationType.ShouldBe(OrganisationType.Internal);
+        Organisation[] approvalBodies = await Context
+            .Organisations.Where(o => o.ApprovalBody != null)
+            .OrderBy(o => o.ApprovalBody)
+            .ToArrayAsync(ct);
+        approvalBodies
+            .Select(o => (o.ApprovalBody, o.OrganisationType, o.AllowedPharmaceuticalEntity))
+            .ShouldBe([
+                (
+                    ApprovalBody.Nice,
+                    OrganisationType.HorizonScanning,
+                    PharmaceuticalEntity.Medicines
+                ),
+                (
+                    ApprovalBody.Jcvi,
+                    OrganisationType.HorizonScanning,
+                    PharmaceuticalEntity.Vaccines
+                ),
+                (ApprovalBody.Abpi, OrganisationType.Strategic, PharmaceuticalEntity.Medicines),
+            ]);
+        approvalBodies.ShouldAllBe(o => o.Status == UserOrgStatus.Active);
         (await Context.UserRegistrationRequests.SingleAsync(ct)).WorkEmail.ShouldBe(
             E2eSubjectUsers.RegistrationRequestEmail
         );

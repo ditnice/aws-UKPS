@@ -891,7 +891,8 @@ export const fakeUserOrgStatus = (options?: Options): UserOrgStatus => {
         'Rejected',
         'Inactive',
         'Deactivated',
-        'Removed'
+        'Removed',
+        'ApprovedPendingSignature'
     ]);
 };
 

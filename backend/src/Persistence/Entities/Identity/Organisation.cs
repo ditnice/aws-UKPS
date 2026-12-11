@@ -11,6 +11,10 @@ internal sealed class Organisation
     public string NormalisedOrganisationName { get; private set; } = null!;
     public OrganisationType OrganisationType { get; set; }
     public PharmaceuticalEntity AllowedPharmaceuticalEntity { get; set; }
+
+    // Only relevant for NICE, ABPI, and JCVI. These organisations are created directly
+    // rather than through the standard organisation onboarding process.
+    public ApprovalBody? ApprovalBody { get; set; }
     public string? CountryOrRegion { get; set; }
     public required string HeadOfficeAddress { get; set; }
     public required string HeadOfficeTelephone { get; set; }

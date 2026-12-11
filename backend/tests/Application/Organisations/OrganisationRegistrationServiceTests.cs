@@ -101,6 +101,10 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         request.SignatoryName.ShouldBe("Jane Smith");
         request.SignatoryJobTitle.ShouldBe("Director");
         request.SignatoryEmail.ShouldBe("jane.smith@acme.example");
+        request.OrganisationType.ShouldBe(request.Organisation.OrganisationType);
+        request.AllowedPharmaceuticalEntity.ShouldBe(
+            request.Organisation.AllowedPharmaceuticalEntity
+        );
         request.ApprovedAt.ShouldBeNull();
         request.RejectedAt.ShouldBeNull();
         request.ResultingChampionUserId.ShouldBeNull();
@@ -266,13 +270,17 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         rejected.RegistrationRequests.Add(
             new OrganisationRegistrationRequest
             {
+                OrganisationType = OrganisationType.PharmaCompany,
+                AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
                 ChampionFullName = "Jo Bloggs",
                 ChampionEmail = "jo.bloggs@acme.example",
                 ChampionTelephone = "07700 900 111",
                 SignatoryName = "Previous Signatory",
                 SignatoryEmail = "previous@acme.example",
                 SignatoryJobTitle = "Director",
+                Status = RegistrationRequestStatus.Rejected,
                 RejectedAt = _currentTime.AddDays(-5),
+                RejectedByApprovalBody = ApprovalBody.Abpi,
                 RejectionReason = "Incorrect address for this organisation",
                 CreatedAt = _currentTime.AddDays(-30),
             }
@@ -304,12 +312,18 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             r.RejectedAt is not null
         );
         previous.RejectionReason.ShouldBe("Incorrect address for this organisation");
+        // The rejected request is frozen, and keeps the scope it was decided under.
+        previous.Status.ShouldBe(RegistrationRequestStatus.Superseded);
+        previous.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Medicines);
         OrganisationRegistrationRequest request = organisation.RegistrationRequests.Single(r =>
             r.CreatedAt == _currentTime
         );
         request.RejectedAt.ShouldBeNull();
+        request.Status.ShouldBe(RegistrationRequestStatus.Pending);
         request.SignatoryName.ShouldBe("Jane Smith");
         request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
+        request.OrganisationType.ShouldBe(OrganisationType.PharmaCompany);
+        request.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Vaccines);
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));

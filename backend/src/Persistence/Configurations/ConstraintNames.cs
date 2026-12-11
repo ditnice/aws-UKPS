@@ -12,6 +12,15 @@ internal static class ConstraintNames
     public static string UserUniqueNormalisedEmail => "ix_app_user_normalised_work_email";
     public static string OrganisationUniqueNormalisedName =>
         "ix_organisations_normalised_organisation_name";
+    public static string OrganisationUniqueApprovalBody => "ux_organisation_approval_body";
+    public static string RegistrationRequestRejectionBeforeApproval =>
+        "ck_organisation_registration_request_rejection_before_approval";
+    public static string RegistrationRequestApprovedByApprovalBody =>
+        "ck_organisation_registration_request_approved_by_approval_body";
+    public static string RegistrationRequestRejectedByApprovalBody =>
+        "ck_organisation_registration_request_rejected_by_approval_body";
+    public static string RegistrationRequestStatusMatchesDecision =>
+        "ck_organisation_registration_request_status_matches_decision";
     public static string UsersCannotHaveMultipleSelectedCurrentOrganisations =>
         "ux_user_org_membership_current_org_per_user";
     public static string MembershipRequestsShouldNotBeApprovedAndRejected =>

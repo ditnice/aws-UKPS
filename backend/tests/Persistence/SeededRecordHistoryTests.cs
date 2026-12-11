@@ -55,8 +55,10 @@ public sealed class SeededRecordHistoryTests
                 {
                     [OrganisationType.Internal] = 1,
                     [OrganisationType.PharmaCompany] = 35,
-                    [OrganisationType.HorizonScanning] = 10,
-                    [OrganisationType.Strategic] = 4,
+                    // Plus NICE and JCVI.
+                    [OrganisationType.HorizonScanning] = 12,
+                    // Plus ABPI.
+                    [OrganisationType.Strategic] = 5,
                 },
                 ignoreOrder: true
             );
