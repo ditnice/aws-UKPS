@@ -18,7 +18,8 @@ const Page = async (params: PageParams) => {
   const { userId, organisationId, updated, requestedNewEmail, mfaReset } =
     await parseTypedParams(params)
   const { user, error, viewingCurrentUser } = await getUser(organisationId, userId)
-  const hasMfaSetUp = user?.mfaMethod === 'Sms' || user?.mfaMethod === 'AuthenticatorApp'
+  const hasMfaSetUp =
+    user?.mfaInformation.authApp != undefined || user?.mfaInformation.sms != undefined
 
   return (
     <>

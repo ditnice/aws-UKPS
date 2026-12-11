@@ -10,7 +10,7 @@ import OrganisationPageWrapper from '../_components/OrganisationPageWrapper'
 import { CreateRecordActionBanner } from './_components/CreateRecordActionBanner'
 import { RecordActionAlert } from './_components/RecordActionAlert'
 import { SetUpPrimaryMfaAlert } from './_components/SetUpPrimaryMfaAlert'
-import { UpdatePrimaryMfaAlert } from './_components/UpdatePrimaryMfaAlert'
+import { SmsUsedToLogInAlert } from './_components/SmsUsedToLogInAlert'
 import { parseRecordAction, type RecordActionSearchParams } from './_lib/recordActionAlert'
 import { RecordsFetch } from './RecordsFetch'
 import { OrganisationRecordsSearchParams, parseQueryFromSearchParams } from './recordsQuery'
@@ -32,13 +32,11 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
   const { data: currentUser } = await getUsersMe({ client: apiClient })
   const isStandardUser = currentUser?.userRole === UserRole.STANDARD
   const canManageRecords = !!currentUser && currentUser.userRole !== UserRole.SUPER
-  const setupPrimaryMfa = currentUser?.mfaMethod === 'Sms' && (await hasNoPrimaryMfaFlag())
-  const mfaMethodUsed = await getMfaMethodUsed()
-  const signedInWithSecondaryMfa =
-    !setupPrimaryMfa &&
-    !!currentUser &&
-    mfaMethodUsed !== undefined &&
-    mfaMethodUsed !== currentUser.mfaMethod
+  const mfaInformation = currentUser?.mfaInformation
+  const hasSmsOnly =
+    !!mfaInformation && !mfaInformation.unknown && !!mfaInformation.sms && !mfaInformation.authApp
+  const setUpPrimaryMfa = hasSmsOnly && (await hasNoPrimaryMfaFlag())
+  const signedInWithSms = !setUpPrimaryMfa && !!currentUser && (await getMfaMethodUsed()) === 'Sms'
 
   let championEmails: string[] = []
   if (isStandardUser) {
@@ -53,8 +51,8 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
       {(organisation) => (
         <>
           {recordAction && <RecordActionAlert action={recordAction} />}
-          {setupPrimaryMfa && <SetUpPrimaryMfaAlert />}
-          {signedInWithSecondaryMfa && <UpdatePrimaryMfaAlert />}
+          {setUpPrimaryMfa && <SetUpPrimaryMfaAlert />}
+          {signedInWithSms && <SmsUsedToLogInAlert />}
           <PageHeader heading={`${organisation.organisationName}`} />
           {isStandardUser && championEmails.length > 0 && (
             <>

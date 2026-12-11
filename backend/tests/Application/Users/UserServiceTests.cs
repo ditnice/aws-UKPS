@@ -189,9 +189,7 @@ public class UserServiceTests : DatabaseTestBase
                     UserRole = currentUserMembership.UserRole,
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
-                    MfaMethod = null,
-                    BackupMfaMethod = null,
-                    MfaPhoneNumber = string.Empty,
+                    MfaInformation = MfaInformationDto.UnknownInformation(),
                     AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
                     Actions = result.Actions, // Actions are ignored for this test
                 }
@@ -228,11 +226,12 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData("SMS_MFA", MfaMethod.Sms)]
-    [InlineData("SOFTWARE_TOKEN_MFA", MfaMethod.AuthenticatorApp)]
+    [InlineData("SMS_MFA", false, true)]
+    [InlineData("SOFTWARE_TOKEN_MFA", true, false)]
     public async Task GetCurrentUser_ShouldFallbackToPreferredMfaSetting_WhenUserMfaSettingListIsEmpty(
         string preferredMfaSetting,
-        MfaMethod expectedMfaMethod
+        bool expectAuthApp,
+        bool expectSms
     )
     {
         User currentUser = _faker.PickRandom(ViewableUsers);
@@ -266,8 +265,9 @@ public class UserServiceTests : DatabaseTestBase
 
         CurrentUserInformationDto result = await Service.GetCurrentUser(Ct);
 
-        result.MfaMethod.ShouldBe(expectedMfaMethod);
-        result.BackupMfaMethod.ShouldBeNull();
+        result.MfaInformation.Unknown.ShouldBeFalse();
+        (result.MfaInformation.AuthApp is not null).ShouldBe(expectAuthApp);
+        (result.MfaInformation.Sms is not null).ShouldBe(expectSms);
     }
 
     [Theory]
@@ -2888,9 +2888,7 @@ public class UserServiceTests : DatabaseTestBase
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
         dto.ShouldBe(
             new UserInformationAdminViewDto(
-                mfaMethod: null,
-                backupMfaMethod: null,
-                mfaPhoneNumber: string.Empty,
+                mfaInformation: MfaInformationDto.UnknownInformation(),
                 hasMultipleOrganisations: false,
                 new UserInformationDto()
                 {
@@ -2940,9 +2938,7 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBeNull();
-        dto.MfaPhoneNumber.ShouldBeEmpty();
+        result.ShouldBeSuccess().MfaInformation.ShouldBe(MfaInformationDto.UnknownInformation());
     }
 
     [Fact]
@@ -2964,9 +2960,10 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe(MfaMethod.AuthenticatorApp);
-        dto.MfaPhoneNumber.ShouldBeEmpty();
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.Unknown.ShouldBeFalse();
+        mfa.AuthApp.ShouldNotBeNull();
+        mfa.Sms.ShouldBeNull();
     }
 
     [Fact]
@@ -2990,9 +2987,9 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe(MfaMethod.Sms);
-        dto.MfaPhoneNumber.ShouldBe("+44******0123");
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldBeNull();
+        mfa.Sms.ShouldNotBeNull().PhoneNumber.ShouldBe("+44******0123");
     }
 
     [Fact]
@@ -3016,10 +3013,79 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe(MfaMethod.Sms);
-        dto.MfaPhoneNumber.ShouldBe("+1******0123");
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldBeNull();
+        mfa.Sms.ShouldNotBeNull().PhoneNumber.ShouldBe("+1******0123");
     }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsNullUpdatedAt_WhenNoMfaUpdatedAuditExists()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        AddCognitoAccount(user, mfaSetup: true);
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                Ct
+            );
+
+        result.ShouldBeSuccess().MfaInformation.AuthApp.ShouldNotBeNull().UpdatedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsLatestMfaUpdatedAuditPerMethod()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        User otherUser = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(user, mfaSetup: true);
+        await _harness.Cognito.Mock.AdminUpdateUserAttributesAsync(
+            new AdminUpdateUserAttributesRequest
+            {
+                Username = user.CognitoUsername.Value,
+                UserAttributes = [new() { Name = "phone_number", Value = "+447700900123" }],
+            },
+            Ct
+        );
+        DateTime latestAuthApp = new(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+        DateTime latestSms = new(2026, 2, 1, 9, 0, 0, DateTimeKind.Utc);
+        Context.UserAudits.AddRange(
+            MfaAudit(user.Id, MfaMethod.AuthenticatorApp, latestAuthApp.AddDays(-10)),
+            MfaAudit(user.Id, MfaMethod.AuthenticatorApp, latestAuthApp),
+            MfaAudit(user.Id, MfaMethod.Sms, latestSms),
+            MfaAudit(otherUser.Id, MfaMethod.Sms, latestSms.AddDays(5)),
+            new UserAudit
+            {
+                UserId = user.Id,
+                EventType = IamEventType.FieldUpdated,
+                UpdatedAt = latestAuthApp.AddDays(5),
+                NewValue = nameof(MfaMethod.AuthenticatorApp),
+            }
+        );
+        await Context.SaveChangesAsync(Ct);
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                Ct
+            );
+
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldNotBeNull().UpdatedAt.ShouldBe(latestAuthApp);
+        mfa.Sms.ShouldNotBeNull().UpdatedAt.ShouldBe(latestSms);
+    }
+
+    private static UserAudit MfaAudit(int userId, MfaMethod method, DateTime updatedAt) =>
+        new()
+        {
+            UserId = userId,
+            EventType = IamEventType.MfaUpdated,
+            UpdatedBy = userId,
+            UpdatedAt = updatedAt,
+            NewValue = method.ToString(),
+        };
 
     [Theory]
     [InlineData(1, false)]

@@ -39,9 +39,7 @@ const currentUser: CurrentUserInformationDto = {
   status: 'Active',
   hasMultipleOrganisations: false,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
-  mfaMethod: null,
-  mfaPhoneNumber: '',
-  backupMfaMethod: null,
+  mfaInformation: { authApp: null, sms: null, unknown: true },
   actions: [],
 }
 

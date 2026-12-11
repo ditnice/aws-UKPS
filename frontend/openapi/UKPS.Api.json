@@ -7364,6 +7364,23 @@
   },
   "components": {
     "schemas": {
+      "AuthAppMfaInformation": {
+        "required": [
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date and time the authenticator app was set up or last changed, or `null` if not recorded.",
+            "format": "date-time"
+          }
+        },
+        "description": "Represents an authenticator app the user has set up for MFA."
+      },
       "AuthenticationFailCode": {
         "enum": [
           "NoDbUserExistsWithUsername",
@@ -7679,9 +7696,7 @@
       },
       "CurrentUserInformationDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -7697,31 +7712,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
@@ -7974,6 +7967,43 @@
           }
         },
         "description": "Represents the credentials provided by a user when attempting to authenticate."
+      },
+      "MfaInformationDto": {
+        "required": [
+          "authApp",
+          "sms",
+          "unknown"
+        ],
+        "type": "object",
+        "properties": {
+          "authApp": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the details of the user's authenticator app MFA.\nThe authenticator app details, or `null` if the user has not set up\nan authenticator app or if bool MfaInformationDto.Unknown is `true`.",
+                "$ref": "#/components/schemas/AuthAppMfaInformation"
+              }
+            ]
+          },
+          "sms": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the details of the user's SMS MFA.\nThe SMS MFA details, or `null` if the user has not set up SMS MFA\nor if bool MfaInformationDto.Unknown is `true`.",
+                "$ref": "#/components/schemas/SmsMfaInformation"
+              }
+            ]
+          },
+          "unknown": {
+            "type": "boolean",
+            "description": "Gets a value indicating whether the user's MFA setup could not be found.\n`true` if the MFA setup is unknown. In that case\nAuthAppMfaInformation? MfaInformationDto.AuthApp and SmsMfaInformation? MfaInformationDto.Sms are always `null` and say\nnothing about which methods the user has. Otherwise, `false`."
+          }
+        },
+        "description": "Represents the multi-factor authentication (MFA) methods a user has set up."
       },
       "MfaMethod": {
         "enum": [
@@ -9963,6 +9993,28 @@
         },
         "description": "Represents the command used to complete user setup by validating a setup token\nand assigning a new password to the user."
       },
+      "SmsMfaInformation": {
+        "required": [
+          "updatedAt",
+          "phoneNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The date and time SMS MFA was set up or last changed, or `null` if not recorded.",
+            "format": "date-time"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "description": "The phone number that MFA codes are sent to."
+          }
+        },
+        "description": "Represents SMS MFA the user has set up."
+      },
       "SmsMultiFactorAuthenticationSetupDto": {
         "required": [
           "authenticationSession"
@@ -10248,9 +10300,7 @@
       },
       "UserInformationAdminViewDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -10266,31 +10316,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",

@@ -1,6 +1,10 @@
 import Link from 'next/link'
 
-import type { CurrentUserInformationDto, MfaMethod } from '@/client/generated'
+import type {
+  AuthAppMfaInformation,
+  CurrentUserInformationDto,
+  SmsMfaInformation,
+} from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import {
@@ -22,13 +26,26 @@ type UserAuthenticationDetailsProps = {
   }
 }
 
-const formatMfaMethod = (method: MfaMethod | null | undefined, phoneNumber: string): string => {
-  if (method === 'Sms') {
-    return phoneNumber ? `Text message (${phoneNumber})` : 'Text message'
-  }
-  if (method === 'AuthenticatorApp') return 'Authenticator app'
-  if (!method) return 'Unknown'
-  return method
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Europe/London',
+})
+
+const formatAdded = (updatedAt: string | null) =>
+  updatedAt ? `Added ${dateFormatter.format(new Date(updatedAt))}` : undefined
+
+const formatAuthAppMfaMethod = (authApp: AuthAppMfaInformation) => formatAdded(authApp.updatedAt)
+
+const formatSmsMfaMethod = (sms: SmsMfaInformation) => {
+  const added = formatAdded(sms.updatedAt)
+  return (
+    <>
+      <div>Mobile number ({sms.phoneNumber ?? 'unknown'})</div>
+      {added && <div>{added}</div>}
+    </>
+  )
 }
 
 export const UserAuthenticationDetails = ({
@@ -42,11 +59,6 @@ export const UserAuthenticationDetails = ({
       </ErrorState>
     )
 
-  const mfaValue = formatMfaMethod(currentUser.mfaMethod, currentUser.mfaPhoneNumber)
-  const backupMfaValue = currentUser.backupMfaMethod
-    ? formatMfaMethod(currentUser.backupMfaMethod, currentUser.mfaPhoneNumber)
-    : undefined
-
   return (
     <div>
       <h2>Sign in method</h2>
@@ -58,18 +70,26 @@ export const UserAuthenticationDetails = ({
             </SummaryListAction>
           )}
         </SummaryListRow>
-        <SummaryListRow label="Primary authentication method" value={mfaValue}>
-          {actions?.changeMfa?.primary !== undefined && (
-            <SummaryListAction
-              href={actions.changeMfa.primary}
-              visuallyHiddenText="update-primary-method"
-            >
-              Change
-            </SummaryListAction>
-          )}
-        </SummaryListRow>
-        {backupMfaValue !== undefined && (
-          <SummaryListRow label="Backup authentication method" value={backupMfaValue}>
+        {currentUser.mfaInformation.authApp != undefined && (
+          <SummaryListRow
+            label="Authentication device"
+            value={formatAuthAppMfaMethod(currentUser.mfaInformation.authApp)}
+          >
+            {actions?.changeMfa?.primary !== undefined && (
+              <SummaryListAction
+                href={actions.changeMfa.primary}
+                visuallyHiddenText="update-primary-method"
+              >
+                Change
+              </SummaryListAction>
+            )}
+          </SummaryListRow>
+        )}
+        {currentUser.mfaInformation.sms != undefined && (
+          <SummaryListRow
+            label="Sms authenticator"
+            value={formatSmsMfaMethod(currentUser.mfaInformation.sms)}
+          >
             {actions?.changeMfa?.secondary !== undefined && (
               <SummaryListAction
                 href={actions.changeMfa.secondary}
@@ -81,11 +101,13 @@ export const UserAuthenticationDetails = ({
           </SummaryListRow>
         )}
       </SummaryList>
-      {!backupMfaValue && actions?.addBackupMfa && (
-        <Button elementType={Link} href={actions.addBackupMfa} variant="primary">
-          Add another authentication method
-        </Button>
-      )}
+      {(currentUser.mfaInformation.sms == undefined ||
+        currentUser.mfaInformation.authApp == undefined) &&
+        actions?.addBackupMfa && (
+          <Button elementType={Link} href={actions.addBackupMfa} variant="primary">
+            Add another authentication method
+          </Button>
+        )}
     </div>
   )
 }

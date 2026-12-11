@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using UKPS.Api.Application.Authentication.Dtos;
 
 namespace UKPS.Api.Application.Users.Dtos;
 
@@ -15,19 +14,9 @@ namespace UKPS.Api.Application.Users.Dtos;
 public abstract record CompleteUserInformationDto : UserInformationDto
 {
     /// <summary>
-    /// Gets the MFA method in use for the current user, or <see langword="null"/> when no method is known.
+    /// Gets the user's MFA information.
     /// </summary>
-    public required MfaMethod? MfaMethod { get; init; }
-
-    /// <summary>
-    /// Gets the backup MFA method configured for the user.
-    /// </summary>
-    public required MfaMethod? BackupMfaMethod { get; init; }
-
-    /// <summary>
-    /// Gets the obfuscated phone number used for SMS MFA, if applicable.
-    /// </summary>
-    public required string MfaPhoneNumber { get; init; }
+    public required MfaInformationDto MfaInformation { get; init; }
 
     /// <summary>
     /// Gets whether the user can select more than one organisation.
@@ -48,11 +37,7 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     /// by copying an existing <see cref="UserInformationDto"/> and adding the
     /// current user's MFA details and organisation selection information.
     /// </summary>
-    /// <param name="mfaMethod">The MFA method in use for the current user.</param>
-    /// <param name="backupMfaMethod">The backup MFA method configured.</param>
-    /// <param name="mfaPhoneNumber">
-    /// The obfuscated phone number used for SMS MFA, if applicable.
-    /// </param>
+    /// <param name="mfaInformation">The user's MFA information.</param>
     /// <param name="hasMultipleOrganisations">
     /// Whether the current user can select more than one organisation.
     /// </param>
@@ -61,17 +46,13 @@ public abstract record CompleteUserInformationDto : UserInformationDto
     /// </param>
     [SetsRequiredMembers]
     protected CompleteUserInformationDto(
-        MfaMethod? mfaMethod,
-        MfaMethod? backupMfaMethod,
-        string mfaPhoneNumber,
+        MfaInformationDto mfaInformation,
         bool hasMultipleOrganisations,
         UserInformationDto userInformationDto
     )
         : base(userInformationDto)
     {
-        MfaMethod = mfaMethod;
-        BackupMfaMethod = backupMfaMethod;
-        MfaPhoneNumber = mfaPhoneNumber;
+        MfaInformation = mfaInformation;
         HasMultipleOrganisations = hasMultipleOrganisations;
     }
 }
