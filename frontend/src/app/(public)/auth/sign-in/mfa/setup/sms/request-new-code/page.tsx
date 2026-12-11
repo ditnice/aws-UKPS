@@ -13,7 +13,7 @@ import {
   isSetupAlreadyCompleted,
   setupAlreadyCompletedMessage,
 } from '@/app/(public)/auth/_lib/setupAlreadyCompleted'
-import { useSmsMfaSetupStore } from '@/app/(public)/auth/sign-up/_lib/mfaSmsSetupStorage'
+import { useSmsMfaSetupStore } from '@/app/(public)/auth/sign-in/mfa/setup/_lib/smsSetupStorage'
 import { setupSmsMfa } from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
@@ -70,7 +70,6 @@ export default function RequestNewCode() {
     try {
       const result = await setupSmsMfa({
         body: {
-          $type: 'workEmail',
           workEmail,
           phoneNumber: phoneNumber.trim(),
           password: submittedPassword,

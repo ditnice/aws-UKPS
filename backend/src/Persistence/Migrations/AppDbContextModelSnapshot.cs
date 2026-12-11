@@ -143,6 +143,13 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("last_active");
 
+                    b.Property<string>("NormalisedOrganisationName")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("normalised_organisation_name")
+                        .HasComputedColumnSql("ukps.normalise_organisation_name(organisation_name)", true);
+
                     b.Property<string>("OrganisationName")
                         .IsRequired()
                         .HasColumnType("text")
@@ -158,6 +165,11 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_organisations");
+
+                    b.HasIndex("NormalisedOrganisationName")
+                        .IsUnique()
+                        .HasDatabaseName("ix_organisations_normalised_organisation_name")
+                        .HasFilter("status NOT IN (0, 3)");
 
                     b.ToTable("organisations", "ukps");
                 });
