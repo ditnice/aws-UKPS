@@ -1,19 +1,13 @@
-import { AuthenticationFailCode } from '@/client/generated/types.gen'
+import { AuthenticationFailCode, MfaMethod } from '@/client/generated/types.gen'
 
 export const signInPath = '/auth/sign-in'
 export const selectOrganisationPath = '/portal/organisations/select'
 export const switchOrganisationPath = '/portal/organisations/switch'
 
-// A full page load rather than router.push, so the portal is rendered from scratch with the new
-// session cookies and nothing cached while signed out (such as the layout or header) is reused.
-// replace rather than assign so Back does not return to the sign-in or MFA forms, whose
-// authentication session has already been used.
-export function navigateOnSuccessfulAuth(returnTo?: string): void {
-  globalThis.location.replace(buildSelectOrganisationHref(returnTo))
-}
-
 export type SignInOptions = {
   emailVerified?: true
+  passwordSet?: true
+  mfaPreference?: MfaMethod
 }
 export function buildSignInHref(
   returnTo: string | undefined,
@@ -23,6 +17,14 @@ export function buildSignInHref(
 
   if (signInOptions?.emailVerified !== undefined) {
     additionalSearchParams.emailVerified = String(signInOptions.emailVerified)
+  }
+
+  if (signInOptions?.passwordSet !== undefined) {
+    additionalSearchParams.passwordSet = String(signInOptions.passwordSet)
+  }
+
+  if (signInOptions?.mfaPreference !== undefined) {
+    additionalSearchParams.mfaPreference = signInOptions?.mfaPreference
   }
 
   return buildHref(signInPath, { returnTo: getSafeReturnTo(returnTo), ...additionalSearchParams })

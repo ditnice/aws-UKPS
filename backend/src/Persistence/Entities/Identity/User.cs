@@ -123,6 +123,27 @@ internal sealed partial class User
         }
     }
 
+    /// <summary>
+    /// Finalises setup for any memberships still awaiting setup, for a user who finishes
+    /// setting up multi-factor authentication when signing in rather than during sign-up.
+    /// </summary>
+    /// <returns><see langword="true"/> if any membership was awaiting setup.</returns>
+    internal bool FinaliseOutstandingSetup()
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+
+        var awaitingSetup = UserOrgMemberships
+            .Where(x => x.Status == UserOrgMembershipStatus.AwaitingSetup)
+            .ToList();
+
+        foreach (var membership in awaitingSetup)
+        {
+            membership.FinaliseSetup();
+        }
+
+        return awaitingSetup.Count > 0;
+    }
+
     internal bool TryUpdateCurrentOrganisation(int organisationId)
     {
         GuardAgainstUserMembershipsNotLoaded();
@@ -225,8 +246,9 @@ internal sealed partial class User
     }
 
     /// <summary>
-    /// Ends every session issued up to now, so that access tokens issued before
-    /// <paramref name="dateTime"/> are no longer accepted.
+    /// Ends every session authenticated up to now. Token timestamps only have whole-second
+    /// precision, so the cutoff is truncated and sessions authenticated in that same second are
+    /// also rejected.
     /// </summary>
     internal void RevokeIssuedTokens(DateTime dateTime)
     {
@@ -264,32 +286,54 @@ internal sealed partial class User
     }
 
     /// <summary>
-    /// Whether an access token issued at <paramref name="issuedAt"/> was issued before the
-    /// user's sessions were last revoked.
+    /// Whether a session authenticated at <paramref name="authenticatedAt"/> has been revoked.
+    /// This must be the session's original authentication time, not when the token was issued,
+    /// because refreshing a session issues new tokens.
     /// </summary>
-    internal bool IsTokenRevoked(DateTimeOffset issuedAt) =>
-        TokensValidAfter is { } cutoff && issuedAt.UtcDateTime < cutoff;
+    internal bool IsSessionRevoked(DateTimeOffset authenticatedAt) =>
+        TokensValidAfter is { } cutoff && authenticatedAt.UtcDateTime <= cutoff;
 
-    internal void UpdateDetails(string fullName, string? workTelephone, DateTime dateTime)
+    internal Result<UpdateDetailsError> UpdateDetails(
+        string fullName,
+        string? workTelephone,
+        DateTime dateTime
+    )
     {
+        var guardResult = GuardAgainstManageUserDetailsNotPermitted();
+        if (guardResult.IsErr)
+        {
+            return guardResult;
+        }
+
         if (
             string.Equals(FullName, fullName, StringComparison.Ordinal)
             && string.Equals(WorkTelephone, workTelephone, StringComparison.Ordinal)
         )
         {
-            return;
+            return guardResult;
         }
 
         _fullName = fullName;
         WorkTelephone = workTelephone;
         UpdatedAt = dateTime;
+        return guardResult;
     }
 
-    internal void UpdateEmail(string workEmail, string verificationToken, DateTime dateTime)
+    internal Result<UpdateDetailsError> UpdateEmail(
+        string workEmail,
+        string verificationToken,
+        DateTime dateTime
+    )
     {
+        var guardResult = GuardAgainstManageUserDetailsNotPermitted();
+        if (guardResult.IsErr)
+        {
+            return guardResult;
+        }
+
         if (string.Equals(WorkEmail, workEmail, StringComparison.Ordinal))
         {
-            return;
+            return guardResult;
         }
 
         PendingEmailHandler = new PendingEmailChangeHandler(workEmail, verificationToken, dateTime);
@@ -301,6 +345,7 @@ internal sealed partial class User
                 VerificationToken = verificationToken,
             }
         );
+        return guardResult;
     }
 
     internal Result<
@@ -395,6 +440,25 @@ internal sealed partial class User
         };
     }
 
+    /// <summary>
+    /// User details are shared across organisations, so a change is permitted while any
+    /// membership still allows it.
+    /// </summary>
+    private Result<UpdateDetailsError> GuardAgainstManageUserDetailsNotPermitted()
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+        bool userDetailsModificationPermitted = UserOrgMemberships.Any(membership =>
+            UserOrgMembership
+                .GetPermittedActions(membership.Status)
+                .Contains(UserMembershipAction.ManageUserDetails)
+        );
+        return userDetailsModificationPermitted
+            ? Result<UpdateDetailsError>.Ok()
+            : Result<UpdateDetailsError>.Err(
+                new UpdateDetailsError.NotPermittedForMembershipStatus()
+            );
+    }
+
     private static UserOrgMembership CreateInitialMembership(
         int organisationId,
         UserOrgMembershipStatus status,
@@ -474,6 +538,13 @@ internal sealed partial class User
     {
         public required string PreviousWorkEmail { get; init; }
         public required string NewWorkEmail { get; init; }
+    }
+
+    internal abstract record UpdateDetailsError
+    {
+        private UpdateDetailsError() { }
+
+        public sealed record NotPermittedForMembershipStatus : UpdateDetailsError;
     }
 
     internal record PendingEmailUpdatedEvent : IUserDomainEvent

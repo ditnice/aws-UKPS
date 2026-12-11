@@ -50,9 +50,11 @@ const currentUser: CurrentUserInformationDto = {
   userRole: 'Standard',
   status: 'Active',
   hasMultipleOrganisations: true,
-  mfaMethod: 'Unknown',
+  mfaMethod: null,
   mfaPhoneNumber: '',
+  backupMfaMethod: null,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
+  actions: [],
 }
 
 const organisations = [

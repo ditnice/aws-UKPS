@@ -5,10 +5,12 @@ import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { TableAndFiltersGrid } from '../components/_components/TableAndFiltersGrid'
 import { NotPermitted } from '../organisations/[id]/_components/NotPermitted'
 
+import { QaDecisionAlert } from './_components/QaDecisionAlert'
 import { WorklistFetch } from './_components/WorklistFetch'
 import WorklistFilters from './_components/WorklistFilters'
 import { WorklistResultsSummary } from './_components/WorklistResultsSummary'
 import WorklistTable from './_components/WorklistTable'
+import { parseQaDecidedAction } from './_lib/qaDecidedAction'
 import { parseQueryFromSearchParams, WorklistSearchParams } from './_lib/worklistQuery'
 
 type QaWorklistPageProps = {
@@ -16,7 +18,9 @@ type QaWorklistPageProps = {
 }
 
 const QaWorklistPage = async ({ searchParams }: QaWorklistPageProps) => {
-  const query = parseQueryFromSearchParams(await searchParams)
+  const params = await searchParams
+  const query = parseQueryFromSearchParams(params)
+  const action = parseQaDecidedAction(params.action)
 
   const apiClient = await createServerApiClient()
   const { data: currentUser, error: currentUserError } = await getUsersMe({ client: apiClient })
@@ -36,6 +40,7 @@ const QaWorklistPage = async ({ searchParams }: QaWorklistPageProps) => {
 
   return (
     <>
+      {action && <QaDecisionAlert action={action} />}
       <PageHeader heading="Quality assurance worklist" />
       <p className="lead">
         Search and filter records pending quality assurance review. The table is automatically

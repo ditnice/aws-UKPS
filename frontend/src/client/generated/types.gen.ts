@@ -37,9 +37,18 @@ export type AuthenticationProblemDetails = {
     organisationId?: null | number;
     challengeType?: null | UkpsChallengeType;
     /**
+     * Gets the other MFA methods the user can switch to instead of the current challenge.
+     */
+    alternativeMfaMethods?: null | Array<MfaMethod>;
+    /**
      * Gets the session identifier associated with the authentication challenge.
      */
     authenticationSession?: null | string;
+    /**
+     * Gets the OTP auth URI to configure an authenticator app with, when multi-factor
+     * authentication must be set up before authentication can continue.
+     */
+    otpAuthUri?: null | string;
 };
 
 /**
@@ -204,10 +213,8 @@ export type CreateRecordDto = {
  * their multi-factor authentication (MFA) settings.
  */
 export type CurrentUserInformationDto = {
-    /**
-     * Gets the MFA method in use for the current user.
-     */
-    mfaMethod: string;
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
     /**
      * Gets the obfuscated phone number used for SMS MFA, if applicable.
      */
@@ -257,6 +264,10 @@ export type CurrentUserInformationDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -405,22 +416,18 @@ export type LoginRequest = {
      * Gets the password used to authenticate with the identity provider.
      */
     password: string;
+    preference?: null | MfaMethod;
 };
 
 /**
- * Represents the details required for a user to complete multi-factor authentication setup.
+ * A multi-factor authentication method.
  */
-export type MultiFactorAuthenticationSetupDto = {
-    /**
-     * Gets the OTP authentication URI used to configure an authenticator application.
-     */
-    otpAuthUri: string;
-    /**
-     * Gets the authentication session identifier required to complete the
-     * multi-factor authentication setup flow.
-     */
-    authenticationSession: string;
-};
+export const MfaMethod = { AUTHENTICATOR_APP: 'AuthenticatorApp', SMS: 'Sms' } as const;
+
+/**
+ * A multi-factor authentication method.
+ */
+export type MfaMethod = typeof MfaMethod[keyof typeof MfaMethod];
 
 /**
  * Represents the details required for a user to complete multi-factor authentication update.
@@ -563,6 +570,24 @@ export type OrganisationMembershipDto = {
 };
 
 /**
+ * The type of organisation chosen when registering. Each maps to an organisation type and the
+ * pharmaceutical entities it can record.
+ */
+export const OrganisationRegistrationType = {
+    TREATMENT_MEDICINES: 'TreatmentMedicines',
+    PREVENTATIVE_VACCINES: 'PreventativeVaccines',
+    TREATMENT_MEDICINES_AND_PREVENTATIVE_VACCINES: 'TreatmentMedicinesAndPreventativeVaccines',
+    HORIZON_SCANNING: 'HorizonScanning',
+    STRATEGIC_REPORTING: 'StrategicReporting'
+} as const;
+
+/**
+ * The type of organisation chosen when registering. Each maps to an organisation type and the
+ * pharmaceutical entities it can record.
+ */
+export type OrganisationRegistrationType = typeof OrganisationRegistrationType[keyof typeof OrganisationRegistrationType];
+
+/**
  * Represents the different types of organisations within the system.
  */
 export const OrganisationType = {
@@ -658,8 +683,8 @@ export type PendingWorkEmailChangeDto = {
 };
 
 /**
- * Flags enum stored as integer. Only Organisation uses Both;
- * UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+ * UserOrgMembership uses Medicines or Vaccines only.
  * Represents the types of pharmaceutical entities.
  */
 export const PharmaceuticalEntity = {
@@ -669,8 +694,8 @@ export const PharmaceuticalEntity = {
 } as const;
 
 /**
- * Flags enum stored as integer. Only Organisation uses Both;
- * UserOrgMembership and TermsAcceptance use Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
+ * UserOrgMembership uses Medicines or Vaccines only.
  * Represents the types of pharmaceutical entities.
  */
 export type PharmaceuticalEntity = typeof PharmaceuticalEntity[keyof typeof PharmaceuticalEntity];
@@ -683,6 +708,14 @@ export type ProblemDetails = {
     instance?: null | string;
 };
 
+export const QaDecision = {
+    APPROVE: 'Approve',
+    APPROVE_WITH_CHANGES: 'ApproveWithChanges',
+    REJECT: 'Reject'
+} as const;
+
+export type QaDecision = typeof QaDecision[keyof typeof QaDecision];
+
 /**
  * Whether a record waiting in the QA worklist is being reviewed for the first time.
  */
@@ -692,6 +725,44 @@ export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
  * Whether a record waiting in the QA worklist is being reviewed for the first time.
  */
 export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
+
+/**
+ * Contains QA's decision on a record waiting for review.
+ */
+export type QaReviewDecisionDto = {
+    decision: null | QaDecision;
+    /**
+     * Gets the changes QA is requesting or requiring. Required when the decision is
+     * QaDecision.ApproveWithChanges or QaDecision.Reject.
+     */
+    details?: null | string;
+};
+
+/**
+ * A record waiting for QA review, with every answer that applies on its latest revision.
+ */
+export type QaReviewDto = {
+    /**
+     * Gets the record identifier.
+     */
+    recordId: number;
+    /**
+     * Gets the name of the organisation that owns the record.
+     */
+    organisationName: string;
+    /**
+     * Gets the record's company code, which the design shows in the page heading.
+     */
+    companyCode?: null | string;
+    /**
+     * Gets whether this is a first submission or a change to a published record.
+     */
+    qaRecordType: QaRecordType;
+    /**
+     * Gets the sections with a question that applies, in form order.
+     */
+    sections: Array<RecordAnswersSectionDto>;
+};
 
 /**
  * A record waiting for QA review, as shown in a row of the QA worklist.
@@ -1444,6 +1515,72 @@ export const RecordType = { MEDICINE: 'Medicine', VACCINE: 'Vaccine' } as const;
  */
 export type RecordType = typeof RecordType[keyof typeof RecordType];
 
+export const RefreshFailCode = { CSRF_VALIDATION_FAILED: 'CsrfValidationFailed', REFRESH_CREDENTIALS_REJECTED: 'RefreshCredentialsRejected' } as const;
+
+export type RefreshFailCode = typeof RefreshFailCode[keyof typeof RefreshFailCode];
+
+/**
+ * Represents problem details returned when a session refresh is refused.
+ */
+export type RefreshProblemDetails = {
+    type?: null | string;
+    title?: null | string;
+    status?: null | number;
+    detail?: null | string;
+    instance?: null | string;
+    code?: null | RefreshFailCode;
+};
+
+/**
+ * The details given when an organisation registers to use UK PharmaScan.
+ */
+export type RegisterOrganisationCommandDto = {
+    /**
+     * Gets the type of organisation being registered.
+     */
+    organisationType: OrganisationRegistrationType;
+    /**
+     * Gets the organisation's full registered name.
+     */
+    organisationName: string;
+    /**
+     * Gets the head office address.
+     */
+    headOfficeAddress: string;
+    /**
+     * Gets the head office email address.
+     */
+    headOfficeEmail: string;
+    /**
+     * Gets the head office phone number.
+     */
+    headOfficeTelephone: string;
+    /**
+     * Gets the full name of the person who will sign the user agreement.
+     */
+    signingAuthorityName: string;
+    /**
+     * Gets the signing authority's role within the organisation.
+     */
+    signingAuthorityRole: string;
+    /**
+     * Gets the email address the user agreement is sent to for signing.
+     */
+    signingAuthorityEmail: string;
+    /**
+     * Gets the full name of the person registering, who becomes the champion user.
+     */
+    championFullName: string;
+    /**
+     * Gets the champion's email address, where their account setup link is sent.
+     */
+    championEmail: string;
+    /**
+     * Gets the champion's phone number.
+     */
+    championTelephone: string;
+};
+
 /**
  * Represents the information required to register a new user.
  */
@@ -1549,6 +1686,17 @@ export type ResendSetupTokenResponse = {
 };
 
 /**
+ * Represents the outcome of a successful reset of a user's multi-factor authentication.
+ */
+export type ResetUserMfaResponse = {
+    /**
+     * Gets a value indicating whether the recovery email was sent to the user. When false, the
+     * reset has still happened, so the user can sign in and set up a new authenticator.
+     */
+    recoveryEmailSent: boolean;
+};
+
+/**
  * Represents the information required to respond to a multi-factor
  * authentication challenge.
  */
@@ -1565,6 +1713,26 @@ export type RespondToMultiFactorAuthenticationChallengeCommand = {
     /**
      * Gets the authentication session identifier associated with the
      * outstanding multi-factor authentication challenge.
+     */
+    authenticationSession: string;
+    mfaMethod?: null | MfaMethod;
+};
+
+/**
+ * Represents the request to complete authenticator app setup when signing in to an account
+ * that has not yet set up multi-factor authentication.
+ */
+export type RespondToMultiFactorAuthenticationSetupChallengeCommand = {
+    /**
+     * Gets the email address the user signed in with.
+     */
+    username: string;
+    /**
+     * Gets the code from the user's authenticator app.
+     */
+    code: string;
+    /**
+     * Gets the authentication session returned with the setup challenge.
      */
     authenticationSession: string;
 };
@@ -1620,14 +1788,13 @@ export type SaveRecordPageDto = {
 };
 
 /**
- * Represents the command used to complete user setup by validating a setup token
- * and assigning a phone number to the user for SMS MFA.
+ * Represents the details required to set up SMS multi-factor authentication for a user.
  */
 export type SetupSmsMfaCommand = {
     /**
-     * Gets the unique token used to identify and validate the pending user setup request.
+     * Gets the work email address used to identify the user.
      */
-    setupToken: string;
+    workEmail: string;
     /**
      * Gets the phone number to assign to the user account.
      */
@@ -1884,6 +2051,68 @@ export type UserDetailsDto = {
 };
 
 /**
+ * Represents the information about a user within an organisation as viewed by a super user,
+ * including their multi-factor authentication (MFA) settings.
+ */
+export type UserInformationAdminViewDto = {
+    mfaMethod: null | MfaMethod;
+    backupMfaMethod: null | MfaMethod;
+    /**
+     * Gets the obfuscated phone number used for SMS MFA, if applicable.
+     */
+    mfaPhoneNumber: string;
+    /**
+     * Gets whether the user can select more than one organisation.
+     */
+    hasMultipleOrganisations: boolean;
+    /**
+     * Gets the unique identifier of the user.
+     */
+    userId: number;
+    /**
+     * Gets the full name of the user.
+     */
+    fullName: string;
+    /**
+     * Gets the user's work telephone number.
+     */
+    workTelephone: string;
+    /**
+     * Gets the user's email address.
+     */
+    workEmail: string;
+    /**
+     * Gets the unique identifier of the user's organisation membership.
+     */
+    organisationMembershipId: number;
+    /**
+     * Gets the unique identifier of the user's organisation.
+     */
+    organisationId: number;
+    /**
+     * Gets the name of the user's organisation.
+     */
+    organisationName: string;
+    /**
+     * Gets the role assigned to the user within the organisation.
+     */
+    userRole: UserRole;
+    /**
+     * Gets the user's membership status within the organisation.
+     */
+    status: UserOrgStatus;
+    /**
+     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     */
+    allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
+};
+
+/**
  * Represents information about a user and their membership within an organisation.
  */
 export type UserInformationDto = {
@@ -1928,6 +2157,10 @@ export type UserInformationDto = {
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
+    /**
+     * Gets the actions that can currently be performed on the user's organisation membership.
+     */
+    actions: Array<UserMembershipAction>;
 };
 
 /**
@@ -2015,6 +2248,16 @@ export const UserRole = {
 export type UserRole = typeof UserRole[keyof typeof UserRole];
 
 /**
+ * Represents the outcome of a successful user setup.
+ */
+export type UserSetupDto = {
+    /**
+     * Gets the work email address the user signs in with.
+     */
+    workEmail: string;
+};
+
+/**
  * Represents the different types of users in the system.
  */
 export const UserType = {
@@ -2039,25 +2282,6 @@ export type ValidationProblemDetails = {
     errors: {
         [key: string]: Array<string>;
     };
-};
-
-/**
- * Represents the details required to verify a user's multi-factor authentication setup.
- */
-export type VerifyMultiFactorAuthenticationCommand = {
-    /**
-     * Gets the unique token associated with the user onboarding record.
-     */
-    setupToken: string;
-    /**
-     * Gets the authentication session identifier required to complete the
-     * multi-factor authentication verification flow.
-     */
-    authenticationSession: string;
-    /**
-     * Gets the verification code generated by the user's authenticator application.
-     */
-    code: string;
 };
 
 /**
@@ -2086,9 +2310,9 @@ export type VerifyPendingEmailAddressCommand = {
  */
 export type VerifySmsMultiFactorAuthenticationCommand = {
     /**
-     * Gets the unique token associated with the user onboarding record.
+     * Gets the work email address used to identify the user.
      */
-    setupToken: string;
+    workEmail: string;
     /**
      * Gets the verification code generated by the user's authenticator application.
      */
@@ -2149,13 +2373,13 @@ export type RefreshTokenData = {
 
 export type RefreshTokenErrors = {
     /**
-     * The refresh token request was invalid or could not be processed.
+     * The CSRF check failed, or the refresh credentials were rejected; see the code.
      */
-    400: AuthenticationProblemDetails;
+    401: RefreshProblemDetails;
     /**
-     * The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.
+     * The refresh could not be completed. The session may still be valid.
      */
-    401: AuthenticationProblemDetails;
+    503: RefreshProblemDetails;
 };
 
 export type RefreshTokenError = RefreshTokenErrors[keyof RefreshTokenErrors];
@@ -2221,6 +2445,36 @@ export type RespondToMultiFactorAuthenticationChallengeResponses = {
     200: unknown;
 };
 
+export type RespondToMultiFactorAuthenticationSetupChallengeData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: RespondToMultiFactorAuthenticationSetupChallengeCommand;
+    path?: never;
+    query?: never;
+    url: '/auth/mfa-setup';
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeErrors = {
+    /**
+     * The supplied request was invalid.
+     */
+    400: AuthenticationProblemDetails;
+    /**
+     * The code or authentication session was invalid.
+     */
+    401: AuthenticationProblemDetails;
+};
+
+export type RespondToMultiFactorAuthenticationSetupChallengeError = RespondToMultiFactorAuthenticationSetupChallengeErrors[keyof RespondToMultiFactorAuthenticationSetupChallengeErrors];
+
+export type RespondToMultiFactorAuthenticationSetupChallengeResponses = {
+    /**
+     * Multi-factor authentication was set up and an authentication cookie was created.
+     */
+    200: unknown;
+};
+
 export type SetupSmsMfaData = {
     body: SetupSmsMfaCommand;
     path?: never;
@@ -2238,13 +2492,9 @@ export type SetupSmsMfaErrors = {
      */
     401: ProblemDetails;
     /**
-     * Not Found
+     * Conflict
      */
-    404: ProblemDetails;
-    /**
-     * Gone
-     */
-    410: ProblemDetails;
+    409: ProblemDetails;
 };
 
 export type SetupSmsMfaError = SetupSmsMfaErrors[keyof SetupSmsMfaErrors];
@@ -2271,9 +2521,13 @@ export type VerifySmsMultiFactorAuthenticationErrors = {
      */
     400: ProblemDetails;
     /**
-     * Not Found
+     * Unauthorized
      */
-    404: ProblemDetails;
+    401: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
 };
 
 export type VerifySmsMultiFactorAuthenticationError = VerifySmsMultiFactorAuthenticationErrors[keyof VerifySmsMultiFactorAuthenticationErrors];
@@ -2383,10 +2637,6 @@ export type SetupUserErrors = {
      */
     400: ProblemDetails;
     /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
      * Not Found
      */
     404: ProblemDetails;
@@ -2406,41 +2656,10 @@ export type SetupUserResponses = {
     /**
      * OK
      */
-    200: MultiFactorAuthenticationSetupDto;
+    200: UserSetupDto;
 };
 
 export type SetupUserResponse = SetupUserResponses[keyof SetupUserResponses];
-
-export type VerifyMultiFactorAuthenticationData = {
-    /**
-     * The token used to cancel the operation.
-     */
-    body: VerifyMultiFactorAuthenticationCommand;
-    path?: never;
-    query?: never;
-    url: '/auth/verify-mfa';
-};
-
-export type VerifyMultiFactorAuthenticationErrors = {
-    /**
-     * The request contained invalid data or the multi-factor authentication
-     * verification could not be completed.
-     */
-    400: ProblemDetails;
-    /**
-     * The multi-factor authentication onboarding record was not found.
-     */
-    404: ProblemDetails;
-};
-
-export type VerifyMultiFactorAuthenticationError = VerifyMultiFactorAuthenticationErrors[keyof VerifyMultiFactorAuthenticationErrors];
-
-export type VerifyMultiFactorAuthenticationResponses = {
-    /**
-     * The multi-factor authentication setup was successfully verified.
-     */
-    200: unknown;
-};
 
 export type InitiateForgottenPasswordProcedureData = {
     /**
@@ -2832,7 +3051,8 @@ export type UpdateOrganisationDetailsErrors = {
      */
     404: ProblemDetails;
     /**
-     * Conflict
+     * Another approved organisation already has this name, or the organisation is not the
+     * caller's selected organisation.
      */
     409: AuthenticationProblemDetails;
 };
@@ -3051,6 +3271,38 @@ export type GetOrganisationsPublicOptionsResponses = {
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
 
+export type RegisterOrganisationData = {
+    /**
+     * A token used to cancel the operation.
+     */
+    body: RegisterOrganisationCommandDto;
+    path?: never;
+    query?: never;
+    url: '/organisations/registrations';
+};
+
+export type RegisterOrganisationErrors = {
+    /**
+     * Some of the details are missing or invalid.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * An approved organisation already has this name.
+     */
+    409: ProblemDetails;
+};
+
+export type RegisterOrganisationError = RegisterOrganisationErrors[keyof RegisterOrganisationErrors];
+
+export type RegisterOrganisationResponses = {
+    /**
+     * The registration was received.
+     */
+    204: void;
+};
+
+export type RegisterOrganisationResponse = RegisterOrganisationResponses[keyof RegisterOrganisationResponses];
+
 export type ChangePasswordData = {
     /**
      * A token to monitor for cancellation requests.
@@ -3092,6 +3344,90 @@ export type ChangePasswordResponses = {
      */
     200: unknown;
 };
+
+export type GetQaReviewData = {
+    body?: never;
+    path: {
+        /**
+         * The identifier of the record to review.
+         */
+        recordId: number;
+    };
+    query?: never;
+    url: '/records/{recordId}/qa-review';
+};
+
+export type GetQaReviewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The record was not found, or the caller is not a super user.
+     */
+    404: ProblemDetails;
+    /**
+     * The record is not waiting for QA review.
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetQaReviewError = GetQaReviewErrors[keyof GetQaReviewErrors];
+
+export type GetQaReviewResponses = {
+    /**
+     * Returns the record.
+     */
+    200: QaReviewDto;
+};
+
+export type GetQaReviewResponse = GetQaReviewResponses[keyof GetQaReviewResponses];
+
+export type DecideQaReviewData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: QaReviewDecisionDto;
+    path: {
+        /**
+         * The identifier of the record to decide.
+         */
+        recordId: number;
+    };
+    query?: never;
+    url: '/records/{recordId}/qa-review';
+};
+
+export type DecideQaReviewErrors = {
+    /**
+     * No decision was given, or the decision needs the requested changes and none were given.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The record was not found, or the caller is not a super user.
+     */
+    404: ProblemDetails;
+    /**
+     * The record is not waiting for QA review, or another reviewer decided it first. The
+     * `code` member says which.
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type DecideQaReviewError = DecideQaReviewErrors[keyof DecideQaReviewErrors];
+
+export type DecideQaReviewResponses = {
+    /**
+     * The decision was recorded.
+     */
+    204: void;
+};
+
+export type DecideQaReviewResponse = DecideQaReviewResponses[keyof DecideQaReviewResponses];
 
 export type GetQaWorklistData = {
     body?: never;
@@ -4112,6 +4448,49 @@ export type GetUserDetailsWithinOrganisationResponses = {
 
 export type GetUserDetailsWithinOrganisationResponse = GetUserDetailsWithinOrganisationResponses[keyof GetUserDetailsWithinOrganisationResponses];
 
+export type GetUserDetailsWithinOrganisationAdminViewData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user to retrieve.
+         */
+        userId: number;
+        /**
+         * The unique identifier of the organisation to read the user's membership from. A user may
+         * belong to several organisations, so their role is resolved against this organisation.
+         */
+        organisationId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/organisations/{organisationId}/admin-view';
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The user does not exist in this organisation or is not accessible to the caller (ADR-004).
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewError = GetUserDetailsWithinOrganisationAdminViewErrors[keyof GetUserDetailsWithinOrganisationAdminViewErrors];
+
+export type GetUserDetailsWithinOrganisationAdminViewResponses = {
+    /**
+     * Returns the administrator's view of the user's details.
+     */
+    200: UserInformationAdminViewDto;
+};
+
+export type GetUserDetailsWithinOrganisationAdminViewResponse = GetUserDetailsWithinOrganisationAdminViewResponses[keyof GetUserDetailsWithinOrganisationAdminViewResponses];
+
 export type RemoveUserData = {
     body?: never;
     path: {
@@ -4175,7 +4554,7 @@ export type UpdateUserDetailsData = {
 
 export type UpdateUserDetailsErrors = {
     /**
-     * The supplied user details are invalid.
+     * The supplied user details are invalid, or the user's membership state does not allow changes.
      */
     400: ValidationProblemDetails;
     /**
@@ -4369,6 +4748,50 @@ export type CancelPendingEmailChangeResponses = {
      */
     200: unknown;
 };
+
+export type ResetUserMfaData = {
+    body?: never;
+    path: {
+        /**
+         * The unique identifier of the user whose MFA devices are to be reset.
+         */
+        userId: number;
+    };
+    query?: never;
+    url: '/users/{userId}/mfa/reset';
+};
+
+export type ResetUserMfaErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller attempted to reset their own MFA devices.
+     */
+    403: ProblemDetails;
+    /**
+     * The specified user does not exist or is not accessible to the caller.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type ResetUserMfaError = ResetUserMfaErrors[keyof ResetUserMfaErrors];
+
+export type ResetUserMfaResponses = {
+    /**
+     * The user's MFA devices were reset. `RecoveryEmailSent` says whether the recovery email
+     * went out. When it is false the reset has still happened, so the user can sign in and set up
+     * a new authenticator.
+     */
+    200: ResetUserMfaResponse;
+};
+
+export type ResetUserMfaResponse2 = ResetUserMfaResponses[keyof ResetUserMfaResponses];
 
 export type PostUsersOnboardData = {
     /**

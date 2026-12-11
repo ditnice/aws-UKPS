@@ -1,4 +1,4 @@
-import { AnyFieldLikeMetaBase, Updater } from '@tanstack/react-form'
+import { AnyFieldLikeMetaBase, AnyFormApi, Updater } from '@tanstack/react-form'
 
 import { ValidationProblemDetails } from '@/client/generated'
 
@@ -17,7 +17,7 @@ export const lowerCamelCaseKeys = (errors: Errors): Errors => {
  * `fieldNames`, the fields that show their own errors, are left out of the form-level errors so
  * they are not shown twice.
  */
-export const getFormStateServerErrors = (errors: Errors, fieldNames: string[] = []) => {
+export const getFormStateServerErrors = (errors: Errors, fieldNames: string[]) => {
   const fields = lowerCamelCaseKeys(errors)
   return {
     errorMap: { onServer: { fields } },
@@ -48,4 +48,40 @@ export const clearFormApiErrors = (): Updater<AnyFieldLikeMetaBase> => {
       onSubmit: undefined,
     },
   })
+}
+
+/**
+ * Clears the errors the server set on any field, before the form is submitted again. Only a change
+ * to the field removes them otherwise, so resubmitting an unchanged field would be blocked.
+ */
+const clearAllFormApiErrors = (form: AnyFormApi) => {
+  for (const name of Object.keys(form.state.fieldMeta)) {
+    form.setFieldMeta(name, clearFormApiErrors())
+  }
+}
+
+/**
+ * Submits a form that validates on submit only. Before submitting, the form checks each field for
+ * errors, but only re-runs its own validation afterwards, so errors left by the previous attempt
+ * would stop a corrected form from submitting. This clears the server's errors, on the fields and
+ * on the form, and re-runs the form's validation first.
+ *
+ * Use this, never `form.handleSubmit()` directly: a lint rule enforces it.
+ *
+ * The form's validators run twice on each submit, once here and once in `handleSubmit`. That is
+ * cheap for the Zod schemas used today, but an async validator (`onDynamicAsync`) would also run
+ * twice, network calls included, so it would need deduplicating first.
+ *
+ * This depends on how TanStack Form 1.33 orders its submit checks; the tests in
+ * formErrorHandling.test.ts run against the real library and show when an upgrade changes that.
+ */
+export const submitForm = async <TForm extends AnyFormApi>(
+  form: TForm,
+  meta?: Parameters<TForm['handleSubmit']>[0],
+) => {
+  clearAllFormApiErrors(form)
+  // An error set on the whole form, such as the email verification one, counts against its validity.
+  form.setErrorMap({ onSubmit: undefined })
+  await form.validate('submit')
+  await form.handleSubmit(meta)
 }

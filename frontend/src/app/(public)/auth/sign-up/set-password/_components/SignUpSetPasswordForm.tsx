@@ -5,14 +5,14 @@ import { useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
+import { useSignIn } from '@/app/(public)/auth/sign-in/_lib/useSignIn'
+import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
-
-import { usePassword } from '../../../_lib/PasswordContext'
-import { useMfaSetupStore } from '../../_lib/mfaSetupStorage'
 
 const signUpSetPasswordSchema = z.object({
   password: z
@@ -30,17 +30,18 @@ type SignUpSetPasswordFormProps = {
 }
 
 export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps) {
-  const mfaSetupStorage = useMfaSetupStore()
   const router = useRouter()
-  const { setPassword } = usePassword()
+  const { signIn } = useSignIn()
   const [submitError, setSubmitError] = useState<string | null>(null)
+  // Stays set while navigating away, as the setup token is consumed and resubmitting would fail.
+  const [succeeded, setSucceeded] = useState(false)
   const form = useForm({
     defaultValues: {
       password: '',
     } satisfies SignUpSetPasswordFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: signUpSetPasswordSchema,
@@ -59,25 +60,18 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
         })
 
         if (!result.error) {
-          if (!result.data?.otpAuthUri || !result.data.authenticationSession) {
-            throw new Error('Expected multi-factor authentication setup data.')
-          }
-
-          const saved = mfaSetupStorage.set({
-            authenticationSession: result.data.authenticationSession,
-            otpAuthUri: result.data.otpAuthUri,
-            setupToken,
+          setSucceeded(true)
+          const failure = await signIn({
+            email: result.data.workEmail,
+            password: value.password,
+          }).catch((error: unknown) => {
+            console.error('Signing in after setting the password threw', { error })
+            return 'Unexpected'
           })
-
-          if (!saved) {
-            setSubmitError(
-              'Your password was created, but we could not continue to two-factor authentication setup. Return to your sign-up link and try again.',
-            )
-            return
+          if (failure) {
+            console.error('Signing in after setting the password failed', { failure })
+            router.push(getSignInPageHref({ passwordSet: true }))
           }
-
-          setPassword(value.password)
-          router.push('/auth/sign-up/set-mfa')
           return
         }
 
@@ -106,7 +100,8 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        void form.handleSubmit()
+        if (succeeded) return
+        void submitForm(form)
       }}
     >
       <p>Your password must:</p>
@@ -138,7 +133,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
 
       {submitError ? <p>{submitError}</p> : null}
 
-      <Button type="submit" variant="cta">
+      <Button disabled={succeeded} type="submit" variant="cta">
         Continue
       </Button>
     </form>

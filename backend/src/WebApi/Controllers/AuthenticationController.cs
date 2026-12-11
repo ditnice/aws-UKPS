@@ -13,12 +13,8 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Errors.SetupSmsMfaError
 >;
 using SetupUserResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
     UKPS.Api.Application.Authentication.Errors.UserSetupError
->;
-using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
 >;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
@@ -88,6 +84,20 @@ public class AuthenticationController : ControllerBase
         Detail =
             "The request could not be authenticated because the CSRF token was missing or invalid.",
         Status = StatusCodes.Status401Unauthorized,
+    };
+    private readonly ProblemDetails _phoneNumberAlreadyVerified = new ProblemDetails
+    {
+        Type = "phone-number-already-verified",
+        Title = "Phone number already verified.",
+        Detail = "The user already has a verified phone number.",
+        Status = StatusCodes.Status409Conflict,
+    };
+    private readonly ProblemDetails _mfaSetupAlreadyCompleted = new ProblemDetails
+    {
+        Type = "mfa-setup-already-completed",
+        Title = "Setup already completed.",
+        Detail = "The user has already completed setup.",
+        Status = StatusCodes.Status409Conflict,
     };
     private readonly ProblemDetails _invalidMfaSetupCode = new ProblemDetails
     {
@@ -164,7 +174,8 @@ public class AuthenticationController : ControllerBase
     /// <remarks>
     /// The CSRF token must be supplied in the <c> X-CSRF-Token </c> request header.
     /// The value of this header must match the <c> csrf_token </c> cookie sent with the request.
-    /// Requests with a missing or invalid CSRF token are rejected with an unauthorized response.
+    /// A refused refresh returns a <c> code </c> saying why. Only <c> RefreshCredentialsRejected </c>
+    /// means the session has ended; a 503 or any other response means it may still be valid.
     /// </remarks>
     /// <param name="cancellationToken">A token used to cancel the asynchronous operation.</param>
     /// <returns>
@@ -178,30 +189,32 @@ public class AuthenticationController : ControllerBase
     /// </item>
     /// <item>
     /// <description>
-    /// <see cref="StatusCodes.Status400BadRequest"/> when the refresh token request is invalid or
-    /// cannot be processed.
+    /// <see cref="StatusCodes.Status401Unauthorized"/> with code
+    /// <see cref="RefreshFailCode.CsrfValidationFailed"/> when the CSRF token is missing or invalid,
+    /// or <see cref="RefreshFailCode.RefreshCredentialsRejected"/> when the refresh token is
+    /// missing, expired, revoked or reused.
     /// </description>
     /// </item>
     /// <item>
     /// <description>
-    /// <see cref="StatusCodes.Status401Unauthorized"/> when the CSRF token is missing or invalid,
-    /// or when the supplied authentication credentials cannot be authenticated.
+    /// <see cref="StatusCodes.Status503ServiceUnavailable"/> when the refresh could not be
+    /// completed for another reason, such as an identity provider outage.
     /// </description>
     /// </item>
     /// </list>
     /// </returns>
     /// <response code="200">The refresh token was successfully exchanged for new authentication credentials.</response>
-    /// <response code="400">The refresh token request was invalid or could not be processed.</response>
-    /// <response code="401">The CSRF token was missing or invalid, or the supplied authentication credentials were unauthorized.</response>
+    /// <response code="401">The CSRF check failed, or the refresh credentials were rejected; see the code.</response>
+    /// <response code="503">The refresh could not be completed. The session may still be valid.</response>
     [HttpPost("refresh", Name = nameof(RefreshToken))]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<RefreshProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<RefreshProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     public async Task<ActionResult> RefreshToken(CancellationToken cancellationToken)
     {
         if (!PassesCsrfValidation())
         {
-            return Unauthorized(_csrfValidationFailed);
+            return Unauthorized(RefreshProblemDetails.CsrfValidationFailed());
         }
         var command = new RefreshAuthenticationTokenCommand
         {
@@ -209,7 +222,16 @@ public class AuthenticationController : ControllerBase
         };
         return (await _loginService.RefreshAuthenticationToken(command, cancellationToken)).Match(
             HandleLoginSuccess,
-            HandleLoginError
+            error =>
+                error.Match<ActionResult>(
+                    credentialsRejected: () =>
+                        Unauthorized(RefreshProblemDetails.RefreshCredentialsRejected()),
+                    unavailable: () =>
+                        StatusCode(
+                            StatusCodes.Status503ServiceUnavailable,
+                            RefreshProblemDetails.Unavailable()
+                        )
+                )
         );
     }
 
@@ -284,6 +306,47 @@ public class AuthenticationController : ControllerBase
     }
 
     /// <summary>
+    /// Completes authenticator app setup for a user who was asked to set up multi-factor
+    /// authentication when signing in.
+    /// </summary>
+    /// <param name="command">
+    /// The authentication session returned with the setup challenge and the code from the
+    /// user's authenticator app.
+    /// </param>
+    /// <param name="cancellationToken">
+    /// A token to monitor for cancellation requests.
+    /// </param>
+    /// <returns>
+    /// An <see cref="OkResult"/> when setup is completed, or an
+    /// <see cref="UnauthorizedResult"/> when the authentication session or code is invalid.
+    /// </returns>
+    /// <response code="200">
+    /// Multi-factor authentication was set up and an authentication cookie was created.
+    /// </response>
+    /// <response code="400">
+    /// The supplied request was invalid.
+    /// </response>
+    /// <response code="401">
+    /// The code or authentication session was invalid.
+    /// </response>
+    [HttpPost("mfa-setup", Name = nameof(RespondToMultiFactorAuthenticationSetupChallenge))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<AuthenticationProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult> RespondToMultiFactorAuthenticationSetupChallenge(
+        [FromBody] RespondToMultiFactorAuthenticationSetupChallengeCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        return (
+            await _loginService.RespondToMultiFactorAuthenticationSetupChallenge(
+                command,
+                cancellationToken
+            )
+        ).Match(HandleLoginSuccess, HandleLoginError);
+    }
+
+    /// <summary>
     /// Sets up SMS multi-factor authentication for a user.
     /// </summary>
     /// <param name="command"></param>
@@ -295,8 +358,7 @@ public class AuthenticationController : ControllerBase
     [ProducesResponseType(typeof(SmsMultiFactorAuthenticationSetupDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status410Gone)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<SmsMultiFactorAuthenticationSetupDto>> SetupSmsMfa(
         [FromBody] SetupSmsMfaCommand command,
         CancellationToken cancellationToken
@@ -312,13 +374,12 @@ public class AuthenticationController : ControllerBase
             err =>
                 err.Match<ActionResult>(
                     invalidPhoneNumber: () => BadRequest("The supplied phone number is invalid."),
-                    doesNotExist: () => NotFound(),
-                    expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
                     unauthorised: () => Unauthorized(),
-                    alreadyCompleted: () => Conflict(),
+                    alreadyCompleted: () => Conflict(_mfaSetupAlreadyCompleted),
                     tooManyAttempts: () => StatusCode(StatusCodes.Status429TooManyRequests),
                     tooSoon: () => StatusCode(StatusCodes.Status429TooManyRequests),
-                    concurrentRequest: () => Conflict()
+                    concurrentRequest: () => Conflict(),
+                    phoneNumberAlreadyVerified: () => Conflict(_phoneNumberAlreadyVerified)
                 )
         );
     }
@@ -334,7 +395,8 @@ public class AuthenticationController : ControllerBase
     [HttpPost("verify-sms-mfa", Name = nameof(VerifySmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> VerifySmsMultiFactorAuthentication(
         [FromBody] VerifySmsMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
@@ -350,19 +412,8 @@ public class AuthenticationController : ControllerBase
             HandleLoginSuccess,
             err =>
                 err.Match<ActionResult>(
-                    invalidCode: _ =>
-                        BadRequest(
-                            new ProblemDetails
-                            {
-                                Title = "Invalid multi-factor authentication code.",
-                                Detail =
-                                    "The supplied authentication code is invalid or has expired.",
-                                Status = StatusCodes.Status400BadRequest,
-                            }
-                        ),
-                    doesNotExist: _ => NotFound(),
+                    invalidCode: _ => BadRequest(_invalidMfaSetupCode),
                     alreadyCompleted: _ => Conflict(),
-                    expired: _ => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
                     sessionExpired: _ => Unauthorized(),
                     rateLimited: _ => StatusCode(StatusCodes.Status429TooManyRequests)
                 )
@@ -491,25 +542,24 @@ public class AuthenticationController : ControllerBase
     /// A token that can be used to cancel the asynchronous operation.
     /// </param>
     /// <returns>
-    /// An <see cref="ActionResult"/> indicating whether the user setup was completed successfully.
-    /// Returns <see cref="StatusCodes.Status200OK"/> when setup completes successfully.
+    /// An <see cref="ActionResult{TValue}"/> indicating whether the user setup was completed successfully.
+    /// Returns <see cref="StatusCodes.Status200OK"/> with the user's work email when the password is
+    /// set, so the client can sign the user in and complete multi-factor authentication setup via the
+    /// MFA_SETUP challenge.
     /// Returns <see cref="StatusCodes.Status400BadRequest"/> when the request body was missing or
     /// malformed, or the supplied password does not meet the required standards.
-    /// Returns <see cref="StatusCodes.Status401Unauthorized"/> when the underlying identity
-    /// provider rejects the request.
     /// Returns <see cref="StatusCodes.Status404NotFound"/> when the setup token cannot be found.
     /// Returns <see cref="StatusCodes.Status409Conflict"/> when the setup token has already been
     /// consumed.
     /// Returns <see cref="StatusCodes.Status410Gone"/> when the setup token has expired.
     /// </returns>
     [HttpPost("setup-user", Name = nameof(SetupUser))]
-    [ProducesResponseType<MultiFactorAuthenticationSetupDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<UserSetupDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status410Gone)]
-    public async Task<ActionResult> SetupUser(
+    public async Task<ActionResult<UserSetupDto>> SetupUser(
         [FromBody] SetupUserCommand setupUserCommand,
         CancellationToken cancellationToken
     )
@@ -519,71 +569,15 @@ public class AuthenticationController : ControllerBase
             cancellationToken
         );
 
-        return result.Match(
-            Ok,
+        return result.Match<ActionResult<UserSetupDto>>(
+            dto => Ok(dto),
             err =>
-            {
-                return err.Match<ActionResult>(
+                err.Match<ActionResult>(
                     consumed: () => Conflict(_setupTokenConsumed),
                     invalidPassword: () =>
                         BadRequest("The password does not meet the expected standards."),
                     expired: () => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
-                    doesNotExist: () => NotFound(_setupTokenNotFound),
-                    unauthorised: () => Unauthorized()
-                );
-            }
-        );
-    }
-
-    /// <summary>
-    /// Verifies the user's multi-factor authentication setup by validating the
-    /// provided authentication code.
-    /// </summary>
-    /// <param name="command">
-    /// The command containing the setup token, authentication code, and authentication
-    /// session required to complete multi-factor authentication verification.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
-    /// <returns>
-    /// A task representing the asynchronous verification operation.
-    /// </returns>
-    /// <response code="200">
-    /// The multi-factor authentication setup was successfully verified.
-    /// </response>
-    /// <response code="400">
-    /// The request contained invalid data or the multi-factor authentication
-    /// verification could not be completed.
-    /// </response>
-    /// <response code="404">
-    /// The multi-factor authentication onboarding record was not found.
-    /// </response>
-    [HttpPost("verify-mfa", Name = nameof(VerifyMultiFactorAuthentication))]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> VerifyMultiFactorAuthentication(
-        [FromBody] VerifyMultiFactorAuthenticationCommand command,
-        CancellationToken cancellationToken
-    )
-    {
-        VerifyMultiFactorAuthenticationResult result =
-            await _authorisationAdministrationService.VerifyMultiFactorAuthentication(
-                command,
-                cancellationToken
-            );
-
-        return result.Match(
-            HandleLoginSuccess,
-            err =>
-                err.Match<ActionResult>(
-                    invalidCode: _ => BadRequest(_invalidMfaSetupCode),
-                    doesNotExist: _ => NotFound(),
-                    alreadyCompleted: _ => Conflict(),
-                    expired: _ => StatusCode(StatusCodes.Status410Gone, _setupTokenExpiredDetails),
-                    sessionExpired: _ => Unauthorized(),
-                    rateLimited: _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                    doesNotExist: () => NotFound(_setupTokenNotFound)
                 )
         );
     }
@@ -794,7 +788,12 @@ public class AuthenticationController : ControllerBase
                 ),
             challenge: c =>
                 Unauthorized(
-                    AuthenticationProblemDetails.Challenge(c.ChallengeType, c.AuthenticationSession)
+                    AuthenticationProblemDetails.Challenge(
+                        c.ChallengeType,
+                        c.AuthenticationSession,
+                        c.AlternativeMfaMethods,
+                        c.OtpAuthUri
+                    )
                 ),
             pendingEmailExpired: () =>
                 BadRequest(

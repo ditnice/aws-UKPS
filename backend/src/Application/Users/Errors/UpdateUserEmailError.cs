@@ -32,12 +32,19 @@ public abstract record UpdateUserEmailError
     /// </summary>
     public sealed record MatchesCurrentEmail : UpdateUserEmailError;
 
+    /// <summary>
+    /// Indicates that the user's membership status does not permit their email to be changed,
+    /// such as when they are awaiting setup, deactivated or removed.
+    /// </summary>
+    public sealed record InvalidUserState : UpdateUserEmailError;
+
     internal TResult Match<TResult>(
         Func<TResult> unauthorised,
         Func<TResult> userDoesNotExist,
         Func<TResult> conflictingEmail,
         Func<TResult> matchesCurrentEmail,
-        Func<TResult> concurrentChangeDetected
+        Func<TResult> concurrentChangeDetected,
+        Func<TResult> invalidUserState
     )
     {
         return this switch
@@ -47,6 +54,7 @@ public abstract record UpdateUserEmailError
             ConflictingEmail => conflictingEmail(),
             MatchesCurrentEmail => matchesCurrentEmail(),
             ConcurrentChangeDetected => concurrentChangeDetected(),
+            InvalidUserState => invalidUserState(),
             _ => throw new UnreachableException($"Unrecognised {nameof(UpdateUserEmailError)}"),
         };
     }

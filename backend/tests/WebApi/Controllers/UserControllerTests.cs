@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
 using NSubstitute.ReceivedExtensions;
 using Shouldly;
+using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -140,7 +141,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
-        data.ShouldBe(expectedValue);
+        data.ShouldBeEquivalentTo(expectedValue);
     }
 
     [Fact]
@@ -276,7 +277,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
-        content.ShouldBe(expected);
+        content.ShouldBeEquivalentTo(expected);
     }
 
     [Fact]
@@ -380,6 +381,114 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         var absent = await _client.GetAsync(
             UserWithinOrganisationUrl(userId: 2, organisationId: 1),
+            TestContext.Current.CancellationToken
+        );
+
+        denied.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        absent.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var deniedBody = JsonNode
+            .Parse(await denied.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!
+            .AsObject();
+        var absentBody = JsonNode
+            .Parse(await absent.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!
+            .AsObject();
+        deniedBody.Remove("traceId");
+        absentBody.Remove("traceId");
+        JsonNode.DeepEquals(deniedBody, absentBody).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsOk_WhenTheUserIsAMember()
+    {
+        UserInformationAdminViewDto expected = new UserInformationAdminViewDtoFaker().Generate();
+        _mockUserService
+            .GetUserDetailsWithinOrganisationAdminView(
+                Arg.Any<int>(),
+                Arg.Any<int>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(Result<UserInformationAdminViewDto, GetUsersError>.Ok(expected));
+
+        var response = await _client.GetAsync(
+            UserWithinOrganisationAdminViewUrl(expected.UserId, expected.OrganisationId),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<UserInformationAdminViewDto>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldBeEquivalentTo(expected);
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_PassesRouteValuesToService()
+    {
+        _ = await _client.GetAsync(
+            UserWithinOrganisationAdminViewUrl(userId: 7, organisationId: 12),
+            TestContext.Current.CancellationToken
+        );
+
+        await _mockUserService
+            .Received(1)
+            .GetUserDetailsWithinOrganisationAdminView(7, 12, Arg.Any<CancellationToken>());
+    }
+
+    public static TheoryData<GetUsersError> GetUserDetailsWithinOrganisationAdminViewErrors =>
+        [
+            new GetUsersError.OrganisationNotFound(1),
+            new GetUsersError.UserNotFound(2, 1),
+            new GetUsersError.NotAllowed(1),
+        ];
+
+    [Theory]
+    [MemberData(nameof(GetUserDetailsWithinOrganisationAdminViewErrors))]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsNotFound_WhenTheServiceReturnsAnError(
+        GetUsersError error
+    )
+    {
+        _mockUserService
+            .GetUserDetailsWithinOrganisationAdminView(
+                Arg.Any<int>(),
+                Arg.Any<int>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(Result<UserInformationAdminViewDto, GetUsersError>.Err(error));
+
+        var response = await _client.GetAsync(
+            UserWithinOrganisationAdminViewUrl(userId: 2, organisationId: 1),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ShouldConcealDeniedAndMissingResources(
+        bool missingOrganisation
+    )
+    {
+        GetUsersError missing = missingOrganisation
+            ? new GetUsersError.OrganisationNotFound(1)
+            : new GetUsersError.UserNotFound(2, 1);
+        _mockUserService
+            .GetUserDetailsWithinOrganisationAdminView(2, 1, Arg.Any<CancellationToken>())
+            .Returns(
+                Result<UserInformationAdminViewDto, GetUsersError>.Err(
+                    new GetUsersError.NotAllowed(1)
+                ),
+                Result<UserInformationAdminViewDto, GetUsersError>.Err(missing)
+            );
+
+        var denied = await _client.GetAsync(
+            UserWithinOrganisationAdminViewUrl(userId: 2, organisationId: 1),
+            TestContext.Current.CancellationToken
+        );
+        var absent = await _client.GetAsync(
+            UserWithinOrganisationAdminViewUrl(userId: 2, organisationId: 1),
             TestContext.Current.CancellationToken
         );
 
@@ -645,6 +754,40 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestContext.Current.CancellationToken
         );
         response.StatusCode.ShouldBe(expectedCode);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldReturnOkWithRecoveryEmailSent()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ResetUserMfaError>.Ok());
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<ResetUserMfaResponse>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheRecoveryEmailWasNotSent_ShouldReturnOkWithRecoveryEmailNotSent()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1)));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = await response.Content.ReadFromJsonAsync<ResetUserMfaResponse>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeFalse();
     }
 
     [Fact]
@@ -1036,8 +1179,21 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
     }
 
+    private async Task<HttpResponseMessage> PostResetUserMfa()
+    {
+        using StringContent content = new(string.Empty);
+        return await _client.PostAsync(
+            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative),
+            content,
+            TestContext.Current.CancellationToken
+        );
+    }
+
     private static Uri UserWithinOrganisationUrl(int userId, int organisationId) =>
         new($"{UsersUrl}/{userId}/organisations/{organisationId}", UriKind.Relative);
+
+    private static Uri UserWithinOrganisationAdminViewUrl(int userId, int organisationId) =>
+        new($"{UsersUrl}/{userId}/organisations/{organisationId}/admin-view", UriKind.Relative);
 
     private static Uri AppendQueryParams(string url, GetUsersQueryDto query)
     {
@@ -1225,9 +1381,12 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     /// </summary>
     private sealed class CurrentUserInformationDtoFaker : Faker<CurrentUserInformationDto>
     {
-        public const string SmsMfaMethod = "Sms";
-
-        private static readonly string[] _mfaMethods = [SmsMfaMethod, "Authenticator", "Email"];
+        private static readonly MfaMethod?[] _mfaMethods =
+        [
+            MfaMethod.Sms,
+            MfaMethod.AuthenticatorApp,
+            null,
+        ];
 
         public CurrentUserInformationDtoFaker()
             : this(new UserInformationDtoFaker()) { }
@@ -1239,7 +1398,8 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // Copy the base user information through the copy constructor; the
             // current-user-only members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new CurrentUserInformationDto(
-                mfaMethod: string.Empty,
+                mfaMethod: null,
+                backupMfaMethod: null,
                 mfaPhoneNumber: string.Empty,
                 hasMultipleOrganisations: false,
                 userInformationDto: userInformationDtoFaker.Generate()
@@ -1248,12 +1408,56 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
 
             RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
+            RuleFor(
+                x => x.BackupMfaMethod,
+                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
+            );
 
             // Rules run in order, so MfaMethod is already set here.
             RuleFor(
                 x => x.MfaPhoneNumber,
                 (f, x) =>
-                    x.MfaMethod.Equals(SmsMfaMethod, StringComparison.Ordinal)
+                    x.MfaMethod == MfaMethod.Sms
+                        ? $"*******{f.Random.ReplaceNumbers("####")}"
+                        : string.Empty
+            );
+        }
+    }
+
+    private sealed class UserInformationAdminViewDtoFaker : Faker<UserInformationAdminViewDto>
+    {
+        private static readonly MfaMethod?[] _mfaMethods =
+        [
+            MfaMethod.Sms,
+            MfaMethod.AuthenticatorApp,
+            null,
+        ];
+
+        public UserInformationAdminViewDtoFaker()
+        {
+            // Copy the base user information through the copy constructor; the admin-view
+            // members are placeholders here and are set by the rules below.
+            CustomInstantiator(_ => new UserInformationAdminViewDto(
+                mfaMethod: null,
+                backupMfaMethod: null,
+                mfaPhoneNumber: string.Empty,
+                hasMultipleOrganisations: false,
+                userInformationDto: new UserInformationDtoFaker().Generate()
+            ));
+
+            RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
+
+            RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
+            RuleFor(
+                x => x.BackupMfaMethod,
+                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
+            );
+
+            // Rules run in order, so MfaMethod is already set here.
+            RuleFor(
+                x => x.MfaPhoneNumber,
+                (f, x) =>
+                    x.MfaMethod == MfaMethod.Sms
                         ? $"*******{f.Random.ReplaceNumbers("####")}"
                         : string.Empty
             );
@@ -1295,6 +1499,13 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
                             VerifiedByEmail = f.Random.Bool(),
                         }
                         : null
+            );
+            RuleFor(
+                x => x.Actions,
+                f =>
+                    f.Make(f.Random.Int(0, 3), () => f.PickRandom<UserMembershipAction>())
+                        .Distinct()
+                        .ToList()
             );
         }
     }

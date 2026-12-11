@@ -45,12 +45,40 @@ describe('text lists', () => {
   it('reports each repeat against its own entry, ignoring case and blanks', () => {
     expect(questionError(names, ['a1', '', 'A1 ', 'b'])).toEqual({
       message: '',
-      items: { '2': 'Generic names must be distinct' },
+      items: { '1': 'Enter generic name', '2': 'Generic names must be distinct' },
     })
   })
 
-  it('reports a required list with only blank entries against the list', () => {
-    expect(questionError(names, ['', ' '])).toEqual({ message: 'Enter generic name', items: {} })
+  it('reports a blank entry of a required list against itself, however many there are', () => {
+    expect(questionError(names, [''])).toEqual({
+      message: '',
+      items: { '0': 'Enter generic name' },
+    })
+    expect(questionError(names, [])).toEqual({
+      message: '',
+      items: { '0': 'Enter generic name' },
+    })
+    expect(questionError(names, ['', ' '])).toEqual({
+      message: '',
+      items: { '0': 'Enter generic name', '1': 'Enter generic name' },
+    })
+  })
+
+  it('reports only the blank entry when others of a required list are filled in', () => {
+    expect(questionError(names, ['Aspirin', ''])).toEqual({
+      message: '',
+      items: { '1': 'Enter generic name' },
+    })
+    expect(questionError(names, ['', 'Aspirin'])).toEqual({
+      message: '',
+      items: { '0': 'Enter generic name' },
+    })
+  })
+
+  it('accepts a blank extra entry of an optional list', () => {
+    const optional: RecordPageQuestionDto = { ...names, rules: [] }
+
+    expect(questionError(optional, ['Aspirin', ''])).toBeUndefined()
   })
 
   it('reports each entry that is too long against itself, ahead of a repeat', () => {
@@ -61,7 +89,7 @@ describe('text lists', () => {
 
     expect(questionError(limited, ['abcd', '', ' abc ', 'ABCD'])).toEqual({
       message: '',
-      items: { '0': 'Too long', '3': 'Too long' },
+      items: { '0': 'Too long', '1': 'Enter generic name', '3': 'Too long' },
     })
   })
 

@@ -13,12 +13,8 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
 using SetupUserResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
     UKPS.Api.Application.Authentication.Errors.UserSetupError
->;
-using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
 >;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
@@ -67,7 +63,7 @@ public interface IIdentityAdministrationService
     /// <param name="command">The command containing the setup token and new password details.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>
-    /// A result indicating whether the user setup completed successfully or the reason it failed.
+    /// The set-up user's sign-in details, or the reason setup failed.
     /// </returns>
     Task<SetupUserResult> SetupUser(SetupUserCommand command, CancellationToken cancellationToken);
 
@@ -155,25 +151,6 @@ public interface IIdentityAdministrationService
     Task<ChangePasswordResult> ChangePassword(
         string accessToken,
         ChangePasswordCommand command,
-        CancellationToken cancellationToken
-    );
-
-    /// <summary>
-    /// Verifies the user's multi-factor authentication setup by validating the
-    /// provided authentication code and completing the MFA configuration process.
-    /// </summary>
-    /// <param name="command">
-    /// The command containing the setup token, authentication code, and authentication
-    /// session required to verify the MFA configuration.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
-    /// <returns>
-    /// A task representing the asynchronous verification operation.
-    /// </returns>
-    Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
-        VerifyMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
     );
 

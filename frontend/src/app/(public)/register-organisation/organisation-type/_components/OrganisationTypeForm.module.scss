@@ -1,0 +1,7 @@
+@use '@/styles/visibility';
+
+.legendAsHeading {
+  :global(.form-group__legend) {
+    @include visibility.invisible;
+  }
+}

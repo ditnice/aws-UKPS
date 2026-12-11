@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -15,10 +17,14 @@ using InitiateAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
 >;
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
+>;
 
 namespace UKPS.Api.Application.Authentication;
 
-internal class LoginService : ILoginService
+internal partial class LoginService : ILoginService
 {
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
@@ -26,6 +32,7 @@ internal class LoginService : ILoginService
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly AccountRecoveryOptions _accountRecoveryOptions;
+    private readonly ILogger<LoginService> _logger;
 
     public LoginService(
         IIdentityService identityService,
@@ -33,7 +40,8 @@ internal class LoginService : ILoginService
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
-        IOptions<AccountRecoveryOptions> accountRecoveryOptions
+        IOptions<AccountRecoveryOptions> accountRecoveryOptions,
+        ILogger<LoginService> logger
     )
     {
         _identityService = identityService;
@@ -42,6 +50,7 @@ internal class LoginService : ILoginService
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
         _accountRecoveryOptions = accountRecoveryOptions.Value;
+        _logger = logger;
     }
 
     public async Task<InitiateAuthenticationResult> Login(
@@ -59,13 +68,75 @@ internal class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        var result = await _identityService.InitiateAuthentication(
+        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
+            request.Preference,
             cancellationToken
         );
 
+        if (
+            result.IsErr
+            && result.Error
+                is InitiateAuthenticationError.Challenge
+                {
+                    ChallengeType: UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                } setupChallenge
+        )
+        {
+            return await StartMultiFactorAuthenticationSetup(
+                lookupResult.User,
+                setupChallenge,
+                cancellationToken
+            );
+        }
+
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+    }
+
+    public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationSetupChallenge(
+        RespondToMultiFactorAuthenticationSetupChallengeCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        UserLookupResult? lookupResult = await RetrieveUserToLogin(
+            command.Username,
+            cancellationToken
+        );
+
+        if (lookupResult is null)
+        {
+            return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+
+        User user = lookupResult.User;
+        AuthenticationCredentialsDto credentials;
+        try
+        {
+            credentials = await _identityService.VerifySoftwareTokenWithSession(
+                user.CognitoUsername,
+                command.AuthenticationSession,
+                command.Code,
+                cancellationToken
+            );
+        }
+        catch (Exception ex)
+            when (ex
+                    is CodeMismatchException
+                        or EnableSoftwareTokenMFAException
+                        or NotAuthorizedException
+            )
+        {
+            return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
+        }
+
+        await ApplyTotpMfaPreferenceAsync(user.CognitoUsername, cancellationToken);
+
+        return await HandlePostAuthentication(
+            InitiateAuthenticationResult.Ok(credentials),
+            lookupResult,
+            cancellationToken
+        );
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
@@ -87,17 +158,30 @@ internal class LoginService : ILoginService
             lookupResult.User.CognitoUsername,
             command.AuthenticationSession,
             command.Code,
+            command.MfaMethod,
             cancellationToken
         );
 
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
     }
 
-    public Task<InitiateAuthenticationResult> RefreshAuthenticationToken(
+    public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
         RefreshAuthenticationTokenCommand command,
         CancellationToken cancellationToken
     )
     {
+        // Without a refresh cookie there is no session to renew. Rejecting it here also stops an
+        // empty token reaching Cognito, which fails it as an invalid parameter rather than a
+        // rejected token.
+        if (string.IsNullOrWhiteSpace(command.RefreshToken))
+        {
+            return Task.FromResult(
+                RefreshAuthenticationTokenResult.Err(
+                    new RefreshAuthenticationTokenError.CredentialsRejected()
+                )
+            );
+        }
+
         return _identityService.RefreshAuthenticationToken(command.RefreshToken, cancellationToken);
     }
 
@@ -197,12 +281,43 @@ internal class LoginService : ILoginService
             }
         }
 
+        // A user who left sign-up before setting up MFA still has memberships awaiting setup.
+        if (userLookupResult.User.FinaliseOutstandingSetup())
+        {
+            await _identityService.MarkEmailAsVerified(
+                userLookupResult.User.CognitoUsername,
+                cancellationToken
+            );
+        }
+
         // Saved along with the organisation reset below.
         userLookupResult.User.RecordSignIn(_dateTimeProvider.GetUtcNow());
 
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
         return result;
+    }
+
+    private async Task<InitiateAuthenticationResult> StartMultiFactorAuthenticationSetup(
+        User user,
+        InitiateAuthenticationError.Challenge challenge,
+        CancellationToken cancellationToken
+    )
+    {
+        AssociateSoftwareTokenResult association = await _identityService.AssociateSoftwareToken(
+            new SessionIdentifier.AuthenticationSession(challenge.AuthenticationSession),
+            cancellationToken
+        );
+
+        return InitiateAuthenticationResult.Err(
+            new InitiateAuthenticationError.Challenge(
+                UkpsChallengeType.MultiFactorAuthenticationSetupRequired,
+                association.AuthenticationSession
+            )
+            {
+                OtpAuthUri = new OptAuthUri(user.WorkEmail, association.Secret).ToUri(),
+            }
+        );
     }
 
     private async Task<UserLookupResult?> RetrieveUserToLogin(
@@ -271,4 +386,34 @@ internal class LoginService : ILoginService
     }
 
     private sealed record UserLookupResult(User User, bool FoundFromPendingEmail);
+
+    // Best effort: the user is already authenticated, so a failure here shouldn't fail sign-in.
+    private async Task ApplyTotpMfaPreferenceAsync(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            await _identityService.SetUserMfaPreference(
+                cognitoUsername,
+                new MfaOptions() { AuthenticatorAppEnabled = true },
+                cancellationToken
+            );
+        }
+        catch (AmazonServiceException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+        catch (AmazonClientException ex)
+        {
+            LogMfaPreferenceUpdateFailed(ex);
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "An error occurred whilst updating the user's MFA preference."
+    )]
+    private partial void LogMfaPreferenceUpdateFailed(Exception exception);
 }

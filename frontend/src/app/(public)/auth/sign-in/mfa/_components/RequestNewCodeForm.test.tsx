@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { login } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
@@ -14,7 +15,16 @@ import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
-vi.mock('@/client/generated', () => ({
+vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
+  setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
+}))
+
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
   login: vi.fn(),
 }))
 
@@ -97,7 +107,7 @@ describe('RequestNewCodeForm', () => {
     await submitWithPassword()
 
     expect(login).toHaveBeenCalledWith({
-      body: { username: 'user@email.com', password: 'Password1!' },
+      body: { username: 'user@email.com', password: 'Password1!', preference: 'Sms' },
       credentials: 'include',
     })
     await waitFor(() =>
@@ -137,6 +147,9 @@ describe('RequestNewCodeForm', () => {
     await submitWithPassword()
 
     await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+      mfaMethodUsed: undefined,
+    })
   })
 
   it('shows an error when the password is incorrect', async () => {
@@ -203,7 +216,7 @@ describe('RequestNewCodeForm', () => {
       await user.click(screen.getByRole('button', { name: 'Request a new code' }))
 
       expect(login).toHaveBeenCalledWith({
-        body: { username: 'user@email.com', password: 'Stored1!' },
+        body: { username: 'user@email.com', password: 'Stored1!', preference: 'Sms' },
         credentials: 'include',
       })
       await waitFor(() => expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/sms'))

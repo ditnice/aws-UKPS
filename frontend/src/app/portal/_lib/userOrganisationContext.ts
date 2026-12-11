@@ -1,7 +1,7 @@
 import { unstable_rethrow } from 'next/navigation'
 import 'server-only'
 
-import { getUsersMe, type UserRole } from '@/client/generated'
+import { AuthenticationFailCode, getUsersMe, type UserRole } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 
 export type UserOrganisationContext = {
@@ -11,14 +11,25 @@ export type UserOrganisationContext = {
   userRole: UserRole
 }
 
+const organisationSelectionFailCodes: ReadonlySet<AuthenticationFailCode | null | undefined> =
+  new Set([
+    AuthenticationFailCode.SELECTED_ORGANISATION_REQUIRED,
+    AuthenticationFailCode.SELECTED_ORGANISATION_IS_NOT_VALID,
+    AuthenticationFailCode.SELECTED_ORGANISATION_MISMATCH,
+  ])
+
 // Returns undefined when the user has not selected an organisation. The plain fetch replaces the
 // server client's redirecting fetch, which would otherwise loop on the organisation select page.
 export async function getUserOrganisationContext(): Promise<UserOrganisationContext | undefined> {
   try {
-    const { data } = await getUsersMe({
+    const { data, error } = await getUsersMe({
       client: await createServerApiClient(),
       fetch: globalThis.fetch,
     })
+
+    if (error && !organisationSelectionFailCodes.has(error.code)) {
+      console.error('Fetching user organisation context failed', { error })
+    }
 
     return data
       ? {

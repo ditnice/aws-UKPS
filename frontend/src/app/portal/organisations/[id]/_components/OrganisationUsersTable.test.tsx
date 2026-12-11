@@ -1,9 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 import type { Client } from '@/client/generated/client'
 import { getUsers } from '@/client/generated/sdk.gen'
-import type { UserListItemDto } from '@/client/generated/types.gen'
+import type { CurrentUserInformationDto, UserListItemDto } from '@/client/generated/types.gen'
 
 import { parseUserListQuery } from '../_lib/userListQuery'
 
@@ -31,6 +32,8 @@ const query = {
   sortBy: undefined,
   sortDirection: undefined,
 }
+
+const currentUser: CurrentUserInformationDto = { ...fakeCurrentUserInformationDto(), userId: 1 }
 
 const removedUser: UserListItemDto = {
   userId: 5,
@@ -73,7 +76,7 @@ describe('OrganisationUsersTable', () => {
         },
       ])
 
-      render(await OrganisationUsersTable({ apiClient, organisationId: 2, query }))
+      render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
 
       expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute(
         'href',
@@ -88,7 +91,7 @@ describe('OrganisationUsersTable', () => {
       { ...removedUser, status: 'Deactivated', actions: ['ReactivateMembership'] },
     ])
 
-    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query }))
+    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
 
     expect(screen.queryByRole('link', { name: 'Remove user' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
@@ -104,7 +107,7 @@ describe('OrganisationUsersTable', () => {
       },
     ])
 
-    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query }))
+    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
 
     expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute(
       'href',
@@ -122,6 +125,7 @@ describe('OrganisationUsersTable', () => {
         apiClient,
         organisationId: 1,
         query,
+        currentUser,
       }),
     )
 
@@ -158,6 +162,7 @@ describe('OrganisationUsersTable', () => {
         apiClient,
         organisationId: 2,
         query: parseUserListQuery({}),
+        currentUser,
       }),
     )
 
@@ -167,5 +172,34 @@ describe('OrganisationUsersTable', () => {
     expect(screen.getByRole('link', { name: 'Reject' }).getAttribute('href')).toBe(
       `/portal/organisations/2/registration-requests/${requestId}/reject`,
     )
+  })
+
+  it('links to manage access when only user details can be managed', async () => {
+    mockUsersResponse([{ ...removedUser, status: 'Active', actions: ['ManageUserDetails'] }])
+
+    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
+
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      '/portal/organisations/2/manage-user-access/5',
+    )
+  })
+
+  it('renders Not applicable for the current user regardless of permitted actions', async () => {
+    mockUsersResponse([
+      {
+        ...removedUser,
+        userId: currentUser.userId,
+        emailAddress: 'me@example.com',
+        status: 'Active',
+        actions: ['EditUserRole', 'DeactivateMembership', 'RemoveUser', 'ManageUserDetails'],
+      },
+    ])
+
+    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
+
+    const row = screen.getByText('me@example.com').closest('tr')
+    expect(row?.textContent).toContain('Not applicable')
+    expect(row?.querySelector('a')).toBeNull()
   })
 })

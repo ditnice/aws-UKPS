@@ -16,6 +16,8 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     // ── Identity & Access Management ────────────────────────────────────────
     public DbSet<Organisation> Organisations => Set<Organisation>();
     public DbSet<TermsAcceptance> TermsAcceptances => Set<TermsAcceptance>();
+    public DbSet<OrganisationRegistrationRequest> OrganisationRegistrationRequests =>
+        Set<OrganisationRegistrationRequest>();
     public DbSet<OrganisationAudit> OrganisationAudits => Set<OrganisationAudit>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserOnboardingRecord> UserOnboardingRecords => Set<UserOnboardingRecord>();
@@ -120,6 +122,15 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
                 )!
             )
             .HasName("normalise_email")
+            .HasSchema("ukps");
+        modelBuilder
+            .HasDbFunction(
+                typeof(OrganisationDbFunctions).GetMethod(
+                    nameof(OrganisationDbFunctions.NormaliseName),
+                    new[] { typeof(string) }
+                )!
+            )
+            .HasName("normalise_organisation_name")
             .HasSchema("ukps");
 
         base.OnModelCreating(modelBuilder);

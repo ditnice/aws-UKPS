@@ -6,7 +6,7 @@
 # Node 24 on Debian 13 "trixie", the same base as the frontend build stage (see
 # Dockerfile). Playwright supports Debian 13 for `install --with-deps`.
 # checkov:skip=CKV_DOCKER_2: Short-lived test runner; readiness is handled by tests/e2e/scripts/wait-for-stack.mjs.
-FROM node:24.22.3-trixie@sha256:770709aad57b8fdddbad76e76ce88139b9f8411eff7339bb0d923558498550b4
+FROM node:24.23.0-trixie@sha256:7d914ef53d195fe50cf52f47cf5c3db456b81979a83ebee005f89c88ec2a63e6
 
 WORKDIR /app
 
@@ -28,11 +28,19 @@ RUN pnpm exec playwright install --with-deps chromium firefox webkit \
     && chmod -R a+rX /ms-playwright
 
 COPY playwright.config.ts tsconfig.json ./
+# The tests use the generated API client (which isn't committed) only through `import type`,
+# which Playwright strips when it transpiles them, so the client isn't generated here.
 COPY tests/e2e ./tests/e2e
 # invite-user.authenticated.e2e.test.ts imports this helper from the app source.
 COPY src/app/portal/organisations/[[]id]/_lib/userActionAlert.ts ./src/app/portal/organisations/[id]/_lib/userActionAlert.ts
 # search-and-filter-users.authenticated.e2e.test.ts imports the last-active filter presets.
 COPY src/app/portal/organisations/[[]id]/_lib/userLabels.ts ./src/app/portal/organisations/[id]/_lib/userLabels.ts
+# The me page object builds its URL with the app's own href helper.
+COPY src/app/portal/user/me/navigation.ts ./src/app/portal/user/me/navigation.ts
+# registration-request.e2e.test.ts checks the form's error messages.
+COPY src/lib/form/errorMessages.ts ./src/lib/form/errorMessages.ts
+# success-banner.authenticated.e2e.test.ts builds the task list URL with the app's href helper.
+COPY src/lib/dynamic-form/links.ts ./src/lib/dynamic-form/links.ts
 
 RUN mkdir -p e2e-results && chmod a+rwx e2e-results
 

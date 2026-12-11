@@ -1,7 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,12 +26,6 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
 {
     private const string StartPath = "/reauthenticate";
     private const string VerifyPath = "/reauthenticate/verify";
-
-    // The API writes enums as strings.
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new JsonStringEnumConverter() },
-    };
 
     private readonly WebApplicationFactory<Program> _factory;
     private readonly IReauthenticationService _mockedService =
@@ -70,7 +62,7 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         (
             await response.Content.ReadFromJsonAsync<ReauthenticationChallengeDto>(
-                JsonOptions,
+                TestJsonOptions.Default,
                 TestContext.Current.CancellationToken
             )
         ).ShouldBe(challenge);
@@ -181,6 +173,7 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
         var response = await client.PostAsJsonAsync(
             new Uri(path, UriKind.Relative),
             body,
+            TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
 
@@ -227,6 +220,7 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
         _client.PostAsJsonAsync(
             new Uri(path, UriKind.Relative),
             body,
+            TestJsonOptions.Default,
             TestContext.Current.CancellationToken
         );
 }

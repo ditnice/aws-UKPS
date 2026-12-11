@@ -25,7 +25,8 @@ export default function RegistrationInfo() {
       </ul>
       <p>
         You must work for, or on behalf of, an organisation registered to use UK PharmaScan. If your
-        organisation is not registered, <a href="URL">register your organisation</a>.
+        organisation is not registered,{' '}
+        <Link href="/register-organisation">register your organisation</Link>.
       </p>
       <p>It takes around 5 minutes to request access.</p>
       <Button elementType={Link} href="/register/provide-details" variant="cta">

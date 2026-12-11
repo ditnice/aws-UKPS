@@ -67,6 +67,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             result = await _identityService.InitiateAuthentication(
                 username,
                 command.Password,
+                preferredMfaMethod: null,
                 cancellationToken
             );
         }
@@ -114,7 +115,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                 username,
                 command.AuthenticationSession,
                 command.Code,
-                command.ChallengeType,
+                command.ChallengeType == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
+                    ? MfaMethod.Sms
+                    : MfaMethod.AuthenticatorApp,
                 cancellationToken
             );
         }

@@ -16,4 +16,9 @@ public abstract record UpdateOrganisationDetailsError
     /// </summary>
     /// <param name="OrganisationId">The identifier of the organisation that was not found.</param>
     public sealed record NotFound(int OrganisationId) : UpdateOrganisationDetailsError;
+
+    /// <summary>
+    /// Represents an error that occurs when another approved organisation already has the name.
+    /// </summary>
+    public sealed record OrganisationNameConflict() : UpdateOrganisationDetailsError;
 }
