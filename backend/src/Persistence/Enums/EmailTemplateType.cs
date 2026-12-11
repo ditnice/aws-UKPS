@@ -3,7 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 namespace UKPS.Api.Persistence.Enums;
 
 /// <summary>
-/// The agreed email templates. Each value is also the template's <c>email_templates.id</c>.
+/// The agreed email templates. Each value is also the template's <c>email_templates.id</c>, which
+/// audits reference: never renumber or remove a value. Add new templates at the end, and archive
+/// one that is no longer sent in <c>EmailTemplateCatalogue</c>.
 /// </summary>
 [SuppressMessage(
     "Design",

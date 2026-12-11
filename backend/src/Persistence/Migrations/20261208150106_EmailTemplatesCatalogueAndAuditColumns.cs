@@ -28,6 +28,19 @@ namespace UKPS.Api.Persistence.Migrations
                 schema: "ukps",
                 table: "email_templates");
 
+            migrationBuilder.DropColumn(
+                name: "is_active",
+                schema: "ukps",
+                table: "email_templates");
+
+            migrationBuilder.AddColumn<bool>(
+                name: "is_archived",
+                schema: "ukps",
+                table: "email_templates",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.RenameColumn(
                 name: "recipients",
                 schema: "ukps",
@@ -69,10 +82,10 @@ namespace UKPS.Api.Persistence.Migrations
             migrationBuilder.InsertData(
                 schema: "ukps",
                 table: "email_templates",
-                columns: new[] { "id", "description", "is_active", "title" },
+                columns: new[] { "id", "description", "is_archived", "title" },
                 values: new object[,]
                 {
-                    { 1, "Organisation application submitted", true, "OrganisationApplicationSubmitted" },
+                    { 1, "Organisation application submitted", false, "OrganisationApplicationSubmitted" },
                     { 2, "Organisation application approved", false, "OrganisationApplicationApproved" },
                     { 3, "Organisation application rejected", false, "OrganisationApplicationRejected" },
                     { 4, "Organisation awaiting approval", false, "OrganisationAwaitingApproval" },
@@ -84,41 +97,41 @@ namespace UKPS.Api.Persistence.Migrations
                     { 10, "Champion user notified of user agreement being shared", false, "ChampionNotifiedUserAgreementShared" },
                     { 11, "User agreement signed", false, "UserAgreementSigned" },
                     { 12, "Account setup – Champion user", false, "ChampionAccountSetup" },
-                    { 13, "Account setup confirmation – Invited by a champion user", true, "AccountSetupInvitedByChampion" },
-                    { 14, "Account setup confirmation – Approved by champion user", true, "AccountSetupApprovedByChampion" },
-                    { 15, "Request to access UKPS submitted", true, "AccessRequestSubmitted" },
-                    { 16, "User rejection email", true, "UserRegistrationRejected" },
+                    { 13, "Account setup confirmation – Invited by a champion user", false, "AccountSetupInvitedByChampion" },
+                    { 14, "Account setup confirmation – Approved by champion user", false, "AccountSetupApprovedByChampion" },
+                    { 15, "Request to access UKPS submitted", false, "AccessRequestSubmitted" },
+                    { 16, "User rejection email", false, "UserRegistrationRejected" },
                     { 17, "Champion user created", false, "ChampionRoleGranted" },
                     { 18, "Champion user role revoked", false, "ChampionRoleRevoked" },
                     { 19, "Account activated", false, "AccountActivated" },
-                    { 20, "Account deactivated", true, "AccountDeactivated" },
-                    { 21, "Account reactivated", true, "AccountReactivated" },
+                    { 20, "Account deactivated", false, "AccountDeactivated" },
+                    { 21, "Account reactivated", false, "AccountReactivated" },
                     { 22, "Account removed", false, "AccountRemoved" },
-                    { 23, "Added to organisation - Invited by a champion user", true, "AddedToOrganisationInvitedByChampion" },
-                    { 24, "Added to organisation - Approved by champion user", true, "AddedToOrganisationApprovedByChampion" },
+                    { 23, "Added to organisation - Invited by a champion user", false, "AddedToOrganisationInvitedByChampion" },
+                    { 24, "Added to organisation - Approved by champion user", false, "AddedToOrganisationApprovedByChampion" },
                     { 25, "Record archival warning email – 90 days", false, "RecordArchivalWarning90Days" },
                     { 26, "Record archival warning email – Inactivity", false, "RecordArchivalWarningInactivity" },
-                    { 27, "Archival email", true, "RecordArchived" },
+                    { 27, "Archival email", false, "RecordArchived" },
                     { 28, "Record discarded", false, "RecordDiscarded" },
                     { 29, "Record discarded warning", false, "RecordDiscardedWarning" },
-                    { 30, "Record on hold email", true, "RecordOnHold" },
+                    { 30, "Record on hold email", false, "RecordOnHold" },
                     { 31, "Record on hold reminder", false, "RecordOnHoldReminder" },
                     { 32, "Information confirmed as current", false, "RecordConfirmedAsCurrent" },
                     { 33, "Update record email", false, "RecordUpdateReminder" },
                     { 34, "Vaccine update record reminder", false, "VaccineRecordUpdateReminder" },
                     { 35, "Record submission email", false, "RecordSubmitted" },
-                    { 36, "Record approval email", true, "RecordApproved" },
-                    { 37, "Record rejection email", true, "RecordRejected" },
-                    { 38, "Record approved with requested changes", true, "RecordApprovedWithChanges" },
+                    { 36, "Record approval email", false, "RecordApproved" },
+                    { 37, "Record rejection email", false, "RecordRejected" },
+                    { 38, "Record approved with requested changes", false, "RecordApprovedWithChanges" },
                     { 39, "Service readiness becomes mandatory", false, "ServiceReadinessMandatory" },
-                    { 40, "Confirm email change", true, "ConfirmEmailChange" },
-                    { 41, "Email changed successfully", true, "EmailChanged" },
-                    { 42, "Password reset successful", true, "PasswordChanged" },
+                    { 40, "Confirm email change", false, "ConfirmEmailChange" },
+                    { 41, "Email changed successfully", false, "EmailChanged" },
+                    { 42, "Password reset successful", false, "PasswordChanged" },
                     { 43, "Password reset", false, "PasswordReset" },
                     { 44, "MFA added", false, "MfaAdded" },
-                    { 45, "MFA recovery", true, "MfaRecovery" },
-                    { 46, "MFA updated", true, "MfaUpdated" },
-                    { 47, "Phone number changed", true, "PhoneNumberChanged" },
+                    { 45, "MFA recovery", false, "MfaRecovery" },
+                    { 46, "MFA updated", false, "MfaUpdated" },
+                    { 47, "Phone number changed", false, "PhoneNumberChanged" },
                     { 48, "Company code updated", false, "CompanyCodeUpdated" }
                 });
 
@@ -487,6 +500,19 @@ namespace UKPS.Api.Persistence.Migrations
                 table: "email_templates",
                 type: "text",
                 nullable: true);
+
+            migrationBuilder.DropColumn(
+                name: "is_archived",
+                schema: "ukps",
+                table: "email_templates");
+
+            migrationBuilder.AddColumn<bool>(
+                name: "is_active",
+                schema: "ukps",
+                table: "email_templates",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
 
             migrationBuilder.AddColumn<string>(
                 name: "subject",

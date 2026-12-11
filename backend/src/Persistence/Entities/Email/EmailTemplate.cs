@@ -12,8 +12,8 @@ internal sealed class EmailTemplate
 
     public string? Description { get; set; }
 
-    /// <summary>True when the application sends this template.</summary>
-    public bool IsActive { get; set; }
+    /// <summary>True when the template is no longer sent. Kept so earlier audits still resolve.</summary>
+    public bool IsArchived { get; set; }
 
     // Navigation
     public ICollection<EmailAudit> EmailAudits { get; set; } = [];
