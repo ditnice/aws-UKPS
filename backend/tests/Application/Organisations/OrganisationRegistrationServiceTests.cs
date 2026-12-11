@@ -174,8 +174,33 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         organisation.AllowedPharmaceuticalEntity.ShouldBe(expectedEntity);
     }
 
+    [Fact]
+    public async Task RegisterOrganisation_SameNameAsRegistrationAwaitingReview_CreatesAnotherOrganisation()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.RequestedAccess);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationName: " ACME pharma ltd ")
+        );
+
+        // A registration awaiting review does not hold its name, so one made in another
+        // organisation's name cannot block the genuine one; the reviewer approves one of them.
+        result.ShouldBeSuccess();
+        AppDbContext context = _harness.GetClearedContext();
+        List<Organisation> organisations = await context.Organisations.ToListAsync(
+            TestContext.Current.CancellationToken
+        );
+        organisations.Count.ShouldBe(2);
+        organisations.ShouldAllBe(o => o.Status == UserOrgStatus.RequestedAccess);
+        (
+            await context.OrganisationRegistrationRequests.CountAsync(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldBe(1);
+        _harness.Emails.SentCommands.ShouldHaveSingleItem();
+    }
+
     [Theory]
-    [InlineData(UserOrgStatus.RequestedAccess)]
     [InlineData(UserOrgStatus.AwaitingSetup)]
     [InlineData(UserOrgStatus.Active)]
     [InlineData(UserOrgStatus.Inactive)]
@@ -259,6 +284,27 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_RejectedAndAwaitingReviewWithSameName_RequestsAccessAgainForTheRejectedOne()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        int rejectedId = (
+            await Context.Organisations.SingleAsync(TestContext.Current.CancellationToken)
+        ).Id;
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.RequestedAccess);
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeSuccess();
+        AppDbContext context = _harness.GetClearedContext();
+        (await context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        OrganisationRegistrationRequest request =
+            await context.OrganisationRegistrationRequests.SingleAsync(
+                TestContext.Current.CancellationToken
+            );
+        request.OrganisationId.ShouldBe(rejectedId);
     }
 
     [Fact]

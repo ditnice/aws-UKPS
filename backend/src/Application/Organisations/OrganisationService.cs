@@ -5,6 +5,7 @@ using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 
@@ -77,12 +78,22 @@ internal sealed class OrganisationService : IOrganisationService
             return UpdateOrganisationResult.Err(new UpdateOrganisationDetailsError.NotFound(id));
         }
 
-        organisation.OrganisationName = organisationDetails.OrganisationName;
+        organisation.OrganisationName = organisationDetails.OrganisationName.Trim();
         organisation.HeadOfficeAddress = organisationDetails.HeadOfficeAddress;
         organisation.HeadOfficeEmail = organisationDetails.HeadOfficeEmail;
         organisation.HeadOfficeTelephone = organisationDetails.HeadOfficeTelephone;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        {
+            return UpdateOrganisationResult.Err(
+                new UpdateOrganisationDetailsError.OrganisationNameConflict()
+            );
+        }
 
         return UpdateOrganisationResult.Ok(MapToDto(organisation));
     }
@@ -120,11 +131,12 @@ internal sealed class OrganisationService : IOrganisationService
             );
         }
 
-        bool OrganisationExists = await _dbContext.Organisations.AnyAsync(
-            x => x.OrganisationName == command.OrganisationName,
-            cancellationToken: cancellationToken
-        );
-        if (OrganisationExists)
+        // Only an approved organisation holds its name, so a registration awaiting review cannot
+        // block this one.
+        bool nameHeld = await _dbContext
+            .Organisations.WhereHoldsName(command.OrganisationName)
+            .AnyAsync(cancellationToken);
+        if (nameHeld)
         {
             return Result<OrganisationDetailsDto, CreateOrganisationError>.Err(
                 new CreateOrganisationError.OrganisationNameConflict()
@@ -133,13 +145,13 @@ internal sealed class OrganisationService : IOrganisationService
 
         var organisation = new Organisation()
         {
-            OrganisationName = command.OrganisationName,
+            OrganisationName = command.OrganisationName.Trim(),
             OrganisationType = OrganisationType.PharmaCompany,
             AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
             HeadOfficeAddress = command.HeadOfficeAddress,
             HeadOfficeEmail = command.HeadOfficeEmail,
             HeadOfficeTelephone = command.HeadOfficeTelephone,
-            Status = UserOrgStatus.RequestedAccess, // Check with Williams
+            Status = UserOrgStatus.RequestedAccess,
             CountryOrRegion = command.CountryOrRegion,
             CreatedAt = DateTime.UtcNow,
             // last active needs to be added

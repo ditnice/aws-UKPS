@@ -13,6 +13,14 @@ internal static class ConstraintExceptions
         );
     }
 
+    public static bool IsUniqueOrganisationNameException(DbUpdateException updateException)
+    {
+        return UpdateExceptionMatchesConstraint(
+            updateException,
+            ConstraintNames.OrganisationUniqueNormalisedName
+        );
+    }
+
     private static bool UpdateExceptionMatchesConstraint(
         DbUpdateException updateException,
         string constraint

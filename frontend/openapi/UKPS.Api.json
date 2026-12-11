@@ -1992,8 +1992,8 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
+          "409": {
+            "description": "Another approved organisation already has this name, or the organisation is not the\ncaller's selected organisation.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2012,8 +2012,8 @@
               }
             }
           },
-          "409": {
-            "description": "Conflict",
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2670,7 +2670,7 @@
         "tags": [
           "OrganisationRegistration"
         ],
-        "summary": "Registers an organisation. It is created awaiting review, with a pending user agreement for\nits signing authority. A rejected organisation with the same name requests access again.",
+        "summary": "Registers an organisation. It is created awaiting review, and its user agreement is sent to\nits signing authority once the registration is approved. A rejected organisation with the\nsame name requests access again.",
         "operationId": "RegisterOrganisation",
         "requestBody": {
           "description": "A token used to cancel the operation.",
@@ -2718,7 +2718,7 @@
             }
           },
           "409": {
-            "description": "An organisation with the same name exists and has not been rejected.",
+            "description": "An approved organisation already has this name.",
             "content": {
               "text/plain": {
                 "schema": {
