@@ -12,9 +12,6 @@ internal sealed class EmailTemplate
 
     public string? Description { get; set; }
 
-    /// <summary>Null until a subject line is agreed.</summary>
-    public string? Subject { get; set; }
-
     /// <summary>True when the application sends this template.</summary>
     public bool IsActive { get; set; }
 

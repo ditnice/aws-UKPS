@@ -59,11 +59,6 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ses_message_id");
 
-                    b.Property<string>("Subject")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("subject");
-
                     b.Property<int>("TemplateId")
                         .HasColumnType("integer")
                         .HasColumnName("template_id");
@@ -97,10 +92,6 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
 
-                    b.Property<string>("Subject")
-                        .HasColumnType("text")
-                        .HasColumnName("subject");
-
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("text")
@@ -121,7 +112,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 1,
                             Description = "Organisation application submitted",
                             IsActive = true,
-                            Subject = "UKPS Organisation Registration Request Received",
                             Title = "OrganisationApplicationSubmitted"
                         },
                         new
@@ -206,7 +196,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 13,
                             Description = "Account setup confirmation – Invited by a champion user",
                             IsActive = true,
-                            Subject = "UKPS Sign Up Request",
                             Title = "AccountSetupInvitedByChampion"
                         },
                         new
@@ -214,7 +203,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 14,
                             Description = "Account setup confirmation – Approved by champion user",
                             IsActive = true,
-                            Subject = "UKPS Membership Request Approved",
                             Title = "AccountSetupApprovedByChampion"
                         },
                         new
@@ -222,7 +210,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 15,
                             Description = "Request to access UKPS submitted",
                             IsActive = true,
-                            Subject = "UKPS Requested Access",
                             Title = "AccessRequestSubmitted"
                         },
                         new
@@ -230,7 +217,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 16,
                             Description = "User rejection email",
                             IsActive = true,
-                            Subject = "UKPS Membership Request Rejected",
                             Title = "UserRegistrationRejected"
                         },
                         new
@@ -259,7 +245,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 20,
                             Description = "Account deactivated",
                             IsActive = true,
-                            Subject = "UKPS Membership Deactivated",
                             Title = "AccountDeactivated"
                         },
                         new
@@ -267,7 +252,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 21,
                             Description = "Account reactivated",
                             IsActive = true,
-                            Subject = "UKPS Membership Reactivated",
                             Title = "AccountReactivated"
                         },
                         new
@@ -282,7 +266,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 23,
                             Description = "Added to organisation - Invited by a champion user",
                             IsActive = true,
-                            Subject = "UKPS Added to Organisation",
                             Title = "AddedToOrganisationInvitedByChampion"
                         },
                         new
@@ -290,7 +273,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 24,
                             Description = "Added to organisation - Approved by champion user",
                             IsActive = true,
-                            Subject = "UKPS Membership Request Approved",
                             Title = "AddedToOrganisationApprovedByChampion"
                         },
                         new
@@ -312,7 +294,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 27,
                             Description = "Archival email",
                             IsActive = true,
-                            Subject = "UKPS Record Archived",
                             Title = "RecordArchived"
                         },
                         new
@@ -334,7 +315,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 30,
                             Description = "Record on hold email",
                             IsActive = true,
-                            Subject = "UKPS Record On Hold",
                             Title = "RecordOnHold"
                         },
                         new
@@ -377,7 +357,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 36,
                             Description = "Record approval email",
                             IsActive = true,
-                            Subject = "UKPS Record Approved",
                             Title = "RecordApproved"
                         },
                         new
@@ -385,7 +364,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 37,
                             Description = "Record rejection email",
                             IsActive = true,
-                            Subject = "UKPS Record Rejected",
                             Title = "RecordRejected"
                         },
                         new
@@ -393,7 +371,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 38,
                             Description = "Record approved with requested changes",
                             IsActive = true,
-                            Subject = "UKPS Record Approved With Requested Changes",
                             Title = "RecordApprovedWithChanges"
                         },
                         new
@@ -408,7 +385,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 40,
                             Description = "Confirm email change",
                             IsActive = true,
-                            Subject = "New Email Verification Required",
                             Title = "ConfirmEmailChange"
                         },
                         new
@@ -416,7 +392,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 41,
                             Description = "Email changed successfully",
                             IsActive = true,
-                            Subject = "Your email was changed",
                             Title = "EmailChanged"
                         },
                         new
@@ -424,7 +399,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 42,
                             Description = "Password reset successful",
                             IsActive = true,
-                            Subject = "Your password was changed",
                             Title = "PasswordChanged"
                         },
                         new
@@ -446,7 +420,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 45,
                             Description = "MFA recovery",
                             IsActive = true,
-                            Subject = "Reset your UK PharmaScan authenticator",
                             Title = "MfaRecovery"
                         },
                         new
@@ -454,7 +427,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 46,
                             Description = "MFA updated",
                             IsActive = true,
-                            Subject = "Your authenticator app was changed",
                             Title = "MfaUpdated"
                         },
                         new
@@ -462,7 +434,6 @@ namespace UKPS.Api.Persistence.Migrations
                             Id = 47,
                             Description = "Phone number changed",
                             IsActive = true,
-                            Subject = "Your phone number was changed",
                             Title = "PhoneNumberChanged"
                         },
                         new

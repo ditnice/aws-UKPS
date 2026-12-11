@@ -568,14 +568,12 @@ erDiagram
             integer related_entity_type "nullable"
             timestamptz sent_at
             text ses_message_id "nullable"
-            text subject
             integer template_id FK
         }
         email_templates:::email {
             integer id PK
             text description "nullable"
             boolean is_active
-            text subject "nullable"
             text title UK
         }
     end

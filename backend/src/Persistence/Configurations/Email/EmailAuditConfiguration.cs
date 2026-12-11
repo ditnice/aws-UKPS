@@ -12,7 +12,6 @@ internal sealed class EmailAuditConfiguration : IEntityTypeConfiguration<EmailAu
         builder.Property(x => x.Id).UseIdentityColumn();
         builder.Property(x => x.RecipientAddress).IsRequired();
         builder.Property(x => x.RecipientIdentifier).IsRequired();
-        builder.Property(x => x.Subject).IsRequired();
         builder.Property(x => x.SentAt).HasColumnType("timestamptz").IsRequired();
 
         builder.HasIndex(x => x.SentAt);

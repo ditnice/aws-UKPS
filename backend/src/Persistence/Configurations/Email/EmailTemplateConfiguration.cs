@@ -20,7 +20,6 @@ internal sealed class EmailTemplateConfiguration : IEntityTypeConfiguration<Emai
                 Id = (int)entry.Type,
                 Title = entry.Type.ToString(),
                 entry.Description,
-                entry.Subject,
                 entry.IsActive,
             })
         );

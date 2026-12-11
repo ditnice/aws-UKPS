@@ -38,7 +38,6 @@ internal sealed partial class EmailAuditWriter
             SentAt = _dateTimeProvider.GetUtcNow(),
             RecipientAddress = command.RecipientAddress,
             RecipientIdentifier = command.PersonIdentifier.ToString(),
-            Subject = command.Email.Subject,
             SesMessageId = sesMessageId,
             RelatedEntityType = command.RelatedEntity?.Type,
             RelatedEntityId = command.RelatedEntity?.Id,

@@ -28,15 +28,7 @@ public class EmailTemplateCatalogueTests
             .ShouldBe(Enum.GetValues<EmailTemplateType>(), ignoreOrder: true);
     }
 
-    [Fact]
-    public void Catalogue_ActiveEntriesHaveASubject()
-    {
-        EmailTemplateCatalogue
-            .Entries.Where(e => e.IsActive)
-            .ShouldAllBe(e => !string.IsNullOrWhiteSpace(e.Subject));
-    }
-
-    // Subjects and templates only depend on constant data, so an uninitialised instance is enough.
+    // Templates only depend on constant data, so an uninitialised instance is enough.
     [Theory]
     [MemberData(nameof(EmailTypeNames))]
     public void Email_MatchesAnActiveCatalogueEntry(string typeName)
@@ -92,6 +84,5 @@ public class EmailTemplateCatalogueTests
             e.Type == email.Template
         );
         entry.IsActive.ShouldBeTrue();
-        entry.Subject.ShouldBe(email.Subject);
     }
 }

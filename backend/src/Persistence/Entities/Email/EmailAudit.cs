@@ -15,7 +15,6 @@ internal sealed class EmailAudit
     /// <summary>Cognito username or registration request reference of the recipient.</summary>
     public required string RecipientIdentifier { get; set; }
 
-    public required string Subject { get; set; }
     public string? SesMessageId { get; set; }
 
     /// <summary>
