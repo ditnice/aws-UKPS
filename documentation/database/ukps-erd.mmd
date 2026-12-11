@@ -45,6 +45,8 @@ erDiagram
             text old_value "nullable"
             integer organisation_id FK
             text reason "nullable"
+            integer registration_request_id FK "nullable"
+            integer terms_acceptance_id FK "nullable"
             timestamptz updated_at
             integer updated_by FK "nullable"
         }
@@ -101,6 +103,7 @@ erDiagram
             text new_value "nullable"
             text notes "nullable"
             text old_value "nullable"
+            integer organisation_id FK "nullable"
             text reason "nullable"
             timestamptz updated_at
             integer updated_by FK "nullable"
@@ -614,11 +617,13 @@ erDiagram
     irp_route |o..o{ medicines_intl_recognitions : "irp_route_id"
     medicines_indication_details ||--o{ medicines_indication_detail_therapeutic_areas : "medicines_indication_detail_id"
     mhra_procedure_type |o..o{ record_mhra_procedures : "mhra_procedure_type_id"
+    organisation_registration_requests |o..o{ organisation_audits : "registration_request_id"
     organisation_registration_requests |o..o{ terms_acceptances : "registration_request_id"
     organisations ||..o{ organisation_audits : "organisation_id"
     organisations ||..o{ organisation_registration_requests : "organisation_id"
     organisations ||..o{ records : "organisation_id"
     organisations ||..o{ terms_acceptances : "organisation_id"
+    organisations |o..o{ user_audits : "organisation_id"
     organisations ||..o{ user_org_memberships : "organisation_id"
     organisations ||..o{ user_registration_requests : "organisation_id"
     patient_pathway_point |o..o{ medicines_laboratory_testings : "patient_pathway_point_id"
@@ -669,6 +674,7 @@ erDiagram
     regulatory_dates |o..o{ record_mhra_dates : "uk_licence_date_id"
     regulatory_dates |o..o{ record_mhra_dates : "uk_submission_date_id"
     report_presets |o..o{ report_audits : "report_preset_id"
+    terms_acceptances |o..o{ organisation_audits : "terms_acceptance_id"
     therapeutic_areas ||--o{ medicines_indication_detail_therapeutic_areas : "therapeutic_area_id"
     therapeutic_areas |o..o{ therapeutic_areas : "parent_id"
     uk_patient_population_range |o..o{ medicines_service_impacts : "uk_patient_population_range_id"
