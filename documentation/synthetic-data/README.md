@@ -40,8 +40,9 @@ date. The generator derives everything else so that answers agree with each othe
 - Regulatory dates follow a timeline that suits the MHRA procedure. Dates on or before the record's
   last update are actual; later dates are estimates.
 - Follow-up questions are only answered when their parent answer calls for them.
-- 35 source companies become the pharmaceutical organisations, alongside 10 horizon scanning,
-  4 strategic and 1 internal QA organisation.
+- 35 source companies become the pharmaceutical organisations, allowed medicines or both, alongside
+  3 vaccine-only pharmaceutical organisations with no records, 10 horizon scanning, 4 strategic and
+  1 internal QA organisation.
 
 All dates are relative to `TODAY` in `transform_synthetic_data.py`.
 

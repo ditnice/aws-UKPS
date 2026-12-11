@@ -68,17 +68,19 @@ test.describe(
   () => {
     for (const { label, value } of fields) {
       test(`edits the ${label.toLowerCase()}`, async ({ page, organisationId }) => {
+        const isName = label === 'Organisation name'
+        // Organisation names are unique, and each role's run edits its own organisation.
+        const newValue = isName ? `${value} ${organisationId}` : value
         await gotoEditPage(page, organisationId)
 
-        await page.getByLabel(label).fill(value)
+        await page.getByLabel(label).fill(newValue)
         await page.getByRole('button', { name: 'Submit' }).click()
 
         await expect(page.getByText('Organisation Details Updated')).toBeVisible()
         // The details page shows the name as its heading, and the other fields as text.
-        const savedValue =
-          label === 'Organisation name'
-            ? page.getByRole('heading', { name: value })
-            : page.getByText(value)
+        const savedValue = isName
+          ? page.getByRole('heading', { name: newValue })
+          : page.getByText(newValue)
         await expect(savedValue).toBeVisible()
       })
     }

@@ -100,6 +100,46 @@ public class QaReviewServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetReview_WhenPublishedRecordHasNoEarlierPublishedRevision_ShouldReturnNoChanges()
+    {
+        Record record = await AddQaRecord(recordStatus: RecordStatus.Published);
+
+        var result = await Service.GetReview(record.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess().Changes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetReview_WhenPublishedRecordHasAnEarlierPublishedRevision_ShouldReturnTheAnswersThatDiffer()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Record record = await AddQaRecord(recordStatus: RecordStatus.Published);
+        RecordRevision published = await AddEntity(
+            new RecordRevisionFaker()
+                .RuleFor(x => x.RecordId, record.Id)
+                .RuleFor(x => x.CreatedBy, _submitter.Id)
+                .RuleFor(x => x.WorkflowStatus, WorkflowStatus.Published)
+                .RuleFor(x => x.CreatedAt, _now.AddDays(-10))
+                .Generate(),
+            cancellationToken
+        );
+        await AddEntity(
+            new RecordProductDetailFaker(RecordType.Medicine, published.Id)
+                .RuleFor(x => x.BrandedName, _ => "Published brand")
+                .Generate(),
+            cancellationToken
+        );
+        Context.ChangeTracker.Clear();
+
+        var result = await Service.GetReview(record.Id, cancellationToken);
+
+        var dto = result.ShouldBeSuccess();
+        dto.Changes.ShouldContain(x =>
+            x.Previous != null && x.Previous.Values.Contains("Published brand")
+        );
+    }
+
+    [Fact]
     public async Task GetReview_WhenRecordDoesNotExist_ShouldReturnNotFound()
     {
         var result = await Service.GetReview(404, TestContext.Current.CancellationToken);

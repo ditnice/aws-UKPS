@@ -13,6 +13,8 @@ import { qaRecordTypeLabels, qaRecordTypeTagColours } from '../../_lib/labels'
 
 import { QaDecisionForm } from './_components/QaDecisionForm'
 import { QaReviewAnswers } from './_components/QaReviewAnswers'
+import { QaUpdatedSections } from './_components/QaUpdatedSections'
+import { getChangedQuestionKeys } from './_lib/qaChanges'
 
 type QaReviewPageProps = {
   params: Promise<{ recordId: string }>
@@ -68,6 +70,8 @@ const QaReviewPage = async ({ params }: QaReviewPageProps) => {
 
   const typeLabel = qaRecordTypeLabels[review.qaRecordType]
 
+  const changedQuestionKeys = getChangedQuestionKeys(review.changes)
+
   return (
     <>
       <PageHeader
@@ -79,7 +83,9 @@ const QaReviewPage = async ({ params }: QaReviewPageProps) => {
           </Tag>,
         ]}
       />
-      <QaReviewAnswers sections={review.sections} />
+      <QaUpdatedSections changes={review.changes} />
+      {review.changes.length > 0 && <h2>Entire record</h2>}
+      <QaReviewAnswers sections={review.sections} changedQuestionKeys={changedQuestionKeys} />
       <QaDecisionForm recordId={review.recordId} />
     </>
   )

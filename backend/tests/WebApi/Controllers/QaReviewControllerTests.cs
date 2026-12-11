@@ -82,6 +82,7 @@ public class QaReviewControllerTests
                         CompanyCode = "ABC1",
                         QaRecordType = QaRecordType.Updated,
                         Sections = [],
+                        Changes = [],
                     }
                 )
             );

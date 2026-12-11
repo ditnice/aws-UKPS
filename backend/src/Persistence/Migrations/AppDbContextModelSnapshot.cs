@@ -661,10 +661,6 @@ namespace UKPS.Api.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("AllowedPharmaceuticalEntity")
-                        .HasColumnType("integer")
-                        .HasColumnName("allowed_pharmaceutical_entity");
-
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("created_at");
@@ -700,9 +696,9 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasDatabaseName("ux_user_org_membership_current_org_per_user")
                         .HasFilter("\"is_selected_as_current_organisation\" = TRUE");
 
-                    b.HasIndex("UserId", "OrganisationId", "AllowedPharmaceuticalEntity")
+                    b.HasIndex("UserId", "OrganisationId")
                         .IsUnique()
-                        .HasDatabaseName("ix_user_org_membership_user_org_entity");
+                        .HasDatabaseName("ix_user_org_membership_user_org");
 
                     b.ToTable("user_org_memberships", "ukps");
                 });

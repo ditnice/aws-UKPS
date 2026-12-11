@@ -7957,7 +7957,7 @@
             "$ref": "#/components/schemas/UserOrgStatus"
           },
           "allowedPharmaceuticalEntity": {
-            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "pendingWorkEmail": {
@@ -8328,7 +8328,6 @@
           "organisationId",
           "userRole",
           "status",
-          "allowedPharmaceuticalEntity",
           "createdAt"
         ],
         "type": "object",
@@ -8355,10 +8354,6 @@
           "status": {
             "description": "Gets the status of the user within the organisation.",
             "$ref": "#/components/schemas/UserOrgStatus"
-          },
-          "allowedPharmaceuticalEntity": {
-            "description": "Gets the pharmaceutical entity that the user is allowed to access.",
-            "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "createdAt": {
             "type": "string",
@@ -8516,7 +8511,7 @@
           "Both"
         ],
         "type": "string",
-        "description": "Flags enum stored as integer. Organisation and TermsAcceptance can use Both;\nUserOrgMembership uses Medicines or Vaccines only.\nRepresents the types of pharmaceutical entities."
+        "description": "Flags enum stored as integer. Organisation and TermsAcceptance can use Both.\nRepresents the types of pharmaceutical entities."
       },
       "ProblemDetails": {
         "type": "object",
@@ -8571,6 +8566,48 @@
         "type": "string",
         "description": "Whether a record waiting in the QA worklist is being reviewed for the first time."
       },
+      "QaReviewChangeDto": {
+        "required": [
+          "taskId",
+          "taskTitle",
+          "previous",
+          "updated"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "description": "Gets the identifier of the task the question belongs to."
+          },
+          "taskTitle": {
+            "type": "string",
+            "description": "Gets the title of the task the question belongs to, which groups the changes on the page."
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the question and answer on the published revision; null when the question did not\napply there, such as a conditional question newly asked in the submitted revision.",
+                "$ref": "#/components/schemas/RecordAnswersQuestionDto"
+              }
+            ]
+          },
+          "updated": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the question and answer on the submitted revision; null when the question no longer\napplies there, such as a conditional question hidden by a changed answer.",
+                "$ref": "#/components/schemas/RecordAnswersQuestionDto"
+              }
+            ]
+          }
+        },
+        "description": "A question whose answer differs between the published revision of a record and the revision\nsubmitted for QA review."
+      },
       "QaReviewDecisionDto": {
         "required": [
           "decision"
@@ -8604,7 +8641,8 @@
           "recordId",
           "organisationName",
           "qaRecordType",
-          "sections"
+          "sections",
+          "changes"
         ],
         "type": "object",
         "properties": {
@@ -8634,9 +8672,16 @@
               "$ref": "#/components/schemas/RecordAnswersSectionDto"
             },
             "description": "Gets the sections with a question that applies, in form order."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QaReviewChangeDto"
+            },
+            "description": "Gets the questions whose answers differ from the published revision: those in the submitted\nrevision in form order, then any that no longer apply. Empty for a first submission.\nIReadOnlyList&lt;RecordAnswersSectionDto&gt; QaReviewDto.Sections still holds the whole record."
           }
         },
-        "description": "A record waiting for QA review, with every answer that applies on its latest revision."
+        "description": "A record waiting for QA review, with every answer that applies on its latest revision and, for\na change to a published record, the answers that differ from the published revision."
       },
       "QaWorklistItemDto": {
         "required": [
@@ -10519,7 +10564,7 @@
             "$ref": "#/components/schemas/UserOrgStatus"
           },
           "allowedPharmaceuticalEntity": {
-            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "pendingWorkEmail": {
@@ -10599,7 +10644,7 @@
             "$ref": "#/components/schemas/UserOrgStatus"
           },
           "allowedPharmaceuticalEntity": {
-            "description": "Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.",
+            "description": "Gets whether the user can interact with medicines, vaccines or both: the organisation's\nallowed pharmaceutical entity.",
             "$ref": "#/components/schemas/PharmaceuticalEntity"
           },
           "pendingWorkEmail": {
