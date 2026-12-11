@@ -2062,6 +2062,9 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
         GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+        UserAudit audit = (await GetFieldUpdatedAudits(currentUser.Id)).ShouldHaveSingleItem();
+        audit.NewValue.ShouldBe(command.Value);
+        audit.UpdatedBy.ShouldBe(currentUser.Id);
     }
 
     [Theory]
@@ -2078,25 +2081,32 @@ public class UserServiceTests : DatabaseTestBase
     )
     {
         User targetUser = await CreateExistingCurrentUser();
+        User caller = await AddEntity(_userFaker.Generate(), Ct);
         // The main harness acts as the target user, so it can read back their details.
         string originalValue = GetEditableUserDetail(await Service.GetCurrentUser(Ct), property);
         UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await ServiceAsAnotherUser(
-                currentUserRole
+                currentUserRole,
+                caller.CognitoUsername
             )
             .UpdateUserDetails(targetUser.Id, command, Ct);
 
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
+        List<UserAudit> audits = await GetFieldUpdatedAudits(targetUser.Id);
         if (isAllowed)
         {
             result.ShouldBeSuccess();
             GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+            UserAudit audit = audits.ShouldHaveSingleItem();
+            audit.NewValue.ShouldBe(command.Value);
+            audit.UpdatedBy.ShouldBe(caller.Id);
         }
         else
         {
             result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.Unauthorised>();
             GetEditableUserDetail(updatedUser, property).ShouldBe(originalValue);
+            audits.ShouldBeEmpty();
         }
     }
 
@@ -2262,10 +2272,20 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
     }
 
+    private Task<List<UserAudit>> GetFieldUpdatedAudits(int userId) =>
+        _harness
+            .GetClearedContext()
+            .UserAudits.Where(a => a.UserId == userId && a.EventType == IamEventType.FieldUpdated)
+            .ToListAsync(Ct);
+
     /// <summary>
-    /// Creates a service acting as a different user (not any existing user) with the given role.
+    /// Creates a service acting as a different user with the given role. The user does not exist
+    /// in the database unless the username of one that does is given.
     /// </summary>
-    private IUserService ServiceAsAnotherUser(UserRole role)
+    private IUserService ServiceAsAnotherUser(
+        UserRole role,
+        CognitoUsername? cognitoUsername = null
+    )
     {
         return new ServiceTestHarness<IUserService>(_harness)
             .UpdateCurrentTime(_currentDateTime)
@@ -2273,7 +2293,7 @@ public class UserServiceTests : DatabaseTestBase
             .UpdateCurrentUser(x =>
                 x with
                 {
-                    CognitoUsername = CognitoUsername.GenerateNew(),
+                    CognitoUsername = cognitoUsername ?? CognitoUsername.GenerateNew(),
                     Email = "otheruser@email.com",
                     UserRole = role,
                 }
