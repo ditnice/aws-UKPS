@@ -30,6 +30,7 @@
     "test:e2e:dev": "cross-env PLAYWRIGHT_BASE_URL=https://dev.ukps.nice.org.uk pnpm run test:e2e",
     "test:e2e:dev:chrome": "cross-env PLAYWRIGHT_BASE_URL=https://dev.ukps.nice.org.uk pnpm run test:e2e:chrome",
     "test:e2e:dev:ui": "cross-env PLAYWRIGHT_BASE_URL=https://dev.ukps.nice.org.uk pnpm run test:e2e --ui",
+    "seed:usability-records": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.seed.config.ts",
     "test:e2e:ui": "cross-env NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts --ui",
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts --project integration",
     "test:unit": "pnpm generate:api && cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts --project unit --project component",
