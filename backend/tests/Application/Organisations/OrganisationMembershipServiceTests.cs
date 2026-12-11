@@ -1248,7 +1248,6 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
                 x.Id = 123;
                 x.UserId = user.Id;
                 x.OrganisationId = organisation.Id;
-                x.AllowedPharmaceuticalEntity = PharmaceuticalEntity.Both;
             });
         if (modifier is not null)
         {

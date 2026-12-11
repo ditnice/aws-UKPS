@@ -13,7 +13,6 @@ internal sealed class UserOrgMembership
         get => _statusManager.State;
         init => _statusManager = new UserOrgMembershipStateMachine(value);
     }
-    public required PharmaceuticalEntity AllowedPharmaceuticalEntity { get; set; }
     public required DateTime CreatedAt { get; set; }
 
     public int UserId { get; set; }

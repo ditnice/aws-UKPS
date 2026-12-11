@@ -181,7 +181,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                         // Cycle through every non-Removed status per organisation for variety.
                         Status = _statuses[userIndex % _statuses.Length],
                         UserRole = RoleFor(faker, organisation, userIndex),
-                        AllowedPharmaceuticalEntity = organisation.AllowedPharmaceuticalEntity,
                         CreatedAt = user.CreatedAt,
                     }
                 );
@@ -267,11 +266,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
             Organisation = organisation,
             UserRole = role,
             Status = status,
-            // The Super user works across every organisation, so it isn't limited to the organisation's.
-            AllowedPharmaceuticalEntity =
-                role == UserRole.Super
-                    ? PharmaceuticalEntity.Both
-                    : organisation.AllowedPharmaceuticalEntity,
             CreatedAt = organisation.CreatedAt,
         };
 
