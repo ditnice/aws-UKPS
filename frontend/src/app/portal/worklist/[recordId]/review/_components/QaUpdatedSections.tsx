@@ -1,5 +1,5 @@
 import type { QaReviewChangeDto, RecordAnswersQuestionDto } from '@/client/generated'
-import { Table } from '@/components/Table/Table'
+import { SummaryList, SummaryListRow } from '@/components/SummaryList/SummaryList'
 import { formatAnswer } from '@/lib/dynamic-form/answerDisplay'
 
 /** What an answer cell shows: the answer, a count for a group, or "Not yet provided". */
@@ -12,6 +12,14 @@ const formatChangedAnswer = (question: RecordAnswersQuestionDto | null): string 
   }
   return formatAnswer(question)
 }
+
+/** An answer cell, with its column heading hidden but read out, as the header row is only visual. */
+const getAnswerCell = (heading: string, question: RecordAnswersQuestionDto | null) => (
+  <>
+    <span className="visually-hidden">{heading}: </span>
+    {formatChangedAnswer(question)}
+  </>
+)
 
 type QaUpdatedSectionsProps = {
   changes: readonly QaReviewChangeDto[]
@@ -35,25 +43,24 @@ export const QaUpdatedSections = ({ changes }: QaUpdatedSectionsProps) => {
       {[...byTask.values()].map((group) => (
         <div key={group[0].taskId}>
           <h3>{group[0].taskTitle}</h3>
-          <Table columnWidth="equal">
-            <caption className="visually-hidden">{group[0].taskTitle}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Field</th>
-                <th scope="col">Current submission</th>
-                <th scope="col">Updated submission</th>
-              </tr>
-            </thead>
-            <tbody>
-              {group.map((change) => (
-                <tr key={(change.updated ?? change.previous)!.id}>
-                  <th scope="row">{(change.updated ?? change.previous)!.label}</th>
-                  <td>{formatChangedAnswer(change.previous)}</td>
-                  <td>{formatChangedAnswer(change.updated)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <SummaryList variant="comparison">
+            {[
+              <SummaryListRow
+                key="column-headings"
+                label="Field"
+                value={<strong>Current submission</strong>}
+                secondValue={<strong>Updated submission</strong>}
+              />,
+              ...group.map((change) => (
+                <SummaryListRow
+                  key={(change.updated ?? change.previous)!.id}
+                  label={(change.updated ?? change.previous)!.label}
+                  value={getAnswerCell('Current submission', change.previous)}
+                  secondValue={getAnswerCell('Updated submission', change.updated)}
+                />
+              )),
+            ]}
+          </SummaryList>
         </div>
       ))}
     </section>
