@@ -46,6 +46,7 @@ namespace UKPS.Api.Application.Authentication;
 internal partial class IdentityAdministrationService : IIdentityAdministrationService
 {
     private readonly AppDbContext _appDbContext;
+    private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -57,6 +58,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
+        IDbContextFactory<AppDbContext> dbContextFactory,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -68,6 +70,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         _appDbContext = appDbContext;
+        _dbContextFactory = dbContextFactory;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -123,7 +126,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        bool preferenceApplied;
         try
         {
             await _identityService.VerifySoftwareTokenWithAccessToken(
@@ -132,10 +134,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
             CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-            preferenceApplied = await ApplyTotpMfaPreferenceAsync(
-                currentUser.CognitoUsername,
-                cancellationToken
-            );
+            await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -155,10 +154,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             ChangedUserData.AuthenticatorApp
         );
 
-        if (preferenceApplied)
-        {
-            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.AuthenticatorApp);
-        }
+        await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.AuthenticatorApp);
 
         return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
@@ -201,7 +197,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
             if (preferenceApplied)
             {
-                AddMfaUpdatedAudit(userRecord.ResultingUser.Id, MfaMethod.AuthenticatorApp);
+                _appDbContext.UserAudits.Add(
+                    CreateMfaUpdatedAudit(userRecord.ResultingUser.Id, MfaMethod.AuthenticatorApp)
+                );
             }
             await _appDbContext.SaveChangesAsync(cancellationToken);
             return VerifyMultiFactorAuthenticationResult.Ok(credentials);
@@ -407,64 +405,61 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
 
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        bool preferenceApplied = await ApplySmsMfaPreferenceAsync(
-            currentUser.CognitoUsername,
-            cancellationToken
-        );
+        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
 
         await SendSecurityNotificationAsync(
             _currentUserInfoService.GetCurrentUserInfo(),
             ChangedUserData.PhoneNumber
         );
 
-        if (preferenceApplied)
-        {
-            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.Sms);
-        }
+        await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.Sms);
     }
 
-    // MFA change already applied in Cognito; audit failure must not fail the request.
-    // Uses CancellationToken.None: once Cognito is updated, a client cancel must not skip the audit.
+    // Update paths audit even if the preference call failed: verification already changed the
+    // authenticator or phone in Cognito. Audit failure must not fail the request.
+    // Own context so unrelated pending changes on the request's context are never saved with it.
+    // CancellationToken.None: once Cognito is updated, a client cancel must not skip the audit.
+#pragma warning disable CA1031
     private async Task TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod method)
     {
         CognitoUsername cognitoUsername = _currentUserInfoService
             .GetCurrentUserInfo()
             .CognitoUsername;
-        int? userId = await _appDbContext
-            .Users.Where(u => u.CognitoUsername == cognitoUsername)
-            .Select(u => (int?)u.Id)
-            .FirstOrDefaultAsync(CancellationToken.None);
-
-        if (userId is not { } id)
-        {
-            LogMfaAuditUserNotFound(method);
-            return;
-        }
-
-        AddMfaUpdatedAudit(id, method);
         try
         {
-            await _appDbContext.SaveChangesAsync(CancellationToken.None);
-        }
-        catch (DbUpdateException ex)
-        {
-            LogMfaAuditFailed(ex, method);
-        }
-    }
+            await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
+                CancellationToken.None
+            );
+            int? userId = await context
+                .Users.Where(u => u.CognitoUsername == cognitoUsername)
+                .Select(u => (int?)u.Id)
+                .FirstOrDefaultAsync(CancellationToken.None);
 
-    private void AddMfaUpdatedAudit(int userId, MfaMethod method)
-    {
-        _appDbContext.UserAudits.Add(
-            new UserAudit
+            if (userId is not { } id)
             {
-                UserId = userId,
-                EventType = IamEventType.MfaUpdated,
-                UpdatedBy = userId,
-                UpdatedAt = _dateTimeProvider.GetUtcNow(),
-                NewValue = method.ToString(),
+                LogMfaAuditUserNotFound(method, cognitoUsername);
+                return;
             }
-        );
+
+            context.UserAudits.Add(CreateMfaUpdatedAudit(id, method));
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMfaAuditFailed(ex, method, cognitoUsername);
+        }
     }
+#pragma warning restore CA1031
+
+    private UserAudit CreateMfaUpdatedAudit(int userId, MfaMethod method) =>
+        new()
+        {
+            UserId = userId,
+            EventType = IamEventType.MfaUpdated,
+            UpdatedBy = userId,
+            UpdatedAt = _dateTimeProvider.GetUtcNow(),
+            NewValue = method.ToString(),
+        };
 
     private async Task<bool> ApplyTotpMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
@@ -607,12 +602,19 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "No user found for current Cognito user; skipped {Method} MFA audit."
+        Message = "No user found for Cognito user {CognitoUsername}; skipped {Method} MFA audit."
     )]
-    private partial void LogMfaAuditUserNotFound(MfaMethod method);
+    private partial void LogMfaAuditUserNotFound(MfaMethod method, CognitoUsername cognitoUsername);
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to save {Method} MFA audit.")]
-    private partial void LogMfaAuditFailed(Exception ex, MfaMethod method);
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to save {Method} MFA audit for Cognito user {CognitoUsername}."
+    )]
+    private partial void LogMfaAuditFailed(
+        Exception ex,
+        MfaMethod method,
+        CognitoUsername cognitoUsername
+    );
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
@@ -1163,7 +1165,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         userRecord.ResultingUser!.FinaliseSetup();
         userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
-        AddMfaUpdatedAudit(userRecord.ResultingUser.Id, MfaMethod.Sms);
+        // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
+        // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
+        // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.
+        _appDbContext.UserAudits.Add(
+            CreateMfaUpdatedAudit(userRecord.ResultingUser.Id, MfaMethod.Sms)
+        );
         await _appDbContext.SaveChangesAsync(cancellationToken);
 
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
