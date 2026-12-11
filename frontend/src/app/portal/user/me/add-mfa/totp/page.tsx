@@ -25,7 +25,7 @@ const PageWrapper = ({ children }: React.PropsWithChildren) => {
     <>
       <PageHeader
         backLink={<BackLink href={buildMyDetailsHref()} />}
-        heading="Add an authenticator app"
+        heading="Add an authentication device"
       />
       {children}
     </>
@@ -54,8 +54,11 @@ const Page = async ({ searchParams }: PageProps) => {
   return (
     <PageWrapper>
       <p>
-        To add an authenticator app, we will first generate a one-time passcode (OTP). You will be
-        asked to enter this code on the next step to confirm it is you.
+        Your authentication device will be your main way to sign in.
+        <br />
+        We will give you a one-time code. Enter it on the next step to confirm it&apos;s you.
+        <br />
+        If you cannot use your authentication device, you can use a code we send by text message.
       </p>
       {error && (
         <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>

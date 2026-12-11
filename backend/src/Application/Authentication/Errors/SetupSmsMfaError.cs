@@ -16,16 +16,6 @@ public abstract record SetupSmsMfaError
     public sealed record InvalidPhoneNumber : SetupSmsMfaError;
 
     /// <summary>
-    /// Indicates that the setup token could not be found.
-    /// </summary>
-    public sealed record DoesNotExist : SetupSmsMfaError;
-
-    /// <summary>
-    /// Indicates that the setup token has expired and is no longer valid.
-    /// </summary>
-    public sealed record Expired : SetupSmsMfaError;
-
-    /// <summary>
     /// Indicates that the user is not authorised to perform this action.
     /// </summary>
     public sealed record Unauthorised : SetupSmsMfaError;
@@ -50,27 +40,30 @@ public abstract record SetupSmsMfaError
     /// </summary>
     public sealed record ConcurrentRequest : SetupSmsMfaError;
 
+    /// <summary>
+    /// Indicates that the user already has a verified phone number.
+    /// </summary>
+    public sealed record PhoneNumberAlreadyVerified : SetupSmsMfaError;
+
     internal TResult Match<TResult>(
         Func<TResult> invalidPhoneNumber,
-        Func<TResult> expired,
-        Func<TResult> doesNotExist,
         Func<TResult> unauthorised,
         Func<TResult> alreadyCompleted,
         Func<TResult> tooManyAttempts,
         Func<TResult> tooSoon,
-        Func<TResult> concurrentRequest
+        Func<TResult> concurrentRequest,
+        Func<TResult> phoneNumberAlreadyVerified
     )
     {
         return this switch
         {
             InvalidPhoneNumber => invalidPhoneNumber(),
-            Expired => expired(),
-            DoesNotExist => doesNotExist(),
             Unauthorised => unauthorised(),
             AlreadyCompleted => alreadyCompleted(),
             TooManyAttempts => tooManyAttempts(),
             TooSoon => tooSoon(),
             ConcurrentRequest => concurrentRequest(),
+            PhoneNumberAlreadyVerified => phoneNumberAlreadyVerified(),
             _ => throw new InvalidOperationException(
                 $"Unknown {nameof(SetupSmsMfaError)} type: {GetType().Name}"
             ),

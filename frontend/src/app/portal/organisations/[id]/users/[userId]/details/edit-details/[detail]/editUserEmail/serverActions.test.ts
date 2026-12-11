@@ -26,6 +26,7 @@ const {
 }))
 
 vi.mock('next/navigation', () => ({
+  RedirectType: { push: 'push', replace: 'replace' },
   redirect: redirectMock,
 }))
 
@@ -90,13 +91,14 @@ describe('updateUserEmailAction', () => {
 
     expect(redirectMock).toHaveBeenCalledWith(
       '/portal/organisations/7/users/123/details?requestedNewEmail=true',
+      'replace',
     )
   })
 
   it('redirects to manage my details when the user is editing their own email', async () => {
     await updateUserEmailAction(organisationId, userId, true, undefined, formData)
 
-    expect(redirectMock).toHaveBeenCalledWith('/portal/user/me?requestedNewEmail=true')
+    expect(redirectMock).toHaveBeenCalledWith('/portal/user/me?requestedNewEmail=true', 'replace')
   })
 
   it('returns an email conflict error when the API responds with 409', async () => {
@@ -156,7 +158,7 @@ describe('updateUserEmailAction', () => {
 
     expect(isValidationProblemDetailsMock).toHaveBeenCalledWith(error)
 
-    expect(getFormStateServerErrorsMock).toHaveBeenCalledWith(validationErrors)
+    expect(getFormStateServerErrorsMock).toHaveBeenCalledWith(validationErrors, Object.keys(values))
 
     expect(result).toEqual({
       ...initialFormState,
@@ -269,22 +271,27 @@ describe('cancelPendingEmailChangeAction', () => {
       client: apiClient,
       path: { userId },
     })
-    expect(redirectMock).toHaveBeenCalledWith('/portal/organisations/7/users/123/details')
+    expect(redirectMock).toHaveBeenCalledWith(
+      '/portal/organisations/7/users/123/details',
+      'replace',
+    )
   })
 
   it('redirects to manage my details when cancelling your own email change', async () => {
     await cancelPendingEmailChangeAction(organisationId, userId, true)
 
-    expect(redirectMock).toHaveBeenCalledWith('/portal/user/me')
+    expect(redirectMock).toHaveBeenCalledWith('/portal/user/me', 'replace')
   })
 
-  it('returns a generic error and does not redirect when the API call fails', async () => {
+  it('redirects back to the edit email page with an error when the API call fails', async () => {
     cancelPendingEmailChangeMock.mockResolvedValue({ response: { ok: false }, error: {} })
 
-    const result = await cancelPendingEmailChangeAction(organisationId, userId, false)
+    await cancelPendingEmailChangeAction(organisationId, userId, false)
 
-    expect(result).toEqual({ errors: [errorMessages.genericWithRetry] })
-    expect(redirectMock).not.toHaveBeenCalled()
+    expect(redirectMock).toHaveBeenCalledWith(
+      '/portal/organisations/7/users/123/details/edit-details/email?error=true',
+      'replace',
+    )
   })
 
   it.each([
@@ -292,10 +299,11 @@ describe('cancelPendingEmailChangeAction', () => {
     ['a non-positive user id', organisationId, 0, false],
     ['a string user id', organisationId, '123', false],
     ['a non-boolean viewingCurrentUser', organisationId, userId, 1],
-  ])('returns a generic error without calling the API for %s', async (_, orgId, uId, viewing) => {
-    const result = await cancelPendingEmailChangeAction(orgId, uId, viewing)
+  ])('throws without calling the API for %s', async (_, orgId, uId, viewing) => {
+    await expect(cancelPendingEmailChangeAction(orgId, uId, viewing)).rejects.toThrow(
+      'Invalid cancel pending email change arguments',
+    )
 
-    expect(result).toEqual({ errors: [errorMessages.genericWithRetry] })
     expect(cancelPendingEmailChangeMock).not.toHaveBeenCalled()
     expect(redirectMock).not.toHaveBeenCalled()
   })

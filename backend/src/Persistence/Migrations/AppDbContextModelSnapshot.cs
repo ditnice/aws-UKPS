@@ -148,7 +148,7 @@ namespace UKPS.Api.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("text")
                         .HasColumnName("normalised_organisation_name")
-                        .HasComputedColumnSql("lower(btrim(organisation_name))", true);
+                        .HasComputedColumnSql("ukps.normalise_organisation_name(organisation_name)", true);
 
                     b.Property<string>("OrganisationName")
                         .IsRequired()

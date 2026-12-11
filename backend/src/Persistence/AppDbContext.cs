@@ -123,6 +123,15 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             )
             .HasName("normalise_email")
             .HasSchema("ukps");
+        modelBuilder
+            .HasDbFunction(
+                typeof(OrganisationDbFunctions).GetMethod(
+                    nameof(OrganisationDbFunctions.NormaliseName),
+                    new[] { typeof(string) }
+                )!
+            )
+            .HasName("normalise_organisation_name")
+            .HasSchema("ukps");
 
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

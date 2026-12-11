@@ -540,6 +540,68 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldEnableTheAuthenticatorApp()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge),
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Is<AdminSetUserMFAPreferenceRequest>(r =>
+                    r.Username == _harness.Cognito.TestUser.Username
+                    && r.SoftwareTokenMfaSettings.Enabled == true
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSettingThePreferenceFails_ShouldStillSucceed()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        _harness
+            .Cognito.Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Throws(new AmazonCognitoIdentityProviderException("boom"));
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldNotSetMfaPreference()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge) with
+            {
+                Code = "000000",
+            },
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldRecordLastActive()
     {
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
@@ -646,13 +708,10 @@ public class LoginServiceTests : DatabaseTestBase
                     new UpdateEmailToCompletePendingEmailError.NotVerified()
                 )
             );
-        UserOrgMembership membership = await AddMembershipAwaitingSetup();
-
         var newEmail = "pending@email.com";
-        var context = _harness.GetClearedContext();
-        var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
-        await context.SaveChangesAsync(Ct);
+        // Must precede the awaiting-setup membership: email changes are refused while setup is pending.
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
             _defaultLoginRequest with

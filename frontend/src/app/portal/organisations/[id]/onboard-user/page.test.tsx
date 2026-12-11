@@ -37,10 +37,11 @@ const currentUser: CurrentUserInformationDto = {
   userRole: 'Champion',
   status: 'Active',
   hasMultipleOrganisations: false,
-  mfaMethod: 'Unknown',
+  mfaMethod: null,
   mfaPhoneNumber: '',
   backupMfaMethod: null,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
+  actions: [],
 }
 
 const params = Promise.resolve({ id: '2' })

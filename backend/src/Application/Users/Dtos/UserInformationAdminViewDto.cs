@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using UKPS.Api.Application.Authentication.Dtos;
 
 namespace UKPS.Api.Application.Users.Dtos;
 
@@ -11,11 +12,11 @@ public sealed record UserInformationAdminViewDto : CompleteUserInformationDto
     /// <inheritdoc cref="CompleteUserInformationDto()"/>
     public UserInformationAdminViewDto() { }
 
-    /// <inheritdoc cref="CompleteUserInformationDto(string, string?, string, bool, UserInformationDto)"/>
+    /// <inheritdoc cref="CompleteUserInformationDto(MfaMethod?, MfaMethod?, string, bool, UserInformationDto)"/>
     [SetsRequiredMembers]
     public UserInformationAdminViewDto(
-        string mfaMethod,
-        string? backupMfaMethod,
+        MfaMethod? mfaMethod,
+        MfaMethod? backupMfaMethod,
         string mfaPhoneNumber,
         bool hasMultipleOrganisations,
         UserInformationDto userInformationDto
