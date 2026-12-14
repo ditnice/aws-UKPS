@@ -1347,6 +1347,174 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WithValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenPreferenceUpdateFails_ShouldStillAddMfaUpdatedAudit()
+    {
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+        var result = await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        result.IsOk.ShouldBeTrue();
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenPreferenceUpdateFails_ShouldStillAddMfaUpdatedAudit()
+    {
+        _harness.Cognito.MarkPhoneNumberAsVerified(_creator.CognitoUsername);
+
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.Sms);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenRequestContextHasPendingChanges_ShouldSaveOnlyAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+        IIdentityAdministrationService service = _harness.Service;
+        User tracked = await Context
+            .Users.Include(x => x.UserOrgMemberships)
+            .SingleAsync(x => x.Id == _creator.Id, Ct);
+        DateTime? originalLastActive = tracked.LastActive;
+        tracked.RecordSignIn(_testTime.AddDays(1));
+
+        await service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+        (
+            await _harness
+                .GetClearedContext()
+                .Users.Where(x => x.Id == _creator.Id)
+                .Select(x => x.LastActive)
+                .SingleAsync(Ct)
+        ).ShouldBe(originalLastActive);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WithInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.ERROR }
+            );
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness.Cognito.MarkPhoneNumberAsVerified(_creator.CognitoUsername);
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.Sms);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        await Should.ThrowAsync<CodeMismatchException>(async () =>
+            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                "1234",
+                Ct
+            )
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    private async Task ShouldHaveSingleMfaUpdatedAudit(int userId, MfaMethod method)
+    {
+        UserAudit audit = (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.Where(x => x.EventType == IamEventType.MfaUpdated)
+                .ToListAsync(Ct)
+        ).ShouldHaveSingleItem();
+
+        audit.UserId.ShouldBe(userId);
+        audit.UpdatedBy.ShouldBe(userId);
+        audit.UpdatedAt.ShouldBe(_testTime);
+        audit.NewValue.ShouldBe(method.ToString());
+        audit.OldValue.ShouldBeNull();
+        audit.FieldPath.ShouldBeNull();
+    }
+
+    private async Task ShouldHaveNoMfaUpdatedAudits()
+    {
+        (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.AnyAsync(x => x.EventType == IamEventType.MfaUpdated, Ct)
+        ).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task VerifyMultiFactorAuthenticationUpdate_WhenEmailFails_ShouldStillReturnSuccessAndLogError()
     {
         ArrangeSoftwareTokenVerificationSucceeds();
