@@ -462,10 +462,37 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     {
         DateTime authenticatedAt = _testTime.AddMinutes(-10);
         _harness.UpdateSessionAuthenticatedAt(authenticatedAt);
-        await SetTokensValidAfter(authenticatedAt.AddSeconds(revokedSecondsAfterAuthentication));
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await SetTokensValidAfter(authenticatedAt.AddSeconds(revokedSecondsAfterAuthentication));
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    // Regression: a verification in progress when the session was revoked overwrote a valid
+    // token from a newer session.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task Complete_WhenSessionRevoked_ShouldRefuseAndKeepNewerSessionsToken(
+        int revokedSecondsAfterAuthentication
+    )
+    {
+        DateTime oldAuthenticatedAt = _testTime.AddMinutes(-10);
+        DateTime cutoff = oldAuthenticatedAt.AddSeconds(revokedSecondsAfterAuthentication);
+        await SetTokensValidAfter(cutoff);
+        _harness.UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
+        StepUpTokenDto newer = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        _harness.UpdateSessionAuthenticatedAt(oldAuthenticatedAt);
+        (await CompleteWithValidCode())
+            .ShouldBeError()
+            .ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
+
+        (await ReloadStepUpToken())
+            .ShouldNotBeNull()
+            .ExpiresAt.ShouldBe(newer.ExpiresAt.UtcDateTime);
+        _harness.UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
+        (await _harness.Service.TryConsumeStepUpToken(newer.StepUpToken, Ct)).ShouldNotBeNull();
     }
 
     [Fact]
@@ -483,8 +510,8 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     public async Task TryConsumeStepUpToken_WhenSessionAuthTimeUnknownAndRevoked_ShouldReject()
     {
         _harness.UpdateSessionAuthenticatedAt(null);
-        await SetTokensValidAfter(_testTime.AddMinutes(-30));
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await SetTokensValidAfter(_testTime.AddMinutes(-30));
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }

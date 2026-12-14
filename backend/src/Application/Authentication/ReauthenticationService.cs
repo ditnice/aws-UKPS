@@ -126,18 +126,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         }
 
         return await result.Match(
-            onOk: async credentials =>
-            {
-                // The user already has a session; the one Cognito just created is never used.
-                await _identityService.RevokeRefreshToken(
-                    credentials.RefreshToken,
-                    CancellationToken.None
-                );
-                // Not cancellable: the Cognito session and code are already used up.
-                return CompleteReauthenticationResult.Ok(
-                    await IssueStepUpToken(username, CancellationToken.None)
-                );
-            },
+            onOk: credentials => CompleteVerifiedReauthentication(username, credentials),
             onErr: _ =>
                 Task.FromResult(
                     CompleteReauthenticationResult.Err(
@@ -145,6 +134,19 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                     )
                 )
         );
+    }
+
+    private async Task<CompleteReauthenticationResult> CompleteVerifiedReauthentication(
+        CognitoUsername username,
+        AuthenticationCredentialsDto credentials
+    )
+    {
+        // The user already has a session; the one Cognito just created is never used.
+        await _identityService.RevokeRefreshToken(credentials.RefreshToken, CancellationToken.None);
+        // Not cancellable: the Cognito session and code are already used up.
+        return await IssueStepUpToken(username, CancellationToken.None) is { } token
+            ? CompleteReauthenticationResult.Ok(token)
+            : CompleteReauthenticationResult.Err(new CompleteReauthenticationError.InvalidCode());
     }
 
     public async Task<ConsumedStepUpToken?> TryConsumeStepUpToken(
@@ -252,7 +254,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             .ExecuteDeleteAsync(CancellationToken.None);
     }
 
-    private async Task<StepUpTokenDto> IssueStepUpToken(
+    // Null when the current session was revoked.
+    private async Task<StepUpTokenDto?> IssueStepUpToken(
         CognitoUsername username,
         CancellationToken cancellationToken
     )
@@ -266,21 +269,23 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             _currentUserInfoService.GetCurrentSessionAuthenticatedAt();
 
         // Upsert: only one token is live per user, so concurrent completions simply leave the last
-        // token issued live.
+        // token issued live. Skipped if this session was revoked mid-verification, so it cannot
+        // overwrite a valid token from a newer session (mirrors UserStepUpToken.IsValid).
         int updated = await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at, session_authenticated_at)
-            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionAuthenticatedAt} FROM ukps.app_user WHERE cognito_username = {username.Value}
+            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionAuthenticatedAt} FROM ukps.app_user
+            WHERE cognito_username = {username.Value}
+              AND (tokens_valid_after IS NULL OR tokens_valid_after < {sessionAuthenticatedAt})
             ON CONFLICT (user_id) DO UPDATE
             SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, issued_at = EXCLUDED.issued_at, session_authenticated_at = EXCLUDED.session_authenticated_at
             """,
             cancellationToken
         );
-        if (updated != 1)
+        if (updated == 0)
         {
-            throw new InvalidOperationException(
-                "Expected to issue a step-up token to exactly one user."
-            );
+            LogStepUpTokenIssueRefused();
+            return null;
         }
 
         return new StepUpTokenDto
@@ -364,6 +369,12 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         Message = "Refused a step-up token because another request consumed or replaced it first."
     )]
     private partial void LogStepUpTokenConsumptionConflict();
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication."
+    )]
+    private partial void LogStepUpTokenIssueRefused();
 
     [LoggerMessage(
         Level = LogLevel.Information,
