@@ -1,4 +1,4 @@
-using Amazon.CognitoIdentityProvider;
+﻿using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -39,6 +39,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     {
         _harness = new ServiceTestHarness<IReauthenticationService>(Context)
             .UpdateCurrentTime(_testTime)
+            .UpdateSessionAuthenticatedAt(_testTime.AddMinutes(-10))
             .ConfigureServices(services =>
                 services.AddSingleton(
                     Options.Create(
@@ -245,10 +246,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
 
         dto.StepUpToken.ShouldNotBeNullOrWhiteSpace();
         dto.ExpiresAt.ShouldBe(new DateTimeOffset(_testTime.AddMinutes(5), TimeSpan.Zero));
-        User user = await ReloadUser();
-        user.StepUpTokenHash.ShouldNotBeNull();
-        user.StepUpTokenHash.ShouldNotBe(dto.StepUpToken);
-        user.StepUpTokenExpiresAt.ShouldBe(_testTime.AddMinutes(5));
+        UserStepUpToken token = (await ReloadStepUpToken()).ShouldNotBeNull();
+        token.TokenHash.ShouldNotBe(dto.StepUpToken);
+        token.ExpiresAt.ShouldBe(_testTime.AddMinutes(5));
         await Cognito
             .Mock.Received(1)
             .RevokeTokenAsync(
@@ -337,7 +337,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeError().ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
-        (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
+        (await ReloadStepUpToken()).ShouldBeNull();
     }
 
     [Fact]
@@ -363,7 +363,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
-        (await ReloadUser()).StepUpTokenExpiresAt.ShouldBeNull();
+        (await ReloadStepUpToken()).ShouldNotBeNull().ExpiresAt.ShouldBeNull();
     }
 
     [Fact]
@@ -428,14 +428,113 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RevokeIssuedTokens_ShouldClearTheStepUpToken()
+    public async Task RevokeIssuedTokens_ShouldDeleteTheStepUpToken()
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await Context.RevokeIssuedTokens(_user.Id, _testTime, Ct);
+
+        (await ReloadStepUpToken()).ShouldBeNull();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    // Regression: revoking deleted the loaded token through the change tracker, so a token
+    // cleared by another request since the load made the save throw and left sessions live.
+    [Fact]
+    public async Task RevokeIssuedTokens_WhenTokenClearedSinceLoad_ShouldStillRevoke()
+    {
+        (await CompleteWithValidCode()).ShouldBeSuccess();
         User user = await ReloadUser(tracked: true);
-        user.RevokeIssuedTokens(_testTime);
-        await Context.SaveChangesAsync(Ct);
+        await Context.UserStepUpTokens.Where(x => x.UserId == _user.Id).ExecuteDeleteAsync(Ct);
+
+        await Should.NotThrowAsync(() => Context.RevokeIssuedTokens(user.Id, _testTime, Ct));
+
+        (await ReloadUser()).TokensValidAfter.ShouldNotBeNull();
+    }
+
+    // Regression: a verification in progress when the session was revoked wrote its token after
+    // the revocation's delete, and the token stayed usable.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public async Task TryConsumeStepUpToken_WhenEarningSessionRevoked_ShouldReject(
+        int revokedSecondsAfterAuthentication
+    )
+    {
+        DateTime authenticatedAt = _testTime.AddMinutes(-10);
+        _harness.UpdateSessionAuthenticatedAt(authenticatedAt);
+        await SetTokensValidAfter(authenticatedAt.AddSeconds(revokedSecondsAfterAuthentication));
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenEarnedBySessionAfterRevocation_ShouldAccept()
+    {
+        DateTime authenticatedAt = _testTime.AddMinutes(-10);
+        _harness.UpdateSessionAuthenticatedAt(authenticatedAt);
+        await SetTokensValidAfter(authenticatedAt.AddSeconds(-1));
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenSessionAuthTimeUnknownAndRevoked_ShouldReject()
+    {
+        _harness.UpdateSessionAuthenticatedAt(null);
+        await SetTokensValidAfter(_testTime.AddMinutes(-30));
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenSessionAuthTimeUnknownAndNeverRevoked_ShouldAccept()
+    {
+        _harness.UpdateSessionAuthenticatedAt(null);
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task Complete_WhenCalledAgain_ShouldKeepOneRowWithTheLatestToken()
+    {
+        (await CompleteWithValidCode()).ShouldBeSuccess();
+        StepUpTokenDto second = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.GetClearedContext().UserStepUpTokens.CountAsync(Ct)).ShouldBe(1);
+        (await ReloadStepUpToken())
+            .ShouldNotBeNull()
+            .ExpiresAt.ShouldBe(second.ExpiresAt.UtcDateTime);
+    }
+
+    // Regression: the token used to live on app_user, so writing it changed the user's row
+    // version and a tracked User could no longer be saved.
+    [Fact]
+    public async Task StepUpTokenWrites_ShouldNotConflictWithATrackedUser()
+    {
+        User user = await Context.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        ConsumedStepUpToken consumed = (
+            await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)
+        ).ShouldNotBeNull();
+        await _harness.Service.RestoreStepUpToken(consumed);
+        await _harness.Service.ClearStepUpToken(consumed);
+
+        Context.Entry(user).Property(x => x.UpdatedAt).CurrentValue = _testTime;
+        await Should.NotThrowAsync(() => Context.SaveChangesAsync(Ct));
+    }
+
+    [Fact]
+    public async Task DeletingUser_ShouldDeleteTheirStepUpToken()
+    {
+        (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        await Context.Users.Where(x => x.Id == _user.Id).ExecuteDeleteAsync(Ct);
+
+        (await ReloadStepUpToken()).ShouldBeNull();
     }
 
     [Theory]
@@ -494,7 +593,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         CompleteReauthenticationResult result = await CompleteWithValidCode();
 
         result.ShouldBeError().ShouldBeOfType(expectedError);
-        (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
+        (await ReloadStepUpToken()).ShouldBeNull();
     }
 
     [Fact]
@@ -526,7 +625,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         await TrackStaleCopyOfUser();
 
         (await service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
-        (await ReloadUser()).StepUpTokenExpiresAt.ShouldBeNull();
+        (await ReloadStepUpToken()).ShouldNotBeNull().ExpiresAt.ShouldBeNull();
     }
 
     [Fact]
@@ -539,7 +638,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
 
         await _harness.Service.RestoreStepUpToken(consumed);
 
-        (await ReloadUser()).StepUpTokenExpiresAt.ShouldBe(dto.ExpiresAt.UtcDateTime);
+        (await ReloadStepUpToken()).ShouldNotBeNull().ExpiresAt.ShouldBe(dto.ExpiresAt.UtcDateTime);
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
     }
 
@@ -564,13 +663,11 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         ConsumedStepUpToken consumed = (
             await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)
         ).ShouldNotBeNull();
-        User user = await ReloadUser(tracked: true);
-        user.RevokeIssuedTokens(_testTime);
-        await Context.SaveChangesAsync(Ct);
+        await Context.RevokeIssuedTokens(_user.Id, _testTime, Ct);
 
         await _harness.Service.RestoreStepUpToken(consumed);
 
-        (await ReloadUser()).StepUpTokenHash.ShouldBeNull();
+        (await ReloadStepUpToken()).ShouldBeNull();
     }
 
     // Regression: the slot was empty and TokensValidAfter unchanged, so the older token came back.
@@ -600,9 +697,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
 
         await _harness.Service.ClearStepUpToken(consumed);
 
-        User user = await ReloadUser();
-        user.StepUpTokenHash.ShouldBeNull();
-        user.StepUpTokenExpiresAt.ShouldBeNull();
+        (await ReloadStepUpToken()).ShouldBeNull();
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
@@ -669,9 +764,21 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             );
     }
 
+    // Moves the cutoff without deleting the token, as when a token is written after the delete.
+    private async Task SetTokensValidAfter(DateTime cutoff) =>
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.TokensValidAfter, cutoff), Ct);
+
+    private async Task<UserStepUpToken?> ReloadStepUpToken() =>
+        await _harness
+            .GetClearedContext()
+            .UserStepUpTokens.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.UserId == _user.Id, Ct);
+
     private async Task<User> ReloadUser(bool tracked = false)
     {
-        IQueryable<User> users = _harness.GetClearedContext().Users;
+        IQueryable<User> users = _harness.GetClearedContext().Users.Include(x => x.StepUpToken);
         return await (tracked ? users : users.AsNoTracking()).SingleAsync(
             x => x.Id == _user.Id,
             Ct

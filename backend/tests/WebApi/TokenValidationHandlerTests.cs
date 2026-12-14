@@ -735,12 +735,9 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
 
     private async Task RevokeIssuedTokens(User user, DateTime revokedAt)
     {
-        var tracked = await Context.Users.FindAsync(
-            [user.Id],
-            TestContext.Current.CancellationToken
-        );
-        tracked!.RevokeIssuedTokens(revokedAt);
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await Context.RevokeIssuedTokens(user.Id, revokedAt, TestContext.Current.CancellationToken);
+        // The revoke is SQL-only, so drop the stale tracked user as a new request scope would.
+        Context.ChangeTracker.Clear();
     }
 
     private static void AssertIdentityMatchesUserAndMembership(

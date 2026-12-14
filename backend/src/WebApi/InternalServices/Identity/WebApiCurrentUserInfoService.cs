@@ -28,6 +28,16 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         return FindCognitoUsername(Principal);
     }
 
+    public DateTime? GetCurrentSessionAuthenticatedAt() =>
+        long.TryParse(
+            Principal.FindFirstValue("auth_time"),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out long authTime
+        )
+            ? DateTimeOffset.FromUnixTimeSeconds(authTime).UtcDateTime
+            : null;
+
     private static string FindUserEmail(ClaimsPrincipal claimsPrincipal)
     {
         string? userEmailClaim = claimsPrincipal.FindFirstValue(UkpsClaimTypes.Email);

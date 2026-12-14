@@ -160,37 +160,40 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
-        // Read without tracking, so a stale copy of the user is never left in the context.
-        User? user = await _appDbContext
-            .Users.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.CognitoUsername == username, cancellationToken);
+        var stored = await _appDbContext
+            .UserStepUpTokens.AsNoTracking()
+            .Join(
+                _appDbContext.Users.Where(u => u.CognitoUsername == username),
+                t => t.UserId,
+                u => u.Id,
+                (t, u) => new { Token = t, u.TokensValidAfter }
+            )
+            .SingleOrDefaultAsync(cancellationToken);
 
-        if (
-            user is null
-            || user.StepUpTokenHash is not { } storedHash
-            || user.StepUpTokenExpiresAt is not { } storedExpiresAt
-        )
+        if (stored?.Token is not { ExpiresAt: { } storedExpiresAt } token)
         {
             return null;
         }
 
-        bool isValid = user.IsStepUpTokenValid(Hash(stepUpToken), _dateTimeProvider.GetUtcNow());
+        bool isValid = token.IsValid(
+            Hash(stepUpToken),
+            _dateTimeProvider.GetUtcNow(),
+            stored.TokensValidAfter
+        );
 
         // Use up the token we read whatever the outcome, so a token is presented at most once and
         // a wrong guess burns the real one. Only the expiry is cleared: the hash stays to mark
-        // which token was used, so Restore and Clear can tell it from one issued since. The
-        // update is conditional on the stored token rather than the row version, so unrelated
-        // changes to the user do not refuse a valid token; if no row matches, another request
-        // consumed or replaced the token first.
+        // which token was used, so Restore and Clear can tell it from one issued since. If no row
+        // matches, another request consumed or replaced the token first.
         int cleared = await _appDbContext
-            .Users.Where(x =>
-                x.Id == user.Id
-                && x.StepUpTokenHash == storedHash
-                && x.StepUpTokenExpiresAt == storedExpiresAt
+            .UserStepUpTokens.Where(x =>
+                x.UserId == token.UserId
+                && x.TokenHash == token.TokenHash
+                && x.ExpiresAt == storedExpiresAt
             )
             // Not cancellable: a cancel after the commit would lose the token with nothing to restore.
             .ExecuteUpdateAsync(
-                s => s.SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
+                s => s.SetProperty(x => x.ExpiresAt, (DateTime?)null),
                 CancellationToken.None
             );
 
@@ -201,7 +204,12 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         }
 
         return isValid
-            ? new ConsumedStepUpToken(user.Id, storedHash, storedExpiresAt, user.TokensValidAfter)
+            ? new ConsumedStepUpToken(
+                token.UserId,
+                token.TokenHash,
+                storedExpiresAt,
+                stored.TokensValidAfter
+            )
             : null;
     }
 
@@ -210,18 +218,20 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         ArgumentNullException.ThrowIfNull(consumed);
 
         // Only while the consumed token is still the user's latest and still used up, so a token
-        // issued since (the user re-authenticated) stands even if it too has been consumed. And
-        // only if the user's sessions have not been revoked since (RevokeIssuedTokens moves
-        // TokensValidAfter and clears the token), so a revocation is never undone.
+        // issued since (the user re-authenticated) stands even if it too has been consumed.
+        // Revoking sessions deletes the row, so a revocation is never undone; the TokensValidAfter
+        // check is a backstop for that.
         int restored = await _appDbContext
-            .Users.Where(x =>
-                x.Id == consumed.UserId
-                && x.StepUpTokenHash == consumed.TokenHash
-                && x.StepUpTokenExpiresAt == null
-                && x.TokensValidAfter == consumed.TokensValidAfter
+            .UserStepUpTokens.Where(x =>
+                x.UserId == consumed.UserId
+                && x.TokenHash == consumed.TokenHash
+                && x.ExpiresAt == null
+                && _appDbContext.Users.Any(u =>
+                    u.Id == x.UserId && u.TokensValidAfter == consumed.TokensValidAfter
+                )
             )
             .ExecuteUpdateAsync(
-                s => s.SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)consumed.ExpiresAt),
+                s => s.SetProperty(x => x.ExpiresAt, (DateTime?)consumed.ExpiresAt),
                 CancellationToken.None
             );
 
@@ -237,13 +247,10 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         // Only the token the action started with, so one issued since stands.
         await _appDbContext
-            .Users.Where(x => x.Id == consumed.UserId && x.StepUpTokenHash == consumed.TokenHash)
-            .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(x => x.StepUpTokenHash, (string?)null)
-                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)null),
-                CancellationToken.None
-            );
+            .UserStepUpTokens.Where(x =>
+                x.UserId == consumed.UserId && x.TokenHash == consumed.TokenHash
+            )
+            .ExecuteDeleteAsync(CancellationToken.None);
     }
 
     private async Task<StepUpTokenDto> IssueStepUpToken(
@@ -252,21 +259,24 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
     )
     {
         string token = VerificationTokenGenerator.Generate();
-        DateTime expiresAt = _dateTimeProvider.GetUtcNow() + _options.StepUpTokenLifetime;
+        DateTime issuedAt = _dateTimeProvider.GetUtcNow();
+        DateTime expiresAt = issuedAt + _options.StepUpTokenLifetime;
 
         string tokenHash = Hash(token);
+        DateTime? sessionAuthenticatedAt =
+            _currentUserInfoService.GetCurrentSessionAuthenticatedAt();
 
-        // A single-row UPDATE rather than load-and-save: the user's row version (xmin) changes
-        // whenever anything else updates the user, and a step-up token must not fail to issue
-        // because of that. Concurrent completions simply leave the last token issued live.
-        int updated = await _appDbContext
-            .Users.Where(x => x.CognitoUsername == username)
-            .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(x => x.StepUpTokenHash, tokenHash)
-                        .SetProperty(x => x.StepUpTokenExpiresAt, (DateTime?)expiresAt),
-                cancellationToken
-            );
+        // Upsert: only one token is live per user, so concurrent completions simply leave the last
+        // token issued live.
+        int updated = await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at, session_authenticated_at)
+            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionAuthenticatedAt} FROM ukps.app_user WHERE cognito_username = {username.Value}
+            ON CONFLICT (user_id) DO UPDATE
+            SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, issued_at = EXCLUDED.issued_at, session_authenticated_at = EXCLUDED.session_authenticated_at
+            """,
+            cancellationToken
+        );
         if (updated != 1)
         {
             throw new InvalidOperationException(

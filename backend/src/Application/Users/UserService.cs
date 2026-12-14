@@ -1116,7 +1116,10 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.NotAllowed(userId));
         }
 
-        User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+        User? user = await dbContext.Users.SingleOrDefaultAsync(
+            x => x.Id == userId,
+            cancellationToken
+        );
 
         if (user is null)
         {
@@ -1132,8 +1135,7 @@ internal partial class UserService(
         // global sign-out revokes the refresh tokens, but access tokens it has already issued stay
         // valid until they expire, so record a cutoff that token validation enforces. This is done
         // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
-        user.RevokeIssuedTokens(timeProvider.GetUtcNow());
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.RevokeIssuedTokens(user.Id, timeProvider.GetUtcNow(), cancellationToken);
 
         bool cognitoUserExists = await identityService.ResetUserMfa(
             user.CognitoUsername,

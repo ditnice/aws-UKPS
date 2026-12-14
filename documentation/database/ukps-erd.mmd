@@ -28,8 +28,6 @@ erDiagram
             text pending_email_verification_token "nullable"
             timestamptz pending_email_verified_at "nullable"
             text pending_work_email "nullable"
-            timestamptz step_up_token_expires_at "nullable"
-            varchar(64) step_up_token_hash "nullable"
             text title "nullable"
             timestamptz tokens_valid_after "nullable"
             timestamptz updated_at "nullable"
@@ -145,6 +143,13 @@ erDiagram
             integer resulting_user_id FK "nullable"
             text work_email
             xid xmin
+        }
+        user_step_up_token:::identity {
+            integer user_id PK, FK
+            timestamptz expires_at "nullable"
+            timestamptz issued_at
+            timestamptz session_authenticated_at "nullable"
+            varchar(64) token_hash
         }
     end
 
@@ -609,6 +614,7 @@ erDiagram
     app_user |o..o{ user_registration_requests : "approved_by_user_id"
     app_user |o..o{ user_registration_requests : "rejected_by_user_id"
     app_user |o..o{ user_registration_requests : "resulting_user_id"
+    app_user ||--o| user_step_up_token : "user_id"
     atmp_classification |o..o{ medicines_eu_statuses : "atmp_classification_id"
     bnf_chapters |o..o{ bnf_chapters : "parent_id"
     bnf_chapters |o..o{ medicines_indication_details : "bnf_chapter_id"

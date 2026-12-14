@@ -18,15 +18,15 @@ sequenceDiagram
     participant C as Cognito
     U->>F: Start sensitive action
     U->>F: Enter current password
-    F->>B: POST /reauthenticate { password }
+    F->>B: POST /reauthenticate { password, preference? }
     B->>C: AdminInitiateAuth (signed-in user's username)
     C-->>B: MFA challenge + Session
-    B-->>F: 200 { challengeType, authenticationSession }
+    B-->>F: 200 { challengeType, authenticationSession, alternativeMfaMethods }
     U->>F: Enter code from authenticator app / SMS
-    F->>B: POST /reauthenticate/verify { authenticationSession, code }
+    F->>B: POST /reauthenticate/verify { authenticationSession, code, challengeType }
     B->>C: AdminRespondToAuthChallenge
     C-->>B: Tokens (refresh token revoked at once, all discarded)
-    B->>P: Store SHA-256 hash of step-up token + expiry on Users row
+    B->>P: Upsert SHA-256 hash of step-up token + expiry in user_step_up_token
     B-->>F: 200 { stepUpToken, expiresAt }
     F->>B: Protected request + X-Step-Up-Token header
     B->>P: Compare hash, clear token (single use)
@@ -48,12 +48,14 @@ What the token guarantees:
   The only way back is `RestoreStepUpToken`, which the request that consumed a valid token
   calls if its action then fails without changing anything.
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
-  user's sessions (`User.RevokeIssuedTokens`) clears it too.
+  user's sessions (`AppDbContext.RevokeIssuedTokens`) deletes it, and a token earned in a
+  revoked session is rejected even if it was written after the revocation.
 - **Not a sign-in.** Re-authenticating does not record a login, change the current
   organisation or replace the user's session cookies.
 
-The token is stored only as a SHA-256 hash, in `Users.StepUpTokenHash` and
-`Users.StepUpTokenExpiresAt`.
+The token is stored only as a SHA-256 hash, in the `user_step_up_token` table
+(`UserStepUpToken`, one row per user). It is kept off `Users` so issuing or consuming it
+never changes the user's row version.
 
 ## Protecting an endpoint
 
@@ -116,11 +118,9 @@ public class ExampleController : ControllerBase
 
 1. **Keep `[Authorize]`.** `TryConsumeStepUpToken` reads the signed-in user, so it only
    works on an authenticated request.
-2. **Consume the token before doing anything else.** `TryConsumeStepUpToken` clears the
-   token with a direct `UPDATE` (conditional on the stored hash, not the row version), so
-   unrelated changes to the user never make a valid token fail. That `UPDATE` does change
-   the `Users` row's `Version` concurrency token, though, so a `User` loaded earlier in
-   the request would be stale and its save would fail.
+2. **Consume the token before doing anything else.** Nothing should be loaded, changed
+   or sent before the request is known to be allowed. (Cheap side-effect-free checks are
+   the exception, see rule 5.)
 3. **Check the result.** A call to `TryConsumeStepUpToken` that ignores the result does
    not protect anything. Return `403` and make no change when it is `null`.
 4. **Call it once per request.** A second call always returns `null`, because the first
@@ -182,13 +182,16 @@ Token behaviour (expiry, single use, cross-user use, replacement) is already cov
 ## Frontend
 
 1. Before sending the protected request, ask for the password and call
-   `POST /reauthenticate`.
+   `POST /reauthenticate`. `preference` (optional) picks the MFA method when the user has
+   more than one.
    - `400`: wrong password.
    - `403`: the user has no MFA method.
    - `429`: rate limited.
 2. Show the code prompt for the returned `challengeType`, then call
-   `POST /reauthenticate/verify` with `authenticationSession` and the code. A `400` here
-   means a wrong or expired code. After repeated failures, start again from the password.
+   `POST /reauthenticate/verify` with `authenticationSession`, `challengeType` (echoed back
+   unchanged) and the code. A `400` here means a wrong or expired code. After repeated
+   failures, start again from the password. If the user can't use this method, offer
+   `alternativeMfaMethods` and restart step 1 with the chosen one as `preference`.
 3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. Hold the token in
    memory only, never in storage, and drop it after one use.
 4. If the protected request returns `403 Re-authentication required.`, for example because
