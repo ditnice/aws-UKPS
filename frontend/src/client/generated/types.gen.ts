@@ -4,6 +4,42 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+/**
+ * A record as shown in a row of the all records list.
+ */
+export type AllRecordsItemDto = {
+    /**
+     * Gets the record identifier.
+     */
+    id: number;
+    /**
+     * Gets the name of the organisation that owns the record.
+     */
+    organisationName: string;
+    /**
+     * Gets the indication the medicine is seeking a licence for, if one has been entered.
+     */
+    indication: null | string;
+    /**
+     * Gets the generic names of the medicine.
+     */
+    genericNames: Array<string>;
+    /**
+     * Gets the UK licence date as the record form answer format: `yyyy-Qn` for an estimated
+     * quarter, `yyyy-MM` for a month and `yyyy-MM-dd` for an exact day. Null when no
+     * licence date has been entered.
+     */
+    ukLicenceDate: null | string;
+    /**
+     * Gets when the record was last updated.
+     */
+    lastUpdatedAt: string;
+    /**
+     * Gets the status of the record: published, on hold or archived.
+     */
+    displayStatus: RecordDisplayStatus;
+};
+
 export const AuthenticationFailCode = {
     NO_DB_USER_EXISTS_WITH_USERNAME: 'NoDbUserExistsWithUsername',
     NO_MEMBERSHIPS_FOR_USER: 'NoMembershipsForUser',
@@ -312,6 +348,24 @@ export const FormInputWidth = {
 export type FormInputWidth = typeof FormInputWidth[keyof typeof FormInputWidth];
 
 /**
+ * Specifies the fields by which the all records list can be sorted.
+ */
+export const GetAllRecordsSortValue = {
+    LAST_UPDATED: 'LastUpdated',
+    ID: 'Id',
+    COMPANY: 'Company',
+    INDICATION: 'Indication',
+    GENERIC_NAMES: 'GenericNames',
+    UK_LICENCE_DATE: 'UkLicenceDate',
+    STATUS: 'Status'
+} as const;
+
+/**
+ * Specifies the fields by which the all records list can be sorted.
+ */
+export type GetAllRecordsSortValue = typeof GetAllRecordsSortValue[keyof typeof GetAllRecordsSortValue];
+
+/**
  * Specifies the fields by which the QA worklist can be sorted.
  */
 export const GetQaWorklistSortValue = {
@@ -390,6 +444,20 @@ export type InvalidRecordProblemDetails = {
         [key: string]: Array<string>;
     };
 };
+
+/**
+ * How recently a record was last updated, used to filter the all records list.
+ */
+export const LastUpdatedPeriod = {
+    LAST_MONTH: 'LastMonth',
+    LAST_SIX_MONTHS: 'LastSixMonths',
+    LAST_YEAR: 'LastYear'
+} as const;
+
+/**
+ * How recently a record was last updated, used to filter the all records list.
+ */
+export type LastUpdatedPeriod = typeof LastUpdatedPeriod[keyof typeof LastUpdatedPeriod];
 
 /**
  * Represents the credentials provided by a user when attempting to authenticate.
@@ -584,6 +652,28 @@ export const OrganisationType = {
  * Represents the different types of organisations within the system.
  */
 export type OrganisationType = typeof OrganisationType[keyof typeof OrganisationType];
+
+/**
+ * Represents a paginated response containing a collection of items and pagination metadata.
+ */
+export type PaginatedResponseDtoOfAllRecordsItemDto = {
+    /**
+     * Gets the collection of items in the current page.
+     */
+    items: Array<AllRecordsItemDto>;
+    /**
+     * Gets the total number of items across all pages.
+     */
+    totalCount: number;
+    /**
+     * Gets the current page number (1-based index).
+     */
+    page: number;
+    /**
+     * Gets the number of items per page.
+     */
+    pageSize: number;
+};
 
 /**
  * Represents a paginated response containing a collection of items and pagination metadata.
@@ -2309,6 +2399,77 @@ export type VerifySmsMultiFactorAuthenticationUpdateCommand = {
      */
     code: string;
 };
+
+export type GetAllRecordsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Gets or initialises the multi-field search term, matched against the record ID, organisation
+         * name, indication and generic names.
+         */
+        Search?: string;
+        /**
+         * Gets or initialises the display statuses to include. Only published, on hold and archived
+         * records are ever returned. When empty, all three are returned.
+         */
+        DisplayStatus?: Array<RecordDisplayStatus>;
+        /**
+         * Gets or initialises how recently the records were last updated. When several values are
+         * set, records matching any of them are returned. When empty, no restriction applies.
+         */
+        LastUpdated?: Array<LastUpdatedPeriod>;
+        /**
+         * Gets or initialises the 1-based page number.
+         */
+        Page?: number;
+        /**
+         * Gets or initialises the number of records per page.
+         */
+        PageSize?: number;
+        /**
+         * Gets or initialises the field by which records are sorted. Defaults to the time of the last
+         * update, which with the default direction lists the newest records first.
+         */
+        SortBy?: GetAllRecordsSortValue;
+        /**
+         * Gets or initialises the sort direction. Defaults to descending, so the newest records are
+         * first.
+         */
+        SortDirection?: SortDirection;
+    };
+    url: '/records/all';
+};
+
+export type GetAllRecordsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetAllRecordsError = GetAllRecordsErrors[keyof GetAllRecordsErrors];
+
+export type GetAllRecordsResponses = {
+    /**
+     * OK
+     */
+    200: PaginatedResponseDtoOfAllRecordsItemDto;
+};
+
+export type GetAllRecordsResponse = GetAllRecordsResponses[keyof GetAllRecordsResponses];
 
 export type LoginData = {
     /**
