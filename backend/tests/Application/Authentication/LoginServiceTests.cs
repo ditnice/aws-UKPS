@@ -1,6 +1,7 @@
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -14,6 +15,7 @@ using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Errors;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
@@ -1042,6 +1044,32 @@ public class LoginServiceTests : DatabaseTestBase
         );
 
         (await GetHasSignedInWithCurrentPassword()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenSaveFails_ShouldStillSendSecurityEmail()
+    {
+        await using AppDbContext failingContext = Fixture.CreateContext(
+            new FailingSaveInterceptor()
+        );
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        _harness.Emails.Sent.ShouldHaveSingleItem().ShouldBeOfType<SecurityNotificationEmail>();
+    }
+
+    private sealed class FailingSaveInterceptor : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) => throw new DbUpdateException("Simulated save failure.");
     }
 
     [Theory]

@@ -225,9 +225,19 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
-        // The password has already changed, so a dropped request must not skip recording it.
+        // The password has already changed, so a dropped request must not skip recording it, and
+        // a failed save must not stop the security email.
         user.RecordPasswordChanged(_dateTimeProvider.GetUtcNow());
-        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        try
+        {
+            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        }
+#pragma warning disable CA1031
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogPasswordChangeNotRecorded(ex, user.Id);
+        }
 
         await _emailService.SendEmail(
             new SendEmailCommand()
@@ -421,4 +431,10 @@ internal partial class LoginService : ILoginService
         Message = "An error occurred whilst updating the user's MFA preference."
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to record the password change for user {UserId}."
+    )]
+    private partial void LogPasswordChangeNotRecorded(Exception exception, int userId);
 }
