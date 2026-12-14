@@ -416,6 +416,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception ex);
 
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Failed to record the accepted password for user {UserId}."
+    )]
+    private partial void LogPasswordVerifiedNotRecorded(Exception exception, int userId);
+
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
         CancellationToken cancellationToken
@@ -521,13 +527,43 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return attemptError.Value;
         }
 
-        return await EnableSmsMfaAndRestartAsync(
+        SetupSmsMfaResult result = await EnableSmsMfaAndRestartAsync(
             cognitoUsername,
             e164Number!,
             command.Password,
             cancellationToken
         );
+        if (result.TryGetSuccessValue(out SmsMultiFactorAuthenticationSetupDto? setup))
+        {
+            await RecordPasswordVerifiedAsync(
+                userRecord.ResultingUser,
+                setup.AuthenticationSession
+            );
+        }
+
+        return result;
     }
+
+    // Cognito has already accepted the password, so a failed save must not fail setup: it only
+    // stops this attempt counting as a sign-in with the current password.
+#pragma warning disable CA1031
+    private async Task RecordPasswordVerifiedAsync(User user, string authenticationSession)
+    {
+        if (!user.RecordPasswordVerified(authenticationSession))
+        {
+            return;
+        }
+
+        try
+        {
+            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogPasswordVerifiedNotRecorded(ex, user.Id);
+        }
+    }
+#pragma warning restore CA1031
 
     public async Task<VerifySmsMultiFactorAuthenticationResult> VerifySmsMultiFactorAuthentication(
         VerifySmsMultiFactorAuthenticationCommand command,
@@ -890,6 +926,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         DateTime now = _dateTimeProvider.GetUtcNow();
         userRecord.ResultingUser!.FinaliseSetup(now);
+        userRecord.ResultingUser.RecordMultiFactorAuthenticationPassed(
+            command.AuthenticationSession
+        );
         userRecord.ResultingUser.RecordSignIn(now);
         await _appDbContext.SaveChangesAsync(cancellationToken);
 

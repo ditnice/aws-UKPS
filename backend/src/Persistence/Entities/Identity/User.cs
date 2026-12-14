@@ -1,5 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Security.Cryptography;
+using System.Text;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Persistence.Enums;
 
@@ -57,9 +59,20 @@ internal sealed partial class User
     public DateTime? TokensValidAfter { get; private set; }
 
     /// <summary>
-    /// Whether a sign-in has completed since the password was last set.
+    /// Progress towards a sign-in since the password was last set. Only a sign-in whose password
+    /// was accepted after the last change counts, so an old-password session that finishes MFA
+    /// after a reset does not.
     /// </summary>
-    public bool HasSignedInWithCurrentPassword { get; private set; }
+    public PasswordSignInState PasswordSignInState { get; private set; }
+
+    /// <summary>
+    /// Hash of the Cognito session whose password was accepted, so only that session finishing
+    /// MFA counts as a sign-in with the current password.
+    /// </summary>
+    public string? PasswordVerifiedSessionHash { get; private set; }
+
+    public bool HasSignedInWithCurrentPassword =>
+        PasswordSignInState == PasswordSignInState.SignedIn;
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =
@@ -223,7 +236,6 @@ internal sealed partial class User
         GuardAgainstUserMembershipsNotLoaded();
 
         LastActive = dateTime;
-        HasSignedInWithCurrentPassword = true;
 
         foreach (UserOrgMembership membership in UserOrgMemberships.Where(x => x.IsAuthorised()))
         {
@@ -237,11 +249,56 @@ internal sealed partial class User
         }
     }
 
+    /// <summary>
+    /// Records that the current password was accepted for a sign-in that is waiting on MFA. A later
+    /// attempt replaces an earlier one. Returns whether anything changed.
+    /// </summary>
+    internal bool RecordPasswordVerified(string authenticationSession)
+    {
+        if (PasswordSignInState == PasswordSignInState.SignedIn)
+        {
+            return false;
+        }
+
+        PasswordSignInState = PasswordSignInState.PasswordVerified;
+        PasswordVerifiedSessionHash = HashAuthenticationSession(authenticationSession);
+        return true;
+    }
+
+    /// <summary>
+    /// Counts the sign-in as one with the current password only if the session that finished MFA
+    /// is the one whose password was accepted.
+    /// </summary>
+    internal void RecordMultiFactorAuthenticationPassed(string authenticationSession)
+    {
+        if (
+            PasswordSignInState == PasswordSignInState.PasswordVerified
+            && string.Equals(
+                PasswordVerifiedSessionHash,
+                HashAuthenticationSession(authenticationSession),
+                StringComparison.Ordinal
+            )
+        )
+        {
+            RecordSignedInWithCurrentPassword();
+        }
+    }
+
+    internal void RecordSignedInWithCurrentPassword()
+    {
+        PasswordSignInState = PasswordSignInState.SignedIn;
+        PasswordVerifiedSessionHash = null;
+    }
+
     internal void RecordPasswordChanged(DateTime dateTime)
     {
-        HasSignedInWithCurrentPassword = false;
+        PasswordSignInState = PasswordSignInState.NotSignedIn;
+        PasswordVerifiedSessionHash = null;
         UpdatedAt = dateTime;
     }
+
+    private static string HashAuthenticationSession(string authenticationSession) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(authenticationSession)));
 
     /// <summary>
     /// Ends every session authenticated up to now. Token timestamps only have whole-second

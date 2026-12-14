@@ -23,31 +23,105 @@ public class UserPasswordTrackingTests
             )
             .Generate();
 
+    private const string Session = "session";
+
     [Fact]
-    public void NewUser_HasNotSignedInWithCurrentPassword()
+    public void NewUser_IsNotSignedIn()
     {
-        CreateUser().HasSignedInWithCurrentPassword.ShouldBeFalse();
+        CreateUser().PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]
-    public void RecordSignIn_MarksSignedInWithCurrentPassword()
+    public void RecordMultiFactorAuthenticationPassed_WithoutPasswordVerified_StaysNotSignedIn()
     {
         User user = CreateUser();
 
-        user.RecordSignIn(_now);
+        user.RecordMultiFactorAuthenticationPassed(Session);
 
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
+    [Fact]
+    public void RecordMultiFactorAuthenticationPassed_ForVerifiedSession_IsSignedIn()
+    {
+        User user = CreateUser();
+        user.RecordPasswordVerified(Session);
+
+        user.RecordMultiFactorAuthenticationPassed(Session);
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.SignedIn);
         user.HasSignedInWithCurrentPassword.ShouldBeTrue();
+        user.PasswordVerifiedSessionHash.ShouldBeNull();
     }
 
     [Fact]
-    public void RecordPasswordChanged_AfterSignIn_ClearsSignedInWithCurrentPassword()
+    public void RecordMultiFactorAuthenticationPassed_ForOtherSession_StaysPasswordVerified()
     {
         User user = CreateUser();
+        user.RecordPasswordVerified(Session);
+
+        user.RecordMultiFactorAuthenticationPassed("other-session");
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.PasswordVerified);
+    }
+
+    [Fact]
+    public void RecordMultiFactorAuthenticationPassed_WhenPasswordChangedSinceVerified_StaysNotSignedIn()
+    {
+        User user = CreateUser();
+        user.RecordPasswordVerified(Session);
+        user.RecordPasswordChanged(_now);
+
+        user.RecordMultiFactorAuthenticationPassed(Session);
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
+    [Fact]
+    public void RecordMultiFactorAuthenticationPassed_ForSessionVerifiedBeforePasswordChange_StaysPasswordVerified()
+    {
+        User user = CreateUser();
+        user.RecordPasswordVerified("old-password-session");
+        user.RecordPasswordChanged(_now);
+        user.RecordPasswordVerified(Session);
+
+        user.RecordMultiFactorAuthenticationPassed("old-password-session");
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.PasswordVerified);
+    }
+
+    [Fact]
+    public void RecordPasswordVerified_WhenSignedIn_StaysSignedInAndReportsNoChange()
+    {
+        User user = CreateUser();
+        user.RecordSignedInWithCurrentPassword();
+
+        user.RecordPasswordVerified(Session).ShouldBeFalse();
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.SignedIn);
+        user.PasswordVerifiedSessionHash.ShouldBeNull();
+    }
+
+    [Fact]
+    public void RecordSignIn_DoesNotChangePasswordSignInState()
+    {
+        User user = CreateUser();
+        user.RecordPasswordVerified(Session);
+
         user.RecordSignIn(_now);
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.PasswordVerified);
+    }
+
+    [Fact]
+    public void RecordPasswordChanged_AfterSignIn_IsNotSignedIn()
+    {
+        User user = CreateUser();
+        user.RecordSignedInWithCurrentPassword();
 
         user.RecordPasswordChanged(_now.AddMinutes(1));
 
-        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
         user.UpdatedAt.ShouldBe(_now.AddMinutes(1));
     }
 }

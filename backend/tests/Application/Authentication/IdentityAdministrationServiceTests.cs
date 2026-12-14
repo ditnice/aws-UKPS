@@ -914,6 +914,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
 
         await ShouldHaveRecordedSignIn(userIdentityId);
+        (await GetUserWithOrganisations(userIdentityId)).PasswordSignInState.ShouldBe(
+            PasswordSignInState.SignedIn
+        );
     }
 
     [Fact]
@@ -1548,11 +1551,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     private async Task MarkCreatorSignedIn()
     {
         var context = _harness.GetClearedContext();
-        User user = await context
-            .Users.Include(x => x.UserOrgMemberships)!
-                .ThenInclude(x => x.Organisation)
-            .SingleAsync(x => x.Id == _creator.Id, Ct);
-        user.RecordSignIn(_testTime);
+        User user = await context.Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.RecordSignedInWithCurrentPassword();
         await context.SaveChangesAsync(Ct);
     }
 

@@ -91,7 +91,17 @@ internal partial class LoginService : ILoginService
             );
         }
 
-        return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+        if (result.IsErr && result.Error is InitiateAuthenticationError.Challenge challenge)
+        {
+            await RecordPasswordVerified(lookupResult.User, challenge.AuthenticationSession);
+        }
+
+        return await HandlePostAuthentication(
+            result,
+            lookupResult,
+            mfaAuthenticationSession: null,
+            cancellationToken
+        );
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationSetupChallenge(
@@ -135,6 +145,7 @@ internal partial class LoginService : ILoginService
         return await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
             lookupResult,
+            command.AuthenticationSession,
             cancellationToken
         );
     }
@@ -162,7 +173,12 @@ internal partial class LoginService : ILoginService
             cancellationToken
         );
 
-        return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+        return await HandlePostAuthentication(
+            result,
+            lookupResult,
+            command.AuthenticationSession,
+            cancellationToken
+        );
     }
 
     public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
@@ -259,9 +275,11 @@ internal partial class LoginService : ILoginService
             : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
     }
 
+    // A null session means the password was accepted in this request without MFA.
     private async Task<InitiateAuthenticationResult> HandlePostAuthentication(
         InitiateAuthenticationResult result,
         UserLookupResult userLookupResult,
+        string? mfaAuthenticationSession,
         CancellationToken cancellationToken
     )
     {
@@ -306,6 +324,14 @@ internal partial class LoginService : ILoginService
         }
 
         // Saved along with the organisation reset below.
+        if (mfaAuthenticationSession is null)
+        {
+            userLookupResult.User.RecordSignedInWithCurrentPassword();
+        }
+        else
+        {
+            userLookupResult.User.RecordMultiFactorAuthenticationPassed(mfaAuthenticationSession);
+        }
         userLookupResult.User.RecordSignIn(now);
 
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
@@ -323,6 +349,7 @@ internal partial class LoginService : ILoginService
             new SessionIdentifier.AuthenticationSession(challenge.AuthenticationSession),
             cancellationToken
         );
+        await RecordPasswordVerified(user, association.AuthenticationSession);
 
         return InitiateAuthenticationResult.Err(
             new InitiateAuthenticationError.Challenge(
@@ -334,6 +361,27 @@ internal partial class LoginService : ILoginService
             }
         );
     }
+
+    // Cognito has already accepted the password, so a failed save must not fail the sign-in: it
+    // only stops this attempt counting as a sign-in with the current password.
+#pragma warning disable CA1031
+    private async Task RecordPasswordVerified(User user, string authenticationSession)
+    {
+        if (!user.RecordPasswordVerified(authenticationSession))
+        {
+            return;
+        }
+
+        try
+        {
+            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogPasswordVerifiedNotRecorded(ex, user.Id);
+        }
+    }
+#pragma warning restore CA1031
 
     private async Task<UserLookupResult?> RetrieveUserToLogin(
         string emailUsername,
@@ -437,4 +485,10 @@ internal partial class LoginService : ILoginService
         Message = "Failed to record the password change for user {UserId}."
     )]
     private partial void LogPasswordChangeNotRecorded(Exception exception, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Failed to record the accepted password for user {UserId}."
+    )]
+    private partial void LogPasswordVerifiedNotRecorded(Exception exception, int userId);
 }

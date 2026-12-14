@@ -1010,7 +1010,38 @@ public class LoginServiceTests : DatabaseTestBase
     {
         await CompleteFullLogin();
 
-        (await GetHasSignedInWithCurrentPassword()).ShouldBeTrue();
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.SignedIn);
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaChallenged_ShouldRecordPasswordVerified()
+    {
+        _ = await AttemptLoginAndGetChallenge();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.PasswordVerified);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPasswordResetSincePasswordEntered_ShouldNotRecordSignInWithCurrentPassword()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        (
+            await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+                _defaultResponseToMfaCommand with
+                {
+                    AuthenticationSession = challenge.AuthenticationSession,
+                },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]
@@ -1024,7 +1055,7 @@ public class LoginServiceTests : DatabaseTestBase
 
         (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
 
-        (await GetHasSignedInWithCurrentPassword()).ShouldBeFalse();
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]
@@ -1043,7 +1074,65 @@ public class LoginServiceTests : DatabaseTestBase
             }
         );
 
-        (await GetHasSignedInWithCurrentPassword()).ShouldBeTrue();
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.SignedIn);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WithSessionFromBeforePasswordReset_ShouldNotRecordSignInWithCurrentPassword()
+    {
+        InitiateAuthenticationError.Challenge oldPasswordChallenge =
+            await AttemptLoginAndGetChallenge();
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+        _ = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Password = "new-password",
+            }
+        );
+
+        (
+            await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+                _defaultResponseToMfaCommand with
+                {
+                    AuthenticationSession = oldPasswordChallenge.AuthenticationSession,
+                },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.PasswordVerified);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldRecordSignInWithCurrentPassword()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        (
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.SignedIn);
+    }
+
+    [Fact]
+    public async Task Login_WhenRecordingPasswordVerifiedFails_ShouldStillReturnChallenge()
+    {
+        await using AppDbContext failingContext = Fixture.CreateContext(
+            new FailingSaveInterceptor()
+        );
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+
+        _ = await AttemptLoginAndGetChallenge();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]
@@ -1603,11 +1692,11 @@ public class LoginServiceTests : DatabaseTestBase
             .Select(x => x.Status)
             .SingleAsync(Ct);
 
-    private Task<bool> GetHasSignedInWithCurrentPassword() =>
+    private Task<PasswordSignInState> GetPasswordSignInState() =>
         _harness
             .GetClearedContext()
             .Users.Where(x => x.Id == _user.Id)
-            .Select(x => x.HasSignedInWithCurrentPassword)
+            .Select(x => x.PasswordSignInState)
             .SingleAsync(Ct);
 
     private Task<DateTime?> GetLastActive() =>

@@ -20,11 +20,12 @@ erDiagram
             varchar(39) cognito_username
             timestamptz created_at
             text full_name
-            boolean has_signed_in_with_current_password
             text job_title "nullable"
             timestamptz last_active "nullable"
             text normalised_pending_work_email "nullable"
             text normalised_work_email UK
+            integer password_sign_in_state
+            varchar(64) password_verified_session_hash "nullable"
             timestamptz pending_email_requested_at "nullable"
             text pending_email_verification_token "nullable"
             timestamptz pending_email_verified_at "nullable"

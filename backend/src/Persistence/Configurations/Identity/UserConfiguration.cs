@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Persistence.Configurations.Identity;
 
@@ -45,7 +46,11 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz");
         builder.Property(x => x.LastActive).HasColumnType("timestamptz");
         builder.Property(x => x.TokensValidAfter).HasColumnType("timestamptz");
-        builder.Property(x => x.HasSignedInWithCurrentPassword).HasDefaultValue(false);
+        builder
+            .Property(x => x.PasswordSignInState)
+            .HasDefaultValue(PasswordSignInState.NotSignedIn);
+        builder.Property(x => x.PasswordVerifiedSessionHash).HasMaxLength(64);
+        builder.Ignore(x => x.HasSignedInWithCurrentPassword);
         builder
             .HasOne(x => x.OnboardingRecord)
             .WithOne(x => x.ResultingUser)
