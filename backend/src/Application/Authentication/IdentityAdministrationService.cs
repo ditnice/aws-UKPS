@@ -888,8 +888,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        userRecord.ResultingUser!.FinaliseSetup();
-        userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        userRecord.ResultingUser!.FinaliseSetup(now);
+        userRecord.ResultingUser.RecordSignIn(now);
         await _appDbContext.SaveChangesAsync(cancellationToken);
 
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);

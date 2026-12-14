@@ -13,6 +13,7 @@ using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Tests.Utilities.Data;
 using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.WebApi.InternalServices.Identity;
 
 namespace UKPS.Api.Tests.Integration;
 
@@ -485,6 +486,18 @@ public class OrganisationEndpointTests : DatabaseTestBase
             .RuleFor(x => x.WorkEmail, _ => "member@example.com")
             .Generate();
         Context.Users.Add(user);
+        // Membership changes record the caller on their audit rows, so the caller needs a user row.
+        string callerUsername = TestAuthenticationOptions
+            .DefaultClaims.Single(c =>
+                string.Equals(c.Type, UkpsClaimTypes.Username, StringComparison.Ordinal)
+            )
+            .Value;
+        Context.Users.Add(
+            new UserFaker()
+                .RuleFor(x => x.CognitoUsername, CognitoUsername.Parse(callerUsername))
+                .RuleFor(x => x.Id, _ => 2)
+                .Generate()
+        );
         Organisation organisation = new OrganisationFaker().Generate().Update(x => x.Id = 1);
         Context.Organisations.Add(organisation);
         await Context.SaveChangesAsync();

@@ -2,6 +2,7 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -35,6 +36,21 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
         _organisationFaker = new OrganisationFaker();
         _harness = new ServiceTestHarness<IOrganisationMembershipService>(Context);
         _service = _harness.Service;
+    }
+
+    // Membership changes record the caller on their audit rows, so the default caller needs a
+    // user row.
+    public override async ValueTask InitializeAsync()
+    {
+        await base.InitializeAsync();
+        CurrentUser caller = AuthorisationTestConstants.DefaultCurrentUser;
+        await AddEntity(
+            new UserFaker()
+                .RuleFor(u => u.CognitoUsername, _ => caller.CognitoUsername)
+                .RuleFor(u => u.WorkEmail, _ => caller.Email)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Theory]
@@ -292,6 +308,74 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         saved.Status.ShouldBe(UserOrgMembershipStatus.Deactivated);
+    }
+
+    [Fact]
+    public async Task DeactivateMembership_AuditsTheChangeAsTheCaller()
+    {
+        var membership = await SetupUserOrgMembership();
+        var result = await _service.DeactivateMembership(
+            membership.OrganisationId,
+            membership.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        await AssertMembershipChangeAudited(
+            membership,
+            IamEventType.Disabled,
+            UserAuditFieldPaths.MembershipStatus,
+            nameof(UserOrgMembershipStatus.Active),
+            nameof(UserOrgMembershipStatus.Deactivated)
+        );
+    }
+
+    [Fact]
+    public async Task ReactivateMembership_AuditsTheChangeAsTheCaller()
+    {
+        var membership = await SetupUserOrgMembership(
+            overrideMembershipFaker: _membershipFaker.RuleFor(
+                x => x.Status,
+                _ => UserOrgMembershipStatus.Deactivated
+            )
+        );
+
+        var result = await _service.ReactivateMembership(
+            membership.OrganisationId,
+            membership.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        await AssertMembershipChangeAudited(
+            membership,
+            IamEventType.Enabled,
+            UserAuditFieldPaths.MembershipStatus,
+            nameof(UserOrgMembershipStatus.Deactivated),
+            nameof(UserOrgMembershipStatus.Active)
+        );
+    }
+
+    [Fact]
+    public async Task UpdateUserRole_AuditsTheChangeAsTheCaller()
+    {
+        var membership = await SetupUserOrgMembership();
+
+        var result = await _service.UpdateUserRole(
+            membership.OrganisationId,
+            membership.Id,
+            new UpdateOrgMembershipUserRoleCommandDto() { UserRole = UserRole.Champion },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        await AssertMembershipChangeAudited(
+            membership,
+            IamEventType.RoleChanged,
+            UserAuditFieldPaths.MembershipUserRole,
+            nameof(UserRole.Standard),
+            nameof(UserRole.Champion)
+        );
     }
 
     [Fact]
@@ -1227,6 +1311,34 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
         return new ServiceTestHarness<IOrganisationMembershipService>(Context).UpdateCurrentUser(
             owner
         );
+    }
+
+    private async Task AssertMembershipChangeAudited(
+        UserOrgMembership membership,
+        IamEventType eventType,
+        string fieldPath,
+        string oldValue,
+        string newValue
+    )
+    {
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        CognitoUsername callerUsername = AuthorisationTestConstants
+            .DefaultCurrentUser
+            .CognitoUsername;
+        int callerId = await verifyContext
+            .Users.Where(u => u.CognitoUsername == callerUsername)
+            .Select(u => u.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
+        UserAudit audit = await verifyContext.UserAudits.SingleAsync(
+            TestContext.Current.CancellationToken
+        );
+        audit.UserId.ShouldBe(membership.UserId);
+        audit.OrganisationId.ShouldBe(membership.OrganisationId);
+        audit.EventType.ShouldBe(eventType);
+        audit.FieldPath.ShouldBe(fieldPath);
+        audit.OldValue.ShouldBe(oldValue);
+        audit.NewValue.ShouldBe(newValue);
+        audit.UpdatedBy.ShouldBe(callerId);
     }
 
     private async Task<UserOrgMembership> SetupUserOrgMembership(
