@@ -54,7 +54,6 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        // Always the signed-in user: the username is never taken from the request.
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
         // Cognito's challenge, not AdminGetUser's UserMFASettingList, decides whether the user
