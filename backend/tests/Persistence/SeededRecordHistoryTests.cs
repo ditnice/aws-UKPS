@@ -54,11 +54,12 @@ public sealed class SeededRecordHistoryTests
                 new Dictionary<OrganisationType, int>
                 {
                     [OrganisationType.Internal] = 1,
-                    [OrganisationType.PharmaCompany] = 38,
-                    // Plus NICE and JCVI.
-                    [OrganisationType.HorizonScanning] = 12,
-                    // Plus ABPI.
-                    [OrganisationType.Strategic] = 5,
+                    // 10 new registrations.
+                    [OrganisationType.PharmaCompany] = 48,
+                    // Plus NICE, JCVI and 2 new registrations.
+                    [OrganisationType.HorizonScanning] = 14,
+                    // Plus ABPI and 2 new registrations.
+                    [OrganisationType.Strategic] = 7,
                 },
                 ignoreOrder: true
             );
