@@ -21,7 +21,19 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Retrieves a paginated list of published, on hold and archived medicine records.
  */
-export const getAllRecords = <ThrowOnError extends boolean = false>(options?: Options<GetAllRecordsData, ThrowOnError>): RequestResult<GetAllRecordsResponses, GetAllRecordsErrors, ThrowOnError> => (options?.client ?? client).get<GetAllRecordsResponses, GetAllRecordsErrors, ThrowOnError>({ url: '/records/all', ...options });
+export const getAllRecords = <ThrowOnError extends boolean = false>(options?: Options<GetAllRecordsData, ThrowOnError>): RequestResult<GetAllRecordsResponses, GetAllRecordsErrors, ThrowOnError> => (options?.client ?? client).get<GetAllRecordsResponses, GetAllRecordsErrors, ThrowOnError>({ url: '/records', ...options });
+
+/**
+ * Creates a new record.
+ */
+export const createRecord = <ThrowOnError extends boolean = false>(options: Options<CreateRecordData, ThrowOnError>): RequestResult<CreateRecordResponses, CreateRecordErrors, ThrowOnError> => (options.client ?? client).post<CreateRecordResponses, CreateRecordErrors, ThrowOnError>({
+    url: '/records',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * Authenticates a user and creates an authentication session.
@@ -355,18 +367,6 @@ export const getRecordOverview = <ThrowOnError extends boolean = false>(options:
  * its answer, whatever its status. The answers are not checked.
  */
 export const getRecordDetail = <ThrowOnError extends boolean = false>(options: Options<GetRecordDetailData, ThrowOnError>): RequestResult<GetRecordDetailResponses, GetRecordDetailErrors, ThrowOnError> => (options.client ?? client).get<GetRecordDetailResponses, GetRecordDetailErrors, ThrowOnError>({ url: '/records/{id}', ...options });
-
-/**
- * Creates a new record.
- */
-export const createRecord = <ThrowOnError extends boolean = false>(options: Options<CreateRecordData, ThrowOnError>): RequestResult<CreateRecordResponses, CreateRecordErrors, ThrowOnError> => (options.client ?? client).post<CreateRecordResponses, CreateRecordErrors, ThrowOnError>({
-    url: '/records',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
 
 /**
  * Discards a record that has never been submitted.

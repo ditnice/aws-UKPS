@@ -2438,7 +2438,7 @@ export type GetAllRecordsData = {
          */
         SortDirection?: SortDirection;
     };
-    url: '/records/all';
+    url: '/records';
 };
 
 export type GetAllRecordsErrors = {
@@ -2470,6 +2470,46 @@ export type GetAllRecordsResponses = {
 };
 
 export type GetAllRecordsResponse = GetAllRecordsResponses[keyof GetAllRecordsResponses];
+
+export type CreateRecordData = {
+    /**
+     * A token to monitor for cancellation requests.
+     */
+    body: CreateRecordCommand;
+    path?: never;
+    query?: never;
+    url: '/records';
+};
+
+export type CreateRecordErrors = {
+    /**
+     * The request body is invalid, or the specified organisation does not exist.
+     */
+    400: ValidationProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller is not authorised to create the requested record.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type CreateRecordError = CreateRecordErrors[keyof CreateRecordErrors];
+
+export type CreateRecordResponses = {
+    /**
+     * Returns the created record.
+     */
+    200: CreateRecordDto;
+};
+
+export type CreateRecordResponse = CreateRecordResponses[keyof CreateRecordResponses];
 
 export type LoginData = {
     /**
@@ -3867,46 +3907,6 @@ export type GetRecordDetailResponses = {
 };
 
 export type GetRecordDetailResponse = GetRecordDetailResponses[keyof GetRecordDetailResponses];
-
-export type CreateRecordData = {
-    /**
-     * A token to monitor for cancellation requests.
-     */
-    body: CreateRecordCommand;
-    path?: never;
-    query?: never;
-    url: '/records';
-};
-
-export type CreateRecordErrors = {
-    /**
-     * The request body is invalid, or the specified organisation does not exist.
-     */
-    400: ValidationProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: AuthenticationProblemDetails;
-    /**
-     * The caller is not authorised to create the requested record.
-     */
-    403: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: AuthenticationProblemDetails;
-};
-
-export type CreateRecordError = CreateRecordErrors[keyof CreateRecordErrors];
-
-export type CreateRecordResponses = {
-    /**
-     * Returns the created record.
-     */
-    200: CreateRecordDto;
-};
-
-export type CreateRecordResponse = CreateRecordResponses[keyof CreateRecordResponses];
 
 export type DiscardRecordData = {
     body?: never;

@@ -23,7 +23,7 @@ public class AllRecordsController(IAllRecordsService allRecordsService) : Contro
     /// <param name="query">The search, filter, pagination and sort parameters.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A paginated list of records.</returns>
-    [HttpGet("all", Name = nameof(GetAllRecords))]
+    [HttpGet(Name = nameof(GetAllRecords))]
     [ProducesResponseType<PaginatedResponseDto<AllRecordsItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]

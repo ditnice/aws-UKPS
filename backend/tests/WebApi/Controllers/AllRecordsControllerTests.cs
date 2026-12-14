@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -23,9 +24,22 @@ public class AllRecordsControllerTests
     : IClassFixture<WebApplicationFactory<Program>>,
         IAsyncDisposable
 {
-    private const string AllRecordsUrl = "/records/all";
+    private const string AllRecordsUrl = "/records";
     private static readonly Uri _allRecordsUri = new(AllRecordsUrl, UriKind.Relative);
+    private const string SearchTerm = "zee";
+    private const int RequestedPage = 2;
+    private const int RequestedPageSize = 5;
     private static readonly DateTime _lastUpdatedAt = new(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly AllRecordsItemDto _record = new()
+    {
+        Id = 7,
+        OrganisationName = "Zeezapin Direct",
+        Indication = "Cystic fibrosis",
+        GenericNames = ["Nirmatrelvir", "Ritonavir"],
+        UkLicenceDate = "2026-Q4",
+        LastUpdatedAt = _lastUpdatedAt,
+        DisplayStatus = RecordDisplayStatus.OnHold,
+    };
 
     private readonly IAllRecordsService _mockAllRecordsService =
         Substitute.For<IAllRecordsService>();
@@ -71,19 +85,7 @@ public class AllRecordsControllerTests
                 AllRecordsResult.Ok(
                     new PaginatedResponseDto<AllRecordsItemDto>
                     {
-                        Items =
-                        [
-                            new AllRecordsItemDto
-                            {
-                                Id = 7,
-                                OrganisationName = "Zeezapin Direct",
-                                Indication = "Cystic fibrosis",
-                                GenericNames = ["Nirmatrelvir", "Ritonavir"],
-                                UkLicenceDate = "2026-Q4",
-                                LastUpdatedAt = _lastUpdatedAt,
-                                DisplayStatus = RecordDisplayStatus.OnHold,
-                            },
-                        ],
+                        Items = [_record],
                         TotalCount = 1,
                         Page = 1,
                         PageSize = 20,
@@ -103,13 +105,13 @@ public class AllRecordsControllerTests
         content.ShouldNotBeNull();
         content.TotalCount.ShouldBe(1);
         AllRecordsItemDto item = content.Items.ShouldHaveSingleItem();
-        item.Id.ShouldBe(7);
-        item.OrganisationName.ShouldBe("Zeezapin Direct");
-        item.Indication.ShouldBe("Cystic fibrosis");
-        item.GenericNames.ShouldBe(["Nirmatrelvir", "Ritonavir"]);
-        item.UkLicenceDate.ShouldBe("2026-Q4");
-        item.LastUpdatedAt.ShouldBe(_lastUpdatedAt);
-        item.DisplayStatus.ShouldBe(RecordDisplayStatus.OnHold);
+        item.Id.ShouldBe(_record.Id);
+        item.OrganisationName.ShouldBe(_record.OrganisationName);
+        item.Indication.ShouldBe(_record.Indication);
+        item.GenericNames.ShouldBe(_record.GenericNames);
+        item.UkLicenceDate.ShouldBe(_record.UkLicenceDate);
+        item.LastUpdatedAt.ShouldBe(_record.LastUpdatedAt);
+        item.DisplayStatus.ShouldBe(_record.DisplayStatus);
     }
 
     [Fact]
@@ -138,16 +140,24 @@ public class AllRecordsControllerTests
                     {
                         Items = [],
                         TotalCount = 0,
-                        Page = 2,
-                        PageSize = 5,
+                        Page = RequestedPage,
+                        PageSize = RequestedPageSize,
                     }
                 )
             );
 
         var response = await _client.GetAsync(
             new Uri(
-                $"{AllRecordsUrl}?Search=zee&DisplayStatus=Published&DisplayStatus=Archived"
-                    + "&LastUpdated=LastMonth&Page=2&PageSize=5&SortBy=Company&SortDirection=Ascending",
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{AllRecordsUrl}?Search={SearchTerm}"
+                        + $"&DisplayStatus={RecordDisplayStatus.Published}"
+                        + $"&DisplayStatus={RecordDisplayStatus.Archived}"
+                        + $"&LastUpdated={LastUpdatedPeriod.LastMonth}"
+                        + $"&Page={RequestedPage}&PageSize={RequestedPageSize}"
+                        + $"&SortBy={GetAllRecordsSortValue.Company}"
+                        + $"&SortDirection={SortDirection.Ascending}"
+                ),
                 UriKind.Relative
             ),
             TestContext.Current.CancellationToken
@@ -158,12 +168,12 @@ public class AllRecordsControllerTests
             .Received(1)
             .GetAllRecords(
                 Arg.Is<GetAllRecordsQueryDto>(query =>
-                    string.Equals(query.Search, "zee", StringComparison.Ordinal)
+                    string.Equals(query.Search, SearchTerm, StringComparison.Ordinal)
                     && query.DisplayStatus.Contains(RecordDisplayStatus.Published)
                     && query.DisplayStatus.Contains(RecordDisplayStatus.Archived)
                     && query.LastUpdated.Contains(LastUpdatedPeriod.LastMonth)
-                    && query.Page == 2
-                    && query.PageSize == 5
+                    && query.Page == RequestedPage
+                    && query.PageSize == RequestedPageSize
                     && query.SortBy == GetAllRecordsSortValue.Company
                     && query.SortDirection == SortDirection.Ascending
                 ),

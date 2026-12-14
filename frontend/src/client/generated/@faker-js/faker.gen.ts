@@ -1245,6 +1245,20 @@ export const fakeGetAllRecordsResponse403 = (options?: Options): GetAllRecordsEr
 
 export const fakeGetAllRecordsResponse409 = (options?: Options): GetAllRecordsErrors[409] => fakeAuthenticationProblemDetails(options);
 
+export const fakeCreateRecordRequest = (options?: Options): Omit<CreateRecordData, 'url'> => ({
+    body: fakeCreateRecordCommand(options)
+});
+
+export const fakeCreateRecordResponse200 = (options?: Options): CreateRecordResponses[200] => fakeCreateRecordDto(options);
+
+export const fakeCreateRecordResponse400 = (options?: Options): CreateRecordErrors[400] => fakeValidationProblemDetails(options);
+
+export const fakeCreateRecordResponse401 = (options?: Options): CreateRecordErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeCreateRecordResponse403 = (options?: Options): CreateRecordErrors[403] => fakeProblemDetails(options);
+
+export const fakeCreateRecordResponse409 = (options?: Options): CreateRecordErrors[409] => fakeAuthenticationProblemDetails(options);
+
 export const fakeLoginRequest2 = (options?: Options): Omit<LoginData, 'url'> => ({
     body: fakeLoginRequest(options)
 });
@@ -1725,20 +1739,6 @@ export const fakeGetRecordOverviewResponse401 = (options?: Options): GetRecordOv
 export const fakeGetRecordOverviewResponse404 = (options?: Options): GetRecordOverviewErrors[404] => fakeProblemDetails(options);
 
 export const fakeGetRecordOverviewResponse409 = (options?: Options): GetRecordOverviewErrors[409] => fakeAuthenticationProblemDetails(options);
-
-export const fakeCreateRecordRequest = (options?: Options): Omit<CreateRecordData, 'url'> => ({
-    body: fakeCreateRecordCommand(options)
-});
-
-export const fakeCreateRecordResponse200 = (options?: Options): CreateRecordResponses[200] => fakeCreateRecordDto(options);
-
-export const fakeCreateRecordResponse400 = (options?: Options): CreateRecordErrors[400] => fakeValidationProblemDetails(options);
-
-export const fakeCreateRecordResponse401 = (options?: Options): CreateRecordErrors[401] => fakeAuthenticationProblemDetails(options);
-
-export const fakeCreateRecordResponse403 = (options?: Options): CreateRecordErrors[403] => fakeProblemDetails(options);
-
-export const fakeCreateRecordResponse409 = (options?: Options): CreateRecordErrors[409] => fakeAuthenticationProblemDetails(options);
 
 export const fakeDiscardRecordRequest = (options?: Options): Omit<DiscardRecordData, 'url'> => {
     const f = options?.faker ?? faker;
