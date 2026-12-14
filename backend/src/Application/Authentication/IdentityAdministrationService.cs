@@ -282,13 +282,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         // Verified: phone changed in Cognito, so finish regardless of client cancel, and audit
         // even if the preference call failed.
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None);
-        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
-            currentUser.CognitoUsername,
-            MfaMethod.Sms
-        );
-
-        await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
+        if (await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None))
+        {
+            await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+                currentUser.CognitoUsername,
+                MfaMethod.Sms
+            );
+            await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
+        }
     }
 
     private async Task ApplyTotpMfaPreferenceAsync(
@@ -314,7 +315,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
     }
 
-    private async Task ApplySmsMfaPreferenceAsync(
+    private async Task<bool> ApplySmsMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
     )
@@ -330,11 +331,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         catch (AmazonServiceException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
         catch (AmazonClientException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
+        return true;
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
