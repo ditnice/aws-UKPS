@@ -55,8 +55,13 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
             </Tag>
           )
         case 'actions':
-          // Watchlist, timeline and email actions arrive with the later segments of URP-880.
-          return <></>
+          // Watchlist and email actions arrive in later PRs of URP-880.
+          // TODO(URP-778): the timeline page does not exist yet, so this 404s for now.
+          return (
+            <Link href={`/portal/all-records/${item.id}/timeline`}>
+              View timeline<span className="visually-hidden"> for record {item.id}</span>
+            </Link>
+          )
       }
     }}
   />

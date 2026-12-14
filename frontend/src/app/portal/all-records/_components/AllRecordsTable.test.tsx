@@ -60,6 +60,14 @@ describe('AllRecordsTable', () => {
     expect(screen.getByRole('link', { name: '7' })).toHaveAttribute('href', '/portal/all-records/7')
   })
 
+  it('links each record to its timeline, naming the record for screen readers', () => {
+    renderTable()
+
+    const link = screen.getByRole('link', { name: 'View timeline for record 7' })
+    expect(link).toHaveAttribute('href', '/portal/all-records/7/timeline')
+    expect(within(link).getByText('for record 7')).toHaveClass('visually-hidden')
+  })
+
   it.each([
     ['2026-Q4', 'Q4 2026 (estimated)'],
     ['2026-03', 'March 2026 (estimated)'],
