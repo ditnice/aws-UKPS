@@ -279,8 +279,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
 
-        // Verified: phone changed in Cognito, so finish regardless of client cancel, and audit
-        // even if the preference call failed.
+        // Verified: phone changed in Cognito, so finish regardless of client cancel and always
+        // notify. Only audit MFA update if the preference call succeeded.
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
         if (await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None))
         {
@@ -288,8 +288,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 currentUser.CognitoUsername,
                 MfaMethod.Sms
             );
-            await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
         }
+
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
     }
 
     private async Task ApplyTotpMfaPreferenceAsync(
