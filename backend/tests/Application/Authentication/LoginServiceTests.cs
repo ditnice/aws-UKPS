@@ -23,6 +23,7 @@ using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Data;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.Harnesses;
+using UKPS.Api.Tests.Utilities.Interceptors;
 using LoginResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
@@ -1136,10 +1137,37 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmNewPassword_WhenPasswordVerifiedSinceUserLoaded_ShouldClearIt()
+    {
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+        _harness
+            .Cognito.Mock.When(x =>
+                x.ConfirmForgotPasswordAsync(
+                    Arg.Any<ConfirmForgotPasswordRequest>(),
+                    Arg.Any<CancellationToken>()
+                )
+            )
+            .Do(_ =>
+            {
+                using AppDbContext otherContext = Fixture.CreateContext();
+                User user = otherContext.Users.Single(x => x.Id == _user.Id);
+                user.RecordPasswordVerified("old-password-session");
+                otherContext.SaveChanges();
+            });
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenSaveFails_ShouldStillSendSecurityEmail()
     {
         await using AppDbContext failingContext = Fixture.CreateContext(
-            new FailingSaveInterceptor()
+            new FailingNonQueryInterceptor()
         );
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
         await _harness.Service.InitiateForgottenPasswordProcedure(

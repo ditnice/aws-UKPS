@@ -25,6 +25,7 @@ using UKPS.Api.Tests.Application.Users;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.Harnesses;
+using UKPS.Api.Tests.Utilities.Interceptors;
 using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
     System.Guid,
@@ -1580,6 +1581,65 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         User user = await context.Users.SingleAsync(x => x.Id == _creator.Id, Ct);
         user.RecordSignedInWithCurrentPassword();
         await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenUserAlreadyTracked_ShouldClearSignInWithCurrentPassword()
+    {
+        await MarkCreatorSignedIn();
+        AppDbContext context = _harness.GetClearedContext();
+        // Token validation loads the user into the request's context before the service runs.
+        _harness
+            .Cognito.Mock.When(x =>
+                x.ChangePasswordAsync(
+                    Arg.Any<ChangePasswordRequest>(),
+                    Arg.Any<CancellationToken>()
+                )
+            )
+            .Do(_ => context.Users.Where(x => x.Id == _creator.Id).Load());
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
+        user.TokensValidAfter.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenRecordingFails_ShouldStillSignOutEverywhereAndSendEmail()
+    {
+        await using AppDbContext failingContext = Fixture.CreateContext(
+            new FailingNonQueryInterceptor()
+        );
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+        int emailsSentSoFar = _harness.Emails.Sent.Count;
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
     }
 
     [Fact]

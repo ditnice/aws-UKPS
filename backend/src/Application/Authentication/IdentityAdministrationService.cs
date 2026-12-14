@@ -352,24 +352,24 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         // A password change must end every existing session. Recording the cutoff makes token
         // validation reject access tokens already issued, which Cognito cannot recall, and the
         // global sign-out revokes the refresh tokens so no new access tokens can be issued.
-        // The password has already changed, so these steps ignore cancellation: a dropped
-        // request must not leave the old sessions alive.
-        int userId = await _appDbContext
-            .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
-            .Select(x => x.Id)
-            .SingleAsync(CancellationToken.None);
-        await _appDbContext.RevokeIssuedTokens(
-            userId,
-            _dateTimeProvider.GetUtcNow(),
-            CancellationToken.None
-        );
-        // Loaded after the revoke so the row version is current.
-        User user = await _appDbContext.Users.SingleAsync(
-            x => x.Id == userId,
-            CancellationToken.None
-        );
-        user.RecordPasswordChanged(_dateTimeProvider.GetUtcNow());
-        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        // The password has already changed, so these steps ignore cancellation and a failed
+        // database write must not skip the sign-out or the email.
+        try
+        {
+            int userId = await _appDbContext
+                .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
+                .Select(x => x.Id)
+                .SingleAsync(CancellationToken.None);
+            DateTime now = _dateTimeProvider.GetUtcNow();
+            await _appDbContext.RevokeIssuedTokens(userId, now, CancellationToken.None);
+            await _appDbContext.RecordPasswordChanged(userId, now, CancellationToken.None);
+        }
+#pragma warning disable CA1031
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogPasswordChangeNotRecorded(ex);
+        }
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
@@ -423,6 +423,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         Message = "An error occurred whilst updating the user's MFA preference."
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception ex);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to revoke issued tokens and record the password change."
+    )]
+    private partial void LogPasswordChangeNotRecorded(Exception exception);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

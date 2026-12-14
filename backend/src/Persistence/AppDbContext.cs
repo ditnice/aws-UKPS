@@ -8,6 +8,7 @@ using UKPS.Api.Persistence.Entities.Reporting;
 using UKPS.Api.Persistence.Entities.SharedRevisionContent;
 using UKPS.Api.Persistence.Entities.UserFeatures;
 using UKPS.Api.Persistence.Entities.VaccinesRevisionContent;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Persistence;
 
@@ -177,5 +178,31 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
         }
         await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// SQL counterpart of <see cref="User.RecordPasswordChanged"/>. Ignores the row version so a
+    /// concurrent sign-in cannot stop the reset and leave an old-password session able to count
+    /// as a sign-in with the current password.
+    /// </summary>
+    internal async Task RecordPasswordChanged(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    )
+    {
+        int updated = await Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.PasswordSignInState, PasswordSignInState.NotSignedIn)
+                        .SetProperty(x => x.PasswordVerifiedSessionHash, (string?)null)
+                        .SetProperty(x => x.UpdatedAt, dateTime),
+                cancellationToken
+            );
+        if (updated == 0)
+        {
+            throw new InvalidOperationException($"User {userId} not found.");
+        }
     }
 }

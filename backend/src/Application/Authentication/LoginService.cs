@@ -243,10 +243,13 @@ internal partial class LoginService : ILoginService
 
         // The password has already changed, so a dropped request must not skip recording it, and
         // a failed save must not stop the security email.
-        user.RecordPasswordChanged(_dateTimeProvider.GetUtcNow());
         try
         {
-            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+            await _appDbContext.RecordPasswordChanged(
+                user.Id,
+                _dateTimeProvider.GetUtcNow(),
+                CancellationToken.None
+            );
         }
 #pragma warning disable CA1031
         catch (Exception ex)
