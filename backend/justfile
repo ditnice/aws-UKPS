@@ -28,7 +28,7 @@ test:
 
 test-timings class="*" top="20":
     #!/usr/bin/env bash
-    set -euo pipefail
+    set -eu
     dir=tests/TestResults/Timings
     rm -rf "$dir"
     dotnet test --parallel none --filter-class "{{class}}" --results-directory "$dir" --report-xunit-trx --report-xunit-trx-filename results.trx --report-xunit-html --report-xunit-html-filename results.html
