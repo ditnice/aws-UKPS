@@ -27,41 +27,6 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     public DbSet<UserRegistrationRequest> UserRegistrationRequests =>
         Set<UserRegistrationRequest>();
 
-    /// <summary>
-    /// Ends every session authenticated up to now and deletes the step-up token. The only way to
-    /// revoke, so the token cannot be missed. Done in SQL so neither a concurrent token delete nor
-    /// a stale row version can fail it; a tracked User is left stale. Token timestamps only have
-    /// whole-second precision, so the cutoff is truncated and sessions authenticated in that same
-    /// second are also rejected.
-    /// </summary>
-    internal async Task RevokeIssuedTokens(
-        int userId,
-        DateTime dateTime,
-        CancellationToken cancellationToken
-    )
-    {
-        DateTime cutoff = new(
-            dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
-            DateTimeKind.Utc
-        );
-
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        int updated = await Users
-            .Where(x => x.Id == userId)
-            .ExecuteUpdateAsync(
-                s =>
-                    s.SetProperty(x => x.TokensValidAfter, cutoff)
-                        .SetProperty(x => x.UpdatedAt, dateTime),
-                cancellationToken
-            );
-        if (updated == 0)
-        {
-            throw new InvalidOperationException($"User {userId} not found.");
-        }
-        await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-    }
-
     // ── Record Core Workflow ─────────────────────────────────────────────────
     public DbSet<Record> Records => Set<Record>();
     public DbSet<RecordRevision> RecordRevisions => Set<RecordRevision>();
@@ -171,5 +136,40 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
 
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
+    }
+
+    /// <summary>
+    /// Ends every session authenticated up to now and deletes the step-up token. The only way to
+    /// revoke, so the token cannot be missed. Done in SQL so neither a concurrent token delete nor
+    /// a stale row version can fail it; a tracked User is left stale. Token timestamps only have
+    /// whole-second precision, so the cutoff is truncated and sessions authenticated in that same
+    /// second are also rejected.
+    /// </summary>
+    internal async Task RevokeIssuedTokens(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    )
+    {
+        DateTime cutoff = new(
+            dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
+            DateTimeKind.Utc
+        );
+
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        int updated = await Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.TokensValidAfter, cutoff)
+                        .SetProperty(x => x.UpdatedAt, dateTime),
+                cancellationToken
+            );
+        if (updated == 0)
+        {
+            throw new InvalidOperationException($"User {userId} not found.");
+        }
+        await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }
