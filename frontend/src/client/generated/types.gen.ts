@@ -312,6 +312,23 @@ export const FormInputWidth = {
 export type FormInputWidth = typeof FormInputWidth[keyof typeof FormInputWidth];
 
 /**
+ * The fields an approval body's list of registration requests can be sorted by.
+ */
+export const GetOrganisationRegistrationsSortValue = {
+    SUBMITTED_AT: 'SubmittedAt',
+    ORGANISATION_NAME: 'OrganisationName',
+    STATUS: 'Status',
+    CHAMPION_EMAIL: 'ChampionEmail',
+    CHAMPION_FULL_NAME: 'ChampionFullName',
+    ORGANISATION_TYPE: 'OrganisationType'
+} as const;
+
+/**
+ * The fields an approval body's list of registration requests can be sorted by.
+ */
+export type GetOrganisationRegistrationsSortValue = typeof GetOrganisationRegistrationsSortValue[keyof typeof GetOrganisationRegistrationsSortValue];
+
+/**
  * Specifies the fields by which the QA worklist can be sorted.
  */
 export const GetQaWorklistSortValue = {
@@ -553,6 +570,89 @@ export type OrganisationMembershipDto = {
 };
 
 /**
+ * Something an approval body may do with a registration request. Viewing is implied by the
+ * request being returned.
+ */
+export const OrganisationRegistrationAction = {
+    APPROVE: 'Approve',
+    REJECT: 'Reject',
+    CHANGE_SCOPE: 'ChangeScope',
+    OVERTURN: 'Overturn',
+    REVOKE_ACCESS: 'RevokeAccess',
+    RESTORE_ACCESS: 'RestoreAccess'
+} as const;
+
+/**
+ * Something an approval body may do with a registration request. Viewing is implied by the
+ * request being returned.
+ */
+export type OrganisationRegistrationAction = typeof OrganisationRegistrationAction[keyof typeof OrganisationRegistrationAction];
+
+/**
+ * A registration request, as an approval body sees it in its list.
+ */
+export type OrganisationRegistrationListItemDto = {
+    /**
+     * Gets the registration request identifier.
+     */
+    id: number;
+    /**
+     * Gets the full name of the person who asked to become the organisation's champion.
+     */
+    championFullName: string;
+    /**
+     * Gets the champion's email address.
+     */
+    championEmail: string;
+    /**
+     * Gets the organisation's name.
+     */
+    organisationName: string;
+    /**
+     * Gets the registration type: the organisation's current one for its latest request, or the
+     * one an earlier request was rejected under.
+     */
+    scope: OrganisationRegistrationType;
+    /**
+     * Gets the status: the organisation's for its latest request, or rejected for an earlier
+     * one, because an organisation only registers again after a rejection.
+     */
+    status: UserOrgStatus;
+    /**
+     * Gets when the request was made.
+     */
+    submittedAt: string;
+    /**
+     * Gets whether the body may do anything beyond viewing the request. Only an organisation's
+     * latest request can be acted on.
+     */
+    canManage: boolean;
+};
+
+/**
+ * A registration request, and what an approval body may do with it.
+ */
+export type OrganisationRegistrationReviewDto = {
+    /**
+     * Gets the organisation's name.
+     */
+    organisationName: string;
+    /**
+     * Gets the registration type, as in OrganisationRegistrationType OrganisationRegistrationListItemDto.Scope.
+     */
+    scope: OrganisationRegistrationType;
+    /**
+     * Gets what the body may do with the request. Empty when it can only view it.
+     */
+    permittedActions: Array<OrganisationRegistrationAction>;
+    /**
+     * Gets the scopes the body may change the organisation to. Empty unless
+     * IReadOnlyCollection&lt;OrganisationRegistrationAction&gt; OrganisationRegistrationReviewDto.PermittedActions includes OrganisationRegistrationAction.ChangeScope.
+     */
+    scopeChangeOptions: Array<OrganisationRegistrationType>;
+};
+
+/**
  * The type of organisation chosen when registering. Each maps to an organisation type and the
  * pharmaceutical entities it can record.
  */
@@ -584,6 +684,28 @@ export const OrganisationType = {
  * Represents the different types of organisations within the system.
  */
 export type OrganisationType = typeof OrganisationType[keyof typeof OrganisationType];
+
+/**
+ * Represents a paginated response containing a collection of items and pagination metadata.
+ */
+export type PaginatedResponseDtoOfOrganisationRegistrationListItemDto = {
+    /**
+     * Gets the collection of items in the current page.
+     */
+    items: Array<OrganisationRegistrationListItemDto>;
+    /**
+     * Gets the total number of items across all pages.
+     */
+    totalCount: number;
+    /**
+     * Gets the current page number (1-based index).
+     */
+    page: number;
+    /**
+     * Gets the number of items per page.
+     */
+    pageSize: number;
+};
 
 /**
  * Represents a paginated response containing a collection of items and pagination metadata.
@@ -3250,6 +3372,69 @@ export type GetOrganisationsPublicOptionsResponses = {
 
 export type GetOrganisationsPublicOptionsResponse = GetOrganisationsPublicOptionsResponses[keyof GetOrganisationsPublicOptionsResponses];
 
+export type GetOrganisationRegistrationsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Gets or initialises the search term, matched against the organisation name and the
+         * champion's name.
+         */
+        Search?: string;
+        /**
+         * Gets or initialises the statuses to include. When empty, all are returned.
+         */
+        Status?: Array<UserOrgStatus>;
+        /**
+         * Gets or initialises the 1-based page number.
+         */
+        Page?: number;
+        /**
+         * Gets or initialises the number of requests per page.
+         */
+        PageSize?: number;
+        /**
+         * Gets or initialises the field to sort by. Defaults to when the request was made.
+         */
+        SortBy?: GetOrganisationRegistrationsSortValue;
+        /**
+         * Gets or initialises the sort direction. Defaults to descending, newest first.
+         */
+        SortDirection?: SortDirection;
+    };
+    url: '/organisations/registrations';
+};
+
+export type GetOrganisationRegistrationsErrors = {
+    /**
+     * The query parameters are invalid.
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller isn't acting for an approval body.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetOrganisationRegistrationsError = GetOrganisationRegistrationsErrors[keyof GetOrganisationRegistrationsErrors];
+
+export type GetOrganisationRegistrationsResponses = {
+    /**
+     * Returns the matching requests.
+     */
+    200: PaginatedResponseDtoOfOrganisationRegistrationListItemDto;
+};
+
+export type GetOrganisationRegistrationsResponse = GetOrganisationRegistrationsResponses[keyof GetOrganisationRegistrationsResponses];
+
 export type RegisterOrganisationData = {
     /**
      * A token used to cancel the operation.
@@ -3281,6 +3466,48 @@ export type RegisterOrganisationResponses = {
 };
 
 export type RegisterOrganisationResponse = RegisterOrganisationResponses[keyof RegisterOrganisationResponses];
+
+export type GetOrganisationRegistrationData = {
+    body?: never;
+    path: {
+        /**
+         * The registration request identifier.
+         */
+        id: number;
+    };
+    query?: never;
+    url: '/organisations/registrations/{id}';
+};
+
+export type GetOrganisationRegistrationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller isn't acting for an approval body.
+     */
+    403: ProblemDetails;
+    /**
+     * The request doesn't exist, or the body can't see it.
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetOrganisationRegistrationError = GetOrganisationRegistrationErrors[keyof GetOrganisationRegistrationErrors];
+
+export type GetOrganisationRegistrationResponses = {
+    /**
+     * Returns the request.
+     */
+    200: OrganisationRegistrationReviewDto;
+};
+
+export type GetOrganisationRegistrationResponse = GetOrganisationRegistrationResponses[keyof GetOrganisationRegistrationResponses];
 
 export type ChangePasswordData = {
     /**

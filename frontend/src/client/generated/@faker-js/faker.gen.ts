@@ -3,7 +3,7 @@
 import type { Faker } from '@faker-js/faker';
 import { faker } from '@faker-js/faker/locale/en_GB';
 
-import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, AuthenticationFailCode, AuthenticationProblemDetails, CancelPendingEmailChangeData, CancelPendingEmailChangeErrors, CancelPendingEmailChangeResponses, ChangePasswordCommand, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeRecordStatusCommand, CompanyCodeSuggestionsDto, ConditionKind, ConfirmNewPasswordCommand, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateOrganisationDto, CreateRecordCommand, CreateRecordData, CreateRecordDto, CreateRecordErrors, CreateRecordResponses, CurrentUserInformationDto, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DecideQaReviewData, DecideQaReviewErrors, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, EditableUserDetail, FormControl, FormInputWidth, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationCompanyCodesData, GetOrganisationCompanyCodesErrors, GetOrganisationCompanyCodesResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationsPublicOptionsResponse, GetQaReviewData, GetQaReviewErrors, GetQaReviewResponses, GetQaWorklistData, GetQaWorklistErrors, GetQaWorklistResponses, GetQaWorklistSortValue, GetRecordCheckAnswersData, GetRecordCheckAnswersErrors, GetRecordCheckAnswersResponses, GetRecordDetailData, GetRecordDetailErrors, GetRecordDetailResponses, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordOverviewData, GetRecordOverviewErrors, GetRecordOverviewResponses, GetRecordsQuerySortValue, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationAdminViewData, GetUserDetailsWithinOrganisationAdminViewErrors, GetUserDetailsWithinOrganisationAdminViewResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeErrors, GetUsersMeResponses, GetUsersQuerySortValue, GetUsersResponses, InitiateForgottenPasswordProcedureCommand, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, InitiateUpdateMultiFactorAuthenticationErrors, InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationData, InitiateUpdateSmsMultiFactorAuthenticationErrors, InitiateUpdateSmsMultiFactorAuthenticationResponses, InvalidRecordProblemDetails, LoginData, LoginErrors, LoginRequest, LoginResponses, MfaMethod, MultiFactorAuthenticationUpdateDto, OnboardedUserDto, OnboardUserCommandDto, OrganisationDetailsDto, OrganisationListDto, OrganisationMembershipDto, OrganisationRegistrationType, OrganisationType, PaginatedResponseDtoOfQaWorklistItemDto, PaginatedResponseDtoOfRecordListItemDto, PaginatedResponseDtoOfUserListItemDto, PendingWorkEmailChangeDto, PharmaceuticalEntity, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, ProblemDetails, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, QaDecision, QaRecordType, QaReviewChangeDto, QaReviewDecisionDto, QaReviewDto, QaWorklistItemDto, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RecordAction, RecordAnswersGroupItemDto, RecordAnswersOptionDto, RecordAnswersQuestionDto, RecordAnswersSectionDto, RecordAnswersTaskDto, RecordCheckAnswersDto, RecordDetailDto, RecordDisplayStatus, RecordListItemDto, RecordOverviewDto, RecordPageConditionDto, RecordPageDto, RecordPageOptionDto, RecordPagePageDto, RecordPageQuestionDto, RecordPageRuleDto, RecordPageSectionDto, RecordPageTaskDto, RecordStatus, RecordStatusChangeReason, RecordTaskListDto, RecordTaskListSectionDto, RecordTaskListTaskDto, RecordTaskStatus, RecordType, RefreshFailCode, RefreshProblemDetails, RefreshTokenErrors, RefreshTokenResponses, RegisterOrganisationCommandDto, RegisterOrganisationData, RegisterOrganisationErrors, RegisterUserCommandDto, RegisterUserConfirmationDto, RegisterUserData, RegisterUserDetailsDto, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemovedUserDto, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenCommand, ResendSetupTokenData, ResendSetupTokenErrors, ResendSetupTokenResponse, ResendSetupTokenResponses, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendVerificationEmailData, ResendVerificationEmailErrors, ResendVerificationEmailResponses, ResetUserMfaData, ResetUserMfaErrors, ResetUserMfaResponse, ResetUserMfaResponses, RespondToMultiFactorAuthenticationChallengeCommand, RespondToMultiFactorAuthenticationChallengeData, RespondToMultiFactorAuthenticationChallengeErrors, RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationSetupChallengeCommand, RespondToMultiFactorAuthenticationSetupChallengeData, RespondToMultiFactorAuthenticationSetupChallengeErrors, RespondToMultiFactorAuthenticationSetupChallengeResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, RuleKind, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SaveRecordPageCommand, SaveRecordPageDto, SetupSmsMfaCommand, SetupSmsMfaData, SetupSmsMfaErrors, SetupSmsMfaResponses, SetupUserCommand, SetupUserData, SetupUserErrors, SetupUserResponses, SignOutErrors, SignOutResponses, SmsMultiFactorAuthenticationSetupDto, SortDirection, SubmissionConflictProblemDetails, SubmissionErrorDto, SubmitRecordCommand, SubmitRecordData, SubmitRecordErrors, UkpsChallengeType, UpdateCurrentOrganisationCommand, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsDto, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateOrgMembershipUserRoleCommandDto, UpdateSmsMultiFactorAuthenticationCommand, UpdateStatus, UpdateUserDetailsCommand, UpdateUserDetailsData, UpdateUserDetailsErrors, UpdateUserDetailsResponses, UpdateUserEmailCommand, UpdateUserEmailData, UpdateUserEmailErrors, UpdateUserEmailResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, UserDetailsDto, UserInformationAdminViewDto, UserInformationDto, UserListItemDto, UserMembershipAction, UserOrgStatus, UserRole, UserSetupDto, UserType, ValidateSetupTokenData, ValidateSetupTokenErrors, ValidateSetupTokenResponses, ValidationProblemDetails, VerifyMultiFactorAuthenticationUpdateCommand, VerifyMultiFactorAuthenticationUpdateData, VerifyMultiFactorAuthenticationUpdateErrors, VerifyMultiFactorAuthenticationUpdateResponses, VerifyPendingEmailAddressCommand, VerifyPendingEmailAddressData, VerifyPendingEmailAddressErrors, VerifyPendingEmailAddressResponses, VerifySmsMultiFactorAuthenticationCommand, VerifySmsMultiFactorAuthenticationData, VerifySmsMultiFactorAuthenticationErrors, VerifySmsMultiFactorAuthenticationResponses, VerifySmsMultiFactorAuthenticationUpdateCommand, VerifyUpdateSmsMultiFactorAuthenticationData, VerifyUpdateSmsMultiFactorAuthenticationErrors, VerifyUpdateSmsMultiFactorAuthenticationResponses } from '../types.gen';
+import type { ApproveData, ApproveErrors, ApproveResponses, ArchiveRecordData, ArchiveRecordErrors, ArchiveRecordResponses, AuthenticationFailCode, AuthenticationProblemDetails, CancelPendingEmailChangeData, CancelPendingEmailChangeErrors, CancelPendingEmailChangeResponses, ChangePasswordCommand, ChangePasswordData, ChangePasswordErrors, ChangePasswordResponses, ChangeRecordStatusCommand, CompanyCodeSuggestionsDto, ConditionKind, ConfirmNewPasswordCommand, ConfirmNewPasswordData, ConfirmNewPasswordErrors, ConfirmNewPasswordResponses, CreateOrganisationDto, CreateRecordCommand, CreateRecordData, CreateRecordDto, CreateRecordErrors, CreateRecordResponses, CurrentUserInformationDto, DeactivateMembershipData, DeactivateMembershipErrors, DeactivateMembershipResponses, DecideQaReviewData, DecideQaReviewErrors, DiscardRecordData, DiscardRecordErrors, DiscardRecordResponses, EditableUserDetail, FormControl, FormInputWidth, GetCurrentOrganisationChampionsErrors, GetCurrentOrganisationChampionsResponses, GetCurrentUserOrganisationsErrors, GetCurrentUserOrganisationsResponses, GetOrganisationByIdData, GetOrganisationByIdErrors, GetOrganisationByIdResponses, GetOrganisationCompanyCodesData, GetOrganisationCompanyCodesErrors, GetOrganisationCompanyCodesResponses, GetOrganisationRecordsData, GetOrganisationRecordsErrors, GetOrganisationRecordsResponses, GetOrganisationRegistrationData, GetOrganisationRegistrationErrors, GetOrganisationRegistrationResponses, GetOrganisationRegistrationsData, GetOrganisationRegistrationsErrors, GetOrganisationRegistrationsResponses, GetOrganisationRegistrationsSortValue, GetOrganisationsPublicOptionsResponse, GetQaReviewData, GetQaReviewErrors, GetQaReviewResponses, GetQaWorklistData, GetQaWorklistErrors, GetQaWorklistResponses, GetQaWorklistSortValue, GetRecordCheckAnswersData, GetRecordCheckAnswersErrors, GetRecordCheckAnswersResponses, GetRecordDetailData, GetRecordDetailErrors, GetRecordDetailResponses, GetRecordFormPageData, GetRecordFormPageErrors, GetRecordFormPageResponses, GetRecordOverviewData, GetRecordOverviewErrors, GetRecordOverviewResponses, GetRecordsQuerySortValue, GetRecordTaskListData, GetRecordTaskListErrors, GetRecordTaskListResponses, GetUserDetailsWithinOrganisationAdminViewData, GetUserDetailsWithinOrganisationAdminViewErrors, GetUserDetailsWithinOrganisationAdminViewResponses, GetUserDetailsWithinOrganisationData, GetUserDetailsWithinOrganisationErrors, GetUserDetailsWithinOrganisationResponses, GetUserRegistrationByIdData, GetUserRegistrationByIdErrors, GetUserRegistrationByIdResponses, GetUsersData, GetUsersErrors, GetUsersMeErrors, GetUsersMeResponses, GetUsersQuerySortValue, GetUsersResponses, InitiateForgottenPasswordProcedureCommand, InitiateForgottenPasswordProcedureData, InitiateForgottenPasswordProcedureErrors, InitiateForgottenPasswordProcedureResponses, InitiateUpdateMultiFactorAuthenticationErrors, InitiateUpdateMultiFactorAuthenticationResponses, InitiateUpdateSmsMultiFactorAuthenticationData, InitiateUpdateSmsMultiFactorAuthenticationErrors, InitiateUpdateSmsMultiFactorAuthenticationResponses, InvalidRecordProblemDetails, LoginData, LoginErrors, LoginRequest, LoginResponses, MfaMethod, MultiFactorAuthenticationUpdateDto, OnboardedUserDto, OnboardUserCommandDto, OrganisationDetailsDto, OrganisationListDto, OrganisationMembershipDto, OrganisationRegistrationAction, OrganisationRegistrationListItemDto, OrganisationRegistrationReviewDto, OrganisationRegistrationType, OrganisationType, PaginatedResponseDtoOfOrganisationRegistrationListItemDto, PaginatedResponseDtoOfQaWorklistItemDto, PaginatedResponseDtoOfRecordListItemDto, PaginatedResponseDtoOfUserListItemDto, PendingWorkEmailChangeDto, PharmaceuticalEntity, PostOrganisationsData, PostOrganisationsErrors, PostOrganisationsResponses, PostUsersOnboardData, PostUsersOnboardErrors, PostUsersOnboardResponses, ProblemDetails, PutRecordOnHoldData, PutRecordOnHoldErrors, PutRecordOnHoldResponses, QaDecision, QaRecordType, QaReviewChangeDto, QaReviewDecisionDto, QaReviewDto, QaWorklistItemDto, ReactivateMembershipData, ReactivateMembershipErrors, ReactivateMembershipResponses, RecordAction, RecordAnswersGroupItemDto, RecordAnswersOptionDto, RecordAnswersQuestionDto, RecordAnswersSectionDto, RecordAnswersTaskDto, RecordCheckAnswersDto, RecordDetailDto, RecordDisplayStatus, RecordListItemDto, RecordOverviewDto, RecordPageConditionDto, RecordPageDto, RecordPageOptionDto, RecordPagePageDto, RecordPageQuestionDto, RecordPageRuleDto, RecordPageSectionDto, RecordPageTaskDto, RecordStatus, RecordStatusChangeReason, RecordTaskListDto, RecordTaskListSectionDto, RecordTaskListTaskDto, RecordTaskStatus, RecordType, RefreshFailCode, RefreshProblemDetails, RefreshTokenErrors, RefreshTokenResponses, RegisterOrganisationCommandDto, RegisterOrganisationData, RegisterOrganisationErrors, RegisterUserCommandDto, RegisterUserConfirmationDto, RegisterUserData, RegisterUserDetailsDto, RegisterUserErrors, RegisterUserResponses, RejectData, RejectErrors, RejectResponses, RemovedUserDto, RemoveUserData, RemoveUserErrors, RemoveUserResponses, ResendSetupTokenCommand, ResendSetupTokenData, ResendSetupTokenErrors, ResendSetupTokenResponse, ResendSetupTokenResponses, ResendUpdateSmsMultiFactorAuthenticationCodeErrors, ResendUpdateSmsMultiFactorAuthenticationCodeResponses, ResendVerificationEmailData, ResendVerificationEmailErrors, ResendVerificationEmailResponses, ResetUserMfaData, ResetUserMfaErrors, ResetUserMfaResponse, ResetUserMfaResponses, RespondToMultiFactorAuthenticationChallengeCommand, RespondToMultiFactorAuthenticationChallengeData, RespondToMultiFactorAuthenticationChallengeErrors, RespondToMultiFactorAuthenticationChallengeResponses, RespondToMultiFactorAuthenticationSetupChallengeCommand, RespondToMultiFactorAuthenticationSetupChallengeData, RespondToMultiFactorAuthenticationSetupChallengeErrors, RespondToMultiFactorAuthenticationSetupChallengeResponses, ResumeRecordData, ResumeRecordErrors, ResumeRecordResponses, RuleKind, SaveRecordFormPageData, SaveRecordFormPageErrors, SaveRecordFormPageResponses, SaveRecordPageCommand, SaveRecordPageDto, SetupSmsMfaCommand, SetupSmsMfaData, SetupSmsMfaErrors, SetupSmsMfaResponses, SetupUserCommand, SetupUserData, SetupUserErrors, SetupUserResponses, SignOutErrors, SignOutResponses, SmsMultiFactorAuthenticationSetupDto, SortDirection, SubmissionConflictProblemDetails, SubmissionErrorDto, SubmitRecordCommand, SubmitRecordData, SubmitRecordErrors, UkpsChallengeType, UpdateCurrentOrganisationCommand, UpdateCurrentOrganisationData, UpdateCurrentOrganisationErrors, UpdateCurrentOrganisationResponses, UpdateOrganisationDetailsData, UpdateOrganisationDetailsDto, UpdateOrganisationDetailsErrors, UpdateOrganisationDetailsResponses, UpdateOrgMembershipUserRoleCommandDto, UpdateSmsMultiFactorAuthenticationCommand, UpdateStatus, UpdateUserDetailsCommand, UpdateUserDetailsData, UpdateUserDetailsErrors, UpdateUserDetailsResponses, UpdateUserEmailCommand, UpdateUserEmailData, UpdateUserEmailErrors, UpdateUserEmailResponses, UpdateUserRoleData, UpdateUserRoleErrors, UpdateUserRoleResponses, UserDetailsDto, UserInformationAdminViewDto, UserInformationDto, UserListItemDto, UserMembershipAction, UserOrgStatus, UserRole, UserSetupDto, UserType, ValidateSetupTokenData, ValidateSetupTokenErrors, ValidateSetupTokenResponses, ValidationProblemDetails, VerifyMultiFactorAuthenticationUpdateCommand, VerifyMultiFactorAuthenticationUpdateData, VerifyMultiFactorAuthenticationUpdateErrors, VerifyMultiFactorAuthenticationUpdateResponses, VerifyPendingEmailAddressCommand, VerifyPendingEmailAddressData, VerifyPendingEmailAddressErrors, VerifyPendingEmailAddressResponses, VerifySmsMultiFactorAuthenticationCommand, VerifySmsMultiFactorAuthenticationData, VerifySmsMultiFactorAuthenticationErrors, VerifySmsMultiFactorAuthenticationResponses, VerifySmsMultiFactorAuthenticationUpdateCommand, VerifyUpdateSmsMultiFactorAuthenticationData, VerifyUpdateSmsMultiFactorAuthenticationErrors, VerifyUpdateSmsMultiFactorAuthenticationResponses } from '../types.gen';
 
 export type Options = {
     faker?: Faker;
@@ -145,6 +145,18 @@ export const fakeFormInputWidth = (options?: Options): FormInputWidth => {
     ]);
 };
 
+export const fakeGetOrganisationRegistrationsSortValue = (options?: Options): GetOrganisationRegistrationsSortValue => {
+    const f = options?.faker ?? faker;
+    return f.helpers.arrayElement([
+        'SubmittedAt',
+        'OrganisationName',
+        'Status',
+        'ChampionEmail',
+        'ChampionFullName',
+        'OrganisationType'
+    ]);
+};
+
 export const fakeGetQaWorklistSortValue = (options?: Options): GetQaWorklistSortValue => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
@@ -230,6 +242,18 @@ export const fakeOrganisationListDto = (options?: Options): OrganisationListDto 
     };
 };
 
+export const fakeOrganisationRegistrationAction = (options?: Options): OrganisationRegistrationAction => {
+    const f = options?.faker ?? faker;
+    return f.helpers.arrayElement([
+        'Approve',
+        'Reject',
+        'ChangeScope',
+        'Overturn',
+        'RevokeAccess',
+        'RestoreAccess'
+    ]);
+};
+
 export const fakeOrganisationRegistrationType = (options?: Options): OrganisationRegistrationType => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
@@ -239,6 +263,16 @@ export const fakeOrganisationRegistrationType = (options?: Options): Organisatio
         'HorizonScanning',
         'StrategicReporting'
     ]);
+};
+
+export const fakeOrganisationRegistrationReviewDto = (options?: Options): OrganisationRegistrationReviewDto => {
+    const f = options?.faker ?? faker;
+    return {
+        organisationName: f.string.sample(),
+        scope: fakeOrganisationRegistrationType(options),
+        permittedActions: f.helpers.multiple(() => fakeOrganisationRegistrationAction(options)),
+        scopeChangeOptions: f.helpers.multiple(() => fakeOrganisationRegistrationType(options))
+    };
 };
 
 export const fakeOrganisationType = (options?: Options): OrganisationType => {
@@ -904,6 +938,30 @@ export const fakeOrganisationDetailsDto = (options?: Options): OrganisationDetai
     };
 };
 
+export const fakeOrganisationRegistrationListItemDto = (options?: Options): OrganisationRegistrationListItemDto => {
+    const f = options?.faker ?? faker;
+    return {
+        id: f.number.int(),
+        championFullName: f.string.sample(),
+        championEmail: f.internet.email(),
+        organisationName: f.string.sample(),
+        scope: fakeOrganisationRegistrationType(options),
+        status: fakeUserOrgStatus(options),
+        submittedAt: f.date.recent().toISOString(),
+        canManage: f.datatype.boolean()
+    };
+};
+
+export const fakePaginatedResponseDtoOfOrganisationRegistrationListItemDto = (options?: Options): PaginatedResponseDtoOfOrganisationRegistrationListItemDto => {
+    const f = options?.faker ?? faker;
+    return {
+        items: f.helpers.multiple(() => fakeOrganisationRegistrationListItemDto(options)),
+        totalCount: f.number.int(),
+        page: f.number.int(),
+        pageSize: f.number.int()
+    };
+};
+
 export const fakeUserRole = (options?: Options): UserRole => {
     const f = options?.faker ?? faker;
     return f.helpers.arrayElement([
@@ -1514,6 +1572,30 @@ export const fakeGetOrganisationsPublicOptionsResponse = (options?: Options): Ge
     return f.helpers.multiple(() => fakeOrganisationListDto(options));
 };
 
+export const fakeGetOrganisationRegistrationsRequest = (options?: Options): Omit<GetOrganisationRegistrationsData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        query: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Search: f.string.sample() },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Status: f.helpers.multiple(() => fakeUserOrgStatus(options)) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { Page: f.number.int({ min: 1, max: 2147483647 }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { PageSize: f.number.int({ min: 1, max: 100 }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { SortBy: fakeGetOrganisationRegistrationsSortValue(options) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { SortDirection: fakeSortDirection(options) }
+        }
+    };
+};
+
+export const fakeGetOrganisationRegistrationsResponse200 = (options?: Options): GetOrganisationRegistrationsResponses[200] => fakePaginatedResponseDtoOfOrganisationRegistrationListItemDto(options);
+
+export const fakeGetOrganisationRegistrationsResponse400 = (options?: Options): GetOrganisationRegistrationsErrors[400] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationsResponse401 = (options?: Options): GetOrganisationRegistrationsErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationsResponse403 = (options?: Options): GetOrganisationRegistrationsErrors[403] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationsResponse409 = (options?: Options): GetOrganisationRegistrationsErrors[409] => fakeAuthenticationProblemDetails(options);
+
 export const fakeRegisterOrganisationRequest = (options?: Options): Omit<RegisterOrganisationData, 'url'> => ({
     body: fakeRegisterOrganisationCommandDto(options)
 });
@@ -1521,6 +1603,25 @@ export const fakeRegisterOrganisationRequest = (options?: Options): Omit<Registe
 export const fakeRegisterOrganisationResponse400 = (options?: Options): RegisterOrganisationErrors[400] => fakeValidationProblemDetails(options);
 
 export const fakeRegisterOrganisationResponse409 = (options?: Options): RegisterOrganisationErrors[409] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationRequest = (options?: Options): Omit<GetOrganisationRegistrationData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            id: f.number.int()
+        }
+    };
+};
+
+export const fakeGetOrganisationRegistrationResponse200 = (options?: Options): GetOrganisationRegistrationResponses[200] => fakeOrganisationRegistrationReviewDto(options);
+
+export const fakeGetOrganisationRegistrationResponse401 = (options?: Options): GetOrganisationRegistrationErrors[401] => fakeAuthenticationProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationResponse403 = (options?: Options): GetOrganisationRegistrationErrors[403] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationResponse404 = (options?: Options): GetOrganisationRegistrationErrors[404] => fakeProblemDetails(options);
+
+export const fakeGetOrganisationRegistrationResponse409 = (options?: Options): GetOrganisationRegistrationErrors[409] => fakeAuthenticationProblemDetails(options);
 
 export const fakeChangePasswordRequest = (options?: Options): Omit<ChangePasswordData, 'url'> => ({
     body: fakeChangePasswordCommand(options)
