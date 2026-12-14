@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using UKPS.Api.Persistence.Data.Seeding.Onboarding;
 using UKPS.Api.Persistence.Data.Seeding.SyntheticData;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Entities.RecordWorkflow;
@@ -12,6 +13,7 @@ internal sealed record SeedingDataPayload
     public IReadOnlyCollection<User> Users { get; init; } = [];
     public IReadOnlyCollection<UserOrgMembership> Memberships { get; init; } = [];
     public IReadOnlyCollection<UserRegistrationRequest> RegistrationRequests { get; init; } = [];
+    public OnboardingSeed Onboarding { get; init; } = OnboardingSeed.Empty;
     public IReadOnlyCollection<SeededRecord> SeededRecords { get; init; } = [];
 
     public IReadOnlyCollection<Record> Records => [.. SeededRecords.Select(x => x.Record)];
@@ -32,6 +34,11 @@ internal sealed record SeedingDataPayload
                 .Concat(Users)
                 .Concat(Memberships)
                 .Concat(RegistrationRequests)
+                .Concat(Onboarding.Users)
+                .Concat(Onboarding.Memberships)
+                .Concat(Onboarding.Requests)
+                .Concat(Onboarding.Agreements)
+                .Concat(Onboarding.Audits)
                 .Concat(Records)
                 .Concat(SeededRecords.SelectMany(x => x.RevisionContent))
         );

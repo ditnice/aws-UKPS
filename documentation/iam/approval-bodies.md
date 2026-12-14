@@ -136,7 +136,7 @@ Each request is shown as it stands for its organisation:
 
 A body sees a request when it can see that type. So if JCVI rejected five vaccines requests and the organisation then asks for medicines and vaccines, JCVI sees all six, and can act on none: ABPI manages the new one. Had the organisation asked for treatment medicines instead, JCVI would see only its five.
 
-Organisations with no request, such as the seeded ones and the approval bodies themselves, aren't listed.
+Organisations with no request, such as the approval bodies themselves, aren't listed.
 
 <br>
 
@@ -239,6 +239,5 @@ Four check constraints apply:
 
 - The endpoints and screens for every action above, the status changes they make, and their audit rows. Only [viewing](#viewing-registration-requests) is built.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
-- Seeded registration requests, and dev-auth users who act for a body.
 - Creating the three organisations in staging and production.
 - Limiting horizon scanning and strategic users to their organisation's entities when they view records. The synthetic horizon scanning and strategic organisations are seeded with `both`.
