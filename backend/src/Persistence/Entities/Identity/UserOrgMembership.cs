@@ -35,8 +35,8 @@ internal sealed class UserOrgMembership
     internal StateMachineTransitionResult<UserOrgMembershipStatus> TryFinaliseSetup() =>
         _statusManager.TrySendCommand(UserOrgMembershipStateMachine.Command.FinaliseSetup);
 
-    internal void FinaliseSetup() =>
-        _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.FinaliseSetup);
+    internal void FinaliseSetup(int updatedBy, DateTime now) =>
+        SendAuditedCommand(UserOrgMembershipStateMachine.Command.FinaliseSetup, updatedBy, now);
 
     internal StateMachineTransitionResult<UserOrgMembershipStatus> TryDeactivate(
         int updatedBy,
@@ -90,16 +90,27 @@ internal sealed class UserOrgMembership
     /// Records activity on the membership: an inactive membership becomes active again. Any
     /// other status is left unchanged.
     /// </summary>
-    /// <returns>Whether the membership became active.</returns>
-    internal bool RecordActivity()
+    internal void RecordActivity(int updatedBy, DateTime now)
     {
-        if (Status != UserOrgMembershipStatus.Inactive)
+        if (Status == UserOrgMembershipStatus.Inactive)
         {
-            return false;
+            SendAuditedCommand(
+                UserOrgMembershipStateMachine.Command.MarkedAsActive,
+                updatedBy,
+                now
+            );
         }
+    }
 
-        _statusManager.SendCommand(UserOrgMembershipStateMachine.Command.MarkedAsActive);
-        return true;
+    private void SendAuditedCommand(
+        UserOrgMembershipStateMachine.Command command,
+        int updatedBy,
+        DateTime now
+    )
+    {
+        UserOrgMembershipStatus previousStatus = Status;
+        _statusManager.SendCommand(command);
+        AddStatusAudit(IamEventType.StatusChanged, previousStatus, updatedBy, now);
     }
 
     private StateMachineTransitionResult<UserOrgMembershipStatus> TrySendAuditedCommand(
@@ -114,18 +125,26 @@ internal sealed class UserOrgMembership
             _statusManager.TrySendCommand(command);
         if (result.HasChanged)
         {
-            AddAudit(
-                eventType,
-                UserAuditFieldPaths.MembershipStatus,
-                previousStatus.ToString(),
-                Status.ToString(),
-                updatedBy,
-                now
-            );
+            AddStatusAudit(eventType, previousStatus, updatedBy, now);
         }
 
         return result;
     }
+
+    private void AddStatusAudit(
+        IamEventType eventType,
+        UserOrgMembershipStatus previousStatus,
+        int updatedBy,
+        DateTime now
+    ) =>
+        AddAudit(
+            eventType,
+            UserAuditFieldPaths.MembershipStatus,
+            previousStatus.ToString(),
+            Status.ToString(),
+            updatedBy,
+            now
+        );
 
     // Membership changes are recorded on the user's audit history, with this organisation.
     private void AddAudit(

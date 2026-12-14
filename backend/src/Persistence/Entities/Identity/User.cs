@@ -104,9 +104,8 @@ internal sealed partial class User
 
         foreach (var membership in UserOrgMemberships)
         {
-            UserOrgMembershipStatus previousStatus = membership.Status;
-            membership.FinaliseSetup();
-            AddMembershipStatusAudit(membership, previousStatus, now);
+            // Setup and sign-in change the user's own memberships, so the user is the one acting.
+            membership.FinaliseSetup(Id, now);
         }
     }
 
@@ -125,9 +124,7 @@ internal sealed partial class User
 
         foreach (var membership in awaitingSetup)
         {
-            UserOrgMembershipStatus previousStatus = membership.Status;
-            membership.FinaliseSetup();
-            AddMembershipStatusAudit(membership, previousStatus, now);
+            membership.FinaliseSetup(Id, now);
         }
 
         return awaitingSetup.Count > 0;
@@ -230,10 +227,7 @@ internal sealed partial class User
                     "Cannot record the sign-in because the membership's organisation has not been loaded."
                 );
             organisation.LastActive = dateTime;
-            if (membership.RecordActivity())
-            {
-                AddMembershipStatusAudit(membership, UserOrgMembershipStatus.Inactive, dateTime);
-            }
+            membership.RecordActivity(Id, dateTime);
         }
     }
 
@@ -522,26 +516,6 @@ internal sealed partial class User
             )
         );
         return true;
-    }
-
-    // Setup and sign-in change the user's own memberships, so the user is the one acting.
-    private void AddMembershipStatusAudit(
-        UserOrgMembership membership,
-        UserOrgMembershipStatus previousStatus,
-        DateTime now
-    )
-    {
-        UserAudits.Add(
-            UserAudit.ForMembership(
-                membership.OrganisationId,
-                IamEventType.StatusChanged,
-                UserAuditFieldPaths.MembershipStatus,
-                previousStatus.ToString(),
-                membership.Status.ToString(),
-                Id,
-                now
-            )
-        );
     }
 
     [MemberNotNull(nameof(UserOrgMemberships))]

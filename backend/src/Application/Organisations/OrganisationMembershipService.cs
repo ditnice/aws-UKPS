@@ -89,7 +89,7 @@ internal sealed class OrganisationMembershipService(
 
         membership.ChangeRole(
             command.UserRole,
-            await CurrentUserId(cancellationToken),
+            await GetCurrentUserId(cancellationToken),
             dateTimeProvider.GetUtcNow()
         );
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -139,7 +139,7 @@ internal sealed class OrganisationMembershipService(
         }
 
         var result = membership.TryDeactivate(
-            await CurrentUserId(cancellationToken),
+            await GetCurrentUserId(cancellationToken),
             dateTimeProvider.GetUtcNow()
         );
         if (!result.Success)
@@ -190,7 +190,7 @@ internal sealed class OrganisationMembershipService(
             );
         }
         var result = membership.TryReactivate(
-            await CurrentUserId(cancellationToken),
+            await GetCurrentUserId(cancellationToken),
             dateTimeProvider.GetUtcNow()
         );
         if (!result.Success)
@@ -278,6 +278,6 @@ internal sealed class OrganisationMembershipService(
         };
     }
 
-    private async Task<int> CurrentUserId(CancellationToken cancellationToken) =>
+    private async Task<int> GetCurrentUserId(CancellationToken cancellationToken) =>
         (await currentDbUserEntityService.GetCurrentUser(cancellationToken)).Id;
 }

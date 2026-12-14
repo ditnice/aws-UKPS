@@ -1,3 +1,4 @@
+using Bogus;
 using Shouldly;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
@@ -10,8 +11,11 @@ public class UserAuditTests
 {
     private const int UserId = 31;
     private const int ChampionId = 15;
-    private static readonly DateTime Now = new(2027, 1, 15, 16, 45, 0, DateTimeKind.Utc);
-    private static readonly TimeSpan Timeout = TimeSpan.FromHours(1);
+    private const int OrganisationId = 42;
+    private const int OtherOrganisationId = 43;
+    private static readonly DateTime _now = new(2027, 1, 15, 16, 45, 0, DateTimeKind.Utc);
+    private static readonly TimeSpan _timeout = TimeSpan.FromHours(1);
+    private static readonly Faker _faker = new();
 
     private static UserOrgMembership Membership(
         int organisationId,
@@ -36,9 +40,6 @@ public class UserAuditTests
     {
         User user = new UserFaker()
             .RuleFor(u => u.Id, _ => UserId)
-            .RuleFor(u => u.FullName, _ => "Sam Patel")
-            .RuleFor(u => u.WorkTelephone, _ => "07845796824")
-            .RuleFor(u => u.WorkEmail, _ => "sam.patel@acme.example")
             .RuleFor(u => u.UserOrgMemberships, _ => [.. memberships])
             .Generate();
         foreach (UserOrgMembership membership in memberships)
@@ -70,16 +71,16 @@ public class UserAuditTests
     public void FinaliseSetup_AuditsEachMembershipAsTheUser()
     {
         User user = UserWith(
-            Membership(42, UserOrgMembershipStatus.AwaitingSetup),
-            Membership(43, UserOrgMembershipStatus.AwaitingSetup)
+            Membership(OrganisationId, UserOrgMembershipStatus.AwaitingSetup),
+            Membership(OtherOrganisationId, UserOrgMembershipStatus.AwaitingSetup)
         );
 
-        user.FinaliseSetup(Now);
+        user.FinaliseSetup(_now);
 
         user.UserAudits.Select(Summary)
             .ShouldBe([
                 (
-                    42,
+                    OrganisationId,
                     IamEventType.StatusChanged,
                     UserAuditFieldPaths.MembershipStatus,
                     "AwaitingSetup",
@@ -87,7 +88,7 @@ public class UserAuditTests
                     UserId
                 ),
                 (
-                    43,
+                    OtherOrganisationId,
                     IamEventType.StatusChanged,
                     UserAuditFieldPaths.MembershipStatus,
                     "AwaitingSetup",
@@ -95,23 +96,23 @@ public class UserAuditTests
                     UserId
                 ),
             ]);
-        user.UserAudits.ShouldAllBe(a => a.UpdatedAt == Now);
+        user.UserAudits.ShouldAllBe(a => a.UpdatedAt == _now);
     }
 
     [Fact]
     public void RecordSignIn_InactiveMembership_AuditsItBecomingActive()
     {
         User user = UserWith(
-            Membership(42, UserOrgMembershipStatus.Inactive),
-            Membership(43, UserOrgMembershipStatus.Active)
+            Membership(OrganisationId, UserOrgMembershipStatus.Inactive),
+            Membership(OtherOrganisationId, UserOrgMembershipStatus.Active)
         );
 
-        user.RecordSignIn(Now);
+        user.RecordSignIn(_now);
 
         Summary(user.UserAudits.ShouldHaveSingleItem())
             .ShouldBe(
                 (
-                    42,
+                    OrganisationId,
                     IamEventType.StatusChanged,
                     UserAuditFieldPaths.MembershipStatus,
                     "Inactive",
@@ -124,14 +125,14 @@ public class UserAuditTests
     [Fact]
     public void TryAddMembership_AuditsTheNewMembership()
     {
-        User user = UserWith(Membership(42, UserOrgMembershipStatus.Active));
+        User user = UserWith(Membership(OrganisationId, UserOrgMembershipStatus.Active));
 
-        user.TryAddMembership(43, ChampionId, Now).ShouldBeTrue();
+        user.TryAddMembership(OtherOrganisationId, ChampionId, _now).ShouldBeTrue();
 
         Summary(user.UserAudits.ShouldHaveSingleItem())
             .ShouldBe(
                 (
-                    43,
+                    OtherOrganisationId,
                     IamEventType.StatusChanged,
                     UserAuditFieldPaths.MembershipStatus,
                     null,
@@ -144,9 +145,9 @@ public class UserAuditTests
     [Fact]
     public void TryAddMembership_ExistingMembership_AddsNoAudit()
     {
-        User user = UserWith(Membership(42, UserOrgMembershipStatus.Active));
+        User user = UserWith(Membership(OrganisationId, UserOrgMembershipStatus.Active));
 
-        user.TryAddMembership(42, ChampionId, Now).ShouldBeFalse();
+        user.TryAddMembership(OrganisationId, ChampionId, _now).ShouldBeFalse();
 
         user.UserAudits.ShouldBeEmpty();
     }
@@ -159,26 +160,31 @@ public class UserAuditTests
             {
                 OnboardingFlow = OnboardingFlow.Invite,
                 CognitoUsername = CognitoUsername.GenerateNew(),
-                Now = Now,
+                Now = _now,
                 CurrentUserId = ChampionId,
-                FullName = "Sam Patel",
-                WorkEmail = "sam.patel@acme.example",
-                WorkTelephone = "07845796824",
-                OrganisationId = 42,
+                FullName = _faker.Name.FullName(),
+                WorkEmail = _faker.Internet.Email(),
+                WorkTelephone = new TelephoneNumberFaker().Generate(),
+                OrganisationId = OrganisationId,
             }
         );
 
         UserAudit audit = user.UserAudits.ShouldHaveSingleItem();
-        Summary(audit).ShouldBe((42, IamEventType.Created, null, null, null, ChampionId));
-        audit.UpdatedAt.ShouldBe(Now);
+        Summary(audit)
+            .ShouldBe((OrganisationId, IamEventType.Created, null, null, null, ChampionId));
+        audit.UpdatedAt.ShouldBe(_now);
     }
 
     [Fact]
     public void UpdateDetails_AuditsEachChangedField()
     {
-        User user = UserWith(Membership(42, UserOrgMembershipStatus.Active));
+        User user = UserWith(Membership(OrganisationId, UserOrgMembershipStatus.Active));
+        string oldFullName = user.FullName;
+        string? oldWorkTelephone = user.WorkTelephone;
+        string newFullName = _faker.Name.FullName();
+        string newWorkTelephone = _faker.Phone.PhoneNumber();
 
-        user.UpdateDetails("Sam Patel-Jones", "07845796825", UserId, Now);
+        user.UpdateDetails(newFullName, newWorkTelephone, UserId, _now);
 
         user.UserAudits.Select(Summary)
             .ShouldBe([
@@ -186,16 +192,16 @@ public class UserAuditTests
                     null,
                     IamEventType.FieldUpdated,
                     UserAuditFieldPaths.FullName,
-                    "Sam Patel",
-                    "Sam Patel-Jones",
+                    oldFullName,
+                    newFullName,
                     UserId
                 ),
                 (
                     null,
                     IamEventType.FieldUpdated,
                     UserAuditFieldPaths.WorkTelephone,
-                    "07845796824",
-                    "07845796825",
+                    oldWorkTelephone,
+                    newWorkTelephone,
                     UserId
                 ),
             ]);
@@ -204,9 +210,9 @@ public class UserAuditTests
     [Fact]
     public void UpdateDetails_OnlyNameChanged_AuditsOnlyTheName()
     {
-        User user = UserWith(Membership(42, UserOrgMembershipStatus.Active));
+        User user = UserWith(Membership(OrganisationId, UserOrgMembershipStatus.Active));
 
-        user.UpdateDetails("Sam Patel-Jones", "07845796824", UserId, Now);
+        user.UpdateDetails(_faker.Name.FullName(), user.WorkTelephone, UserId, _now);
 
         user.UserAudits.ShouldHaveSingleItem().FieldPath.ShouldBe(UserAuditFieldPaths.FullName);
     }
@@ -214,9 +220,9 @@ public class UserAuditTests
     [Fact]
     public void UpdateDetails_NothingChanged_AddsNoAudit()
     {
-        User user = UserWith(Membership(42, UserOrgMembershipStatus.Active));
+        User user = UserWith(Membership(OrganisationId, UserOrgMembershipStatus.Active));
 
-        user.UpdateDetails("Sam Patel", "07845796824", UserId, Now);
+        user.UpdateDetails(user.FullName, user.WorkTelephone, UserId, _now);
 
         user.UserAudits.ShouldBeEmpty();
     }
@@ -224,11 +230,14 @@ public class UserAuditTests
     [Fact]
     public void CompletePendingEmail_AuditsTheNewEmailAsTheUser()
     {
-        User user = UserWith(Membership(42, UserOrgMembershipStatus.Active));
-        user.UpdateEmail("sam.patel@acmepharma.example", "verification-token", Now);
-        user.TryMarkPendingEmailAsVerified("verification-token", Now, Timeout).ShouldBeSuccess();
+        const string VerificationToken = "verification-token";
+        User user = UserWith(Membership(OrganisationId, UserOrgMembershipStatus.Active));
+        string oldWorkEmail = user.WorkEmail;
+        string newWorkEmail = _faker.Internet.Email();
+        user.UpdateEmail(newWorkEmail, VerificationToken, _now);
+        user.TryMarkPendingEmailAsVerified(VerificationToken, _now, _timeout).ShouldBeSuccess();
 
-        user.CompletePendingEmail(Now, Timeout).ShouldBeSuccess();
+        user.CompletePendingEmail(_now, _timeout).ShouldBeSuccess();
 
         Summary(user.UserAudits.ShouldHaveSingleItem())
             .ShouldBe(
@@ -236,8 +245,8 @@ public class UserAuditTests
                     null,
                     IamEventType.FieldUpdated,
                     UserAuditFieldPaths.WorkEmail,
-                    "sam.patel@acme.example",
-                    "sam.patel@acmepharma.example",
+                    oldWorkEmail,
+                    newWorkEmail,
                     UserId
                 )
             );
@@ -246,16 +255,16 @@ public class UserAuditTests
     [Fact]
     public void ChangeRole_AuditsTheRoleChange()
     {
-        UserOrgMembership membership = Membership(42, UserOrgMembershipStatus.Active);
+        UserOrgMembership membership = Membership(OrganisationId, UserOrgMembershipStatus.Active);
         User user = UserWith(membership);
 
-        membership.ChangeRole(UserRole.Champion, ChampionId, Now);
+        membership.ChangeRole(UserRole.Champion, ChampionId, _now);
 
         membership.UserRole.ShouldBe(UserRole.Champion);
         Summary(user.UserAudits.ShouldHaveSingleItem())
             .ShouldBe(
                 (
-                    42,
+                    OrganisationId,
                     IamEventType.RoleChanged,
                     UserAuditFieldPaths.MembershipUserRole,
                     "Standard",
@@ -268,10 +277,10 @@ public class UserAuditTests
     [Fact]
     public void ChangeRole_SameRole_AddsNoAudit()
     {
-        UserOrgMembership membership = Membership(42, UserOrgMembershipStatus.Active);
+        UserOrgMembership membership = Membership(OrganisationId, UserOrgMembershipStatus.Active);
         User user = UserWith(membership);
 
-        membership.ChangeRole(UserRole.Standard, ChampionId, Now);
+        membership.ChangeRole(UserRole.Standard, ChampionId, _now);
 
         user.UserAudits.ShouldBeEmpty();
     }
@@ -279,15 +288,15 @@ public class UserAuditTests
     [Fact]
     public void TryDeactivate_AuditsTheMembershipBeingDisabled()
     {
-        UserOrgMembership membership = Membership(42, UserOrgMembershipStatus.Active);
+        UserOrgMembership membership = Membership(OrganisationId, UserOrgMembershipStatus.Active);
         User user = UserWith(membership);
 
-        membership.TryDeactivate(ChampionId, Now).Success.ShouldBeTrue();
+        membership.TryDeactivate(ChampionId, _now).Success.ShouldBeTrue();
 
         Summary(user.UserAudits.ShouldHaveSingleItem())
             .ShouldBe(
                 (
-                    42,
+                    OrganisationId,
                     IamEventType.Disabled,
                     UserAuditFieldPaths.MembershipStatus,
                     "Active",
@@ -300,15 +309,18 @@ public class UserAuditTests
     [Fact]
     public void TryReactivate_AuditsTheMembershipBeingEnabled()
     {
-        UserOrgMembership membership = Membership(42, UserOrgMembershipStatus.Deactivated);
+        UserOrgMembership membership = Membership(
+            OrganisationId,
+            UserOrgMembershipStatus.Deactivated
+        );
         User user = UserWith(membership);
 
-        membership.TryReactivate(ChampionId, Now).Success.ShouldBeTrue();
+        membership.TryReactivate(ChampionId, _now).Success.ShouldBeTrue();
 
         Summary(user.UserAudits.ShouldHaveSingleItem())
             .ShouldBe(
                 (
-                    42,
+                    OrganisationId,
                     IamEventType.Enabled,
                     UserAuditFieldPaths.MembershipStatus,
                     "Deactivated",
@@ -321,10 +333,13 @@ public class UserAuditTests
     [Fact]
     public void TryDeactivate_NotAllowed_AddsNoAudit()
     {
-        UserOrgMembership membership = Membership(42, UserOrgMembershipStatus.AwaitingSetup);
+        UserOrgMembership membership = Membership(
+            OrganisationId,
+            UserOrgMembershipStatus.AwaitingSetup
+        );
         User user = UserWith(membership);
 
-        membership.TryDeactivate(ChampionId, Now).Success.ShouldBeFalse();
+        membership.TryDeactivate(ChampionId, _now).Success.ShouldBeFalse();
 
         user.UserAudits.ShouldBeEmpty();
     }
