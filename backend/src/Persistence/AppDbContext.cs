@@ -161,7 +161,13 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             .Where(x => x.Id == userId)
             .ExecuteUpdateAsync(
                 s =>
-                    s.SetProperty(x => x.TokensValidAfter, cutoff)
+                    s.SetProperty(
+                            x => x.TokensValidAfter,
+                            x =>
+                                x.TokensValidAfter == null || x.TokensValidAfter < cutoff
+                                    ? cutoff
+                                    : x.TokensValidAfter
+                        )
                         .SetProperty(x => x.UpdatedAt, dateTime),
                 cancellationToken
             );

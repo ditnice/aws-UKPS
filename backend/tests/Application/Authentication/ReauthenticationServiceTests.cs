@@ -437,6 +437,20 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
+    [Fact]
+    public async Task RevokeIssuedTokens_WhenOlderRevocationFinishesLast_ShouldKeepLaterCutoff()
+    {
+        await Context.RevokeIssuedTokens(_user.Id, _testTime, Ct);
+        await Context.RevokeIssuedTokens(_user.Id, _testTime.AddMinutes(-5), Ct);
+
+        (await ReloadUser()).TokensValidAfter.ShouldBe(
+            new DateTime(
+                _testTime.Ticks - (_testTime.Ticks % TimeSpan.TicksPerSecond),
+                DateTimeKind.Utc
+            )
+        );
+    }
+
     // Regression: revoking deleted the loaded token through the change tracker, so a token
     // cleared by another request since the load made the save throw and left sessions live.
     [Fact]
