@@ -508,6 +508,10 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_app_user");
 
+                    b.HasIndex("CognitoUsername")
+                        .IsUnique()
+                        .HasDatabaseName("ix_app_user_cognito_username");
+
                     b.HasIndex("NormalisedPendingWorkEmail")
                         .HasDatabaseName("ix_app_user_normalised_pending_work_email")
                         .HasFilter("normalised_pending_work_email IS NOT NULL");

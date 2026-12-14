@@ -17,7 +17,7 @@ erDiagram
     subgraph identity["Identity and Access"]
         app_user:::identity {
             integer id PK
-            varchar(39) cognito_username
+            varchar(39) cognito_username UK
             timestamptz created_at
             text full_name
             text job_title "nullable"
