@@ -129,13 +129,6 @@ describe('SignInMfaForm', () => {
       '/auth/account-recovery',
     )
   })
-  it.each<MfaMethod>(['AuthenticatorApp', 'Sms'])(
-    'does not render "use other method instead" links for %s',
-    (method) => {
-      renderForm({ method })
-      expect(screen.queryByRole('link', { name: /instead/ })).toBeNull()
-    },
-  )
   it('passes returnTo to the request a new code page for SMS', () => {
     renderForm({ method: 'Sms', returnTo: '/portal/records/1' })
     expect(screen.getByRole('link', { name: 'Not received a text message?' })).toHaveAttribute(
@@ -344,7 +337,9 @@ describe('SignInMfaForm', () => {
         'Password1!',
       )
 
-      await user.click(screen.getByRole('link', { name: 'Use SMS instead' }))
+      await user.click(
+        screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
+      )
 
       expect(login).toHaveBeenCalledWith({
         body: { username: exampleUserEmail, password: 'Password1!', preference: 'Sms' },
@@ -370,41 +365,12 @@ describe('SignInMfaForm', () => {
         returnTo: '/portal/records/1',
       })
 
-      const link = screen.getByRole('link', { name: 'Use SMS instead' })
+      const link = screen.getByRole('link', { name: 'I do not have access to my authenticator' })
       expect(link).toHaveAttribute(
         'href',
         '/auth/sign-in?returnTo=%2Fportal%2Frecords%2F1&mfaPreference=Sms',
       )
       expect(login).not.toHaveBeenCalled()
-    })
-
-    it('switches to authenticator app when password is in memory', async () => {
-      vi.mocked(login).mockResolvedValue({
-        error: {
-          challengeType: 'MultiFactorAuthenticationRequired',
-          authenticationSession: 'new-auth-session',
-          alternativeMfaMethods: ['AuthenticatorApp', 'Sms'],
-          status: 401,
-        },
-        data: undefined,
-      } as unknown as Awaited<ReturnType<typeof login>>)
-
-      renderForm(
-        {
-          method: 'Sms',
-          alternativeAvailableMethods: [MfaMethod.AUTHENTICATOR_APP, MfaMethod.SMS],
-        },
-        'Password1!',
-      )
-
-      await user.click(screen.getByRole('link', { name: 'Use authenticator device instead' }))
-
-      await waitFor(() => expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa'))
-      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
-        username: exampleUserEmail,
-        session: 'new-auth-session',
-        alternativeAvailableMethods: ['AuthenticatorApp', 'Sms'],
-      })
     })
 
     it('falls back to sign-in when the stored password is rejected', async () => {
@@ -422,7 +388,9 @@ describe('SignInMfaForm', () => {
         'Password1!',
       )
 
-      await user.click(screen.getByRole('link', { name: 'Use SMS instead' }))
+      await user.click(
+        screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
+      )
 
       await waitFor(() =>
         expect(router.push).toHaveBeenCalledWith(
@@ -442,7 +410,9 @@ describe('SignInMfaForm', () => {
         'Password1!',
       )
 
-      await user.click(screen.getByRole('link', { name: 'Use SMS instead' }))
+      await user.click(
+        screen.getByRole('link', { name: 'I do not have access to my authenticator' }),
+      )
 
       expect(
         await screen.findByText('We could not switch authentication method. Try again later.'),

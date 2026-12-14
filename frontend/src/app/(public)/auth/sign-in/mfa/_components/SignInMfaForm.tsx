@@ -69,6 +69,8 @@ export function SignInMfaForm({
   const { password } = usePassword()
 
   async function switchMfaMethod(targetMethod: MfaMethod) {
+    if (isSwitching) return
+
     if (!password) {
       router.push(buildSignInHref(returnTo, { mfaPreference: targetMethod }))
       return
@@ -239,46 +241,14 @@ export function SignInMfaForm({
             </Link>
           </li>
         )}
-        {alternativeAvailableMethods
-          ?.filter((x) => x !== method)
-          .map((x) => {
-            switch (x) {
-              case 'AuthenticatorApp':
-                return (
-                  <li key={x}>
-                    <Link
-                      href={buildSignInHref(returnTo, { mfaPreference: x })}
-                      onClick={(event) => {
-                        if (!password) return
-                        event.preventDefault()
-                        if (isSwitching) return
-                        void switchMfaMethod(x)
-                      }}
-                    >
-                      Use authenticator device instead
-                    </Link>
-                  </li>
-                )
-              case 'Sms':
-                return (
-                  <li key={x}>
-                    <Link
-                      href={buildSignInHref(returnTo, { mfaPreference: x })}
-                      onClick={(event) => {
-                        if (!password) return
-                        event.preventDefault()
-                        if (isSwitching) return
-                        void switchMfaMethod(x)
-                      }}
-                    >
-                      Use SMS instead
-                    </Link>
-                  </li>
-                )
-            }
-          })}
+
         <li>
-          <RecoveryLink {...{ method, alternativeAvailableMethods, returnTo }} />
+          <RecoveryLink
+            {...{ method, alternativeAvailableMethods, returnTo }}
+            hasPassword={Boolean(password)}
+            isSwitching={isSwitching}
+            onSwitchToSms={() => switchMfaMethod('Sms')}
+          />
         </li>
       </ul>
     </form>
@@ -289,15 +259,34 @@ type RecoveryLinkProps = {
   method: MfaMethod
   alternativeAvailableMethods: MfaMethod[] | undefined | null
   returnTo: string | undefined
+  hasPassword: boolean
+  isSwitching: boolean
+  onSwitchToSms?: () => void
 }
-const RecoveryLink = ({ method, alternativeAvailableMethods, returnTo }: RecoveryLinkProps) => {
+const RecoveryLink = ({
+  method,
+  alternativeAvailableMethods,
+  returnTo,
+  hasPassword,
+  isSwitching,
+  onSwitchToSms,
+}: RecoveryLinkProps) => {
   const smsAvailable = alternativeAvailableMethods?.includes('Sms')
-  const link =
-    method === 'AuthenticatorApp' && smsAvailable
-      ? buildSignInHref(returnTo, { mfaPreference: 'Sms' })
-      : createAccountRecoveryHref()
+  const shouldSwitchToSms = Boolean(onSwitchToSms) && method === 'AuthenticatorApp' && smsAvailable
+  const link = shouldSwitchToSms
+    ? buildSignInHref(returnTo, { mfaPreference: 'Sms' })
+    : createAccountRecoveryHref()
   return (
-    <Link href={link}>
+    <Link
+      href={link}
+      onClick={(event) => {
+        if (!shouldSwitchToSms) return
+        if (!hasPassword) return
+        event.preventDefault()
+        if (isSwitching) return
+        onSwitchToSms!()
+      }}
+    >
       {method === 'Sms'
         ? 'I do not have access to my phone'
         : 'I do not have access to my authenticator'}
