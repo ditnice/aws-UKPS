@@ -186,13 +186,7 @@ internal sealed partial class UserOnboardingService
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException updateException)
-            when (updateException.InnerException is PostgresException postgresException
-                && string.Equals(
-                    postgresException.ConstraintName,
-                    ConstraintNames.UserMembershipRequiresOrganisation,
-                    StringComparison.Ordinal
-                )
-            )
+            when (ConstraintExceptions.IsMissingOrganisationException(updateException))
         {
             return Result<UserOnboardingOutcome, OnboardUserError>.Err(
                 new OnboardUserError.InvalidOrganisation()
@@ -219,8 +213,10 @@ internal sealed partial class UserOnboardingService
         CancellationToken cancellationToken
     )
     {
+        User currentUser = await _currentDbUserEntityService.GetCurrentUser(cancellationToken);
         bool added = existingUser.TryAddMembership(
             command.OrganisationId,
+            currentUser.Id,
             _dateTimeProvider.GetUtcNow()
         );
         if (!added)
@@ -235,13 +231,7 @@ internal sealed partial class UserOnboardingService
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException updateException)
-            when (updateException.InnerException is PostgresException postgresException
-                && string.Equals(
-                    postgresException.ConstraintName,
-                    ConstraintNames.UserMembershipRequiresOrganisation,
-                    StringComparison.Ordinal
-                )
-            )
+            when (ConstraintExceptions.IsMissingOrganisationException(updateException))
         {
             return Result<UserOnboardingOutcome, OnboardUserError>.Err(
                 new OnboardUserError.InvalidOrganisation()

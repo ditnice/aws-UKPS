@@ -963,6 +963,7 @@ export const fakeCurrentUserInformationDto = (options?: Options): CurrentUserInf
         userRole: fakeUserRole(options),
         status: fakeUserOrgStatus(options),
         allowedPharmaceuticalEntity: fakePharmaceuticalEntity(options),
+        organisationType: fakeOrganisationType(options),
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { pendingWorkEmail: f.datatype.boolean() ? fakePendingWorkEmailChangeDto(options) : null },
         actions: f.helpers.multiple(() => fakeUserMembershipAction(options))
     };
@@ -1001,6 +1002,7 @@ export const fakeUserInformationAdminViewDto = (options?: Options): UserInformat
         userRole: fakeUserRole(options),
         status: fakeUserOrgStatus(options),
         allowedPharmaceuticalEntity: fakePharmaceuticalEntity(options),
+        organisationType: fakeOrganisationType(options),
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { pendingWorkEmail: f.datatype.boolean() ? fakePendingWorkEmailChangeDto(options) : null },
         actions: f.helpers.multiple(() => fakeUserMembershipAction(options))
     };
@@ -1019,6 +1021,7 @@ export const fakeUserInformationDto = (options?: Options): UserInformationDto =>
         userRole: fakeUserRole(options),
         status: fakeUserOrgStatus(options),
         allowedPharmaceuticalEntity: fakePharmaceuticalEntity(options),
+        organisationType: fakeOrganisationType(options),
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { pendingWorkEmail: f.datatype.boolean() ? fakePendingWorkEmailChangeDto(options) : null },
         actions: f.helpers.multiple(() => fakeUserMembershipAction(options))
     };

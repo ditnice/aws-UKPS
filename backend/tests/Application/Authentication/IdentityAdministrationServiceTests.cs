@@ -1669,7 +1669,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             .UserOnboardingRecords.Include(x => x.ResultingUser)
                 .ThenInclude(x => x!.UserOrgMemberships)
             .SingleAsync(x => x.SetupToken == setupToken, Ct);
-        record.ResultingUser!.FinaliseSetup();
+        record.ResultingUser!.FinaliseSetup(_testTime);
         await context.SaveChangesAsync(Ct);
     }
 

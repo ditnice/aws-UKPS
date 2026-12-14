@@ -20,6 +20,45 @@ internal sealed class UserAudit
     public string? Reason { get; set; }
     public string? Notes { get; set; }
 
+    // A change to one of the user's memberships, recorded with its organisation.
+    internal static UserAudit ForMembership(
+        int organisationId,
+        IamEventType eventType,
+        string fieldPath,
+        string? oldValue,
+        string newValue,
+        int updatedBy,
+        DateTime now
+    ) =>
+        new()
+        {
+            OrganisationId = organisationId,
+            EventType = eventType,
+            FieldPath = fieldPath,
+            OldValue = oldValue,
+            NewValue = newValue,
+            UpdatedBy = updatedBy,
+            UpdatedAt = now,
+        };
+
+    // A change to the user's own details, which aren't tied to an organisation.
+    internal static UserAudit ForField(
+        string fieldPath,
+        string? oldValue,
+        string? newValue,
+        int updatedBy,
+        DateTime now
+    ) =>
+        new()
+        {
+            EventType = IamEventType.FieldUpdated,
+            FieldPath = fieldPath,
+            OldValue = oldValue,
+            NewValue = newValue,
+            UpdatedBy = updatedBy,
+            UpdatedAt = now,
+        };
+
     // Navigation
     public User? User { get; set; }
     public Organisation? Organisation { get; set; }

@@ -282,7 +282,8 @@ internal partial class LoginService : ILoginService
         }
 
         // A user who left sign-up before setting up MFA still has memberships awaiting setup.
-        if (userLookupResult.User.FinaliseOutstandingSetup())
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        if (userLookupResult.User.FinaliseOutstandingSetup(now))
         {
             await _identityService.MarkEmailAsVerified(
                 userLookupResult.User.CognitoUsername,
@@ -291,7 +292,7 @@ internal partial class LoginService : ILoginService
         }
 
         // Saved along with the organisation reset below.
-        userLookupResult.User.RecordSignIn(_dateTimeProvider.GetUtcNow());
+        userLookupResult.User.RecordSignIn(now);
 
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 

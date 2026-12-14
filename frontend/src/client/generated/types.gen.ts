@@ -264,6 +264,10 @@ export type CurrentUserInformationDto = {
      * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    /**
+     * Gets the type of the user's organisation, e.g. horizon scanning.
+     */
+    organisationType: OrganisationType;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
     /**
      * Gets the actions that can currently be performed on the user's organisation membership.
@@ -2130,6 +2134,10 @@ export type UserInformationAdminViewDto = {
      * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    /**
+     * Gets the type of the user's organisation, e.g. horizon scanning.
+     */
+    organisationType: OrganisationType;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
     /**
      * Gets the actions that can currently be performed on the user's organisation membership.
@@ -2182,6 +2190,10 @@ export type UserInformationDto = {
      * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    /**
+     * Gets the type of the user's organisation, e.g. horizon scanning.
+     */
+    organisationType: OrganisationType;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
     /**
      * Gets the actions that can currently be performed on the user's organisation membership.

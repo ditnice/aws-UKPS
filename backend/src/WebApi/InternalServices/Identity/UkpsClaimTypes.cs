@@ -16,6 +16,11 @@ internal static class UkpsClaimTypes
     public const string UserRole = "user_role";
 
     /// <summary>
+    /// The claim type representing the type of the user's acting organisation.
+    /// </summary>
+    public const string OrganisationType = "organisation_type";
+
+    /// <summary>
     /// The claim type representing the email of the user.
     /// </summary>
     public const string Email = "email";
