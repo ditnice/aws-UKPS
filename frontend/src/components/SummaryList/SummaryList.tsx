@@ -20,6 +20,8 @@ export type SummaryListRowProps = {
   plainLabel?: boolean
   /** Shown at the right of the value cell, e.g. a "Hidden" tag. */
   tag?: ReactNode
+  /** A second value cell after the first, for comparing two values, such as current and updated. */
+  secondValue?: ReactNode
   value: ReactNode
 }
 
@@ -39,7 +41,7 @@ type SummaryListProps = {
   variant?: SummaryListVariant
 }
 
-type SummaryListVariant = 'default' | 'two-column' | 'wide-value'
+type SummaryListVariant = 'default' | 'two-column' | 'wide-value' | 'comparison'
 
 export function SummaryListAction({ children, href, visuallyHiddenText }: SummaryListActionProps) {
   const accessibleName = `${children} ${visuallyHiddenText}`
@@ -57,6 +59,7 @@ export function SummaryListRow({
   label,
   plainLabel = false,
   tag,
+  secondValue,
   listHasActions = false,
   variant = 'default',
   value,
@@ -92,6 +95,9 @@ export function SummaryListRow({
           value
         )}
       </dd>
+      {secondValue !== undefined && (
+        <dd className={styles['summary-list__value']}>{secondValue}</dd>
+      )}
       {actions.length > 0 && (
         <dd className={styles['summary-list__actions']}>
           {actions.length === 1 ? (
@@ -126,6 +132,7 @@ export function SummaryList({
     styles['summary-list'],
     variant === 'two-column' && styles['summary-list--two-column'],
     variant === 'wide-value' && styles['summary-list--wide-value'],
+    variant === 'comparison' && styles['summary-list--comparison'],
     className,
   )
 

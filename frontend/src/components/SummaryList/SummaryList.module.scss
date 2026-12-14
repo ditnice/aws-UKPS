@@ -44,6 +44,15 @@
   }
 }
 
+// A label and two values side by side, such as current and updated.
+.summary-list--comparison {
+  @include media-queries.mq($from: sm) {
+    .summary-list__value {
+      width: 35%;
+    }
+  }
+}
+
 // Puts a row's tag at the right of the value cell.
 .summary-list__value-with-tag {
   display: flex;

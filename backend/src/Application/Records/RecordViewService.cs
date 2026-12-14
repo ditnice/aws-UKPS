@@ -63,12 +63,22 @@ internal sealed class RecordViewService(
                     new RecordDetailDto
                     {
                         Overview = await ToOverview(record, cancellationToken),
-                        Sections = await GetSections(record, cancellationToken),
+                        Sections = await GetSections(
+                            record.RecordType,
+                            record.LatestRevisionId,
+                            cancellationToken
+                        ),
                     }
                 ),
             onErr: static error => Task.FromResult(GetRecordDetailResult.Err(error))
         );
     }
+
+    public Task<IReadOnlyList<RecordAnswersSectionDto>> GetRevisionAnswers(
+        RecordType recordType,
+        int revisionId,
+        CancellationToken cancellationToken
+    ) => GetSections(recordType, revisionId, cancellationToken);
 
     /// <summary>
     /// Finds the record and its latest revision, checking the caller can read it and that it is of
@@ -136,15 +146,16 @@ internal sealed class RecordViewService(
     }
 
     /// <summary>
-    /// Every question that applies on the latest revision with its answer, built as check your
+    /// Every question that applies on the given revision with its answer, built as check your
     /// answers builds them but without checking them; empty when the record type has no form.
     /// </summary>
     private async Task<IReadOnlyList<RecordAnswersSectionDto>> GetSections(
-        RecordHeader record,
+        RecordType recordType,
+        int revisionId,
         CancellationToken cancellationToken
     )
     {
-        FormModel? model = formModels.Find(record.RecordType);
+        FormModel? model = formModels.Find(recordType);
         if (model is null)
         {
             return [];
@@ -152,7 +163,7 @@ internal sealed class RecordViewService(
 
         var (answers, applicability) = await formLoader.LoadAllAnswersAsync(
             model,
-            record.LatestRevisionId,
+            revisionId,
             cancellationToken
         );
         var options = await formLoader.LoadAllOptionsAsync(

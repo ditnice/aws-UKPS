@@ -47,6 +47,7 @@ const buildContext = (
   organisationId: defaultOrganisationId,
   organisationName: 'Acme Pharma',
   userRole: 'Super',
+  organisationType: 'PharmaCompany',
   hasMultipleOrganisations: false,
   ...overrides,
 })
