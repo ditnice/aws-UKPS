@@ -33,11 +33,6 @@ public record OrganisationMembershipDto
     public required UserOrgStatus Status { get; init; }
 
     /// <summary>
-    /// Gets the pharmaceutical entity that the user is allowed to access.
-    /// </summary>
-    public required PharmaceuticalEntity AllowedPharmaceuticalEntity { get; init; }
-
-    /// <summary>
     /// Gets the date and time when the organisation membership was created.
     /// </summary>
     public required DateTime CreatedAt { get; init; }

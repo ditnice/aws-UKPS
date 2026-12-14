@@ -64,6 +64,10 @@ describe('auth routing', () => {
     expect(buildSignInHref('https://example.com/portal')).toBe(signInPath)
   })
 
+  it('builds a sign-in href flagging that the password was set', () => {
+    expect(buildSignInHref(undefined, { passwordSet: true })).toBe('/auth/sign-in?passwordSet=true')
+  })
+
   it('builds an organisation selection href with an encoded returnTo', () => {
     expect(buildSelectOrganisationHref('/portal/organisations/2/records?page=2')).toBe(
       '/portal/organisations/select?returnTo=%2Fportal%2Forganisations%2F2%2Frecords%3Fpage%3D2',

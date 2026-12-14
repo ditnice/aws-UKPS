@@ -40,6 +40,7 @@ const user: UserInformationDto = {
   organisationMembershipId: 9,
   organisationId: 2,
   organisationName: 'Example Pharma',
+  organisationType: 'PharmaCompany',
   userRole: 'Standard',
   status: 'Active',
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,

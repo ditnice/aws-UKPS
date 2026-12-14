@@ -8,7 +8,6 @@ import z from 'zod'
 
 import {
   respondToMultiFactorAuthenticationSetupChallenge,
-  verifyMultiFactorAuthentication,
   verifyMultiFactorAuthenticationUpdate,
 } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
@@ -35,24 +34,16 @@ const signUpSetMfaSchema = z.object({
     ),
 })
 
-export const signUpMfaSetupSchema = z.object({
-  authenticationSession: z.string().min(1),
-  otpAuthUri: z.string().min(1),
-  setupToken: z.string().min(1),
-})
-
 type CommonMfaSetupParameters = {
   otpAuthUri: string
 }
 type MfaSetupParameters = (
   | { type: 'update' }
-  | { type: 'initialise'; setupToken: string; authenticationSession: string }
   | { type: 'signIn'; username: string; authenticationSession: string; returnTo?: string }
 ) &
   CommonMfaSetupParameters
 
 type SignUpSetMfaFormValues = z.input<typeof signUpSetMfaSchema>
-export type SignUpMfaSetup = z.infer<typeof signUpMfaSetupSchema>
 type Setup2FAFormProps = {
   setup: MfaSetupParameters
   alternativeHref?: string
@@ -75,16 +66,6 @@ const SetupMfaForm = ({
           username: setup.username,
           authenticationSession: setup.authenticationSession,
           code: normalisedSecurityToken,
-        },
-        credentials: 'include',
-      })
-    }
-    if (setup.type === 'initialise') {
-      return await verifyMultiFactorAuthentication({
-        body: {
-          authenticationSession: setup.authenticationSession,
-          code: normalisedSecurityToken,
-          setupToken: setup.setupToken,
         },
         credentials: 'include',
       })

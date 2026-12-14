@@ -11,7 +11,8 @@ public abstract record RegisterOrganisationError
     private protected RegisterOrganisationError() { }
 
     /// <summary>
-    /// An organisation with the same name, ignoring case, already exists or is awaiting review.
+    /// An approved organisation already has the same name, ignoring case. Registrations awaiting
+    /// review do not hold their name.
     /// </summary>
     public sealed record OrganisationNameConflict() : RegisterOrganisationError;
 }

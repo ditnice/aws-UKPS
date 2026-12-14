@@ -6,7 +6,7 @@ import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
 import { usePassword } from '@/app/(public)/auth/_lib/PasswordContext'
-import { useSmsMfaSetupStore } from '@/app/(public)/auth/sign-up/_lib/mfaSmsSetupStorage'
+import { useSmsMfaSetupStore } from '@/app/(public)/auth/sign-in/mfa/setup/_lib/smsSetupStorage'
 import { buildPortalRecordActionHref } from '@/app/portal/organisations/[id]/records/_lib/recordActionAlert'
 import { MfaMethod } from '@/client/generated'
 import { verifySmsMultiFactorAuthentication } from '@/client/generated/sdk.gen'
@@ -65,7 +65,6 @@ export default function CheckYourPhone() {
       try {
         const result = await verifySmsMultiFactorAuthentication({
           body: {
-            $type: 'workEmail',
             authenticationSession,
             code: normaliseSecurityCode(securityCode),
             workEmail,

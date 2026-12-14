@@ -91,11 +91,16 @@ public class OrganisationController(IOrganisationService organisationService) : 
     /// <response code="404">
     /// No organisation exists with the specified identifier.
     /// </response>
+    /// <response code="409">
+    /// Another approved organisation already has this name, or the organisation is not the
+    /// caller's selected organisation.
+    /// </response>
     [HttpPut("{id:int}", Name = nameof(UpdateOrganisationDetails))]
     [ProducesResponseType<OrganisationDetailsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<OrganisationDetailsDto>> UpdateOrganisationDetails(
         int id,
         UpdateOrganisationDetailsDto organisationDetails,
@@ -123,6 +128,11 @@ public class OrganisationController(IOrganisationService organisationService) : 
                         statusCode: StatusCodes.Status403Forbidden,
                         title: "Forbidden",
                         detail: "You are not authorised to update this organisation."
+                    ),
+                    UpdateOrganisationDetailsError.OrganisationNameConflict => Problem(
+                        statusCode: StatusCodes.Status409Conflict,
+                        title: "Organisation name already in use",
+                        detail: "An organisation with this name already exists."
                     ),
                     _ => throw new UnreachableException(
                         "Unhandled UpdateOrganisationDetailsError variant."

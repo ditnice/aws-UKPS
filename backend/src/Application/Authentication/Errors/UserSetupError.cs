@@ -32,17 +32,11 @@ public abstract record UserSetupError
     /// </summary>
     public sealed record DoesNotExist : UserSetupError;
 
-    /// <summary>
-    /// Indicates that the user is not authorised to perform this action.
-    /// </summary>
-    public sealed record Unauthorised : UserSetupError;
-
     internal TResult Match<TResult>(
         Func<TResult> consumed,
         Func<TResult> invalidPassword,
         Func<TResult> expired,
-        Func<TResult> doesNotExist,
-        Func<TResult> unauthorised
+        Func<TResult> doesNotExist
     )
     {
         return this switch
@@ -51,7 +45,6 @@ public abstract record UserSetupError
             InvalidPassword => invalidPassword(),
             Expired => expired(),
             DoesNotExist => doesNotExist(),
-            Unauthorised => unauthorised(),
             _ => throw new InvalidOperationException(
                 $"Unknown {nameof(UserSetupError)} type: {GetType().Name}"
             ),

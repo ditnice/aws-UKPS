@@ -9,6 +9,8 @@ import { createServerApiClient } from '@/client/server-api'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { createAccountRecoveryHref } from '../account-recovery/navigation'
+
 import { createResetPasswordCodeHref } from './confirm/navigation'
 import { resetEmailCookieName, serverValidate } from './resetPasswordShared'
 
@@ -32,19 +34,17 @@ export const resetPasswordAction = async (
       }
     }
 
-    if (error || !response?.ok) {
-      let message = undefined
-      switch (response?.status) {
-        case 429:
-          message = 'Number of requests exceeded limit. Try again later.'
-          break
-        default:
-          message =
-            'An unexpected error occurred while attempting to reset your password. Please try again.'
-          break
-      }
+    if (response?.status === 429) {
+      redirect(createAccountRecoveryHref({ numberOfPasswordResetRequestsExceeded: true }))
+    }
 
-      return { ...initialFormState, errors: [message] }
+    if (error || !response?.ok) {
+      return {
+        ...initialFormState,
+        errors: [
+          'An unexpected error occurred while attempting to reset your password. Please try again.',
+        ],
+      }
     }
 
     // passed to the next page to pre-fill the email address

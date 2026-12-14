@@ -36,7 +36,7 @@ public sealed class SeedingDatabaseTests : DatabaseTestBase
             await Context
                 .Records.IgnoreQueryFilters([RecordConfiguration.DiscardedFilter])
                 .CountAsync(ct)
-        ).ShouldBe(566);
+        ).ShouldBe(572);
         Organisation first = await Context.Organisations.SingleAsync(o => o.Id == 1, ct);
         first.OrganisationType.ShouldBe(OrganisationType.Internal);
         (await Context.UserRegistrationRequests.SingleAsync(ct)).WorkEmail.ShouldBe(

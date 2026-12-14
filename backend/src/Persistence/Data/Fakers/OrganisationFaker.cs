@@ -8,7 +8,8 @@ internal sealed class OrganisationFaker : Faker<Organisation>
 {
     public OrganisationFaker()
     {
-        RuleFor(x => x.OrganisationName, f => f.Company.CompanyName());
+        // Organisation names are unique in the database, so each generated name gets a unique suffix.
+        RuleFor(x => x.OrganisationName, f => $"{f.Company.CompanyName()} {f.UniqueIndex}");
         RuleFor(x => x.OrganisationType, f => f.PickRandom<OrganisationType>());
         RuleFor(x => x.AllowedPharmaceuticalEntity, f => f.PickRandom<PharmaceuticalEntity>());
         RuleFor(x => x.CountryOrRegion, f => f.Address.Country());

@@ -154,6 +154,52 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Handle_ShouldAppendTheOrganisationTypeOfTheSelectedOrganisation_WhenUserHasMultipleMemberships()
+    {
+        UserOrgMembership[] memberships =
+            _userWithMultipleMemberships.UserOrgMemberships!.ToArray();
+        int[] organisationIds = memberships.Select(x => x.OrganisationId).ToArray();
+        // Every organisation gets the same type except the selected one, so the claim can only
+        // match if it comes from the selected membership.
+        await Context
+            .Organisations.Where(x => organisationIds.Contains(x.Id))
+            .ExecuteUpdateAsync(
+                x => x.SetProperty(o => o.OrganisationType, OrganisationType.PharmaCompany),
+                TestContext.Current.CancellationToken
+            );
+        await Context
+            .Organisations.Where(x => x.Id == memberships[1].OrganisationId)
+            .ExecuteUpdateAsync(
+                x => x.SetProperty(o => o.OrganisationType, OrganisationType.HorizonScanning),
+                TestContext.Current.CancellationToken
+            );
+        Context.ChangeTracker.Clear();
+        var user = await Context
+            .Users.Include(x => x.UserOrgMemberships)!
+                .ThenInclude(x => x.Organisation)
+            .SingleAsync(
+                x => x.Id == _userWithMultipleMemberships.Id,
+                TestContext.Current.CancellationToken
+            );
+        user.TryUpdateCurrentOrganisation(memberships[1].OrganisationId).ShouldBeTrue();
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var context = CreateTokenValidatedContext(
+            tokenUse: "access",
+            clientId: ClientId,
+            username: _userWithMultipleMemberships.CognitoUsername
+        );
+
+        await _handler.Handle(context, CancellationToken.None);
+
+        context.Result.ShouldBeNull();
+        var identity = context.Principal!.Identity.ShouldBeOfType<ClaimsIdentity>();
+        identity
+            .FindFirst(UkpsClaimTypes.OrganisationType)
+            .ShouldNotBeNull()
+            .Value.ShouldBe(nameof(OrganisationType.HorizonScanning));
+    }
+
+    [Fact]
     public async Task Handle_ShouldRequireRecoveryOrFail_WhenUserDoesNotHaveAuthorisedMembership()
     {
         var invalidStatuses = Enum.GetValues<UserOrgMembershipStatus>()
@@ -735,12 +781,9 @@ public sealed class TokenValidationHandlerTests : DatabaseTestBase
 
     private async Task RevokeIssuedTokens(User user, DateTime revokedAt)
     {
-        var tracked = await Context.Users.FindAsync(
-            [user.Id],
-            TestContext.Current.CancellationToken
-        );
-        tracked!.RevokeIssuedTokens(revokedAt);
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await Context.RevokeIssuedTokens(user.Id, revokedAt, TestContext.Current.CancellationToken);
+        // The revoke is SQL-only, so drop the stale tracked user as a new request scope would.
+        Context.ChangeTracker.Clear();
     }
 
     private static void AssertIdentityMatchesUserAndMembership(

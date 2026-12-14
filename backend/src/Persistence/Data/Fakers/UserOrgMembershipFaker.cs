@@ -13,7 +13,6 @@ internal sealed class UserOrgMembershipFaker : Faker<UserOrgMembership>
     {
         RuleFor(x => x.UserRole, f => f.PickRandom<UserRole>());
         RuleFor(x => x.Status, f => f.PickRandom(_statuses));
-        RuleFor(x => x.AllowedPharmaceuticalEntity, f => f.PickRandom<PharmaceuticalEntity>());
         RuleFor(x => x.CreatedAt, f => f.Date.Past(5).ToUniversalTime());
     }
 }

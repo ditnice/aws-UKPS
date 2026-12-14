@@ -540,6 +540,91 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldEnableTheAuthenticatorApp()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge),
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Is<AdminSetUserMFAPreferenceRequest>(r =>
+                    r.Username == _harness.Cognito.TestUser.Username
+                    && r.SoftwareTokenMfaSettings.Enabled == true
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSettingThePreferenceFails_ShouldStillSucceed()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        _harness
+            .Cognito.Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Throws(new AmazonCognitoIdentityProviderException("boom"));
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldAddMfaUpdatedAudit()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge),
+            Ct
+        );
+
+        UserAudit audit = (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.Where(x => x.EventType == IamEventType.MfaUpdated)
+                .ToListAsync(Ct)
+        ).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(_user.Id);
+        audit.UpdatedBy.ShouldBe(_user.Id);
+        audit.UpdatedAt.ShouldBe(_testTime);
+        audit.NewValue.ShouldBe(nameof(MfaMethod.AuthenticatorApp));
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldNotSetMfaPreference()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge) with
+            {
+                Code = "000000",
+            },
+            Ct
+        );
+
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldRecordLastActive()
     {
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
@@ -586,6 +671,28 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenUserHasMembershipAwaitingSetup_ShouldAuditTheMembershipStatusChange()
+    {
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+
+        await CompleteFullLogin();
+
+        UserAudit audit = await _harness
+            .GetClearedContext()
+            .UserAudits.SingleAsync(
+                a =>
+                    a.UserId == _user.Id
+                    && a.OrganisationId == membership.OrganisationId
+                    && a.EventType == IamEventType.StatusChanged,
+                Ct
+            );
+        audit.FieldPath.ShouldBe(UserAuditFieldPaths.MembershipStatus);
+        audit.OldValue.ShouldBe(nameof(UserOrgMembershipStatus.AwaitingSetup));
+        audit.NewValue.ShouldBe(nameof(UserOrgMembershipStatus.Active));
+        audit.UpdatedAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationChallenge_WhenSetupIsAlreadyComplete_ShouldNotMarkEmailAsVerified()
     {
         await AddMemberships(UserOrgStatus.Active);
@@ -624,13 +731,10 @@ public class LoginServiceTests : DatabaseTestBase
                     new UpdateEmailToCompletePendingEmailError.NotVerified()
                 )
             );
-        UserOrgMembership membership = await AddMembershipAwaitingSetup();
-
         var newEmail = "pending@email.com";
-        var context = _harness.GetClearedContext();
-        var user = await context.Users.FindAsync([_user.Id], Ct);
-        user!.UpdateEmail(newEmail, "verification-code", DateTime.UtcNow);
-        await context.SaveChangesAsync(Ct);
+        // Must precede the awaiting-setup membership: email changes are refused while setup is pending.
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
 
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
             _defaultLoginRequest with
@@ -1535,8 +1639,15 @@ public class LoginServiceTests : DatabaseTestBase
         User user = await context
             .Users.Include(x => x.UserOrgMemberships)
             .FirstAsync(x => x.Id == _user.Id, Ct);
-        user.TryAddMembership(organisation.Id, dateTime).ShouldBeTrue();
+        user.TryAddMembership(organisation.Id, _user.Id, dateTime).ShouldBeTrue();
         user.UpdateEmail(newEmail, "verification-code", dateTime).ShouldBeSuccess();
         await context.SaveChangesAsync(Ct);
     }
+
+    private async Task ShouldHaveNoMfaUpdatedAudits() =>
+        (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.AnyAsync(x => x.EventType == IamEventType.MfaUpdated, Ct)
+        ).ShouldBeFalse();
 }

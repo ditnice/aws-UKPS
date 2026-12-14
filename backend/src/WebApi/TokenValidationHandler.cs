@@ -75,11 +75,29 @@ internal class TokenValidationHandler : ITokenValidationHandler
             return;
         }
 
+        AddMembershipClaims(identity, user, membership);
+    }
+
+    private static void AddMembershipClaims(
+        ClaimsIdentity? identity,
+        User user,
+        UserOrgMembership membership
+    )
+    {
+        Organisation organisation =
+            membership.Organisation
+            ?? throw new InvalidOperationException(
+                "Cannot add the organisation type claim because the membership's organisation has not been loaded."
+            );
+
         identity?.AddClaim(new Claim(UkpsClaimTypes.Email, user.WorkEmail));
         identity?.AddClaim(
             new Claim(UkpsClaimTypes.OrganisationId, $"{membership.OrganisationId}")
         );
         identity?.AddClaim(new Claim(UkpsClaimTypes.UserRole, $"{membership.UserRole}"));
+        identity?.AddClaim(
+            new Claim(UkpsClaimTypes.OrganisationType, $"{organisation.OrganisationType}")
+        );
 
         foreach (
             UserOrgMembership selectable in user.UserOrgMemberships!.Where(x => x.IsSelectable())

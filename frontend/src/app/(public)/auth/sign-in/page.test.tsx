@@ -63,4 +63,19 @@ describe('SignIn (direct invocation)', () => {
       screen.queryByRole('heading', { level: 3, name: 'New email address verified' }),
     ).not.toBeInTheDocument()
   })
+
+  it('shows the password created alert when passwordSet is true', async () => {
+    render(await SignIn({ searchParams: Promise.resolve({ passwordSet: 'true' }) }))
+
+    expect(screen.getByRole('heading', { level: 3, name: 'Password created' })).toBeInTheDocument()
+    expect(screen.getByText(/set up multi-factor authentication/i)).toBeInTheDocument()
+  })
+
+  it('does not show the password created alert otherwise', async () => {
+    render(await SignIn({ searchParams: Promise.resolve({}) }))
+
+    expect(
+      screen.queryByRole('heading', { level: 3, name: 'Password created' }),
+    ).not.toBeInTheDocument()
+  })
 })

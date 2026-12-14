@@ -238,12 +238,57 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
     }
 
     [Fact]
+    public async Task UpdateOrganisationDetails_NameHeldByAnotherOrganisation_ReturnsNameConflict()
+    {
+        Organisation holder = CreateOrganisation(UserOrgStatus.Active);
+        holder.OrganisationName = " NEW pharma ltd ";
+        Organisation organisation = CreateOrganisation(UserOrgStatus.Active);
+        Context.Organisations.AddRange(holder, organisation);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        UpdateOrganisationResult result = await Service.UpdateOrganisationDetails(
+            organisation.Id,
+            CreateUpdateDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<UpdateOrganisationDetailsError.OrganisationNameConflict>();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        Organisation saved = await verifyContext.Organisations.SingleAsync(
+            o => o.Id == organisation.Id,
+            TestContext.Current.CancellationToken
+        );
+        saved.OrganisationName.ShouldBe("Gov Pharma Ltd");
+    }
+
+    [Fact]
+    public async Task UpdateOrganisationDetails_OwnNameWithSpaces_SavesTrimmedName()
+    {
+        Organisation organisation = CreateOrganisation(UserOrgStatus.Active);
+        Context.Organisations.Add(organisation);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        UpdateOrganisationResult result = await Service.UpdateOrganisationDetails(
+            organisation.Id,
+            CreateUpdateDto() with
+            {
+                OrganisationName = $" {organisation.OrganisationName} ",
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().OrganisationName.ShouldBe("Gov Pharma Ltd");
+    }
+
+    [Fact]
     public async Task CreateOrganisation_AllFieldsProvided_ReturnsDto()
     {
         CreateOrganisationDto createDto = new()
         {
             HeadOfficeAddress = "10 Downing Street\nLondon\nSW1A 2AA",
-            OrganisationName = "Gov Pharma Ltd",
+            OrganisationName = " Gov Pharma Ltd ",
             HeadOfficeEmail = "info@pharma.gov.uk",
             HeadOfficeTelephone = "020 1234 5678",
         };
@@ -263,7 +308,7 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
     [Fact]
     public async Task CreateOrganisation_NameConflict_ReturnsConflict()
     {
-        Context.Organisations.Add(CreateOrganisation());
+        Context.Organisations.Add(CreateOrganisation(UserOrgStatus.Active));
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         CreateOrganisationDto createDto = new()
@@ -282,6 +327,55 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
         );
 
         result.ShouldBeError().ShouldBeOfType<CreateOrganisationError.OrganisationNameConflict>();
+    }
+
+    [Fact]
+    public async Task CreateOrganisation_NameDiffersOnlyInCaseAndSpaces_ReturnsConflict()
+    {
+        Context.Organisations.Add(CreateOrganisation(UserOrgStatus.Active));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        string existingName = (
+            await Context.Organisations.SingleAsync(TestContext.Current.CancellationToken)
+        ).OrganisationName;
+
+        CreateOrganisationDto createDto = new()
+        {
+            HeadOfficeAddress = "10 Downing Street\nLondon\nSW1A 2AA",
+            OrganisationName = $" {existingName.ToUpperInvariant()} ",
+            HeadOfficeEmail = "info@pharma.gov.uk",
+            HeadOfficeTelephone = "020 1234 5678",
+        };
+
+        CreateOrganisationResult result = await Service.CreateOrganisation(
+            createDto,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<CreateOrganisationError.OrganisationNameConflict>();
+    }
+
+    [Fact]
+    public async Task CreateOrganisation_SameNameAsRegistrationAwaitingReview_CreatesOrganisation()
+    {
+        Context.Organisations.Add(CreateOrganisation(UserOrgStatus.RequestedAccess));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        CreateOrganisationDto createDto = new()
+        {
+            HeadOfficeAddress = "10 Downing Street\nLondon\nSW1A 2AA",
+            OrganisationName = "Gov Pharma Ltd",
+            HeadOfficeEmail = "info@pharma.gov.uk",
+            HeadOfficeTelephone = "020 1234 5678",
+        };
+
+        CreateOrganisationResult result = await Service.CreateOrganisation(
+            createDto,
+            TestContext.Current.CancellationToken
+        );
+
+        // A registration awaiting review does not hold its name, so it cannot block this one.
+        result.ShouldBeSuccess();
+        (await Context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
     }
 
     [Fact]
@@ -348,9 +442,12 @@ public class OrganisationServiceTests(PostgresFixture fixture) : DatabaseTestBas
             .ShouldBe(["Alpha Pharma", "alpha Vaccines", "Beta Biotech", "Zeta Pharma"]);
     }
 
-    private static Organisation CreateOrganisation() =>
+    private static Organisation CreateOrganisation(
+        UserOrgStatus status = UserOrgStatus.RequestedAccess
+    ) =>
         new()
         {
+            Status = status,
             OrganisationName = "Gov Pharma Ltd",
             OrganisationType = OrganisationType.PharmaCompany,
             HeadOfficeAddress = "10 Downing Street\nLondon\nSW1A 2AA",

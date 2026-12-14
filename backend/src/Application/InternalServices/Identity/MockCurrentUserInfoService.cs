@@ -34,6 +34,7 @@ internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
         {
             OrganisationId = 1,
             UserRole = UserRole.Super,
+            OrganisationType = OrganisationType.Internal,
             Email = sampleUser.User!.WorkEmail,
             CognitoUsername = sampleUser.User.CognitoUsername,
         };
@@ -43,4 +44,6 @@ internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
     {
         return GetCurrentUserInfo().CognitoUsername;
     }
+
+    public DateTime? GetCurrentSessionAuthenticatedAt() => null;
 }

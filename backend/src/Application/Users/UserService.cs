@@ -453,9 +453,10 @@ internal partial class UserService(
             OrganisationMembershipId = membership.Id,
             OrganisationId = membership.Organisation!.Id,
             OrganisationName = membership.Organisation.OrganisationName,
+            OrganisationType = membership.Organisation.OrganisationType,
             UserRole = membership.UserRole,
             Status = membership.Status.ConvertToUserOrgStatus(),
-            AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+            AllowedPharmaceuticalEntity = membership.Organisation.AllowedPharmaceuticalEntity,
             PendingWorkEmail = user
                 .PendingEmail.TryGetData(currentTime, pendingEmailChangeTimeout)
                 .TryGetSuccessValue(out var data)
@@ -719,11 +720,14 @@ internal partial class UserService(
                 return UpdateUserDetailsResult.Err(validationError);
             }
 
+            // A super user may be editing another user's details, so the audit records who is signed in.
+            User currentUser = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
             Result<User.UpdateDetailsError> updateResult = user.UpdateDetails(
                 command.Property == EditableUserDetail.FullName ? command.Value : user.FullName,
                 command.Property == EditableUserDetail.WorkPhone
                     ? command.Value
                     : user.WorkTelephone,
+                currentUser.Id,
                 timeProvider.GetUtcNow()
             );
 
@@ -1134,7 +1138,10 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.NotAllowed(userId));
         }
 
-        User? user = await dbContext.Users.FindAsync([userId], cancellationToken);
+        User? user = await dbContext.Users.SingleOrDefaultAsync(
+            x => x.Id == userId,
+            cancellationToken
+        );
 
         if (user is null)
         {
@@ -1150,8 +1157,7 @@ internal partial class UserService(
         // global sign-out revokes the refresh tokens, but access tokens it has already issued stay
         // valid until they expire, so record a cutoff that token validation enforces. This is done
         // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
-        user.RevokeIssuedTokens(timeProvider.GetUtcNow());
-        await dbContext.SaveChangesAsync(cancellationToken);
+        await dbContext.RevokeIssuedTokens(user.Id, timeProvider.GetUtcNow(), cancellationToken);
 
         bool cognitoUserExists = await identityService.ResetUserMfa(
             user.CognitoUsername,

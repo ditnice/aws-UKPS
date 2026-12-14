@@ -75,6 +75,64 @@ public class DatabaseConstraintTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SaveChangesAsync_DuplicateOrganisationNameWithCaseAndSpaceDifferences_ThrowsDbUpdateException()
+    {
+        Context.Organisations.Add(OrganisationNamed("Acme Pharma Ltd", UserOrgStatus.Active));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Context.Organisations.Add(OrganisationNamed(" ACME pharma ltd ", UserOrgStatus.Active));
+
+        DbUpdateException exception = await Should.ThrowAsync<DbUpdateException>(() =>
+            Context.SaveChangesAsync()
+        );
+        ConstraintExceptions.IsUniqueOrganisationNameException(exception).ShouldBeTrue();
+    }
+
+    // Only an approved organisation holds its name, so registrations awaiting review, and rejected
+    // ones, may share a name with each other and with one approved organisation.
+    [Theory]
+    [InlineData(UserOrgStatus.RequestedAccess, UserOrgStatus.RequestedAccess)]
+    [InlineData(UserOrgStatus.Active, UserOrgStatus.RequestedAccess)]
+    [InlineData(UserOrgStatus.Rejected, UserOrgStatus.Active)]
+    [InlineData(UserOrgStatus.Rejected, UserOrgStatus.Rejected)]
+    public async Task SaveChangesAsync_DuplicateOrganisationNameNotBothApproved_Saves(
+        UserOrgStatus firstStatus,
+        UserOrgStatus secondStatus
+    )
+    {
+        Context.Organisations.Add(OrganisationNamed("Acme Pharma Ltd", firstStatus));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        Context.Organisations.Add(OrganisationNamed(" ACME pharma ltd ", secondStatus));
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        (await Context.Organisations.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_ApprovingOrganisationWhoseNameIsHeld_ThrowsDbUpdateException()
+    {
+        Context.Organisations.Add(OrganisationNamed("Acme Pharma Ltd", UserOrgStatus.Active));
+        Organisation pending = OrganisationNamed("Acme Pharma Ltd", UserOrgStatus.RequestedAccess);
+        Context.Organisations.Add(pending);
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        pending.Status = UserOrgStatus.AwaitingSetup;
+
+        DbUpdateException exception = await Should.ThrowAsync<DbUpdateException>(() =>
+            Context.SaveChangesAsync()
+        );
+        ConstraintExceptions.IsUniqueOrganisationNameException(exception).ShouldBeTrue();
+    }
+
+    private Organisation OrganisationNamed(string name, UserOrgStatus status) =>
+        _organisationFaker
+            .Clone()
+            .RuleFor(x => x.OrganisationName, _ => name)
+            .RuleFor(x => x.Status, _ => status)
+            .Generate();
+
+    [Fact]
     public async Task SaveChangesAsync_DuplicateWorkEmail_ThrowsDbUpdateException()
     {
         var duplicateEmail = "duplicate@example.com";

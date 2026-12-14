@@ -29,12 +29,8 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
 using SetupUserResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
     UKPS.Api.Application.Authentication.Errors.UserSetupError
->;
-using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
 >;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
@@ -46,6 +42,7 @@ namespace UKPS.Api.Application.Authentication;
 internal partial class IdentityAdministrationService : IIdentityAdministrationService
 {
     private readonly AppDbContext _appDbContext;
+    private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -57,6 +54,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
+        MfaAuditWriter mfaAuditWriter,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -68,6 +66,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         _appDbContext = appDbContext;
+        _mfaAuditWriter = mfaAuditWriter;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -111,9 +110,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             };
         }
 
-        DateTime now = _dateTimeProvider.GetUtcNow();
-        await PersistConsumedSetupAsync(userRecord, now, cancellationToken);
-
         return await CompletePasswordSetupAsync(userRecord, command.NewPassword, cancellationToken);
     }
 
@@ -123,7 +119,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        bool preferenceApplied;
         try
         {
             await _identityService.VerifySoftwareTokenWithAccessToken(
@@ -131,11 +126,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-            preferenceApplied = await ApplyTotpMfaPreferenceAsync(
-                currentUser.CognitoUsername,
-                cancellationToken
-            );
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -150,135 +140,18 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        await SendSecurityNotificationAsync(
-            _currentUserInfoService.GetCurrentUserInfo(),
-            ChangedUserData.AuthenticatorApp
+        // Verified: authenticator changed in Cognito, so finish regardless of client cancel, and
+        // audit even if the preference call failed.
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None);
+        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+            currentUser.CognitoUsername,
+            MfaMethod.AuthenticatorApp
         );
 
-        if (preferenceApplied)
-        {
-            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.AuthenticatorApp);
-        }
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.AuthenticatorApp);
 
         return VerifyMultiFactorAuthenticationUpdateResult.Ok();
-    }
-
-    public async Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
-        VerifyMultiFactorAuthenticationCommand command,
-        CancellationToken cancellationToken
-    )
-    {
-        UserOnboardingRecord? userRecord = await GetUserOnboardingRecordForVerificationAsync(
-            command.SetupToken,
-            cancellationToken
-        );
-
-        if (userRecord is null)
-        {
-            return VerifyMultiFactorAuthenticationResult.Err(
-                new VerifyMultiFactorAuthenticationError.DoesNotExist()
-            );
-        }
-
-        try
-        {
-            AuthenticationCredentialsDto credentials =
-                await _identityService.VerifySoftwareTokenWithSession(
-                    userRecord.ResultingUser!.CognitoUsername,
-                    command.AuthenticationSession,
-                    command.Code,
-                    cancellationToken
-                );
-            bool preferenceApplied = await ApplyTotpMfaPreferenceAsync(
-                userRecord.ResultingUser.CognitoUsername,
-                cancellationToken
-            );
-            await _identityService.MarkEmailAsVerified(
-                userRecord.ResultingUser.CognitoUsername,
-                cancellationToken
-            );
-            userRecord.ResultingUser.FinaliseSetup();
-            userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
-            if (preferenceApplied)
-            {
-                AddMfaUpdatedAudit(userRecord.ResultingUser.Id, MfaMethod.AuthenticatorApp);
-            }
-            await _appDbContext.SaveChangesAsync(cancellationToken);
-            return VerifyMultiFactorAuthenticationResult.Ok(credentials);
-        }
-        catch (EnableSoftwareTokenMFAException)
-        {
-            return VerifyMultiFactorAuthenticationResult.Err(
-                new VerifyMultiFactorAuthenticationError.InvalidCode()
-            );
-        }
-        catch (CodeMismatchException)
-        {
-            return VerifyMultiFactorAuthenticationResult.Err(
-                new VerifyMultiFactorAuthenticationError.InvalidCode()
-            );
-        }
-    }
-
-    private async Task<SetupUserResult> InitiateAuthenticationAndGetOtp(
-        CognitoUsername userIdentityId,
-        string userEmail,
-        string newPassword,
-        CancellationToken cancellationToken
-    )
-    {
-        InitiateAuthenticationResult initiateAuthenticationResult =
-            await _identityService.InitiateAuthentication(
-                userIdentityId,
-                newPassword,
-                preferredMfaMethod: null,
-                cancellationToken
-            );
-
-        return await initiateAuthenticationResult.Match(
-            _ => throw new InvalidOperationException(),
-            err =>
-                err.Match(
-                    unauthorised: () =>
-                        Task.FromResult(SetupUserResult.Err(new UserSetupError.Unauthorised())),
-                    () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a verification required error occurred on a newly setup user."
-                        ),
-                    challenge: c => HandleChallenge(userEmail, c, cancellationToken),
-                    pendingEmailExpired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
-                        )
-                )
-        );
-    }
-
-    private async Task<SetupUserResult> HandleChallenge(
-        string userEmail,
-        InitiateAuthenticationError.Challenge challenge,
-        CancellationToken cancellationToken
-    )
-    {
-        if (challenge.ChallengeType != UkpsChallengeType.MultiFactorAuthenticationSetupRequired)
-        {
-            throw new InvalidOperationException(
-                $"Unexpected challenge [{challenge.ChallengeType}]."
-            );
-        }
-
-        var result = await _identityService.AssociateSoftwareToken(
-            new SessionIdentifier.AuthenticationSession(challenge.AuthenticationSession),
-            cancellationToken
-        );
-
-        return SetupUserResult.Ok(
-            new MultiFactorAuthenticationSetupDto()
-            {
-                OtpAuthUri = new OptAuthUri(userEmail, result.Secret).ToUri(),
-                AuthenticationSession = result.AuthenticationSession,
-            }
-        );
     }
 
     public async Task<SetupTokenValidationResult> Validate(
@@ -406,67 +279,21 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
 
+        // Verified: phone changed in Cognito, so finish regardless of client cancel and always
+        // notify. Only audit MFA update if the preference call succeeded.
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        bool preferenceApplied = await ApplySmsMfaPreferenceAsync(
-            currentUser.CognitoUsername,
-            cancellationToken
-        );
-
-        await SendSecurityNotificationAsync(
-            _currentUserInfoService.GetCurrentUserInfo(),
-            ChangedUserData.PhoneNumber
-        );
-
-        if (preferenceApplied)
+        if (await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None))
         {
-            await TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod.Sms);
+            await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+                currentUser.CognitoUsername,
+                MfaMethod.Sms
+            );
         }
+
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
     }
 
-    // MFA change already applied in Cognito; audit failure must not fail the request.
-    // Uses CancellationToken.None: once Cognito is updated, a client cancel must not skip the audit.
-    private async Task TryAddCurrentUserMfaUpdatedAuditAsync(MfaMethod method)
-    {
-        CognitoUsername cognitoUsername = _currentUserInfoService
-            .GetCurrentUserInfo()
-            .CognitoUsername;
-        int? userId = await _appDbContext
-            .Users.Where(u => u.CognitoUsername == cognitoUsername)
-            .Select(u => (int?)u.Id)
-            .FirstOrDefaultAsync(CancellationToken.None);
-
-        if (userId is not { } id)
-        {
-            LogMfaAuditUserNotFound(method);
-            return;
-        }
-
-        AddMfaUpdatedAudit(id, method);
-        try
-        {
-            await _appDbContext.SaveChangesAsync(CancellationToken.None);
-        }
-        catch (DbUpdateException ex)
-        {
-            LogMfaAuditFailed(ex, method);
-        }
-    }
-
-    private void AddMfaUpdatedAudit(int userId, MfaMethod method)
-    {
-        _appDbContext.UserAudits.Add(
-            new UserAudit
-            {
-                UserId = userId,
-                EventType = IamEventType.MfaUpdated,
-                UpdatedBy = userId,
-                UpdatedAt = _dateTimeProvider.GetUtcNow(),
-                NewValue = method.ToString(),
-            }
-        );
-    }
-
-    private async Task<bool> ApplyTotpMfaPreferenceAsync(
+    private async Task ApplyTotpMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
     )
@@ -478,17 +305,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new MfaOptions() { AuthenticatorAppEnabled = true },
                 cancellationToken
             );
-            return true;
         }
         catch (AmazonServiceException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
-            return false;
         }
         catch (AmazonClientException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
-            return false;
         }
     }
 
@@ -504,7 +328,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new MfaOptions() { SmsEnabled = true },
                 cancellationToken
             );
-            return true;
         }
         catch (AmazonServiceException ex)
         {
@@ -516,6 +339,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             LogMfaPreferenceUpdateFailed(ex);
             return false;
         }
+        return true;
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -545,12 +369,15 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         // global sign-out revokes the refresh tokens so no new access tokens can be issued.
         // The password has already changed, so these steps ignore cancellation: a dropped
         // request must not leave the old sessions alive.
-        User user = await _appDbContext.Users.SingleAsync(
-            x => x.CognitoUsername == currentUser.CognitoUsername,
+        int userId = await _appDbContext
+            .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
+            .Select(x => x.Id)
+            .SingleAsync(CancellationToken.None);
+        await _appDbContext.RevokeIssuedTokens(
+            userId,
+            _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-        user.RevokeIssuedTokens(_dateTimeProvider.GetUtcNow());
-        await _appDbContext.SaveChangesAsync(CancellationToken.None);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
@@ -604,15 +431,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         Message = "An error occurred whilst updating the user's MFA preference."
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception ex);
-
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "No user found for current Cognito user; skipped {Method} MFA audit."
-    )]
-    private partial void LogMfaAuditUserNotFound(MfaMethod method);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Failed to save {Method} MFA audit.")]
-    private partial void LogMfaAuditFailed(Exception ex, MfaMethod method);
 
     private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
         UserOnboardingRecord existingRecord,
@@ -677,7 +495,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         UserOnboardingRecord? userRecord = await GetUserOnboardingRecordAsync(
-            command,
+            command.WorkEmail,
             cancellationToken
         );
 
@@ -732,20 +550,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        UserOnboardingRecord? userRecord = await GetUserOnboardingRecordForSmsVerificationAsync(
-            command,
+        UserOnboardingRecord? userRecord = await GetUserOnboardingRecordAsync(
+            command.WorkEmail,
             cancellationToken
         );
 
         if (userRecord is null || userRecord.ResultingUser is null)
         {
-            if (command is not VerifySmsMultiFactorAuthenticationCommandWithWorkEmail)
-            {
-                return VerifySmsMultiFactorAuthenticationResult.Err(
-                    new VerifyMultiFactorAuthenticationError.DoesNotExist()
-                );
-            }
-
             // Same Cognito round trip and result as an invalid session, so work emails can't be
             // enumerated by response or timing.
             await RespondToDummySmsChallengeAsync(command, cancellationToken);
@@ -758,13 +569,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             return VerifySmsMultiFactorAuthenticationResult.Err(
                 new VerifyMultiFactorAuthenticationError.AlreadyCompleted()
-            );
-        }
-
-        if (!IsWithinSetupWindow(userRecord, _dateTimeProvider.GetUtcNow()))
-        {
-            return VerifySmsMultiFactorAuthenticationResult.Err(
-                new VerifyMultiFactorAuthenticationError.Expired()
             );
         }
 
@@ -907,11 +711,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        if (command is not SetupSmsMfaCommandWithWorkEmail)
-        {
-            return SetupSmsMfaResult.Err(new SetupSmsMfaError.DoesNotExist());
-        }
-
         // Same Cognito round trip and result as a wrong password, so work emails can't be
         // enumerated by response or timing.
         try
@@ -952,78 +751,21 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     }
 #pragma warning restore CA1031
 
-    private bool IsWithinSetupWindow(UserOnboardingRecord record, DateTime now)
-    {
-        TimeSpan window = TimeSpan.FromSeconds(_options.Value.SetupTokenExpiryTimeSeconds);
-        return record.CreatedAt.Add(window) >= now;
-    }
-
     private async Task<UserOnboardingRecord?> GetUserOnboardingRecordAsync(
-        SetupSmsMfaCommand command,
+        string workEmail,
         CancellationToken cancellationToken
     )
     {
-        if (command is SetupSmsMfaCommandWithSetupToken st)
-        {
-            return await _appDbContext
-                .UserOnboardingRecords.Include(x => x.ResultingUser)
-                    .ThenInclude(x => x!.UserOrgMemberships)
-                .FirstOrDefaultAsync(
-                    x => x.SetupToken == st.SetupToken,
-                    cancellationToken: cancellationToken
-                );
-        }
-
-        if (command is SetupSmsMfaCommandWithWorkEmail we)
-        {
-            return await _appDbContext
-                .UserOnboardingRecords.Include(x => x.ResultingUser)
-                    .ThenInclude(x => x!.UserOrgMemberships)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.ResultingUser != null
-                        && x.ResultingUser.NormalisedWorkEmail
-                            == EmailDbFunctions.Normalise(we.WorkEmail),
-                    cancellationToken: cancellationToken
-                );
-        }
-
-        throw new InvalidOperationException(
-            $"Unsupported {nameof(SetupSmsMfaCommand)} type '{command.GetType().Name}'."
-        );
-    }
-
-    private async Task<UserOnboardingRecord?> GetUserOnboardingRecordForSmsVerificationAsync(
-        VerifySmsMultiFactorAuthenticationCommand command,
-        CancellationToken cancellationToken
-    )
-    {
-        if (command is VerifySmsMultiFactorAuthenticationCommandWithSetupToken st)
-        {
-            return await GetUserOnboardingRecordForVerificationAsync(
-                st.SetupToken,
-                cancellationToken
+        return await _appDbContext
+            .UserOnboardingRecords.Include(x => x.ResultingUser)
+                .ThenInclude(x => x!.UserOrgMemberships)!
+                    .ThenInclude(x => x.Organisation)
+            .FirstOrDefaultAsync(
+                x =>
+                    x.ResultingUser != null
+                    && x.ResultingUser.NormalisedWorkEmail == EmailDbFunctions.Normalise(workEmail),
+                cancellationToken: cancellationToken
             );
-        }
-
-        if (command is VerifySmsMultiFactorAuthenticationCommandWithWorkEmail we)
-        {
-            return await _appDbContext
-                .UserOnboardingRecords.Include(x => x.ResultingUser)
-                    .ThenInclude(x => x!.UserOrgMemberships)!
-                        .ThenInclude(x => x.Organisation)
-                .FirstOrDefaultAsync(
-                    x =>
-                        x.ResultingUser != null
-                        && x.ResultingUser.NormalisedWorkEmail
-                            == EmailDbFunctions.Normalise(we.WorkEmail),
-                    cancellationToken: cancellationToken
-                );
-        }
-
-        throw new InvalidOperationException(
-            $"Unsupported {nameof(VerifySmsMultiFactorAuthenticationCommand)} type '{command.GetType().Name}'."
-        );
     }
 
     private async Task<UserOnboardingRecord?> GetUserOnboardingRecordForVerificationAsync(
@@ -1077,11 +819,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             cancellationToken
         );
 
-        return await InitiateAuthenticationAndGetOtp(
-            userRecord.ResultingUser.CognitoUsername,
-            userRecord.ResultingUser.WorkEmail,
-            newPassword,
+        await PersistConsumedSetupAsync(
+            userRecord,
+            _dateTimeProvider.GetUtcNow(),
             cancellationToken
+        );
+
+        return SetupUserResult.Ok(
+            new UserSetupDto { WorkEmail = userRecord.ResultingUser.WorkEmail }
         );
     }
 
@@ -1161,10 +906,15 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        userRecord.ResultingUser!.FinaliseSetup();
-        userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
-        AddMfaUpdatedAudit(userRecord.ResultingUser.Id, MfaMethod.Sms);
-        await _appDbContext.SaveChangesAsync(cancellationToken);
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        userRecord.ResultingUser!.FinaliseSetup(now);
+        userRecord.ResultingUser.RecordSignIn(now);
+        // Cognito has issued credentials, so a client cancel must not skip finalisation.
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
+        // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
+        // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.
+        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(cognitoUsername, MfaMethod.Sms);
 
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }

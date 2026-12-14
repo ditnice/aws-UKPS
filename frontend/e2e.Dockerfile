@@ -6,7 +6,7 @@
 # Node 24 on Debian 13 "trixie", the same base as the frontend build stage (see
 # Dockerfile). Playwright supports Debian 13 for `install --with-deps`.
 # checkov:skip=CKV_DOCKER_2: Short-lived test runner; readiness is handled by tests/e2e/scripts/wait-for-stack.mjs.
-FROM node:24.23.0-trixie@sha256:7d914ef53d195fe50cf52f47cf5c3db456b81979a83ebee005f89c88ec2a63e6
+FROM node:24.24.0-trixie@sha256:a9ccfa0a937cdfbe4d6ffe4ed62802b88bdb2fcaf3d4ab7ac300e6d3f006c70d
 
 WORKDIR /app
 
@@ -39,6 +39,8 @@ COPY src/app/portal/organisations/[[]id]/_lib/userLabels.ts ./src/app/portal/org
 COPY src/app/portal/user/me/navigation.ts ./src/app/portal/user/me/navigation.ts
 # registration-request.e2e.test.ts checks the form's error messages.
 COPY src/lib/form/errorMessages.ts ./src/lib/form/errorMessages.ts
+# success-banner.authenticated.e2e.test.ts builds the task list URL with the app's href helper.
+COPY src/lib/dynamic-form/links.ts ./src/lib/dynamic-form/links.ts
 
 RUN mkdir -p e2e-results && chmod a+rwx e2e-results
 

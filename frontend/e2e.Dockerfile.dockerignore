@@ -12,5 +12,6 @@
 !src/app/portal/organisations/*/_lib/userLabels.ts
 !src/app/portal/user/me/navigation.ts
 !src/lib/form/errorMessages.ts
+!src/lib/dynamic-form/links.ts
 tests/e2e/.auth/
 **/.env*

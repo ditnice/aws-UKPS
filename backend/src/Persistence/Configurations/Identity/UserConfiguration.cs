@@ -16,6 +16,10 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder
             .Property(x => x.CognitoUsername)
             .HasConversion((x) => x.Value, (x) => CognitoUsername.Parse(x));
+        builder
+            .HasIndex(x => x.CognitoUsername)
+            .IsUnique()
+            .HasDatabaseName("ix_app_user_cognito_username");
         builder.Property(x => x.WorkEmail).IsRequired();
         builder
             .Property(u => u.NormalisedWorkEmail)

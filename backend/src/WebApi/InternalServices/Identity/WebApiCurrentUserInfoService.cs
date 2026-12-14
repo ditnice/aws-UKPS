@@ -28,6 +28,16 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         return FindCognitoUsername(Principal);
     }
 
+    public DateTime? GetCurrentSessionAuthenticatedAt() =>
+        long.TryParse(
+            Principal.FindFirstValue("auth_time"),
+            NumberStyles.Integer,
+            CultureInfo.InvariantCulture,
+            out long authTime
+        )
+            ? DateTimeOffset.FromUnixTimeSeconds(authTime).UtcDateTime
+            : null;
+
     private static string FindUserEmail(ClaimsPrincipal claimsPrincipal)
     {
         string? userEmailClaim = claimsPrincipal.FindFirstValue(UkpsClaimTypes.Email);
@@ -52,6 +62,20 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
             ? role
             : throw new InvalidOperationException(
                 $"Invalid {UkpsClaimTypes.UserRole} claim value."
+            );
+    }
+
+    private static OrganisationType FindOrganisationType(ClaimsPrincipal claimsPrincipal)
+    {
+        string? organisationTypeClaim = claimsPrincipal.FindFirstValue(
+            UkpsClaimTypes.OrganisationType
+        );
+        return
+            Enum.TryParse<OrganisationType>(organisationTypeClaim, out var organisationType)
+            && Enum.IsDefined(organisationType)
+            ? organisationType
+            : throw new InvalidOperationException(
+                $"Invalid {UkpsClaimTypes.OrganisationType} claim value."
             );
     }
 
@@ -85,6 +109,7 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         {
             OrganisationId = FindOrganisationId(claimsPrincipal),
             UserRole = FindUserRole(claimsPrincipal),
+            OrganisationType = FindOrganisationType(claimsPrincipal),
             Email = FindUserEmail(claimsPrincipal),
             CognitoUsername = FindCognitoUsername(claimsPrincipal),
             SelectableOrganisationIds = FindSelectableOrganisationIds(claimsPrincipal),
