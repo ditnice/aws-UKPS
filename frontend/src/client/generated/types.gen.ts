@@ -242,9 +242,14 @@ export type CurrentUserInformationDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     * Gets whether the user can interact with medicines, vaccines or both: the organisation's
+     * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    /**
+     * Gets the type of the user's organisation, e.g. horizon scanning.
+     */
+    organisationType: OrganisationType;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
     /**
      * Gets the actions that can currently be performed on the user's organisation membership.
@@ -542,10 +547,6 @@ export type OrganisationMembershipDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the pharmaceutical entity that the user is allowed to access.
-     */
-    allowedPharmaceuticalEntity: PharmaceuticalEntity;
-    /**
      * Gets the date and time when the organisation membership was created.
      */
     createdAt: string;
@@ -665,8 +666,7 @@ export type PendingWorkEmailChangeDto = {
 };
 
 /**
- * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
- * UserOrgMembership uses Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both.
  * Represents the types of pharmaceutical entities.
  */
 export const PharmaceuticalEntity = {
@@ -676,8 +676,7 @@ export const PharmaceuticalEntity = {
 } as const;
 
 /**
- * Flags enum stored as integer. Organisation and TermsAcceptance can use Both;
- * UserOrgMembership uses Medicines or Vaccines only.
+ * Flags enum stored as integer. Organisation and TermsAcceptance can use Both.
  * Represents the types of pharmaceutical entities.
  */
 export type PharmaceuticalEntity = typeof PharmaceuticalEntity[keyof typeof PharmaceuticalEntity];
@@ -709,6 +708,23 @@ export const QaRecordType = { NEW: 'New', UPDATED: 'Updated' } as const;
 export type QaRecordType = typeof QaRecordType[keyof typeof QaRecordType];
 
 /**
+ * A question whose answer differs between the published revision of a record and the revision
+ * submitted for QA review.
+ */
+export type QaReviewChangeDto = {
+    /**
+     * Gets the identifier of the task the question belongs to.
+     */
+    taskId: string;
+    /**
+     * Gets the title of the task the question belongs to, which groups the changes on the page.
+     */
+    taskTitle: string;
+    previous: null | RecordAnswersQuestionDto;
+    updated: null | RecordAnswersQuestionDto;
+};
+
+/**
  * Contains QA's decision on a record waiting for review.
  */
 export type QaReviewDecisionDto = {
@@ -721,7 +737,8 @@ export type QaReviewDecisionDto = {
 };
 
 /**
- * A record waiting for QA review, with every answer that applies on its latest revision.
+ * A record waiting for QA review, with every answer that applies on its latest revision and, for
+ * a change to a published record, the answers that differ from the published revision.
  */
 export type QaReviewDto = {
     /**
@@ -744,6 +761,12 @@ export type QaReviewDto = {
      * Gets the sections with a question that applies, in form order.
      */
     sections: Array<RecordAnswersSectionDto>;
+    /**
+     * Gets the questions whose answers differ from the published revision: those in the submitted
+     * revision in form order, then any that no longer apply. Empty for a first submission.
+     * IReadOnlyList&lt;RecordAnswersSectionDto&gt; QaReviewDto.Sections still holds the whole record.
+     */
+    changes: Array<QaReviewChangeDto>;
 };
 
 /**
@@ -2045,9 +2068,14 @@ export type UserInformationAdminViewDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     * Gets whether the user can interact with medicines, vaccines or both: the organisation's
+     * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    /**
+     * Gets the type of the user's organisation, e.g. horizon scanning.
+     */
+    organisationType: OrganisationType;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
     /**
      * Gets the actions that can currently be performed on the user's organisation membership.
@@ -2096,9 +2124,14 @@ export type UserInformationDto = {
      */
     status: UserOrgStatus;
     /**
-     * Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+     * Gets whether the user can interact with medicines, vaccines or both: the organisation's
+     * allowed pharmaceutical entity.
      */
     allowedPharmaceuticalEntity: PharmaceuticalEntity;
+    /**
+     * Gets the type of the user's organisation, e.g. horizon scanning.
+     */
+    organisationType: OrganisationType;
     pendingWorkEmail?: null | PendingWorkEmailChangeDto;
     /**
      * Gets the actions that can currently be performed on the user's organisation membership.

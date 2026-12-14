@@ -648,6 +648,28 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenUserHasMembershipAwaitingSetup_ShouldAuditTheMembershipStatusChange()
+    {
+        UserOrgMembership membership = await AddMembershipAwaitingSetup();
+
+        await CompleteFullLogin();
+
+        UserAudit audit = await _harness
+            .GetClearedContext()
+            .UserAudits.SingleAsync(
+                a =>
+                    a.UserId == _user.Id
+                    && a.OrganisationId == membership.OrganisationId
+                    && a.EventType == IamEventType.StatusChanged,
+                Ct
+            );
+        audit.FieldPath.ShouldBe(UserAuditFieldPaths.MembershipStatus);
+        audit.OldValue.ShouldBe(nameof(UserOrgMembershipStatus.AwaitingSetup));
+        audit.NewValue.ShouldBe(nameof(UserOrgMembershipStatus.Active));
+        audit.UpdatedAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationChallenge_WhenSetupIsAlreadyComplete_ShouldNotMarkEmailAsVerified()
     {
         await AddMemberships(UserOrgStatus.Active);
@@ -1594,7 +1616,7 @@ public class LoginServiceTests : DatabaseTestBase
         User user = await context
             .Users.Include(x => x.UserOrgMemberships)
             .FirstAsync(x => x.Id == _user.Id, Ct);
-        user.TryAddMembership(organisation.Id, dateTime).ShouldBeTrue();
+        user.TryAddMembership(organisation.Id, _user.Id, dateTime).ShouldBeTrue();
         user.UpdateEmail(newEmail, "verification-code", dateTime).ShouldBeSuccess();
         await context.SaveChangesAsync(Ct);
     }

@@ -1,4 +1,5 @@
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.RecordForms.Dtos;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
 using UKPS.Api.Persistence.Enums;
@@ -37,6 +38,20 @@ public interface IRecordViewService
         int recordId,
         RecordType recordType,
         int organisationId,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Builds every question that applies on one revision of a record, with its answer, as check
+    /// your answers shows them but without checking them. Does not check the caller can read the
+    /// record: callers must already have authorised it.
+    /// </summary>
+    /// <param name="recordType">The type of the record, which decides the form.</param>
+    /// <param name="revisionId">The revision whose answers to build.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    Task<IReadOnlyList<RecordAnswersSectionDto>> GetRevisionAnswers(
+        RecordType recordType,
+        int revisionId,
         CancellationToken cancellationToken
     );
 }

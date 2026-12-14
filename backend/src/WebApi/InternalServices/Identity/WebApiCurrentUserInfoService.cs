@@ -55,6 +55,20 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
             );
     }
 
+    private static OrganisationType FindOrganisationType(ClaimsPrincipal claimsPrincipal)
+    {
+        string? organisationTypeClaim = claimsPrincipal.FindFirstValue(
+            UkpsClaimTypes.OrganisationType
+        );
+        return
+            Enum.TryParse<OrganisationType>(organisationTypeClaim, out var organisationType)
+            && Enum.IsDefined(organisationType)
+            ? organisationType
+            : throw new InvalidOperationException(
+                $"Invalid {UkpsClaimTypes.OrganisationType} claim value."
+            );
+    }
+
     private static int[] FindSelectableOrganisationIds(ClaimsPrincipal claimsPrincipal)
     {
         return claimsPrincipal
@@ -85,6 +99,7 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         {
             OrganisationId = FindOrganisationId(claimsPrincipal),
             UserRole = FindUserRole(claimsPrincipal),
+            OrganisationType = FindOrganisationType(claimsPrincipal),
             Email = FindUserEmail(claimsPrincipal),
             CognitoUsername = FindCognitoUsername(claimsPrincipal),
             SelectableOrganisationIds = FindSelectableOrganisationIds(claimsPrincipal),

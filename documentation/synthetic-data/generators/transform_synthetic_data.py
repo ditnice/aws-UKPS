@@ -1416,6 +1416,11 @@ def main():
             created = date(2023, 11, 1) + days(rng, 0, 600)
             organisations.append(organisation(
                 rng, name, organisation_type, "Both", created, TODAY - days(rng, 0, 30)))
+    # After the others, so their random values are unchanged.
+    for name in ref.VACCINE_ORGANISATIONS:
+        created = date(2023, 11, 1) + days(rng, 0, 600)
+        organisations.append(organisation(
+            rng, name, "PharmaCompany", "Vaccines", created, TODAY - days(rng, 0, 30)))
 
     output = {
         "asOf": TODAY.isoformat(),

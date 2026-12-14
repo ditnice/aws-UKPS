@@ -186,13 +186,16 @@ public class UserServiceTests : DatabaseTestBase
                     OrganisationMembershipId = currentUserMembership.Id,
                     OrganisationId = currentUserMembership.OrganisationId,
                     OrganisationName = currentUserMembership.Organisation!.OrganisationName,
+                    OrganisationType = currentUserMembership.Organisation.OrganisationType,
                     UserRole = currentUserMembership.UserRole,
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
                     MfaMethod = null,
                     BackupMfaMethod = null,
                     MfaPhoneNumber = string.Empty,
-                    AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
+                    AllowedPharmaceuticalEntity = currentUserMembership
+                        .Organisation
+                        .AllowedPharmaceuticalEntity,
                     Actions = result.Actions, // Actions are ignored for this test
                 }
             );
@@ -597,6 +600,13 @@ public class UserServiceTests : DatabaseTestBase
                 ? g
                 : throw new InvalidOperationException($"No getter defined for {sortableValue}");
 
+            // The test database sorts text by byte value, so emails are compared ordinally.
+            IComparer<object?>? comparer =
+                sortableValue == GetUsersQuerySortValue.Email
+                    ? Comparer<object?>.Create(
+                        (a, b) => string.CompareOrdinal((string?)a, (string?)b)
+                    )
+                    : null;
             var baseQuery = _getAllUserQuery with { SortBy = sortableValue };
 
             GetUsersResult resultAsc = await Service.GetUsers(
@@ -607,7 +617,9 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
             var dataAsc = resultAsc.ShouldBeSuccess();
-            dataAsc.Items.Select(getter).ShouldBeInOrder(Shouldly.SortDirection.Ascending);
+            dataAsc
+                .Items.Select(getter)
+                .ShouldBeInOrder(Shouldly.SortDirection.Ascending, comparer);
 
             GetUsersResult resultDesc = await Service.GetUsers(
                 baseQuery with
@@ -617,7 +629,9 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
             var dataDesc = resultDesc.ShouldBeSuccess();
-            dataDesc.Items.Select(getter).ShouldBeInOrder(Shouldly.SortDirection.Descending);
+            dataDesc
+                .Items.Select(getter)
+                .ShouldBeInOrder(Shouldly.SortDirection.Descending, comparer);
         }
     }
 
@@ -2155,7 +2169,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         User currentUser = await CreateExistingCurrentUser();
         _harness.UpdateCurrentUser(x => x with { UserRole = currentUserRole });
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, currentUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             currentUser.Id,
@@ -2166,6 +2180,9 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
         GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+        UserAudit audit = (await GetFieldUpdatedAudits(currentUser.Id)).ShouldHaveSingleItem();
+        audit.NewValue.ShouldBe(command.Value);
+        audit.UpdatedBy.ShouldBe(currentUser.Id);
     }
 
     [Theory]
@@ -2182,25 +2199,32 @@ public class UserServiceTests : DatabaseTestBase
     )
     {
         User targetUser = await CreateExistingCurrentUser();
+        User caller = await AddEntity(_userFaker.Generate(), Ct);
         // The main harness acts as the target user, so it can read back their details.
         string originalValue = GetEditableUserDetail(await Service.GetCurrentUser(Ct), property);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, targetUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await ServiceAsAnotherUser(
-                currentUserRole
+                currentUserRole,
+                caller.CognitoUsername
             )
             .UpdateUserDetails(targetUser.Id, command, Ct);
 
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
+        List<UserAudit> audits = await GetFieldUpdatedAudits(targetUser.Id);
         if (isAllowed)
         {
             result.ShouldBeSuccess();
             GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+            UserAudit audit = audits.ShouldHaveSingleItem();
+            audit.NewValue.ShouldBe(command.Value);
+            audit.UpdatedBy.ShouldBe(caller.Id);
         }
         else
         {
             result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.Unauthorised>();
             GetEditableUserDetail(updatedUser, property).ShouldBe(originalValue);
+            audits.ShouldBeEmpty();
         }
     }
 
@@ -2277,7 +2301,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2291,7 +2315,7 @@ public class UserServiceTests : DatabaseTestBase
         ).ShouldNotBeNull();
         databaseUser.FullName.ShouldBe(target.FullName);
         databaseUser.WorkTelephone.ShouldBe(target.WorkTelephone);
-        databaseUser.UpdatedAt.ShouldBe(target.UpdatedAt);
+        databaseUser.UpdatedAt.ShouldBe(ToStoredPrecision(target.UpdatedAt));
     }
 
     [Theory]
@@ -2306,7 +2330,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2342,7 +2366,7 @@ public class UserServiceTests : DatabaseTestBase
             .PendingEmail.TryGetData(_currentDateTime, _pendingEmailTimeout)
             .TryGetSuccessValue(out _)
             .ShouldBeFalse();
-        databaseUser.UpdatedAt.ShouldBe(target.UpdatedAt);
+        databaseUser.UpdatedAt.ShouldBe(ToStoredPrecision(target.UpdatedAt));
         _harness.Emails.Sent.OfType<EmailChangeVerificationRequestEmail>().ShouldBeEmpty();
     }
 
@@ -2366,10 +2390,20 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
     }
 
+    private Task<List<UserAudit>> GetFieldUpdatedAudits(int userId) =>
+        _harness
+            .GetClearedContext()
+            .UserAudits.Where(a => a.UserId == userId && a.EventType == IamEventType.FieldUpdated)
+            .ToListAsync(Ct);
+
     /// <summary>
-    /// Creates a service acting as a different user (not any existing user) with the given role.
+    /// Creates a service acting as a different user with the given role. The user does not exist
+    /// in the database unless the username of one that does is given.
     /// </summary>
-    private IUserService ServiceAsAnotherUser(UserRole role)
+    private IUserService ServiceAsAnotherUser(
+        UserRole role,
+        CognitoUsername? cognitoUsername = null
+    )
     {
         return new ServiceTestHarness<IUserService>(_harness)
             .UpdateCurrentTime(_currentDateTime)
@@ -2377,7 +2411,7 @@ public class UserServiceTests : DatabaseTestBase
             .UpdateCurrentUser(x =>
                 x with
                 {
-                    CognitoUsername = CognitoUsername.GenerateNew(),
+                    CognitoUsername = cognitoUsername ?? CognitoUsername.GenerateNew(),
                     Email = "otheruser@email.com",
                     UserRole = role,
                 }
@@ -2385,17 +2419,34 @@ public class UserServiceTests : DatabaseTestBase
             .Service;
     }
 
-    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(EditableUserDetail property)
+    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(
+        EditableUserDetail property,
+        User user
+    )
     {
-        return _updateUserDetailsCommandFaker.Generate() with
+        string? currentValue = property switch
         {
-            Property = property,
-            Value = property switch
+            EditableUserDetail.FullName => user.FullName,
+            EditableUserDetail.WorkPhone => user.WorkTelephone,
+            _ => throw new UnreachableException(),
+        };
+
+        // The phone faker picks from a short list, so make sure the value actually changes.
+        string value;
+        do
+        {
+            value = property switch
             {
                 EditableUserDetail.FullName => _faker.Name.FullName(),
                 EditableUserDetail.WorkPhone => new TelephoneNumberFaker().Generate(),
                 _ => throw new UnreachableException(),
-            },
+            };
+        } while (string.Equals(value, currentValue, StringComparison.Ordinal));
+
+        return _updateUserDetailsCommandFaker.Generate() with
+        {
+            Property = property,
+            Value = value,
         };
     }
 
@@ -2464,7 +2515,7 @@ public class UserServiceTests : DatabaseTestBase
                 .Users.Include(x => x.UserOrgMemberships)
                 .FirstOrDefaultAsync(x => x.Id == userId, TestContext.Current.CancellationToken)
             ?? throw new InvalidOperationException("Could not find created user.");
-        user.FinaliseSetup();
+        user.FinaliseSetup(_currentDateTime);
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
         _harness = _harness.UpdateCurrentUser(user);
 
@@ -2502,9 +2553,10 @@ public class UserServiceTests : DatabaseTestBase
                 OrganisationMembershipId = membership.Id,
                 OrganisationId = membership.OrganisationId,
                 OrganisationName = membership.Organisation!.OrganisationName,
+                OrganisationType = membership.Organisation.OrganisationType,
                 UserRole = membership.UserRole,
                 Status = (UserOrgStatus)membership.Status,
-                AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+                AllowedPharmaceuticalEntity = membership.Organisation.AllowedPharmaceuticalEntity,
                 Actions = dto.Actions, // ignored for this
             }
         );
@@ -2901,9 +2953,12 @@ public class UserServiceTests : DatabaseTestBase
                     OrganisationMembershipId = membership.Id,
                     OrganisationId = membership.OrganisationId,
                     OrganisationName = membership.Organisation!.OrganisationName,
+                    OrganisationType = membership.Organisation.OrganisationType,
                     UserRole = membership.UserRole,
                     Status = (UserOrgStatus)membership.Status,
-                    AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+                    AllowedPharmaceuticalEntity = membership
+                        .Organisation
+                        .AllowedPharmaceuticalEntity,
                     Actions = dto.Actions, // covered by the dedicated actions tests
                 }
             )
@@ -3594,41 +3649,6 @@ public class UserServiceTests : DatabaseTestBase
             ]);
     }
 
-    [Fact]
-    public async Task GetCurrentOrganisationChampionEmails_WhenChampionHasMultipleMemberships_ShouldReturnTheEmailOnce()
-    {
-        // Arrange
-        (User caller, UserOrgMembership callerMembership) = await AddUserWithMembership();
-        Organisation organisation = callerMembership.Organisation!;
-        UserOrgMembership champion = await AddChampionContactTestMembership(
-            organisation,
-            "champion@example.com"
-        );
-        // Same user, same organisation, different pharmaceutical entity
-        await AddEntity(
-            new UserOrgMembershipFaker()
-                .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Active)
-                .RuleFor(x => x.UserRole, _ => UserRole.Champion)
-                .RuleFor(x => x.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Vaccines)
-                .Generate()
-                .Update(x =>
-                {
-                    x.UserId = champion.UserId;
-                    x.OrganisationId = organisation.Id;
-                }),
-            TestContext.Current.CancellationToken
-        );
-        _harness.UpdateCurrentUser(caller);
-
-        // Act
-        var result = await Service.GetCurrentOrganisationChampionEmails(
-            TestContext.Current.CancellationToken
-        );
-
-        // Assert
-        result.ShouldBeSuccess().ShouldBe(["champion@example.com"]);
-    }
-
     [Theory]
     [InlineData(UserOrgStatus.Deactivated, UserRole.Champion)]
     [InlineData(UserOrgStatus.Active, UserRole.Standard)]
@@ -3806,7 +3826,6 @@ public class UserServiceTests : DatabaseTestBase
         UserOrgMembership membership = new UserOrgMembershipFaker()
             .RuleFor(x => x.Status, _ => status)
             .RuleFor(x => x.UserRole, _ => role)
-            .RuleFor(x => x.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Medicines)
             .Generate()
             .Update(x =>
             {
@@ -3862,6 +3881,10 @@ public class UserServiceTests : DatabaseTestBase
         await AddEntities(memberships, TestContext.Current.CancellationToken);
         return (user, memberships);
     }
+
+    /// <summary>Postgres stores timestamps to the microsecond.</summary>
+    private static DateTime? ToStoredPrecision(DateTime? value) =>
+        value?.AddTicks(-(value.Value.Ticks % TimeSpan.TicksPerMicrosecond));
 
     private static GetUsersQueryDto CreateGetUsersQuery(
         int? organisationId = 1,
@@ -4461,55 +4484,6 @@ public class UserServiceTests : DatabaseTestBase
 
         blockedAfter.ShouldBeEquivalentTo(blockedBefore);
         safeAfter.ShouldBeEquivalentTo(safeBefore);
-    }
-
-    [Fact]
-    public async Task RemoveUser_WhenOtherChampionMembershipsBelongToTarget_ShouldRejectRemoval()
-    {
-        // Arrange
-        await AddCallerUser();
-        (User target, UserOrgMembership membership) = await AddUserWithMembership();
-        membership.UserRole = UserRole.Champion;
-        membership.AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines;
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Same user, same org, different pharmaceutical entity, must not count as another
-        // champion for removal purposes
-        var targetVaccinesMembership = new UserOrgMembershipFaker()
-            .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Inactive)
-            .RuleFor(x => x.UserRole, _ => UserRole.Champion)
-            .RuleFor(x => x.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Vaccines)
-            .Generate()
-            .Update(x =>
-            {
-                x.UserId = target.Id;
-                x.OrganisationId = membership.OrganisationId;
-            });
-        await AddEntity(targetVaccinesMembership, TestContext.Current.CancellationToken);
-
-        // Act
-        var result = await Service.RemoveUser(target.Id, TestContext.Current.CancellationToken);
-
-        // Assert
-        result
-            .ShouldBeError()
-            .ShouldBeOfType<RemoveUserError.LastRemainingChampion>()
-            .UserId.ShouldBe(target.Id);
-
-        await using AppDbContext verifyContext = Fixture.CreateContext();
-        var savedMembership = await verifyContext.UserOrgMemberships.SingleAsync(
-            x => x.Id == membership.Id,
-            TestContext.Current.CancellationToken
-        );
-        var savedVaccinesMembership = await verifyContext.UserOrgMemberships.SingleAsync(
-            x => x.Id == targetVaccinesMembership.Id,
-            TestContext.Current.CancellationToken
-        );
-
-        savedMembership.Status.ShouldBe(UserOrgMembershipStatus.Active);
-        savedMembership.UserRole.ShouldBe(UserRole.Champion);
-        savedVaccinesMembership.Status.ShouldBe(UserOrgMembershipStatus.Inactive);
-        savedVaccinesMembership.UserRole.ShouldBe(UserRole.Champion);
     }
 
     [Fact]

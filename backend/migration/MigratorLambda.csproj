@@ -15,7 +15,7 @@
     <PackageReference Include="Amazon.Lambda.Serialization.SystemTextJson" Version="3.0.1" />
     <PackageReference Include="AWSSDK.SecretsManager" Version="4.1.1.6" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageReference Include="Amazon.Extensions.Configuration.SystemsManager" Version="7.1.1" />
+    <PackageReference Include="Amazon.Extensions.Configuration.SystemsManager" Version="7.2.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../src/UKPS.Api.csproj" />

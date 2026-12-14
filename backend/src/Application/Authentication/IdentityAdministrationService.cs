@@ -963,8 +963,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        userRecord.ResultingUser!.FinaliseSetup();
-        userRecord.ResultingUser.RecordSignIn(_dateTimeProvider.GetUtcNow());
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        userRecord.ResultingUser!.FinaliseSetup(now);
+        userRecord.ResultingUser.RecordSignIn(now);
         // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
         // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
         // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.

@@ -24,6 +24,18 @@ internal sealed class OrganisationAuditConfiguration : IEntityTypeConfiguration<
             .OnDelete(DeleteBehavior.Restrict);
 
         builder
+            .HasOne(x => x.RegistrationRequest)
+            .WithMany()
+            .HasForeignKey(x => x.RegistrationRequestId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder
+            .HasOne(x => x.TermsAcceptance)
+            .WithMany()
+            .HasForeignKey(x => x.TermsAcceptanceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder
             .HasOne(x => x.UpdatedByUser)
             .WithMany()
             .HasForeignKey(x => x.UpdatedBy)
