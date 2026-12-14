@@ -55,6 +55,11 @@ internal sealed partial class User
     /// <c>iat</c> claim.
     /// </summary>
     public DateTime? TokensValidAfter { get; private set; }
+
+    /// <summary>
+    /// Whether a sign-in has completed since the password was last set.
+    /// </summary>
+    public bool HasSignedInWithCurrentPassword { get; private set; }
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =
@@ -218,6 +223,7 @@ internal sealed partial class User
         GuardAgainstUserMembershipsNotLoaded();
 
         LastActive = dateTime;
+        HasSignedInWithCurrentPassword = true;
 
         foreach (UserOrgMembership membership in UserOrgMemberships.Where(x => x.IsAuthorised()))
         {
@@ -229,6 +235,12 @@ internal sealed partial class User
             organisation.LastActive = dateTime;
             membership.RecordActivity(Id, dateTime);
         }
+    }
+
+    internal void RecordPasswordChanged(DateTime dateTime)
+    {
+        HasSignedInWithCurrentPassword = false;
+        UpdatedAt = dateTime;
     }
 
     /// <summary>

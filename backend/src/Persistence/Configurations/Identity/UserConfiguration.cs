@@ -45,6 +45,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz");
         builder.Property(x => x.LastActive).HasColumnType("timestamptz");
         builder.Property(x => x.TokensValidAfter).HasColumnType("timestamptz");
+        builder.Property(x => x.HasSignedInWithCurrentPassword).HasDefaultValue(false);
         builder
             .HasOne(x => x.OnboardingRecord)
             .WithOne(x => x.ResultingUser)

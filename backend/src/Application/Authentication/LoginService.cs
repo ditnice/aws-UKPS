@@ -225,6 +225,10 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
+        // The password has already changed, so a dropped request must not skip recording it.
+        user.RecordPasswordChanged(_dateTimeProvider.GetUtcNow());
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+
         await _emailService.SendEmail(
             new SendEmailCommand()
             {

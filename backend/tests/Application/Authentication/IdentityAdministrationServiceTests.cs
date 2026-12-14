@@ -1502,6 +1502,61 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldClearSignInWithCurrentPassword()
+    {
+        await MarkCreatorSignedIn();
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldKeepSignInWithCurrentPassword()
+    {
+        await MarkCreatorSignedIn();
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = "wrong-password",
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeError();
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.HasSignedInWithCurrentPassword.ShouldBeTrue();
+    }
+
+    private async Task MarkCreatorSignedIn()
+    {
+        var context = _harness.GetClearedContext();
+        User user = await context
+            .Users.Include(x => x.UserOrgMemberships)!
+                .ThenInclude(x => x.Organisation)
+            .SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.RecordSignIn(_testTime);
+        await context.SaveChangesAsync(Ct);
+    }
+
+    [Fact]
     public async Task ChangePassword_WhenGlobalSignOutFails_ShouldStillSucceedAndRevokeIssuedTokens()
     {
         _harness

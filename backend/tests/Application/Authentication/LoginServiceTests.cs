@@ -1003,6 +1003,47 @@ public class LoginServiceTests : DatabaseTestBase
         (await GetLastActive()).ShouldBe(_testTime);
     }
 
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldRecordSignInWithCurrentPassword()
+    {
+        await CompleteFullLogin();
+
+        (await GetHasSignedInWithCurrentPassword()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenSuccessful_ShouldClearSignInWithCurrentPassword()
+    {
+        await CompleteFullLogin();
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        (await GetHasSignedInWithCurrentPassword()).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldKeepSignInWithCurrentPassword()
+    {
+        await CompleteFullLogin();
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        _ = await MakeValidConfirmPasswordRequest(x =>
+            x with
+            {
+                NewPassword = _harness.Cognito.InvalidPassword,
+            }
+        );
+
+        (await GetHasSignedInWithCurrentPassword()).ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData((int)UserOrgMembershipStatus.Active, true)]
     [InlineData((int)UserOrgMembershipStatus.Inactive, true)]
@@ -1532,6 +1573,13 @@ public class LoginServiceTests : DatabaseTestBase
             .GetClearedContext()
             .UserOrgMemberships.Where(x => x.Id == membership.Id)
             .Select(x => x.Status)
+            .SingleAsync(Ct);
+
+    private Task<bool> GetHasSignedInWithCurrentPassword() =>
+        _harness
+            .GetClearedContext()
+            .Users.Where(x => x.Id == _user.Id)
+            .Select(x => x.HasSignedInWithCurrentPassword)
             .SingleAsync(Ct);
 
     private Task<DateTime?> GetLastActive() =>

@@ -358,7 +358,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             x => x.CognitoUsername == currentUser.CognitoUsername,
             CancellationToken.None
         );
-        user.RevokeIssuedTokens(_dateTimeProvider.GetUtcNow());
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        user.RevokeIssuedTokens(now);
+        user.RecordPasswordChanged(now);
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
@@ -801,11 +803,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             cancellationToken
         );
 
-        await PersistConsumedSetupAsync(
-            userRecord,
-            _dateTimeProvider.GetUtcNow(),
-            cancellationToken
-        );
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        userRecord.ResultingUser.RecordPasswordChanged(now);
+        await PersistConsumedSetupAsync(userRecord, now, cancellationToken);
 
         return SetupUserResult.Ok(
             new UserSetupDto { WorkEmail = userRecord.ResultingUser.WorkEmail }
