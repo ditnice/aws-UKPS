@@ -20,6 +20,7 @@ internal interface IServiceTestHarness<TService> : IServiceTestHarness
 
     IServiceTestHarness<TService> UpdateCurrentUser(Func<CurrentUser, CurrentUser> update);
     IServiceTestHarness<TService> UpdateCurrentTime(DateTime dateTime);
+    IServiceTestHarness<TService> UpdateSessionAuthenticatedAt(DateTime? authenticatedAt);
     IServiceTestHarness<TService> ConfigureServices(
         Func<IServiceCollection, IServiceCollection> func
     );

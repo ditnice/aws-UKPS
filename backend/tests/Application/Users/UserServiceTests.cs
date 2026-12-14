@@ -4816,6 +4816,27 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldDeleteTheUsersStepUpToken()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at) VALUES ({target.Id}, 'hash', {_currentDateTime.AddMinutes(5)}, {_currentDateTime})",
+            TestContext.Current.CancellationToken
+        );
+
+        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        (
+            await Context
+                .UserStepUpTokens.AsNoTracking()
+                .AnyAsync(x => x.UserId == target.Id, TestContext.Current.CancellationToken)
+        ).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task ResetUserMfa_WhenSuccessful_ShouldSendAnMfaRecoveryEmailToTheUser()
     {
         var signInLink = new Uri("https://example.com/auth/sign-in");

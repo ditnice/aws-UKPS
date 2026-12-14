@@ -11,6 +11,7 @@ internal static class AuthenticationDependencyInjectionManagement
     public static IServiceCollection AddAuthenticationServices(this IServiceCollection services)
     {
         services.TryAddScoped<IIdentityService, CognitoIdentityService>();
+        services.TryAddScoped<IReauthenticationService, ReauthenticationService>();
         services.TryAddScoped<IAmazonCognitoIdentityProvider>(sp =>
         {
             CognitoOptions options = sp.GetRequiredService<IOptions<CognitoOptions>>().Value;

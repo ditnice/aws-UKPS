@@ -1505,6 +1505,32 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldDeleteTheStepUpToken()
+    {
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at) VALUES ({_creator.Id}, 'hash', {_testTime.AddMinutes(5)}, {_testTime})",
+            Ct
+        );
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        (
+            await _harness
+                .GetClearedContext()
+                .UserStepUpTokens.AnyAsync(x => x.UserId == _creator.Id, Ct)
+        ).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task ChangePassword_WhenSuccessful_ShouldClearSignInWithCurrentPassword()
     {
         await MarkCreatorSignedIn();

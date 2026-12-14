@@ -354,13 +354,21 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         // global sign-out revokes the refresh tokens so no new access tokens can be issued.
         // The password has already changed, so these steps ignore cancellation: a dropped
         // request must not leave the old sessions alive.
-        User user = await _appDbContext.Users.SingleAsync(
-            x => x.CognitoUsername == currentUser.CognitoUsername,
+        int userId = await _appDbContext
+            .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
+            .Select(x => x.Id)
+            .SingleAsync(CancellationToken.None);
+        await _appDbContext.RevokeIssuedTokens(
+            userId,
+            _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-        DateTime now = _dateTimeProvider.GetUtcNow();
-        user.RevokeIssuedTokens(now);
-        user.RecordPasswordChanged(now);
+        // Loaded after the revoke so the row version is current.
+        User user = await _appDbContext.Users.SingleAsync(
+            x => x.Id == userId,
+            CancellationToken.None
+        );
+        user.RecordPasswordChanged(_dateTimeProvider.GetUtcNow());
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);

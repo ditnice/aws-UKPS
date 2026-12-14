@@ -56,7 +56,9 @@ internal sealed partial class User
     /// password change. Stored truncated to whole seconds to match the precision of a JWT's
     /// <c>iat</c> claim.
     /// </summary>
-    public DateTime? TokensValidAfter { get; private set; }
+    public DateTime? TokensValidAfter { get; }
+
+    public UserStepUpToken? StepUpToken { get; }
 
     /// <summary>
     /// Progress towards a sign-in since the password was last set. Only a sign-in whose password
@@ -299,20 +301,6 @@ internal sealed partial class User
 
     private static string HashAuthenticationSession(string authenticationSession) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(authenticationSession)));
-
-    /// <summary>
-    /// Ends every session authenticated up to now. Token timestamps only have whole-second
-    /// precision, so the cutoff is truncated and sessions authenticated in that same second are
-    /// also rejected.
-    /// </summary>
-    internal void RevokeIssuedTokens(DateTime dateTime)
-    {
-        TokensValidAfter = new DateTime(
-            dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
-            DateTimeKind.Utc
-        );
-        UpdatedAt = dateTime;
-    }
 
     /// <summary>
     /// Whether a session authenticated at <paramref name="authenticatedAt"/> has been revoked.
