@@ -69,7 +69,7 @@ describe('password step', () => {
     await submitPassword()
 
     expect(await screen.findByLabelText('Security code')).toHaveFocus()
-    expect(screen.getByText('Enter the code from your authenticator app.')).toBeVisible()
+    expect(screen.getByText('Enter the code from your chosen authenticator.')).toBeVisible()
     expect(startReauthentication).toHaveBeenCalledExactlyOnceWith({
       body: { password: 'secret', preference: undefined },
       credentials: 'include',
@@ -123,9 +123,9 @@ describe('code step', () => {
   })
 
   it.each([
-    ['invalidCode', errorMessages.incorrectOrExpiredMfaCode],
+    ['invalidCode', errorMessages.incorrectMfaCode],
     ['tooManyRequests', errorMessages.tooManyIdentityAttempts],
-    ['error', errorMessages.genericWithRetry],
+    ['error', errorMessages.mfaCodeVerificationFailed],
   ] as const)('shows an error for %s', async (status, message) => {
     vi.mocked(confirmIdentityAction).mockResolvedValue({ status })
 
@@ -155,7 +155,7 @@ describe('code step', () => {
     await submitPassword()
     await submitCode()
 
-    expect(await screen.findByText(errorMessages.genericWithRetry)).toBeVisible()
+    expect(await screen.findByText(errorMessages.mfaCodeVerificationFailed)).toBeVisible()
   })
 
   it('sends a new text message without asking for the password again', async () => {
@@ -186,15 +186,18 @@ describe('code step', () => {
     })
   })
 
-  it('shows an error when a new code cannot be requested', async () => {
+  it.each([
+    [429, errorMessages.tooManyIdentityAttempts],
+    [500, errorMessages.mfaCodeRequestFailed],
+  ])('shows an error when requesting a new code returns %s', async (status, message) => {
     mockStart(smsChallenge)
     await submitPassword()
     await screen.findByLabelText('Security code')
-    mockStartFailure(429)
+    mockStartFailure(status)
 
     await clickButton('Not received a text message?')
 
-    expect(await screen.findByText(errorMessages.tooManyIdentityAttempts)).toBeVisible()
+    expect(await screen.findByText(message)).toBeVisible()
   })
 
   it('starts again from an empty password', async () => {

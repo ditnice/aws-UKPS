@@ -36,10 +36,16 @@ const maxInvalidCodes = 3
 
 const alternativeMethodLabels: Record<MfaMethod, string> = {
   Sms: 'Get a code by text message instead',
-  AuthenticatorApp: 'Use an authenticator app instead',
+  AuthenticatorApp: 'Use your authenticator instead',
 }
 
-const getStartErrors = (status: number | undefined): FormErrors => {
+const getStartErrors = ({
+  status,
+  preference,
+}: {
+  status?: number
+  preference?: MfaMethod
+}): FormErrors => {
   switch (status) {
     case 400:
       return { field: errorMessages.incorrectPassword }
@@ -48,18 +54,23 @@ const getStartErrors = (status: number | undefined): FormErrors => {
     case 429:
       return { form: errorMessages.tooManyIdentityAttempts }
     default:
-      return { form: errorMessages.genericWithRetry }
+      return {
+        form:
+          preference === MfaMethod.SMS
+            ? errorMessages.mfaCodeRequestFailed
+            : errorMessages.genericWithRetry,
+      }
   }
 }
 
 const getCodeErrors = ({ status }: ConfirmIdentityActionResult): FormErrors => {
   switch (status) {
     case 'invalidCode':
-      return { field: errorMessages.incorrectOrExpiredMfaCode }
+      return { field: errorMessages.incorrectMfaCode }
     case 'tooManyRequests':
       return { form: errorMessages.tooManyIdentityAttempts }
     case 'error':
-      return { form: errorMessages.genericWithRetry }
+      return { form: errorMessages.mfaCodeVerificationFailed }
   }
 }
 
@@ -85,12 +96,12 @@ export const ConfirmIdentityForm = ({ returnTo }: { returnTo: string }) => {
         body: { password, preference },
         credentials: 'include',
       })
-      if (!data) return getStartErrors(response?.status)
+      if (!data) return getStartErrors({ status: response?.status, preference })
 
       setVerified({ password, challenge: data })
       return {}
     } catch {
-      return { form: errorMessages.genericWithRetry }
+      return getStartErrors({ preference })
     }
   }
 
@@ -201,7 +212,7 @@ const CodeStep = ({
         setErrors(getCodeErrors(result))
       } catch (error) {
         unstable_rethrow(error)
-        setErrors({ form: errorMessages.genericWithRetry })
+        setErrors({ form: errorMessages.mfaCodeVerificationFailed })
       }
     })
   }
@@ -221,7 +232,7 @@ const CodeStep = ({
       <p>
         {isSms
           ? 'We have sent you a text message with a security code.'
-          : 'Enter the code from your authenticator app.'}
+          : 'Enter the code from your chosen authenticator.'}
       </p>
       <Input
         autoComplete="one-time-code"

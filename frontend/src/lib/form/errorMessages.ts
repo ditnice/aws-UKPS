@@ -7,10 +7,11 @@ export const maxRecordTextareaLength = 20000
 export const errorMessages = {
   // Authentication
   incorrectMfaCode: 'The code is incorrect',
-  incorrectOrExpiredMfaCode: 'The code is incorrect or has expired',
   incorrectPassword: 'The password you entered is incorrect',
   mfaRequiredToConfirmIdentity:
-    'You need to set up multi-factor authentication before you can confirm your identity.',
+    'You need to set up two-factor authentication before you can confirm your identity.',
+  mfaCodeRequestFailed: 'We could not request a new security code. Try again later.',
+  mfaCodeVerificationFailed: 'We could not verify your authentication code. Try again later.',
   tooManyInvalidMfaCodes:
     'The security code was not accepted. Enter your password again to continue.',
   tooManyIdentityAttempts: 'Too many attempts. Please try again later.',
