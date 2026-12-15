@@ -12,6 +12,7 @@ import { formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
 import { AllRecordsQuery, convertQueryToSearchParams } from '../_lib/allRecordsQuery'
 import { allRecordsTableHeaders } from '../_lib/labels'
 
+import styles from './AllRecordsTable.module.scss'
 import WatchlistButton from './WatchlistButton'
 
 type AllRecordsTableProps = {
@@ -59,17 +60,24 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
         case 'actions':
           // TODO(URP-778): the timeline page does not exist yet, so this 404s for now.
           return (
-            <>
-              <WatchlistButton recordId={item.id} isOnWatchlist={item.isOnWatchlist} />
-              <Link href={`/portal/all-records/${item.id}/timeline`}>
-                View timeline<span className="visually-hidden"> for record {item.id}</span>
-              </Link>
+            <ul className={styles.actions}>
+              <li>
+                <WatchlistButton recordId={item.id} isOnWatchlist={item.isOnWatchlist} />
+              </li>
+              <li>
+                <Link href={`/portal/all-records/${item.id}/timeline`}>
+                  View timeline<span className="visually-hidden"> for record {item.id}</span>
+                </Link>
+              </li>
+
               {item.contactEmail && (
-                <a href={`mailto:${item.contactEmail}`}>
-                  Email<span className="visually-hidden"> contact for record {item.id}</span>
-                </a>
+                <li>
+                  <a href={`mailto:${item.contactEmail}`}>
+                    Email<span className="visually-hidden"> contact for record {item.id}</span>
+                  </a>
+                </li>
               )}
-            </>
+            </ul>
           )
       }
     }}
