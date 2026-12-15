@@ -851,21 +851,6 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturn409WithItsProblemType()
-    {
-        MockResetUserMfa(
-            Result<ResetUserMfaError>.Err(new ResetUserMfaError.CognitoAccountNotFound(1))
-        );
-
-        var response = await PostResetUserMfa();
-
-        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await ReadProblem(response)).Type.ShouldBe(
-            UserController.SignInAccountNotFoundProblemType
-        );
-    }
-
-    [Fact]
     public async Task ResetUserMfa_WhenTheServiceThrows_ShouldReturn500()
     {
         _mockUserService

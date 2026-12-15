@@ -1162,9 +1162,8 @@ internal partial class UserService(
 
         if (!cognitoUserExists)
         {
-            return Result<ResetUserMfaError>.Err(
-                new ResetUserMfaError.CognitoAccountNotFound(userId)
-            );
+            LogMfaResetCognitoUserNotFound(userId);
+            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
         }
 
         return await SendMfaRecoveryEmail(user);
@@ -1508,6 +1507,12 @@ internal partial class UserService(
         Message = "Failed to send the MFA recovery email for user {UserId} after resetting their MFA."
     )]
     private partial void LogRecoveryEmailFailed(Exception ex, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Could not reset MFA for user {UserId}: they exist in the database but not in Cognito."
+    )]
+    private partial void LogMfaResetCognitoUserNotFound(int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,

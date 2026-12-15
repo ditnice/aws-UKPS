@@ -4944,14 +4944,14 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnCognitoAccountNotFoundAndKeepTheStepUpTokenUsed()
+    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnUserNotFoundAndKeepTheStepUpTokenUsed()
     {
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
 
         var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
-        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.CognitoAccountNotFound>();
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
         _harness.Emails.Sent.ShouldBeEmpty();
         await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }

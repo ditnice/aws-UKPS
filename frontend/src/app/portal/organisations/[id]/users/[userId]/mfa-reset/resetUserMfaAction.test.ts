@@ -117,21 +117,6 @@ describe('resetUserMfaAction', () => {
     )
   })
 
-  it('drops the used token and returns to the user details when they have no sign-in account', async () => {
-    mockReset({
-      error: { status: 409, type: 'urn:ukps:problem:sign-in-account-not-found' },
-      response: new Response(null, { status: 409 }),
-    })
-
-    await expect(resetUserMfaAction({ organisationId: 12, userId: 34 })).rejects.toThrow()
-
-    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(
-      buildViewUserDetailsHref({ organisationId: 12, userId: 34, mfaReset: 'noSignInAccount' }),
-      RedirectType.replace,
-    )
-  })
-
   it.each([403, 404, 409])('returns an error and keeps the token on a %s', async (status) => {
     mockReset({ error: { status }, response: new Response(null, { status }) })
 

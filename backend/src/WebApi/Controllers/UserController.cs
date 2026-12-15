@@ -18,13 +18,6 @@ namespace UKPS.Api.WebApi.Controllers;
 public class UserController(IUserService userService) : ControllerBase
 {
     /// <summary>
-    /// The <c>ProblemDetails.Type</c> of the 409 returned when a user has no sign-in account. The
-    /// frontend tells this apart from an organisation mismatch by it.
-    /// </summary>
-    public const string SignInAccountNotFoundProblemType =
-        "urn:ukps:problem:sign-in-account-not-found";
-
-    /// <summary>
     /// Gets the information for the currently authenticated user.
     /// </summary>
     /// <param name="cancellationToken">
@@ -565,14 +558,9 @@ public class UserController(IUserService userService) : ControllerBase
     /// reset their own MFA devices.
     /// </response>
     /// <response code="404">The specified user does not exist or is not accessible to the caller.</response>
-    /// <response code="409">
-    /// The user has no sign-in account, so there was no MFA to reset. The step-up token has been used
-    /// and the user's sessions ended. Its problem type tells it apart from an organisation mismatch.
-    /// </response>
     [ProducesResponseType(typeof(ResetUserMfaResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [HttpPost("{userId:int}/mfa/reset", Name = nameof(ResetUserMfa))]
     public async Task<ActionResult> ResetUserMfa(
         [FromRoute] int userId,
@@ -605,13 +593,6 @@ public class UserController(IUserService userService) : ControllerBase
                             title: "Re-authentication required.",
                             detail: "Confirm your password and authentication code, then try again.",
                             statusCode: StatusCodes.Status403Forbidden
-                        ),
-                    cognitoAccountNotFound: () =>
-                        Problem(
-                            type: SignInAccountNotFoundProblemType,
-                            title: "Sign-in account not found.",
-                            detail: "The user has no sign-in account, so there was no MFA to reset.",
-                            statusCode: StatusCodes.Status409Conflict
                         ),
                     recoveryEmailNotSent: () =>
                         Ok(new ResetUserMfaResponse { RecoveryEmailSent = false })

@@ -6972,8 +6972,8 @@
               }
             }
           },
-          "409": {
-            "description": "The user has no sign-in account, so there was no MFA to reset. The step-up token has been used\nand the user's sessions ended. Its problem type tells it apart from an organisation mismatch.",
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -6992,8 +6992,8 @@
               }
             }
           },
-          "401": {
-            "description": "Unauthorized",
+          "409": {
+            "description": "Conflict",
             "content": {
               "text/plain": {
                 "schema": {

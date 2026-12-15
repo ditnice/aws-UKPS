@@ -145,11 +145,6 @@ describe('User details page', () => {
         { mfaReset: 'emailNotSent' },
         'Multi-factor authentication reset, but we couldn’t email the user',
       ],
-      [
-        'the user has no sign-in account',
-        { mfaReset: 'noSignInAccount' },
-        'Multi-factor authentication not reset',
-      ],
     ])('shows an alert when %s', async (_, searchParams, heading) => {
       await renderPage({ searchParams })
 
