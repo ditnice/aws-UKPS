@@ -42,7 +42,7 @@ describe('UserAuthenticationDetails', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Sign in method' })).toBeInTheDocument()
     expect(screen.getByText('Password')).toBeInTheDocument()
     expect(screen.getByText('Authentication device')).toBeInTheDocument()
-    expect(screen.getByText('Sms authenticator')).toBeInTheDocument()
+    expect(screen.getByText('SMS authenticator')).toBeInTheDocument()
   })
 
   it('renders the SMS phone number', () => {
@@ -92,7 +92,7 @@ describe('UserAuthenticationDetails', () => {
     render(<UserAuthenticationDetails currentUser={userWith(mfaInformation)} />)
 
     expect(screen.queryByText('Authentication device') !== null).toBe(showsAuthApp)
-    expect(screen.queryByText('Sms authenticator') !== null).toBe(showsSms)
+    expect(screen.queryByText('SMS authenticator') !== null).toBe(showsSms)
   })
 
   it('renders no actions when none are provided', () => {

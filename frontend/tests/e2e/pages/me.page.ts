@@ -8,7 +8,7 @@ import { EditUserEmailPage } from './edit-user-email.page'
 import type { UserDetail } from '../../../src/app/portal/organisations/[id]/users/[userId]/details/edit-details/[detail]/navigation'
 
 export type PersonalDetailLabel = 'Organisation' | 'Full name' | 'Email address' | 'Contact Number'
-export type SignInMethodLabel = 'Password' | 'Authentication device' | 'Sms authenticator'
+export type SignInMethodLabel = 'Password' | 'Authentication device' | 'SMS authenticator'
 
 export class MePage {
   readonly heading: Locator
