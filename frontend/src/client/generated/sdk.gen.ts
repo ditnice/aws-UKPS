@@ -549,7 +549,9 @@ export const cancelPendingEmailChange = <ThrowOnError extends boolean = false>(o
 /**
  * Resets the specified user's multi-factor authentication devices and signs them out
  * everywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA
- * setup challenge. Only Super users may do this, and not for themselves.
+ * setup challenge. Only Super users may do this, and not for themselves. The caller must have
+ * just re-authenticated: send the step-up token from `POST /reauthenticate/verify` in the
+ * `X-Step-Up-Token` header.
  */
 export const resetUserMfa = <ThrowOnError extends boolean = false>(options: Options<ResetUserMfaData, ThrowOnError>): RequestResult<ResetUserMfaResponses, ResetUserMfaErrors, ThrowOnError> => (options.client ?? client).post<ResetUserMfaResponses, ResetUserMfaErrors, ThrowOnError>({ url: '/users/{userId}/mfa/reset', ...options });
 

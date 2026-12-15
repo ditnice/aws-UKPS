@@ -2104,6 +2104,9 @@ export const fakeCancelPendingEmailChangeResponse409 = (options?: Options): Canc
 export const fakeResetUserMfaRequest = (options?: Options): Omit<ResetUserMfaData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
+        headers: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { 'X-Step-Up-Token': f.string.sample() }
+        },
         path: {
             userId: f.number.int()
         }

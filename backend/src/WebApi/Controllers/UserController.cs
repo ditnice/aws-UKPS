@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -15,7 +16,10 @@ namespace UKPS.Api.WebApi.Controllers;
 [Authorize]
 [ApiController]
 [Route("users")]
-public class UserController(IUserService userService) : ControllerBase
+public class UserController(
+    IUserService userService,
+    IReauthenticationService reauthenticationService
+) : ControllerBase
 {
     /// <summary>
     /// Gets the information for the currently authenticated user.
@@ -541,16 +545,22 @@ public class UserController(IUserService userService) : ControllerBase
     /// <summary>
     /// Resets the specified user's multi-factor authentication devices and signs them out
     /// everywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA
-    /// setup challenge. Only Super users may do this, and not for themselves.
+    /// setup challenge. Only Super users may do this, and not for themselves. The caller must have
+    /// just re-authenticated: send the step-up token from <c>POST /reauthenticate/verify</c> in the
+    /// <c>X-Step-Up-Token</c> header.
     /// </summary>
     /// <param name="userId">The unique identifier of the user whose MFA devices are to be reset.</param>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <response code="200">
     /// The user's MFA devices were reset. <c>RecoveryEmailSent</c> says whether the recovery email
     /// went out. When it is false the reset has still happened, so the user can sign in and set up
     /// a new authenticator.
     /// </response>
-    /// <response code="403">The caller attempted to reset their own MFA devices.</response>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired or already used, or the caller attempted to
+    /// reset their own MFA devices.
+    /// </response>
     /// <response code="404">The specified user does not exist or is not accessible to the caller.</response>
     [ProducesResponseType(typeof(ResetUserMfaResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
@@ -558,31 +568,61 @@ public class UserController(IUserService userService) : ControllerBase
     [HttpPost("{userId:int}/mfa/reset", Name = nameof(ResetUserMfa))]
     public async Task<ActionResult> ResetUserMfa(
         [FromRoute] int userId,
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
+        if (
+            await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is not { } consumed
+        )
+        {
+            return Problem(
+                type: ReauthenticationController.ReauthenticationRequiredProblemType,
+                title: "Re-authentication required.",
+                detail: "Confirm your password and authentication code, then try again.",
+                statusCode: StatusCodes.Status403Forbidden
+            );
+        }
+
+        // Deliberately not restoring the token on an exception: the user's sessions may already be
+        // revoked and their MFA partly reset, and the token could then be used on another user.
         Result<ResetUserMfaError> result = await userService.ResetUserMfa(
             userId,
             cancellationToken
         );
 
-        return result.Match(
-            () => Ok(new ResetUserMfaResponse { RecoveryEmailSent = true }),
+        return await result.Match(
+            () =>
+                Task.FromResult<ActionResult>(
+                    Ok(new ResetUserMfaResponse { RecoveryEmailSent = true })
+                ),
             err =>
-                err.Match<ActionResult>(
+                err.Match(
                     // Conceal inaccessible users using the same response as missing users (ADR-004).
-                    notAllowed: () => UserNotFound(),
-                    userNotFound: () => UserNotFound(),
+                    notAllowed: () => RestoreTokenAndReturn(UserNotFound()),
+                    userNotFound: () => RestoreTokenAndReturn(UserNotFound()),
                     cannotResetSelf: () =>
-                        Problem(
-                            statusCode: StatusCodes.Status403Forbidden,
-                            title: "Forbidden",
-                            detail: "You cannot reset your own MFA devices."
+                        RestoreTokenAndReturn(
+                            Problem(
+                                statusCode: StatusCodes.Status403Forbidden,
+                                title: "Forbidden",
+                                detail: "You cannot reset your own MFA devices."
+                            )
                         ),
+                    // The reset has happened, so the token stays used.
                     recoveryEmailNotSent: () =>
-                        Ok(new ResetUserMfaResponse { RecoveryEmailSent = false })
+                        Task.FromResult<ActionResult>(
+                            Ok(new ResetUserMfaResponse { RecoveryEmailSent = false })
+                        )
                 )
         );
+
+        async Task<ActionResult> RestoreTokenAndReturn(ActionResult response)
+        {
+            await reauthenticationService.RestoreStepUpToken(consumed);
+            return response;
+        }
     }
 
     private ActionResult UserCannotBeModified() =>

@@ -6890,7 +6890,7 @@
         "tags": [
           "User"
         ],
-        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves.",
+        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves. The caller must have\njust re-authenticated: send the step-up token from `POST /reauthenticate/verify` in the\n`X-Step-Up-Token` header.",
         "operationId": "ResetUserMfa",
         "parameters": [
           {
@@ -6901,6 +6901,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -6926,7 +6933,7 @@
             }
           },
           "403": {
-            "description": "The caller attempted to reset their own MFA devices.",
+            "description": "The step-up token is missing, wrong, expired or already used, or the caller attempted to\nreset their own MFA devices.",
             "content": {
               "text/plain": {
                 "schema": {

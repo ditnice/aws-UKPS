@@ -4789,6 +4789,9 @@ export type CancelPendingEmailChangeResponses = {
 
 export type ResetUserMfaData = {
     body?: never;
+    headers?: {
+        'X-Step-Up-Token'?: string;
+    };
     path: {
         /**
          * The unique identifier of the user whose MFA devices are to be reset.
@@ -4805,7 +4808,8 @@ export type ResetUserMfaErrors = {
      */
     401: AuthenticationProblemDetails;
     /**
-     * The caller attempted to reset their own MFA devices.
+     * The step-up token is missing, wrong, expired or already used, or the caller attempted to
+     * reset their own MFA devices.
      */
     403: ProblemDetails;
     /**

@@ -246,7 +246,7 @@ public class UserEndpointTests : DatabaseTestBase
     [Theory]
     [InlineData(UserRole.Standard)]
     [InlineData(UserRole.Champion)]
-    public async Task ResetUserMfa_NotAuthorised_ReturnsIndistinguishableNotFoundForExistingAndGuessedIds(
+    public async Task ResetUserMfa_NoStepUpToken_ReturnsIndistinguishableForbiddenForExistingAndGuessedIds(
         UserRole role
     )
     {
@@ -264,8 +264,8 @@ public class UserEndpointTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        existingResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        guessedResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        existingResponse.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        guessedResponse.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
         ProblemDetails? existingProblem =
             await existingResponse.Content.ReadFromJsonAsync<ProblemDetails>(
                 TestContext.Current.CancellationToken
@@ -277,6 +277,7 @@ public class UserEndpointTests : DatabaseTestBase
         existingProblem.ShouldNotBeNull();
         guessedProblem.ShouldNotBeNull();
         existingProblem.Status.ShouldBe(guessedProblem.Status);
+        existingProblem.Type.ShouldBe(guessedProblem.Type);
         existingProblem.Title.ShouldBe(guessedProblem.Title);
         existingProblem.Detail.ShouldBe(guessedProblem.Detail);
     }
