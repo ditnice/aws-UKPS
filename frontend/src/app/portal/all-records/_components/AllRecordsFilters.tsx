@@ -34,11 +34,7 @@ const AllRecordsFilters = ({ query }: AllRecordsFiltersProps) => {
     })
   }
 
-  const handleMultiChanged = (
-    key: 'displayStatus' | 'lastUpdated',
-    value: string,
-    isSelected: boolean,
-  ) => {
+  const handleMultiChanged = (key: 'displayStatus', value: string, isSelected: boolean) => {
     updateParams((params) => {
       const selected = params.getAll(key)
       const next = isSelected
@@ -46,6 +42,16 @@ const AllRecordsFilters = ({ query }: AllRecordsFiltersProps) => {
         : selected.filter((existing) => existing !== value)
       params.delete(key)
       next.forEach((type) => params.append(key, type))
+    })
+  }
+
+  const handleLastUpdatedChanged = (period: LastUpdatedPeriod, isSelected: boolean) => {
+    updateParams((params) => {
+      if (isSelected) {
+        params.set('lastUpdated', period)
+      } else {
+        params.delete('lastUpdated')
+      }
     })
   }
 
@@ -78,8 +84,8 @@ const AllRecordsFilters = ({ query }: AllRecordsFiltersProps) => {
         id="last-updated-filter"
         options={Object.values(LastUpdatedPeriod)}
         labels={lastUpdatedLabels}
-        isSelected={(s) => query.lastUpdated?.includes(s) ?? false}
-        onChanged={(s, on) => handleMultiChanged('lastUpdated', s, on)}
+        isSelected={(period) => query.lastUpdated === period}
+        onChanged={handleLastUpdatedChanged}
       />
     </FilterPanel>
   )

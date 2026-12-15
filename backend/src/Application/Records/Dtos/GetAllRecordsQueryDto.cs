@@ -21,10 +21,9 @@ public sealed record GetAllRecordsQueryDto
     public ICollection<RecordDisplayStatus> DisplayStatus { get; init; } = [];
 
     /// <summary>
-    /// Gets or initialises how recently the records were last updated. When several values are
-    /// set, records matching any of them are returned. When empty, no restriction applies.
+    /// Gets or initialises how recently the records were last updated within the last month, six months or year; null for no limit.
     /// </summary>
-    public ICollection<LastUpdatedPeriod> LastUpdated { get; init; } = [];
+    public LastUpdatedPeriod? LastUpdated { get; init; }
 
     /// <summary>
     /// Gets or initialises whether to include records that are on the current user's watchlist,

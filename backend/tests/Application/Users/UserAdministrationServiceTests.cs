@@ -265,6 +265,60 @@ public class UserAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task OnboardUser_WhenExistingUserAndOrganisationDoesNotExist_ShouldReturnInvalidOrganisationError()
+    {
+        OnboardUserCommandDto existing = await OnboardExistingUser();
+        OnboardUserCommandDto command = existing with { OrganisationId = 999 };
+
+        OnboardUserResult result = await _harness.Service.OnboardUser(command, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<OnboardUserError.InvalidOrganisation>();
+    }
+
+    [Fact]
+    public async Task OnboardUser_WhenNewUser_ShouldAuditTheCreationAsTheCaller()
+    {
+        OnboardUserCommandDto command = await GenerateValidOnboardingCommand();
+
+        OnboardUserResult result = await _harness.Service.OnboardUser(command, Ct);
+
+        int userId = result.ShouldBeSuccess();
+        UserAudit audit = await _harness
+            .GetClearedContext()
+            .UserAudits.SingleAsync(a => a.UserId == userId, Ct);
+        audit.EventType.ShouldBe(IamEventType.Created);
+        audit.OrganisationId.ShouldBe(command.OrganisationId);
+        audit.UpdatedBy.ShouldBe(_creator.Id);
+        audit.UpdatedAt.ShouldBe(_currentTime);
+    }
+
+    [Fact]
+    public async Task OnboardUser_WhenExistingUser_ShouldAuditTheNewMembershipAsTheCaller()
+    {
+        OnboardUserCommandDto existing = await OnboardExistingUser();
+        OnboardUserCommandDto command = await GenerateValidOnboardingCommand() with
+        {
+            NewUserEmail = existing.NewUserEmail,
+        };
+
+        OnboardUserResult result = await _harness.Service.OnboardUser(command, Ct);
+
+        int userId = result.ShouldBeSuccess();
+        UserAudit audit = await _harness
+            .GetClearedContext()
+            .UserAudits.SingleAsync(
+                a => a.UserId == userId && a.OrganisationId == command.OrganisationId,
+                Ct
+            );
+        audit.EventType.ShouldBe(IamEventType.StatusChanged);
+        audit.FieldPath.ShouldBe(UserAuditFieldPaths.MembershipStatus);
+        audit.OldValue.ShouldBeNull();
+        audit.NewValue.ShouldBe(nameof(UserOrgMembershipStatus.AwaitingSetup));
+        audit.UpdatedBy.ShouldBe(_creator.Id);
+        audit.UpdatedAt.ShouldBe(_currentTime);
+    }
+
+    [Fact]
     public async Task OnboardUser_WhenUsernameAlreadyInUse_ShouldReturnUsernameAlreadyInUseResult()
     {
         var harness = GetTestHarness();
@@ -325,7 +379,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
                 x => x.WorkEmail == existing.NewUserEmail,
                 TestContext.Current.CancellationToken
             );
-        existingUser.FinaliseSetup();
+        existingUser.FinaliseSetup(_currentTime);
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         OnboardUserCommandDto command = await GenerateValidOnboardingCommand() with

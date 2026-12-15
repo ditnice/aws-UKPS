@@ -63,7 +63,8 @@ describe('AllRecordsTable', () => {
   it('links each record to its timeline, naming the record for screen readers', () => {
     renderTable()
 
-    const link = screen.getByRole('link', { name: 'View timeline for record 7' })
+    // The accessible name is computed without the space inside the hidden span, so allow none.
+    const link = screen.getByRole('link', { name: /^View timeline\s*for record 7$/ })
     expect(link).toHaveAttribute('href', '/portal/all-records/7/timeline')
     expect(within(link).getByText('for record 7')).toHaveClass('visually-hidden')
   })

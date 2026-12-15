@@ -21,7 +21,7 @@ beforeEach(() => {
 const query: AllRecordsQuery = {
   search: 'zee',
   displayStatus: ['Published'],
-  lastUpdated: ['LastMonth'],
+  lastUpdated: 'LastMonth',
   page: 3,
   pageSize: 25,
   sortBy: 'Company',
@@ -104,12 +104,36 @@ describe('AllRecordsFilters', () => {
     expectNavigation({ ...query, displayStatus: ['OnHold'], page: 1 })
   })
 
-  it('adds a last updated period without changing the selected statuses', async () => {
+  it('replaces the selected last updated period with the one chosen, keeping the statuses', async () => {
     renderFilters(query)
 
     await user.click(screen.getByRole('checkbox', { name: 'In the last year' }))
 
-    expectNavigation({ ...query, lastUpdated: ['LastMonth', 'LastYear'], page: 1 })
+    expectNavigation({ ...query, lastUpdated: 'LastYear', page: 1 })
+  })
+
+  it('selects a last updated period when none is selected', async () => {
+    renderFilters({})
+
+    await user.click(screen.getByRole('checkbox', { name: 'In the last 6 months' }))
+
+    expectNavigation({ lastUpdated: 'LastSixMonths', page: 1 })
+  })
+
+  it('removes the last updated period from the URL when it is unchecked', async () => {
+    renderFilters(query)
+
+    await user.click(screen.getByRole('checkbox', { name: 'In the last month' }))
+
+    expectNavigation({ ...query, lastUpdated: undefined, page: 1 })
+  })
+
+  it('shows only the chosen last updated period as checked', () => {
+    renderFilters({ lastUpdated: 'LastSixMonths' })
+
+    expect(screen.getByRole('checkbox', { name: 'In the last 6 months' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'In the last month' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'In the last year' })).not.toBeChecked()
   })
 
   it('starts a new status selection when none exists', async () => {
