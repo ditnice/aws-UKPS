@@ -4,6 +4,14 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export const ApprovalBody = {
+    NICE: 'Nice',
+    JCVI: 'Jcvi',
+    ABPI: 'Abpi'
+} as const;
+
+export type ApprovalBody = typeof ApprovalBody[keyof typeof ApprovalBody];
+
 export const AuthenticationFailCode = {
     NO_DB_USER_EXISTS_WITH_USERNAME: 'NoDbUserExistsWithUsername',
     NO_MEMBERSHIPS_FOR_USER: 'NoMembershipsForUser',
@@ -195,6 +203,7 @@ export type CreateRecordDto = {
  * their multi-factor authentication (MFA) settings.
  */
 export type CurrentUserInformationDto = {
+    approvalBody?: null | ApprovalBody;
     mfaMethod: null | MfaMethod;
     backupMfaMethod: null | MfaMethod;
     /**

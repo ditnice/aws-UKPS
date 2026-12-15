@@ -7651,6 +7651,15 @@
   },
   "components": {
     "schemas": {
+      "ApprovalBody": {
+        "enum": [
+          "Nice",
+          "Jcvi",
+          "Abpi",
+          null
+        ],
+        "type": "string"
+      },
       "AuthenticationFailCode": {
         "enum": [
           "NoDbUserExistsWithUsername",
@@ -7985,6 +7994,17 @@
         ],
         "type": "object",
         "properties": {
+          "approvalBody": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the approval body the user acts for in their selected organisation, if it is one.",
+                "$ref": "#/components/schemas/ApprovalBody"
+              }
+            ]
+          },
           "mfaMethod": {
             "oneOf": [
               {
