@@ -3,9 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { buildMyDetailsHref } from '@/app/portal/user/me/navigation'
 import { getCurrentOrganisationChampions, getUsersMe } from '@/client/generated'
-import { type MfaMethod, PharmaceuticalEntity, type UserRole } from '@/client/generated/types.gen'
+import {
+  type MfaInformationDto,
+  type MfaMethod,
+  PharmaceuticalEntity,
+  type UserRole,
+} from '@/client/generated/types.gen'
 import { getMfaMethodUsed } from '@/lib/auth/mfaMethodUsedCookie'
 import { hasNoPrimaryMfaFlag } from '@/lib/auth/noPrimaryMfaFlagCookie'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 
 import { CreateRecordActionBanner } from './_components/CreateRecordActionBanner'
 import OrganisationRecordsPage from './page'
@@ -120,6 +126,16 @@ vi.mock('./_lib/recordActionAlert', async (importOriginal) => {
   }
 })
 
+const authAppMfaInformation: MfaInformationDto = {
+  authApp: { $type: 'set', updatedAt: null },
+  sms: { $type: 'notEnabled' },
+}
+
+const smsOnlyMfaInformation: MfaInformationDto = {
+  authApp: { $type: 'notEnabled' },
+  sms: { $type: 'set', updatedAt: null, phoneNumber: '07700900000' },
+}
+
 const currentUser = {
   userId: 1,
   fullName: 'Julie Brooks',
@@ -132,12 +148,12 @@ const currentUser = {
   status: 'Active',
   hasMultipleOrganisations: false,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
-  mfaMethod: 'AuthenticatorApp',
+  mfaInformation: authAppMfaInformation,
 }
 
-function mockCurrentUser(userRole: UserRole, mfaMethod = currentUser.mfaMethod) {
+function mockCurrentUser(userRole: UserRole, mfaInformation = currentUser.mfaInformation) {
   vi.mocked(getUsersMe).mockResolvedValue({
-    data: { ...currentUser, userRole, mfaMethod },
+    data: { ...currentUser, userRole, mfaInformation },
     error: undefined,
   } as never)
 }
@@ -314,61 +330,14 @@ describe('OrganisationRecordsPage (direct invocation)', () => {
     )
   })
 
-  it('prompts the user to update their primary MFA method when it is SMS and the no primary MFA flag is set', async () => {
-    mockCurrentUser('Champion', 'Sms')
+  it('prompts the user to set up a primary MFA method when they only have SMS and the no primary MFA flag is set', async () => {
+    mockCurrentUser('Champion', smsOnlyMfaInformation)
     vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
 
     await renderPage()
 
     expect(
       screen.getByRole('heading', { name: 'Set up your primary authenticator method' }),
-    ).toBeVisible()
-    expect(screen.getByRole('link', { name: 'manage my details' })).toHaveAttribute(
-      'href',
-      buildMyDetailsHref(),
-    )
-  })
-
-  it('dismisses the primary MFA prompt by clearing the no primary MFA flag', async () => {
-    mockCurrentUser('Champion', 'Sms')
-    vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
-
-    await renderPage()
-
-    const dismissButton = screen.getByRole('button', { name: 'Dismiss' })
-    expect(dismissButton).toHaveAttribute('type', 'submit')
-    expect(dismissButton.closest('form')).toBeInTheDocument()
-  })
-
-  it('does not prompt the user to update their primary MFA method when the no primary MFA flag is not set', async () => {
-    mockCurrentUser('Champion', 'Sms')
-
-    await renderPage()
-
-    expect(
-      screen.queryByRole('heading', { name: 'Set up your primary authenticator method' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('does not prompt the user to update their primary MFA method when it is an authenticator app', async () => {
-    vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
-
-    await renderPage()
-
-    expect(
-      screen.queryByRole('heading', { name: 'Set up your primary authenticator method' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('warns the user to update their primary MFA method when they signed in with their secondary method', async () => {
-    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
-
-    await renderPage()
-
-    expect(
-      screen.getByRole('heading', {
-        name: 'Update your primary authenticator method',
-      }),
     ).toBeVisible()
     expect(screen.getByRole('link', { name: 'manage my details' })).toHaveAttribute(
       'href',
@@ -377,8 +346,35 @@ describe('OrganisationRecordsPage (direct invocation)', () => {
     expect(screen.getByRole('button', { name: 'Dismiss' }).closest('form')).toBeInTheDocument()
   })
 
-  it('shows only the update primary MFA prompt when both it and the secondary sign in warning apply', async () => {
-    mockCurrentUser('Champion', 'Sms')
+  it('does not prompt the user to set up a primary MFA method when the no primary MFA flag is not set', async () => {
+    mockCurrentUser('Champion', smsOnlyMfaInformation)
+
+    await renderPage()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Set up your primary authenticator method' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each<[string, MfaInformationDto]>([
+    ['has an authenticator app', authAppMfaInformation],
+    ['has unknown MFA', unknownMfaInformation],
+  ])(
+    'does not prompt the user to set up a primary MFA method when the user %s',
+    async (_, mfaInformation) => {
+      mockCurrentUser('Champion', mfaInformation)
+      vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
+
+      await renderPage()
+
+      expect(
+        screen.queryByRole('heading', { name: 'Set up your primary authenticator method' }),
+      ).not.toBeInTheDocument()
+    },
+  )
+
+  it('shows only the set up primary MFA prompt when both it and the SMS sign in warning apply', async () => {
+    mockCurrentUser('Champion', smsOnlyMfaInformation)
     vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
     vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
 
@@ -388,38 +384,59 @@ describe('OrganisationRecordsPage (direct invocation)', () => {
       screen.getByRole('heading', { name: 'Set up your primary authenticator method' }),
     ).toBeVisible()
     expect(
-      screen.queryByRole('heading', {
-        name: 'Update your primary authenticator method',
-      }),
+      screen.queryByRole('heading', { name: 'Update your authentication device' }),
     ).not.toBeInTheDocument()
   })
 
-  it.each<[MfaMethod, string]>([
-    ['Sms', 'Sms'],
-    ['AuthenticatorApp', 'AuthenticatorApp'],
-  ])(
-    'does not warn about signing in with the secondary method when the method used (%s) is the primary method (%s)',
-    async (mfaMethodUsed, primaryMfaMethod) => {
-      mockCurrentUser('Champion', primaryMfaMethod)
-      vi.mocked(getMfaMethodUsed).mockResolvedValue(mfaMethodUsed)
+  it('warns the user to update their authentication device when they signed in with SMS', async () => {
+    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
 
-      await renderPage()
+    await renderPage()
 
-      expect(
-        screen.queryByRole('heading', {
-          name: 'Update your primary authenticator method',
-        }),
-      ).not.toBeInTheDocument()
-    },
-  )
+    expect(screen.getByRole('heading', { name: 'Update your authentication device' })).toBeVisible()
+    expect(screen.getByText(/You signed in using SMS/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'manage my details' })).toHaveAttribute(
+      'href',
+      buildMyDetailsHref(),
+    )
+    expect(screen.getByRole('button', { name: 'Dismiss' }).closest('form')).toBeInTheDocument()
+  })
 
-  it('does not warn about signing in with the secondary method when the cookie is not set', async () => {
+  it.each<[string, MfaMethod | undefined]>([
+    ['an authenticator app', 'AuthenticatorApp'],
+    ['an unknown method', undefined],
+  ])('does not warn the user when they signed in with %s', async (_, mfaMethodUsed) => {
+    vi.mocked(getMfaMethodUsed).mockResolvedValue(mfaMethodUsed)
+
     await renderPage()
 
     expect(
-      screen.queryByRole('heading', {
-        name: 'Update your primary authenticator method',
-      }),
+      screen.queryByRole('heading', { name: 'Update your authentication device' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each<[string, MfaInformationDto]>([
+    ['only has SMS', smsOnlyMfaInformation],
+    ['has unknown MFA', unknownMfaInformation],
+  ])('does not warn the user when they signed in with SMS and %s', async (_, mfaInformation) => {
+    mockCurrentUser('Champion', mfaInformation)
+    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
+
+    await renderPage()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Update your authentication device' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not warn the user when the current user cannot be loaded', async () => {
+    vi.mocked(getUsersMe).mockResolvedValue({ data: undefined, error: {} } as never)
+    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
+
+    await renderPage()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Update your authentication device' }),
     ).not.toBeInTheDocument()
   })
 

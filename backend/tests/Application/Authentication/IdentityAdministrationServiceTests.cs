@@ -1391,9 +1391,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenPreferenceUpdateFails_ShouldStillAddMfaUpdatedAudit()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenPreferenceUpdateFails_ShouldNotAddMfaUpdatedAudit()
     {
-        _harness.Cognito.MarkPhoneNumberAsVerified(_creator.CognitoUsername);
+        // Phone number not marked as verified, so Cognito rejects enabling SMS MFA.
+        AddCreatorToCognito(mfaSetup: true);
 
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
@@ -1401,7 +1402,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             Ct
         );
 
-        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.Sms);
+        GetMfaPreferenceRequests().ShouldHaveSingleItem();
+        await ShouldHaveNoMfaUpdatedAudits();
     }
 
     [Fact]

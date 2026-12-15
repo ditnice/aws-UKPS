@@ -8333,9 +8333,7 @@
       },
       "CurrentUserInformationDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -8352,31 +8350,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
@@ -8541,6 +8517,76 @@
         "type": "string",
         "description": "Specifies the fields by which users can be sorted when querying users."
       },
+      "IAuthAppMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of authenticator app MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet",
+            "unknown": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        }
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA is not set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationSet": {
+        "required": [
+          "updatedAt"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          }
+        },
+        "description": "Authenticator app MFA is set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA state could not be retrieved."
+      },
       "InitiateForgottenPasswordProcedureCommand": {
         "required": [
           "email"
@@ -8616,6 +8662,84 @@
         },
         "description": "The problems that stop a record being submitted. `errors` is keyed by question ID;\n`fields` adds each problem's page and task."
       },
+      "ISmsMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of SMS MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet",
+            "unknown": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        }
+      },
+      "ISmsMfaInformationSmsMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA is not set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationSet": {
+        "required": [
+          "updatedAt",
+          "phoneNumber"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          },
+          "phoneNumber": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The obfuscated phone number that codes are sent to. If the phone number is `null` it could not be found."
+          }
+        },
+        "description": "SMS MFA is set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA state could not be retrieved."
+      },
       "LastUpdatedPeriod": {
         "enum": [
           "LastMonth",
@@ -8655,6 +8779,24 @@
           }
         },
         "description": "Represents the credentials provided by a user when attempting to authenticate."
+      },
+      "MfaInformationDto": {
+        "required": [
+          "authApp",
+          "sms"
+        ],
+        "type": "object",
+        "properties": {
+          "authApp": {
+            "description": "The state of authenticator app MFA.",
+            "$ref": "#/components/schemas/IAuthAppMfaInformation"
+          },
+          "sms": {
+            "description": "The state of SMS MFA.",
+            "$ref": "#/components/schemas/ISmsMfaInformation"
+          }
+        },
+        "description": "The state of each of a user's MFA methods."
       },
       "MfaMethod": {
         "enum": [
@@ -11001,9 +11143,7 @@
       },
       "UserInformationAdminViewDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -11020,31 +11160,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
