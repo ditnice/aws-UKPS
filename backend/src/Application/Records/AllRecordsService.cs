@@ -54,6 +54,8 @@ internal sealed class AllRecordsService(
             cancellationToken
         );
 
+        Dictionary<int, string?> contactEmails = await GetContactEmails(page, cancellationToken);
+
         AllRecordsItemDto[] items =
         [
             .. page.Select(row => new AllRecordsItemDto
@@ -70,6 +72,7 @@ internal sealed class AllRecordsService(
                 LastUpdatedAt = row.LastUpdatedAt,
                 DisplayStatus = row.DisplayStatus,
                 IsOnWatchlist = row.IsOnWatchlist,
+                ContactEmail = contactEmails[row.Id],
             }),
         ];
 
@@ -174,6 +177,7 @@ internal sealed class AllRecordsService(
     {
         public int Id { get; init; }
         public required string OrganisationName { get; init; }
+        public int OrganisationId { get; init; }
         public int RecordProductDetailId { get; init; }
         public string? Indication { get; init; }
         public RecordDisplayStatus DisplayStatus { get; init; }
@@ -188,6 +192,7 @@ internal sealed class AllRecordsService(
     {
         public int Id { get; init; }
         public required string OrganisationName { get; init; }
+        public int OrganisationId { get; init; }
         public RecordStatus RecordStatus { get; init; }
         public int? PublishedRevisionId { get; init; }
     }
@@ -210,6 +215,7 @@ internal sealed class AllRecordsService(
             {
                 Id = r.Id,
                 OrganisationName = r.Organisation!.OrganisationName,
+                OrganisationId = r.OrganisationId,
                 RecordStatus = r.RecordStatus,
                 PublishedRevisionId = r
                     .Revisions.Where(rev => rev.WorkflowStatus == WorkflowStatus.Published)
@@ -232,6 +238,7 @@ internal sealed class AllRecordsService(
             {
                 Id = y.x.Id,
                 OrganisationName = y.x.OrganisationName,
+                OrganisationId = y.x.OrganisationId,
                 RecordProductDetailId = y.d.Id,
                 Indication = dbContext
                     .MedicinesIndicationDetails.Where(i => i.RevisionId == y.x.PublishedRevisionId)
@@ -318,6 +325,104 @@ internal sealed class AllRecordsService(
         }
 
         return rows;
+    }
+
+    private async Task<Dictionary<int, string?>> GetContactEmails(
+        IReadOnlyCollection<AllRecordsRow> page,
+        CancellationToken cancellationToken
+    )
+    {
+        int[] recordIds = [.. page.Select(row => row.Id)];
+        int[] organisationIds = [.. page.Select(row => row.OrganisationId).Distinct()];
+
+        Dictionary<int, string> lastUpdaterEmails = await GetLastUpdaterEmails(
+            recordIds,
+            cancellationToken
+        );
+        Dictionary<int, string> championEmails = await GetChampionEmails(
+            organisationIds,
+            cancellationToken
+        );
+
+        return page.ToDictionary(
+            row => row.Id,
+            row =>
+                lastUpdaterEmails.GetValueOrDefault(row.Id)
+                ?? championEmails.GetValueOrDefault(row.OrganisationId)
+        );
+    }
+
+    // The newest event on each record made by someone who is an enabled member of the record's
+    // own organisation. This leaves out QA reviewers and system events.
+    private async Task<Dictionary<int, string>> GetLastUpdaterEmails(
+        int[] recordIds,
+        CancellationToken cancellationToken
+    )
+    {
+        var events = await dbContext
+            .RecordEvents.Where(e =>
+                recordIds.Contains(e.RecordId)
+                && e.PerformedBy != null
+                && dbContext.UserOrgMemberships.Any(m =>
+                    m.UserId == e.PerformedBy
+                    && m.OrganisationId == e.Record!.OrganisationId
+                    && UserOrgMembership.EnabledStatuses.Contains(m.Status)
+                )
+            )
+            .Select(e => new
+            {
+                e.RecordId,
+                e.PerformedAt,
+                e.Id,
+                Email = e.PerformedByUser!.WorkEmail,
+            })
+            .ToListAsync(cancellationToken);
+
+        return events
+            .GroupBy(e => e.RecordId)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                    g.OrderByDescending(e => e.PerformedAt)
+                        .ThenByDescending(e => e.Id)
+                        .First()
+                        .Email
+            );
+    }
+
+    // The most recently active enabled champion of each organisation. A champion who has never
+    // signed in comes last.
+    private async Task<Dictionary<int, string>> GetChampionEmails(
+        int[] organisationIds,
+        CancellationToken cancellationToken
+    )
+    {
+        var champions = await dbContext
+            .UserOrgMemberships.Where(m =>
+                organisationIds.Contains(m.OrganisationId)
+                && m.UserRole == UserRole.Champion
+                && UserOrgMembership.EnabledStatuses.Contains(m.Status)
+            )
+            .Select(m => new
+            {
+                m.OrganisationId,
+                m.Id,
+                m.User!.LastActive,
+                m.User.WorkEmail,
+            })
+            .ToListAsync(cancellationToken);
+
+        return champions
+            .GroupBy(c => c.OrganisationId)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                    g.OrderBy(c => c.LastActive == null)
+                        .ThenByDescending(c => c.LastActive)
+                        .ThenBy(c => c.Id)
+                        .First()
+                        .WorkEmail
+            );
     }
 
     private static DateTime GetEarliestUpdate(DateTime now, LastUpdatedPeriod period) =>

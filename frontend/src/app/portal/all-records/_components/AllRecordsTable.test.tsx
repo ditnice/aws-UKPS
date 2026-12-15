@@ -17,6 +17,7 @@ const record: AllRecordsItemDto = {
   lastUpdatedAt: '2026-09-01T10:00:00Z',
   displayStatus: 'Published',
   isOnWatchlist: false,
+  contactEmail: 'contact@example.com',
 }
 
 const renderTable = (item: Partial<AllRecordsItemDto> = {}) =>
@@ -87,6 +88,20 @@ describe('AllRecordsTable', () => {
       screen.getByRole('button', { name: /^Remove from watchlist\s*for record 7$/ }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Add to watchlist/ })).not.toBeInTheDocument()
+  })
+
+  it('links Email to the contact address, naming the record for screen readers', () => {
+    renderTable()
+
+    const link = screen.getByRole('link', { name: /^Email\s*contact for record 7$/ })
+    expect(link).toHaveAttribute('href', `mailto:${record.contactEmail}`)
+    expect(within(link).getByText('contact for record 7')).toHaveClass('visually-hidden')
+  })
+
+  it('shows no Email link when the record has no contact address', () => {
+    renderTable({ contactEmail: null })
+
+    expect(screen.queryByRole('link', { name: /^Email/ })).not.toBeInTheDocument()
   })
 
   it.each([
