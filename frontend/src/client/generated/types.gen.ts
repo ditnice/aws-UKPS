@@ -3386,6 +3386,11 @@ export type GetOrganisationRegistrationsData = {
          */
         Status?: Array<UserOrgStatus>;
         /**
+         * Gets or initialises the registration types to include. When empty, all the body can see
+         * are returned.
+         */
+        Scope?: Array<OrganisationRegistrationType>;
+        /**
          * Gets or initialises the 1-based page number.
          */
         Page?: number;
@@ -3466,6 +3471,39 @@ export type RegisterOrganisationResponses = {
 };
 
 export type RegisterOrganisationResponse = RegisterOrganisationResponses[keyof RegisterOrganisationResponses];
+
+export type GetOrganisationRegistrationScopesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/organisations/registrations/scopes';
+};
+
+export type GetOrganisationRegistrationScopesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: AuthenticationProblemDetails;
+    /**
+     * The caller isn't acting for an approval body.
+     */
+    403: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: AuthenticationProblemDetails;
+};
+
+export type GetOrganisationRegistrationScopesError = GetOrganisationRegistrationScopesErrors[keyof GetOrganisationRegistrationScopesErrors];
+
+export type GetOrganisationRegistrationScopesResponses = {
+    /**
+     * Returns the types.
+     */
+    200: Array<OrganisationRegistrationType>;
+};
+
+export type GetOrganisationRegistrationScopesResponse = GetOrganisationRegistrationScopesResponses[keyof GetOrganisationRegistrationScopesResponses];
 
 export type GetOrganisationRegistrationData = {
     body?: never;
