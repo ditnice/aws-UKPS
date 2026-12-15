@@ -54,4 +54,10 @@ internal enum Operation
     /// uses it decides which records are returned (e.g. by status).
     /// </summary>
     ViewAllRecords = 10,
+
+    /// <summary>
+    /// Adding records to and removing records from the user's own watchlist. Granted only to users
+    /// in horizon scanning organisations. Not granted to anyone else.
+    /// </summary>
+    ManageWatchlist = 11,
 }

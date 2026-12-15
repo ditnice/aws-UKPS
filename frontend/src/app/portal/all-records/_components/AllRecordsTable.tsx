@@ -12,6 +12,8 @@ import { formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
 import { AllRecordsQuery, convertQueryToSearchParams } from '../_lib/allRecordsQuery'
 import { allRecordsTableHeaders } from '../_lib/labels'
 
+import WatchlistButton from './WatchlistButton'
+
 type AllRecordsTableProps = {
   data: PaginatedResponseDtoOfAllRecordsItemDto
   query: AllRecordsQuery
@@ -55,12 +57,15 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
             </Tag>
           )
         case 'actions':
-          // Watchlist and email actions arrive in later PRs of URP-880.
+          // The email action arrives in a later PR of URP-880.
           // TODO(URP-778): the timeline page does not exist yet, so this 404s for now.
           return (
-            <Link href={`/portal/all-records/${item.id}/timeline`}>
-              View timeline<span className="visually-hidden"> for record {item.id}</span>
-            </Link>
+            <>
+              <WatchlistButton recordId={item.id} isOnWatchlist={item.isOnWatchlist} />
+              <Link href={`/portal/all-records/${item.id}/timeline`}>
+                View timeline<span className="visually-hidden"> for record {item.id}</span>
+              </Link>
+            </>
           )
       }
     }}

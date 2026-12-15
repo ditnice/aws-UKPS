@@ -1,4 +1,9 @@
-import { GetAllRecordsSortValue, LastUpdatedPeriod, SortDirection } from '@/client/generated'
+import {
+  GetAllRecordsSortValue,
+  LastUpdatedPeriod,
+  SortDirection,
+  WatchlistFilter,
+} from '@/client/generated'
 import { parsePage, parsePageSize } from '@/lib/search-and-filter/pagination'
 import { parseMulti, parseSortDirection } from '@/lib/search-and-filter/query'
 
@@ -6,6 +11,8 @@ import {
   displayStatusLabels,
   lastUpdatedLabels,
   visibleStatuses,
+  watchlistLabels,
+  watchlistOptions,
   type VisibleStatus,
 } from './labels'
 
@@ -13,6 +20,7 @@ type Filter = (
   | { key: 'search'; value: string }
   | { key: 'status'; value: VisibleStatus }
   | { key: 'last-updated'; value: LastUpdatedPeriod }
+  | { key: 'watchlist'; value: WatchlistFilter }
 ) & { label: string }
 
 export type AllRecordsSearchParams = {
@@ -23,6 +31,7 @@ export type AllRecordsSearchParams = {
   pageSize?: string
   sortBy?: string
   sortDirection?: string
+  watchlist?: string | string[]
 }
 
 export type AllRecordsQuery = {
@@ -33,12 +42,16 @@ export type AllRecordsQuery = {
   pageSize?: number
   sortBy?: GetAllRecordsSortValue
   sortDirection?: SortDirection
+  watchlist?: WatchlistFilter[]
 }
 
 export const getActiveFilters = (query: AllRecordsQuery): Filter[] => [
   ...(query.search ? [{ key: 'search', value: query.search, label: query.search } as const] : []),
   ...(query.displayStatus?.map(
     (status) => ({ key: 'status', value: status, label: displayStatusLabels[status] }) as const,
+  ) ?? []),
+  ...(query.watchlist?.map(
+    (option) => ({ key: 'watchlist', value: option, label: watchlistLabels[option] }) as const,
   ) ?? []),
   ...(query.lastUpdated
     ? [
@@ -59,6 +72,7 @@ export const buildQueryFromFilters = (
   search: filters.find((f) => f.key === 'search')?.value,
   displayStatus: filters.filter((f) => f.key === 'status').map((f) => f.value),
   lastUpdated: filters.find((f) => f.key === 'last-updated')?.value,
+  watchlist: filters.filter((f) => f.key === 'watchlist').map((f) => f.value),
 })
 
 const parseLastUpdated = (value: string | undefined): LastUpdatedPeriod | undefined =>
@@ -78,6 +92,7 @@ export const parseQueryFromSearchParams = (
     ? (searchParams.sortBy as GetAllRecordsSortValue)
     : 'LastUpdated',
   sortDirection: parseSortDirection(searchParams.sortDirection) ?? 'Descending',
+  watchlist: parseMulti(searchParams.watchlist, watchlistOptions),
 })
 
 export const convertQueryToSearchParams = (query: AllRecordsQuery): URLSearchParams => {

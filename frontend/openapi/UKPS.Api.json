@@ -41,6 +41,17 @@
             }
           },
           {
+            "name": "Watchlist",
+            "in": "query",
+            "description": "Gets or initialises whether to include records that are on the current user's watchlist,\nrecords that are not, or both. When empty, no restriction applies.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/WatchlistFilter"
+              }
+            }
+          },
+          {
             "name": "Page",
             "in": "query",
             "description": "Gets or initialises the 1-based page number.",
@@ -252,6 +263,216 @@
           },
           "403": {
             "description": "The caller is not authorised to create the requested record.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{recordId}/watchlist": {
+      "put": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Adds a record to the current user's watchlist. Adding a record already on it succeeds.",
+        "operationId": "AddToWatchlist",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to add.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record is on the watchlist."
+          },
+          "403": {
+            "description": "The caller is not a horizon scanner.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not visible to horizon scanners.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Removes a record from the current user's watchlist. Removing a record not on it succeeds.",
+        "operationId": "RemoveFromWatchlist",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to remove.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record is not on the watchlist."
+          },
+          "403": {
+            "description": "The caller is not a horizon scanner.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not visible to horizon scanners.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7715,7 +7936,8 @@
           "genericNames",
           "ukLicenceDate",
           "lastUpdatedAt",
-          "displayStatus"
+          "displayStatus",
+          "isOnWatchlist"
         ],
         "type": "object",
         "properties": {
@@ -7757,6 +7979,10 @@
           "displayStatus": {
             "description": "Gets the status of the record: published, on hold or archived.",
             "$ref": "#/components/schemas/RecordDisplayStatus"
+          },
+          "isOnWatchlist": {
+            "type": "boolean",
+            "description": "Gets a value indicating whether the record is on the current user's watchlist."
           }
         },
         "description": "A record as shown in a row of the all records list."
@@ -11195,6 +11421,14 @@
           }
         },
         "description": "Represents a command to verify an SMS multi-factor authentication phone number update."
+      },
+      "WatchlistFilter": {
+        "enum": [
+          "NotOnWatchlist",
+          "OnWatchlist"
+        ],
+        "type": "string",
+        "description": "Whether a record is on the current user's watchlist, used to filter the all records list."
       }
     }
   },
