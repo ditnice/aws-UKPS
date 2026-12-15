@@ -200,6 +200,19 @@ describe('code step', () => {
     expect(await screen.findByText(message)).toBeVisible()
   })
 
+  it('clears a code error when requesting a new code fails', async () => {
+    mockStart(smsChallenge)
+    await submitPassword()
+    await submitCode('123')
+    expect(await screen.findByText(errorMessages.securityCodeFormat)).toBeVisible()
+    mockStartFailure(500)
+
+    await clickButton('Not received a text message?')
+
+    expect(await screen.findByText(errorMessages.mfaCodeRequestFailed)).toBeVisible()
+    expect(screen.queryByText(errorMessages.securityCodeFormat)).not.toBeInTheDocument()
+  })
+
   it('starts again from an empty password', async () => {
     await submitPassword()
     await screen.findByLabelText('Security code')

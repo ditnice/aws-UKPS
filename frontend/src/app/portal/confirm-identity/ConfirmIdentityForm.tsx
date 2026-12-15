@@ -1,7 +1,9 @@
 'use client'
 
+import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { unstable_rethrow } from 'next/navigation'
-import { useState, useTransition, type SubmitEvent } from 'react'
+import { useState, useTransition, type ChangeEvent } from 'react'
+import { z } from 'zod'
 
 import {
   MfaMethod,
@@ -14,10 +16,18 @@ import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
+import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 import { securityCodeSchema } from '@/lib/validation/securityCode'
 
 import { confirmIdentityAction, type ConfirmIdentityActionResult } from './confirmIdentityAction'
 import styles from './ConfirmIdentityForm.module.scss'
+
+const passwordStepSchema = z.object({
+  password: z.string().min(1, errorMessages.passwordRequired),
+})
+
+const codeStepSchema = z.object({ securityCode: securityCodeSchema })
 
 type StartArgs = {
   password: string
@@ -74,11 +84,6 @@ const getCodeErrors = ({ status }: ConfirmIdentityActionResult): FormErrors => {
   }
 }
 
-const getSubmittedText = (event: SubmitEvent<HTMLFormElement>, name: string): string => {
-  const value = new FormData(event.currentTarget).get(name)
-  return typeof value === 'string' ? value : ''
-}
-
 export const ConfirmIdentityForm = ({ returnTo }: { returnTo: string }) => {
   // In memory only, so a new code can be requested without asking for the password again.
   const [verified, setVerified] = useState<VerifiedPassword>()
@@ -126,34 +131,66 @@ type PasswordStepProps = {
 }
 
 const PasswordStep = ({ initialError, onSubmit }: PasswordStepProps) => {
-  const [errors, setErrors] = useState<FormErrors>({ form: initialError })
   const [isPending, startTransition] = useTransition()
 
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (isPending) return
-
-    const password = getSubmittedText(event, 'password')
-    if (!password) {
-      setErrors({ field: errorMessages.passwordRequired })
-      return
-    }
-
-    setErrors({})
-    startTransition(async () => setErrors(await onSubmit({ password })))
-  }
+  const form = useForm({
+    defaultValues: { password: '' } satisfies z.input<typeof passwordStepSchema>,
+    validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' }),
+    validators: { onDynamic: passwordStepSchema },
+    onSubmit: async ({ value, formApi }) => {
+      const errors = await onSubmit({ password: value.password })
+      formApi.setErrorMap({
+        onSubmit: { form: errors.form, fields: { password: errors.field } },
+      })
+    },
+  })
 
   return (
-    <form method="post" noValidate onSubmit={submit}>
-      {errors.form && <ErrorState>{errors.form}</ErrorState>}
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (isPending) return
+
+        // Re-sync the password in case the browser has autofilled it.
+        const formData = new FormData(event.currentTarget)
+        form.setFieldValue('password', String(formData.get('password') ?? ''))
+
+        startTransition(() => submitForm(form))
+      }}
+    >
+      <form.Subscribe
+        selector={(state) =>
+          state.submissionAttempts === 0
+            ? initialError
+            : getFormErrorMessage(state.errorMap.onSubmit)
+        }
+      >
+        {(formError) => formError && <ErrorState>{formError}</ErrorState>}
+      </form.Subscribe>
       <p>Enter your password, then a security code, to continue.</p>
-      <PasswordInput
-        name="password"
-        label="Password"
-        width="one-third"
-        error={Boolean(errors.field)}
-        errorMessage={errors.field}
-      />
+      <form.Field name="password">
+        {(field) => {
+          const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+
+          return (
+            <PasswordInput
+              error={Boolean(errorMessage)}
+              errorMessage={errorMessage}
+              label="Password"
+              name={field.name}
+              onBlur={field.handleBlur}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                field.handleChange(event.target.value)
+              }
+              value={field.state.value}
+              width="one-third"
+            />
+          )
+        }}
+      </form.Field>
       <Button buttonType="submit" variant="cta" disabled={isPending}>
         Continue
       </Button>
@@ -179,27 +216,21 @@ const CodeStep = ({
   const { authenticationSession, challengeType, alternativeMfaMethods } = challenge
   const isSms = challengeType === UkpsChallengeType.SMS_MULTI_FACTOR_AUTHENTICATION_REQUIRED
   const [invalidCodes, setInvalidCodes] = useState(0)
-  const [errors, setErrors] = useState<FormErrors>({})
   const [isPending, startTransition] = useTransition()
 
-  const submit = (event: SubmitEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (isPending) return
+  const form = useForm({
+    defaultValues: { securityCode: '' } satisfies z.input<typeof codeStepSchema>,
+    validationLogic: revalidateLogic({ mode: 'submit', modeAfterSubmission: 'submit' }),
+    validators: { onDynamic: codeStepSchema },
+    onSubmit: async ({ value, formApi }) => {
+      const setErrors = ({ field, form }: FormErrors) =>
+        formApi.setErrorMap({ onSubmit: { form, fields: { securityCode: field } } })
 
-    const code = securityCodeSchema.safeParse(getSubmittedText(event, 'securityCode'))
-    if (!code.success) {
-      setErrors({ field: code.error.issues[0]?.message })
-      return
-    }
-
-    setErrors({})
-    // The action redirects on success, which must happen inside a transition so Next.js handles it.
-    startTransition(async () => {
       try {
         const result = await confirmIdentityAction({
           authenticationSession,
           challengeType,
-          code: code.data,
+          code: codeStepSchema.parse(value).securityCode,
           returnTo,
         })
         if (result.status === 'invalidCode') {
@@ -214,37 +245,62 @@ const CodeStep = ({
         unstable_rethrow(error)
         setErrors({ form: errorMessages.mfaCodeVerificationFailed })
       }
-    })
-  }
+    },
+  })
 
   const requestCode = (preference: MfaMethod) => {
-    setErrors({})
+    form.setErrorMap({ onDynamic: { fields: {} }, onSubmit: { fields: {} } })
     startTransition(async () => {
-      const { field, form } = await onRequestCode(preference)
+      const errors = await onRequestCode(preference)
       // There is no password field here to show a password error on.
-      setErrors({ form: form ?? field })
+      form.setErrorMap({ onSubmit: { form: errors.form ?? errors.field, fields: {} } })
     })
   }
 
   return (
-    <form method="post" noValidate onSubmit={submit}>
-      {errors.form && <ErrorState>{errors.form}</ErrorState>}
+    <form
+      method="post"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        if (isPending) return
+        // The action redirects on success, which must happen inside a transition so Next.js handles it.
+        startTransition(() => submitForm(form))
+      }}
+    >
+      <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>
+        {(formError) => formError && <ErrorState>{formError}</ErrorState>}
+      </form.Subscribe>
       <p>
         {isSms
           ? 'We have sent you a text message with a security code.'
           : 'Enter the code from your chosen authenticator.'}
       </p>
-      <Input
-        autoComplete="one-time-code"
-        autoFocus
-        error={Boolean(errors.field)}
-        errorMessage={errors.field}
-        hint="Enter the 6-digit authentication code"
-        inputMode="numeric"
-        label="Security code"
-        name="securityCode"
-        width="one-quarter"
-      />
+      <form.Field name="securityCode">
+        {(field) => {
+          const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+
+          return (
+            <Input
+              autoComplete="one-time-code"
+              autoFocus
+              error={Boolean(errorMessage)}
+              errorMessage={errorMessage}
+              hint="Enter the 6-digit authentication code"
+              inputMode="numeric"
+              label="Security code"
+              name={field.name}
+              onBlur={field.handleBlur}
+              onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                field.handleChange(event.target.value)
+              }
+              value={field.state.value}
+              width="one-quarter"
+            />
+          )
+        }}
+      </form.Field>
       <Button buttonType="submit" variant="cta" disabled={isPending}>
         Continue
       </Button>
