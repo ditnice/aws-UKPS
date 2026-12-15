@@ -69,7 +69,6 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
                   View timeline<span className="visually-hidden"> for record {item.id}</span>
                 </Link>
               </li>
-
               {item.contactEmail && (
                 <li>
                   <a href={`mailto:${item.contactEmail}`}>
