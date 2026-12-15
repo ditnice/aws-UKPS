@@ -8,6 +8,7 @@ using UKPS.Api.Application.RecordForms.Model;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
 using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Entities.UserFeatures;
 using UKPS.Api.Persistence.Enums;
@@ -113,7 +114,16 @@ internal sealed class AllRecordsService(
             dbContext.RecordWatchlists.Add(
                 new RecordWatchlist { UserId = currentUser.Id, RecordId = recordId }
             );
-            await dbContext.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException updateException)
+                when (ConstraintExceptions.IsDuplicateWatchlistEntryException(updateException))
+            {
+                // A concurrent request added the same entry first, which is the outcome asked for.
+            }
         }
 
         return Result<UpdateWatchlistError>.Ok();
@@ -146,7 +156,15 @@ internal sealed class AllRecordsService(
         if (entry is not null)
         {
             dbContext.RecordWatchlists.Remove(entry);
-            await dbContext.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent request removed the same entry first, which is the outcome asked for.
+            }
         }
 
         return Result<UpdateWatchlistError>.Ok();

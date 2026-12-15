@@ -98,6 +98,9 @@ public class AllRecordsController(IAllRecordsService allRecordsService) : Contro
             return NoContent();
         }
 
+        // NotAllowed is a capability failure (the caller is not a horizon scanner), decided before
+        // the record is looked up, so its 403 reveals nothing about which record ids exist
+        // (ADR-004, points 3 and 4). Only RecordNotFound is a 404.
         return result.Error switch
         {
             UpdateWatchlistError.NotAllowed => Problem(

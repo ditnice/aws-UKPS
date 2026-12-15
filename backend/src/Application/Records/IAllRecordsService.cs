@@ -42,8 +42,9 @@ public interface IAllRecordsService
     );
 
     /// <summary>
-    /// Removes a published, on hold or archived record from the current user's watchlist. Removing a
-    /// record that is already not on the watchlist succeeds without changing anything.
+    /// Removes a published, on hold or archived record from the current user's watchlist.
+    /// Removing a record that is already not on the watchlist succeeds without changing
+    /// anything.
     /// </summary>
     /// <param name="recordId">The identifier of the record to remove.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>

@@ -663,22 +663,35 @@ public class AllRecordsServiceTests : DatabaseTestBase
         dto.TotalCount.ShouldBe(1);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task GetAllRecords_WhenBothOrNeitherWatchlistOptionIsSelected_ShouldNotRestrictTheRecords(
-        bool selectBoth
-    )
+    [Fact]
+    public async Task GetAllRecords_WhenNoWatchlistOptionIsSelected_ShouldNotRestrictTheRecords()
     {
         Record watched = await AddPublishedRecord();
         Record notWatched = await AddPublishedRecord();
         await AddWatchlistEntry(watched, _user);
-        WatchlistFilter[] selected = selectBoth
-            ? [WatchlistFilter.OnWatchlist, WatchlistFilter.NotOnWatchlist]
-            : [];
 
         var result = await Service.GetAllRecords(
-            new GetAllRecordsQueryDto { Watchlist = selected },
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        var dto = result.ShouldBeSuccess();
+        dto.Items.Select(x => x.Id).ShouldBe([watched.Id, notWatched.Id], ignoreOrder: true);
+        dto.TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenBothWatchlistOptionsAreSelected_ShouldNotRestrictTheRecords()
+    {
+        Record watched = await AddPublishedRecord();
+        Record notWatched = await AddPublishedRecord();
+        await AddWatchlistEntry(watched, _user);
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto
+            {
+                Watchlist = [WatchlistFilter.OnWatchlist, WatchlistFilter.NotOnWatchlist],
+            },
             TestContext.Current.CancellationToken
         );
 
