@@ -90,7 +90,7 @@ export const UserAuthenticationDetails = ({
         )}
         {currentUser.mfaInformation.sms.$type !== 'notEnabled' && (
           <SummaryListRow
-            label="Sms authenticator"
+            label="SMS authenticator"
             value={formatSmsMfaMethod(currentUser.mfaInformation.sms)}
           >
             {actions?.changeMfa?.secondary !== undefined && (
