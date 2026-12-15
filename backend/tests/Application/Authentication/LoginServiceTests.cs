@@ -1203,6 +1203,26 @@ public class LoginServiceTests : DatabaseTestBase
         _harness.Emails.Sent.ShouldHaveSingleItem().ShouldBeOfType<SecurityNotificationEmail>();
     }
 
+    [Fact]
+    public async Task ConfirmNewPassword_WhenRecordingFailsTransiently_ShouldRetryAndClearSignIn()
+    {
+        await CompleteFullLogin();
+        var interceptor = new TransientNonQueryFailureInterceptor(failOnAttempt: 1);
+        await using AppDbContext failingContext = Fixture.CreateContext(interceptor);
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        interceptor.Attempts.ShouldBe(2);
+        await using AppDbContext context = Fixture.CreateContext();
+        User user = await context.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
     private sealed class FailingSaveInterceptor : SaveChangesInterceptor
     {
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(

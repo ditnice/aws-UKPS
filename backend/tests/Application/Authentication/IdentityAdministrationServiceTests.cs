@@ -1785,13 +1785,44 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ChangePassword_WhenRecordingFails_ShouldStillSignOutEverywhereAndSendEmail()
+    public async Task ChangePassword_WhenRecordingFails_ShouldSignOutEverywhereAndSendEmailThenThrow()
     {
         await using AppDbContext failingContext = Fixture.CreateContext(
             new FailingNonQueryInterceptor()
         );
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
         int emailsSentSoFar = _harness.Emails.Sent.Count;
+
+        await Should.ThrowAsync<DbUpdateException>(() =>
+            _harness.Service.ChangePassword(
+                "access_token",
+                new ChangePasswordCommand
+                {
+                    CurrentPassword = TestUserPassword,
+                    NewPassword = "9U26=e6p9g[R",
+                },
+                Ct
+            )
+        );
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
+    }
+
+    // Attempts: 1 sets the cutoff, 2 deletes the step-up token, 3 resets the sign-in state.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task ChangePassword_WhenRecordingFailsTransiently_ShouldRetryAllWrites(
+        int failOnAttempt
+    )
+    {
+        await MarkCreatorSignedIn();
+        var interceptor = new TransientNonQueryFailureInterceptor(failOnAttempt);
+        await using AppDbContext failingContext = Fixture.CreateContext(interceptor);
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
 
         ChangePasswordResult result = await _harness.Service.ChangePassword(
             "access_token",
@@ -1804,10 +1835,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
-        await _harness
-            .Cognito.Mock.Received(1)
-            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
-        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
+        interceptor.Attempts.ShouldBe(failOnAttempt + 3);
+        await using AppDbContext context = Fixture.CreateContext();
+        User user = await context.Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldNotBeNull();
+        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
     }
 
     [Fact]

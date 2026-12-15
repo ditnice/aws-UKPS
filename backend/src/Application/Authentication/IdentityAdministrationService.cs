@@ -350,6 +350,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         ArgumentNullException.ThrowIfNull(command);
 
+        // Looked up first so that a failure here leaves the password unchanged.
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        int userId = await _appDbContext
+            .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
+            .Select(x => x.Id)
+            .SingleAsync(cancellationToken);
+
         ChangePasswordResult result = await _identityService.ChangePassword(
             accessToken,
             command.CurrentPassword,
@@ -362,33 +369,30 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return result;
         }
 
-        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-
         // A password change must end every existing session. Recording the cutoff makes token
         // validation reject access tokens already issued, which Cognito cannot recall, and the
         // global sign-out revokes the refresh tokens so no new access tokens can be issued.
-        // The password has already changed, so these steps ignore cancellation and a failed
-        // database write must not skip the sign-out or the email.
+        // The password has already changed, so these steps ignore cancellation. A failed database
+        // write must not skip the sign-out or the email, but is still reported as an error because
+        // access tokens already issued remain valid.
         try
         {
-            int userId = await _appDbContext
-                .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
-                .Select(x => x.Id)
-                .SingleAsync(CancellationToken.None);
-            DateTime now = _dateTimeProvider.GetUtcNow();
-            await _appDbContext.RevokeIssuedTokens(userId, now, CancellationToken.None);
-            await _appDbContext.RecordPasswordChanged(userId, now, CancellationToken.None);
+            await _appDbContext.RevokeIssuedTokensAndRecordPasswordChanged(
+                userId,
+                _dateTimeProvider.GetUtcNow(),
+                CancellationToken.None
+            );
         }
-#pragma warning disable CA1031
         catch (Exception ex)
-#pragma warning restore CA1031
         {
-            LogPasswordChangeNotRecorded(ex);
+            LogPasswordChangeNotRecorded(ex, userId);
+            throw;
         }
-
-        await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
-
-        await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
+        finally
+        {
+            await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
+            await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
+        }
 
         return result;
     }
@@ -441,9 +445,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "Failed to revoke issued tokens and record the password change."
+        Message = "Failed to revoke issued tokens and record the password change for user {UserId}."
     )]
-    private partial void LogPasswordChangeNotRecorded(Exception exception);
+    private partial void LogPasswordChangeNotRecorded(Exception exception, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

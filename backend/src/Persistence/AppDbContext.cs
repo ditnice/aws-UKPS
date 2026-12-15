@@ -152,12 +152,42 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
         CancellationToken cancellationToken
     )
     {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        await RevokeIssuedTokensInTransaction(userId, dateTime, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Revokes and resets together, so neither can be recorded without the other.
+    /// </summary>
+    internal Task RevokeIssuedTokensAndRecordPasswordChanged(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    ) =>
+        CreatePasswordChangeRetryStrategy()
+            .ExecuteAsync(
+                async ct =>
+                {
+                    await using var transaction = await Database.BeginTransactionAsync(ct);
+                    await RevokeIssuedTokensInTransaction(userId, dateTime, ct);
+                    await ResetPasswordSignInState(userId, dateTime, ct);
+                    await transaction.CommitAsync(ct);
+                },
+                cancellationToken
+            );
+
+    private async Task RevokeIssuedTokensInTransaction(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    )
+    {
         DateTime cutoff = new(
             dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
             DateTimeKind.Utc
         );
 
-        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
         int updated = await Users
             .Where(x => x.Id == userId)
             .ExecuteUpdateAsync(
@@ -177,7 +207,6 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             throw new InvalidOperationException($"User {userId} not found.");
         }
         await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
     }
 
     /// <summary>
@@ -185,7 +214,19 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     /// concurrent sign-in cannot stop the reset and leave an old-password session able to count
     /// as a sign-in with the current password.
     /// </summary>
-    internal async Task RecordPasswordChanged(
+    internal Task RecordPasswordChanged(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    ) =>
+        CreatePasswordChangeRetryStrategy()
+            .ExecuteAsync(ct => ResetPasswordSignInState(userId, dateTime, ct), cancellationToken);
+
+    // Cognito has already changed the password, so a transient failure must not lose the write.
+    // Retrying is safe because the writes are idempotent.
+    private PasswordChangeRetryStrategy CreatePasswordChangeRetryStrategy() => new(this);
+
+    private async Task ResetPasswordSignInState(
         int userId,
         DateTime dateTime,
         CancellationToken cancellationToken
