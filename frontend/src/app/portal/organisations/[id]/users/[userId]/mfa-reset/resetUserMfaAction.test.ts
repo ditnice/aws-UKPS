@@ -117,7 +117,19 @@ describe('resetUserMfaAction', () => {
     )
   })
 
-  it.each([403, 404, 409])('returns an error and keeps the token on a %s', async (status) => {
+  it('drops the token and returns to the user details on a 404', async () => {
+    mockReset({ error: { status: 404 }, response: new Response(null, { status: 404 }) })
+
+    await expect(resetUserMfaAction({ organisationId: 12, userId: 34 })).rejects.toThrow()
+
+    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(
+      buildViewUserDetailsHref({ organisationId: 12, userId: 34, mfaReset: 'accountNotFound' }),
+      RedirectType.replace,
+    )
+  })
+
+  it.each([403, 409])('returns an error and keeps the token on a %s', async (status) => {
     mockReset({ error: { status }, response: new Response(null, { status }) })
 
     expect(await resetUserMfaAction({ organisationId: 12, userId: 34 })).toEqual({

@@ -65,6 +65,16 @@ export const resetUserMfaAction = async (
     )
   }
 
+  // The token may be used, as the backend can discover the missing account after consuming it.
+  // Must redirect: clearing the cookie re-renders this page, which would ask for step-up again.
+  if (response.status === 404) {
+    await clearStepUpToken({ path })
+    redirect(
+      buildViewUserDetailsHref({ organisationId, userId, mfaReset: 'accountNotFound' }),
+      RedirectType.replace,
+    )
+  }
+
   if (error || !data) {
     return { status: 'error' }
   }

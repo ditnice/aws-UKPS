@@ -207,6 +207,8 @@ for an example):
    `isReauthenticationRequired(error)` is true, redirect to
    `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no
    response the token may be used and the change partly made, so use `reason: 'unknownOutcome'`.
+   If the token may be used but retrying cannot help, such as a `404`, clear it and redirect away
+   from the protected page. Staying there would ask the user to confirm their identity again.
 4. Call `clearStepUpToken({ path })` when the token is used or rejected, or the outcome is unknown. `path` must be the
    page's own path.
 
