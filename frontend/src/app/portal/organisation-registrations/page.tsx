@@ -1,5 +1,6 @@
 import { getOrganisationRegistrationScopes } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { PageWidth } from '@/components/Layout/PageWidth/PageWidth'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
@@ -41,7 +42,7 @@ const OrganisationRegistrationsPage = async ({
   }
 
   return (
-    <>
+    <PageWidth width="three-quarters">
       <PageHeader heading="Organisation registration requests" />
       <p className="lead">
         Manage the organisations that have requested to register for UK PharmaScan.
@@ -61,7 +62,7 @@ const OrganisationRegistrationsPage = async ({
           </RegistrationsFetch>
         }
       />
-    </>
+    </PageWidth>
   )
 }
 

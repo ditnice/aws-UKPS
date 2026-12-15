@@ -1,0 +1,8 @@
+// Addresses otherwise only break at hyphens, which can widen a table past the page. They break
+// after the @, at a hyphen or before a dot where they can, and only mid-word as a last resort; the
+// minimum width stops a table squeezing the column into mid-word breaks to make room for others.
+.email {
+  display: block;
+  min-width: 10em;
+  overflow-wrap: anywhere;
+}
