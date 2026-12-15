@@ -4,11 +4,16 @@ import { revalidatePath } from 'next/cache'
 import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { resetUserMfa } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { isReauthenticationRequired } from '@/lib/auth/step-up/isReauthenticationRequired'
+import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
 import { positiveIdSchema } from '@/lib/validation/positiveId'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
+
+import { buildConfirmResetUsersMfaHref } from './navigations'
 
 const argsSchema = z.object({
   organisationId: positiveIdSchema,
@@ -28,15 +33,43 @@ export const resetUserMfaAction = async (
   }
   const { organisationId, userId } = parsed.data
 
-  const { data, error } = await resetUserMfa({
+  const path = buildConfirmResetUsersMfaHref({ organisationId, userId })
+  const stepUpToken = await getStepUpToken()
+  if (!stepUpToken) {
+    redirect(
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' }),
+      RedirectType.replace,
+    )
+  }
+
+  const { data, error, response } = await resetUserMfa({
     client: await createServerApiClient(),
     path: { userId },
+    headers: { 'X-Step-Up-Token': stepUpToken },
   })
+
+  if (isReauthenticationRequired(error)) {
+    await clearStepUpToken({ path })
+    redirect(
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' }),
+      RedirectType.replace,
+    )
+  }
+
+  // The backend never restores the token after an unexpected failure, as the reset may be partly done.
+  if (!response || response.status >= 500) {
+    await clearStepUpToken({ path })
+    redirect(
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
+      RedirectType.replace,
+    )
+  }
 
   if (error || !data) {
     return { status: 'error' }
   }
 
+  await clearStepUpToken({ path })
   revalidatePath(buildViewUserDetailsHref({ organisationId, userId }))
 
   redirect(

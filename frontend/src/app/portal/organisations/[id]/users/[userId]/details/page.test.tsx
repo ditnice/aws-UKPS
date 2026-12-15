@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import type { MfaMethod, UserInformationAdminViewDto } from '@/client/generated'
 import {
   fakeProblemDetails,
@@ -92,7 +93,7 @@ describe('User details page', () => {
 
   describe('reset MFA button', () => {
     it.each<MfaMethod>(['Sms', 'AuthenticatorApp'])(
-      'links to the MFA reset page when the user has %s MFA',
+      'links to confirm identity before the MFA reset page when the user has %s MFA',
       async (mfaMethod) => {
         mockOtherUser({ mfaMethod })
 
@@ -100,7 +101,9 @@ describe('User details page', () => {
 
         expect(screen.getByRole('link', { name: resetMfaButtonName })).toHaveAttribute(
           'href',
-          buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
+          getConfirmIdentityPageHref({
+            returnTo: buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
+          }),
         )
       },
     )

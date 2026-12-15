@@ -192,10 +192,25 @@ Token behaviour (expiry, single use, cross-user use, replacement) is already cov
    unchanged) and the code. A `400` here means a wrong or expired code. After repeated
    failures, start again from the password. If the user can't use this method, offer
    `alternativeMfaMethods` and restart step 1 with the chosen one as `preference`.
-3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. Hold the token in
-   memory only, never in storage, and drop it after one use.
+3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. The token is kept in an
+   `httpOnly`, `SameSite=Strict` cookie that expires with it. Its path is the protected page's,
+   so it is never sent to another page. Never expose it to browser JavaScript, and delete the
+   cookie after use.
 4. If the protected request returns `403 Re-authentication required.`, for example because
    the token expired while the user was on the page, go back to step 1.
+
+`/portal/confirm-identity` does steps 1 and 2. To protect another page with it (see `mfa-reset`
+for an example):
+
+1. Link to `getConfirmIdentityPageHref({ returnTo })`, not to the page itself, so the user always
+   starts with a fresh token.
+2. Call `requireStepUp({ returnTo })` at the top of the page. It redirects users who have no token.
+3. In the page's server action, send `getStepUpToken()` in the header. If there is no token, or
+   `isReauthenticationRequired(error)` is true, redirect to
+   `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no response, if the
+   endpoint does not restore the token on an exception, use `reason: 'unknownOutcome'` instead.
+4. Call `clearStepUpToken({ path })` when the token is used or rejected, or the outcome is unknown. `path` must be the
+   page's own path.
 
 Both re-authentication endpoints have the same cross-site protection as any other endpoint
 that changes data. The Next.js `/backend-api` proxy rejects them when the `Origin` doesn't

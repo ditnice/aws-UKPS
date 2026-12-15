@@ -1,5 +1,6 @@
 import Link from 'next/link'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { Alert } from '@/components/Alert/Alert'
 import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
 import { Button } from '@/components/Button/Button'
@@ -65,7 +66,9 @@ const Page = async (params: PageParams) => {
           {!viewingCurrentUser && hasMfaSetUp && (
             <Button
               elementType={Link}
-              href={buildConfirmResetUsersMfaHref({ organisationId, userId })}
+              href={getConfirmIdentityPageHref({
+                returnTo: buildConfirmResetUsersMfaHref({ organisationId, userId }),
+              })}
               variant="primary"
             >
               Reset authenticator
