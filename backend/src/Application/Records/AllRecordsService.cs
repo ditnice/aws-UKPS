@@ -187,12 +187,9 @@ internal sealed class AllRecordsService(
             rows = rows.Where(r => query.DisplayStatus.Contains(r.DisplayStatus));
         }
 
-        if (query.LastUpdated.Count > 0)
+        if (query.LastUpdated is { } period)
         {
-            // A shorter period always lies within a longer one, so when several are selected the
-            // longest decides which records match any of them.
-            DateTime now = timeProvider.GetUtcNow();
-            DateTime updatedSince = query.LastUpdated.Min(period => GetEarliestUpdate(now, period));
+            DateTime updatedSince = GetEarliestUpdate(timeProvider.GetUtcNow(), period);
             rows = rows.Where(r => r.LastUpdatedAt >= updatedSince);
         }
 

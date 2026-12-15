@@ -18,7 +18,7 @@ type Filter = (
 export type AllRecordsSearchParams = {
   search?: string
   displayStatus?: string | string[]
-  lastUpdated?: string | string[]
+  lastUpdated?: string
   page?: string
   pageSize?: string
   sortBy?: string
@@ -28,7 +28,7 @@ export type AllRecordsSearchParams = {
 export type AllRecordsQuery = {
   search?: string
   displayStatus?: VisibleStatus[]
-  lastUpdated?: LastUpdatedPeriod[]
+  lastUpdated?: LastUpdatedPeriod
   page?: number
   pageSize?: number
   sortBy?: GetAllRecordsSortValue
@@ -40,10 +40,15 @@ export const getActiveFilters = (query: AllRecordsQuery): Filter[] => [
   ...(query.displayStatus?.map(
     (status) => ({ key: 'status', value: status, label: displayStatusLabels[status] }) as const,
   ) ?? []),
-  ...(query.lastUpdated?.map(
-    (updated) =>
-      ({ key: 'last-updated', value: updated, label: lastUpdatedLabels[updated] }) as const,
-  ) ?? []),
+  ...(query.lastUpdated
+    ? [
+        {
+          key: 'last-updated',
+          value: query.lastUpdated,
+          label: lastUpdatedLabels[query.lastUpdated],
+        } as const,
+      ]
+    : []),
 ]
 
 export const buildQueryFromFilters = (
@@ -53,15 +58,18 @@ export const buildQueryFromFilters = (
   ...initialQuery,
   search: filters.find((f) => f.key === 'search')?.value,
   displayStatus: filters.filter((f) => f.key === 'status').map((f) => f.value),
-  lastUpdated: filters.filter((f) => f.key === 'last-updated').map((f) => f.value),
+  lastUpdated: filters.find((f) => f.key === 'last-updated')?.value,
 })
+
+const parseLastUpdated = (value: string | undefined): LastUpdatedPeriod | undefined =>
+  Object.values(LastUpdatedPeriod).find((period) => period === value)
 
 export const parseQueryFromSearchParams = (
   searchParams: AllRecordsSearchParams,
 ): AllRecordsQuery => ({
   search: searchParams.search,
   displayStatus: parseMulti(searchParams.displayStatus, visibleStatuses),
-  lastUpdated: parseMulti(searchParams.lastUpdated, Object.values(LastUpdatedPeriod)),
+  lastUpdated: parseLastUpdated(searchParams.lastUpdated),
   page: parsePage(searchParams.page),
   pageSize: parsePageSize(searchParams.pageSize),
   sortBy: Object.values(GetAllRecordsSortValue).includes(

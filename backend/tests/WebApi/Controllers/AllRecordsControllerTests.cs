@@ -171,7 +171,7 @@ public class AllRecordsControllerTests
                     string.Equals(query.Search, SearchTerm, StringComparison.Ordinal)
                     && query.DisplayStatus.Contains(RecordDisplayStatus.Published)
                     && query.DisplayStatus.Contains(RecordDisplayStatus.Archived)
-                    && query.LastUpdated.Contains(LastUpdatedPeriod.LastMonth)
+                    && query.LastUpdated == LastUpdatedPeriod.LastMonth
                     && query.Page == RequestedPage
                     && query.PageSize == RequestedPageSize
                     && query.SortBy == GetAllRecordsSortValue.Company

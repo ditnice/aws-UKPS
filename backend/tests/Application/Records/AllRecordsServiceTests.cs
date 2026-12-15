@@ -324,7 +324,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
         await AddPublishedRecord(publishedAt: _now.AddDays(-100));
 
         var result = await Service.GetAllRecords(
-            new GetAllRecordsQueryDto { LastUpdated = [LastUpdatedPeriod.LastMonth] },
+            new GetAllRecordsQueryDto { LastUpdated = LastUpdatedPeriod.LastMonth },
             TestContext.Current.CancellationToken
         );
 
@@ -334,23 +334,40 @@ public class AllRecordsServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task GetAllRecords_WhenFilteringBySeveralPeriods_ShouldUseTheLongestPeriod()
+    public async Task GetAllRecords_WhenFilteringByLastSixMonths_ShouldReturnRecordsUpdatedWithinSixMonths()
     {
         Record recent = await AddPublishedRecord(publishedAt: _now.AddDays(-10));
         Record withinSixMonths = await AddPublishedRecord(publishedAt: _now.AddDays(-100));
+        await AddPublishedRecord(publishedAt: _now.AddDays(-250));
         await AddPublishedRecord(publishedAt: _now.AddDays(-400));
 
         var result = await Service.GetAllRecords(
-            new GetAllRecordsQueryDto
-            {
-                LastUpdated = [LastUpdatedPeriod.LastMonth, LastUpdatedPeriod.LastSixMonths],
-            },
+            new GetAllRecordsQueryDto { LastUpdated = LastUpdatedPeriod.LastSixMonths },
             TestContext.Current.CancellationToken
         );
 
         var dto = result.ShouldBeSuccess();
         dto.Items.Select(x => x.Id).ShouldBe([recent.Id, withinSixMonths.Id], ignoreOrder: true);
         dto.TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenFilteringByLastYear_ShouldReturnRecordsUpdatedWithinAYear()
+    {
+        Record recent = await AddPublishedRecord(publishedAt: _now.AddDays(-10));
+        Record withinSixMonths = await AddPublishedRecord(publishedAt: _now.AddDays(-100));
+        Record withinAYear = await AddPublishedRecord(publishedAt: _now.AddDays(-250));
+        await AddPublishedRecord(publishedAt: _now.AddDays(-400));
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto { LastUpdated = LastUpdatedPeriod.LastYear },
+            TestContext.Current.CancellationToken
+        );
+
+        var dto = result.ShouldBeSuccess();
+        dto.Items.Select(x => x.Id)
+            .ShouldBe([recent.Id, withinSixMonths.Id, withinAYear.Id], ignoreOrder: true);
+        dto.TotalCount.ShouldBe(3);
     }
 
     [Fact]

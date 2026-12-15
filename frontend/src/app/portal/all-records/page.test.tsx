@@ -129,7 +129,7 @@ describe('AllRecordsPage', () => {
         query: expect.objectContaining({
           search: 'zee',
           displayStatus: ['Published'],
-          lastUpdated: ['LastMonth'],
+          lastUpdated: 'LastMonth',
           page: 2,
           sortBy: 'LastUpdated',
           sortDirection: 'Descending',

@@ -35,12 +35,9 @@
           {
             "name": "LastUpdated",
             "in": "query",
-            "description": "Gets or initialises how recently the records were last updated. When several values are\nset, records matching any of them are returned. When empty, no restriction applies.",
+            "description": "Gets or initialises how recently the records were last updated within the last month, six months or year; null for no limit.",
             "schema": {
-              "type": "array",
-              "items": {
-                "$ref": "#/components/schemas/LastUpdatedPeriod"
-              }
+              "$ref": "#/components/schemas/LastUpdatedPeriod"
             }
           },
           {
@@ -8389,10 +8386,10 @@
         "enum": [
           "LastMonth",
           "LastSixMonths",
-          "LastYear"
+          "LastYear",
+          null
         ],
-        "type": "string",
-        "description": "How recently a record was last updated, used to filter the all records list."
+        "type": "string"
       },
       "LoginRequest": {
         "required": [
