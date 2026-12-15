@@ -24,6 +24,8 @@ namespace UKPS.Api.Tests.Application.Records;
 [Collection(DatabaseCollection.Name)]
 public class AllRecordsServiceTests : DatabaseTestBase
 {
+    private const string CompanyName = "Zeezapin Direct";
+    private const string OtherCompanyName = "Other Pharma";
     private static readonly DateTime _now = new(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc);
 
     private Organisation _organisation = null!;
@@ -876,7 +878,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_ShouldReturnTheEmailOfTheUserWhoLastUpdatedTheRecord()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         User updater = await AddMember(company, "updater@example.com");
         await AddRecordEvent(record, updater, RecordEventType.SubmittedToQa, _now.AddDays(-1));
@@ -892,7 +894,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenSeveralMembersUpdatedTheRecord_ShouldReturnTheNewestUpdatersEmail()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         User newest = await AddMember(company, "newest@example.com");
         User earlier = await AddMember(company, "earlier@example.com");
@@ -910,7 +912,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_ShouldIgnoreEventsThatNoUserPerformed()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         User updater = await AddMember(company, "updater@example.com");
         await AddRecordEvent(record, updater, RecordEventType.SubmittedToQa, _now.AddDays(-5));
@@ -932,7 +934,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenTheLastUpdaterIsInactive_ShouldStillReturnTheirEmail()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         User updater = await AddMember(
             company,
@@ -956,7 +958,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
         UserOrgStatus updaterStatus
     )
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         User updater = await AddMember(
             company,
@@ -977,7 +979,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenTheNewestUpdaterIsNoLongerEnabled_ShouldNotFallBackToAnEarlierUpdater()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         User earlier = await AddMember(company, "earlier@example.com");
         User newest = await AddMember(
@@ -1000,7 +1002,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenNoMemberUpdatedTheRecord_ShouldReturnTheChampionsEmail()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         await AddPublishedRecord(organisation: company);
         await AddMember(company, "champion@example.com", role: UserRole.Champion);
 
@@ -1015,7 +1017,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenThereAreSeveralChampions_ShouldReturnTheMostRecentlyActiveOne()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         await AddPublishedRecord(organisation: company);
         await AddMember(
             company,
@@ -1041,7 +1043,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenAChampionHasNeverSignedIn_ShouldPreferAChampionWhoHas()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         await AddPublishedRecord(organisation: company);
         // Added first so that it has the lower id: only the sign-in time may decide.
         await AddMember(company, "never@example.com", role: UserRole.Champion);
@@ -1063,7 +1065,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_ShouldNotReturnTheEmailOfAChampionWhoIsNotEnabled()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         await AddPublishedRecord(organisation: company);
         await AddMember(
             company,
@@ -1090,8 +1092,8 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_ShouldNotReturnTheEmailOfAChampionOfAnotherOrganisation()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
-        Organisation otherCompany = await AddOrganisation("Other Pharma");
+        Organisation company = await AddOrganisation(CompanyName);
+        Organisation otherCompany = await AddOrganisation(OtherCompanyName);
         await AddPublishedRecord(organisation: company);
         await AddMember(
             company,
@@ -1117,7 +1119,7 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_WhenNoEnabledUpdaterOrChampionExists_ShouldReturnNoContactEmail()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation company = await AddOrganisation(CompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         // A standard member who has not updated the record is never the contact.
         await AddMember(company, "standard@example.com");
@@ -1144,8 +1146,8 @@ public class AllRecordsServiceTests : DatabaseTestBase
     [Fact]
     public async Task GetAllRecords_ShouldReturnTheContactEmailOfEachRecordsOwnOrganisation()
     {
-        Organisation company = await AddOrganisation("Zeezapin Direct");
-        Organisation otherCompany = await AddOrganisation("Other Pharma");
+        Organisation company = await AddOrganisation(CompanyName);
+        Organisation otherCompany = await AddOrganisation(OtherCompanyName);
         Record record = await AddPublishedRecord(organisation: company);
         Record otherRecord = await AddPublishedRecord(organisation: otherCompany);
         await AddMember(company, "own@example.com", role: UserRole.Champion);
