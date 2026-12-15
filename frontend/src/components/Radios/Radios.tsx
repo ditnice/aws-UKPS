@@ -38,6 +38,7 @@ function useRadiosContext(): RadiosContextValue {
 
 export type RadiosProps = {
   'aria-describedby'?: string
+  'aria-label'?: string
   /** `Radio` options, rendered directly or in Fragments so the first can show a group error. */
   children: ReactNode
   className?: string
@@ -55,7 +56,7 @@ export type RadiosProps = {
    * following the GOV.UK Design System guidance.
    */
   inline?: boolean
-  legend: string
+  legend?: string
   /** The size of the legend, when it is not a heading. */
   legendSize?: FormGroupProps['legendSize']
   name: string
@@ -72,6 +73,7 @@ export type RadiosProps = {
  */
 export function Radios({
   'aria-describedby': describedBy,
+  'aria-label': ariaLabel,
   children,
   className,
   defaultValue,
@@ -112,6 +114,7 @@ export function Radios({
       >
         <FormGroup
           aria-describedby={describedBy}
+          aria-label={ariaLabel}
           error={error}
           headingLevel={headingLevel}
           hint={hint}
