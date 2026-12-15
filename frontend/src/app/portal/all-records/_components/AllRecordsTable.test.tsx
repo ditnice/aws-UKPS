@@ -6,6 +6,7 @@ import type { AllRecordsItemDto } from '@/client/generated'
 import AllRecordsTable from './AllRecordsTable'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+vi.mock('../_actions/updateWatchlistAction', () => ({ updateWatchlistAction: vi.fn() }))
 
 const record: AllRecordsItemDto = {
   id: 7,
@@ -15,6 +16,7 @@ const record: AllRecordsItemDto = {
   ukLicenceDate: '2026-Q4',
   lastUpdatedAt: '2026-09-01T10:00:00Z',
   displayStatus: 'Published',
+  isOnWatchlist: false,
 }
 
 const renderTable = (item: Partial<AllRecordsItemDto> = {}) =>
@@ -67,6 +69,24 @@ describe('AllRecordsTable', () => {
     const link = screen.getByRole('link', { name: /^View timeline\s*for record 7$/ })
     expect(link).toHaveAttribute('href', '/portal/all-records/7/timeline')
     expect(within(link).getByText('for record 7')).toHaveClass('visually-hidden')
+  })
+
+  it('offers to add a record that is not on the watchlist, naming the record', () => {
+    renderTable({ isOnWatchlist: false })
+
+    expect(
+      screen.getByRole('button', { name: /^Add to watchlist\s*for record 7$/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Remove from watchlist/ })).not.toBeInTheDocument()
+  })
+
+  it('offers to remove a record that is on the watchlist, naming the record', () => {
+    renderTable({ isOnWatchlist: true })
+
+    expect(
+      screen.getByRole('button', { name: /^Remove from watchlist\s*for record 7$/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add to watchlist/ })).not.toBeInTheDocument()
   })
 
   it.each([

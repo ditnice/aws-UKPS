@@ -1,11 +1,27 @@
-import { GetAllRecordsSortValue, LastUpdatedPeriod, RecordDisplayStatus } from '@/client/generated'
+import {
+  GetAllRecordsSortValue,
+  LastUpdatedPeriod,
+  RecordDisplayStatus,
+  WatchlistFilter,
+} from '@/client/generated'
 
 export const visibleStatuses = [
   'Published',
   'OnHold',
   'Archived',
 ] as const satisfies readonly RecordDisplayStatus[]
+
 export type VisibleStatus = (typeof visibleStatuses)[number]
+
+export const watchlistOptions = [
+  'OnWatchlist',
+  'NotOnWatchlist',
+] as const satisfies readonly WatchlistFilter[]
+
+export const watchlistLabels: Record<WatchlistFilter, string> = {
+  OnWatchlist: 'On watchlist',
+  NotOnWatchlist: 'Not on watchlist',
+}
 
 export const displayStatusLabels: Record<VisibleStatus, string> = {
   Published: 'Published',

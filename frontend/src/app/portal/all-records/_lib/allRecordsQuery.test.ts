@@ -13,6 +13,7 @@ const query: AllRecordsQuery = {
   search: 'zee & co',
   displayStatus: ['Published', 'OnHold'],
   lastUpdated: 'LastSixMonths',
+  watchlist: ['OnWatchlist', 'NotOnWatchlist'],
   page: 3,
   pageSize: 25,
   sortBy: 'Company',
@@ -25,6 +26,7 @@ describe('all records query parsing', () => {
       search: undefined,
       displayStatus: [],
       lastUpdated: undefined,
+      watchlist: [],
       page: 1,
       pageSize: 10,
       sortBy: 'LastUpdated',
@@ -37,6 +39,7 @@ describe('all records query parsing', () => {
       search: query.search,
       displayStatus: ['Published', 'OnHold'],
       lastUpdated: 'LastSixMonths',
+      watchlist: ['OnWatchlist', 'NotOnWatchlist'],
       page: '3',
       pageSize: '25',
       sortBy: 'Company',
@@ -52,6 +55,19 @@ describe('all records query parsing', () => {
     expect(parseQueryFromSearchParams({ displayStatus: 'Archived' }).displayStatus).toEqual([
       'Archived',
     ])
+  })
+
+  it('accepts a single watchlist option', () => {
+    expect(parseQueryFromSearchParams({ watchlist: 'OnWatchlist' }).watchlist).toEqual([
+      'OnWatchlist',
+    ])
+  })
+
+  it('discards unknown and incorrectly cased watchlist options', () => {
+    expect(
+      parseQueryFromSearchParams({ watchlist: ['unknown', 'NotOnWatchlist', 'onwatchlist'] })
+        .watchlist,
+    ).toEqual(['NotOnWatchlist'])
   })
 
   it.each(['LastMonth', 'LastSixMonths', 'LastYear'])(
@@ -108,14 +124,16 @@ describe('all records query parsing', () => {
 describe('active all records filters', () => {
   it('returns no active filters for absent or empty values', () => {
     expect(getActiveFilters({})).toEqual([])
-    expect(getActiveFilters({ search: '', displayStatus: [] })).toEqual([])
+    expect(getActiveFilters({ search: '', displayStatus: [], watchlist: [] })).toEqual([])
   })
 
-  it('labels the search, statuses and period in display order', () => {
+  it('labels the search, statuses, watchlist options and period in display order', () => {
     expect(getActiveFilters(query)).toEqual([
       { key: 'search', value: 'zee & co', label: 'zee & co' },
       { key: 'status', value: 'Published', label: 'Published' },
       { key: 'status', value: 'OnHold', label: 'On hold' },
+      { key: 'watchlist', value: 'OnWatchlist', label: 'On watchlist' },
+      { key: 'watchlist', value: 'NotOnWatchlist', label: 'Not on watchlist' },
       { key: 'last-updated', value: 'LastSixMonths', label: 'In the last 6 months' },
     ])
   })
@@ -140,12 +158,22 @@ describe('active all records filters', () => {
     })
   })
 
+  it('removes only the matching watchlist option when its chip is removed', () => {
+    const remaining = getActiveFilters(query).filter((filter) => filter.value !== 'OnWatchlist')
+
+    expect(buildQueryFromFilters(remaining, query)).toEqual({
+      ...query,
+      watchlist: ['NotOnWatchlist'],
+    })
+  })
+
   it('clears all displayed filters when none remain', () => {
     expect(buildQueryFromFilters([], query)).toEqual({
       ...query,
       search: undefined,
       displayStatus: [],
       lastUpdated: undefined,
+      watchlist: [],
     })
   })
 })
@@ -158,6 +186,7 @@ describe('all records query serialization', () => {
     expect(params.toString()).toContain('search=zee+%26+co')
     expect(params.getAll('displayStatus')).toEqual(['Published', 'OnHold'])
     expect(params.getAll('lastUpdated')).toEqual(['LastSixMonths'])
+    expect(params.getAll('watchlist')).toEqual(['OnWatchlist', 'NotOnWatchlist'])
     expect(params.get('page')).toBe('3')
     expect(params.get('pageSize')).toBe('25')
     expect(params.get('sortBy')).toBe('Company')
@@ -171,6 +200,7 @@ describe('all records query serialization', () => {
         search: undefined,
         displayStatus: [],
         lastUpdated: undefined,
+        watchlist: [],
       }).toString(),
     ).toBe('')
   })
@@ -182,6 +212,7 @@ describe('all records query serialization', () => {
       parseQueryFromSearchParams({
         ...Object.fromEntries(params),
         displayStatus: params.getAll('displayStatus'),
+        watchlist: params.getAll('watchlist'),
       }),
     ).toEqual(query)
   })

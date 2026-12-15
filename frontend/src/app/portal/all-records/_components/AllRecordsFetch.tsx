@@ -16,6 +16,7 @@ export const AllRecordsFetch = async ({ query, children }: AllRecordsFetchProps)
       Search: query.search,
       DisplayStatus: query.displayStatus,
       LastUpdated: query.lastUpdated,
+      Watchlist: query.watchlist,
       Page: query.page,
       PageSize: query.pageSize,
       SortBy: query.sortBy,
