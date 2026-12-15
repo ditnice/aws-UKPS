@@ -1,4 +1,3 @@
-import { MfaMethod } from '@/client/generated'
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { Alert } from '@/components/Alert/Alert'
@@ -22,12 +21,6 @@ const mfaUpdatedMessages = {
   secondary: 'Your backup authentication method has been updated.',
 } as const
 
-const changeMfaLinkFor = (method: MfaMethod) => {
-  if (method === 'Sms') return buildUpdateUserSmsMfaLink()
-  if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
-  return undefined
-}
-
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { updated, requestedNewEmail, mfaUpdated } = parseTypedParamsFromSearchParams(
     await searchParams,
@@ -36,6 +29,9 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
   const { data: me, error } = await getUsersMe({
     client: apiClient,
   })
+
+  const smsLink = buildUpdateUserSmsMfaLink()
+  const authAppLink = buildUpdateUserMfaLink()
 
   return (
     <>
@@ -72,8 +68,8 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
             actions={{
               changePassword: buildChangePasswordHref(),
               changeMfa: {
-                primary: changeMfaLinkFor('AuthenticatorApp'),
-                secondary: changeMfaLinkFor('Sms'),
+                primary: authAppLink,
+                secondary: smsLink,
               },
               addBackupMfa: buildAddBackupMfaLink(me.mfaInformation),
             }}
