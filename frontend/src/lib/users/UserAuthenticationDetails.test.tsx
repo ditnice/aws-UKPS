@@ -65,7 +65,7 @@ describe('UserAuthenticationDetails', () => {
     expect(screen.getByText('Added 31 December 2025')).toBeInTheDocument()
   })
 
-  it('omits the added date when not recorded', () => {
+  it('renders enabled when the added date is not recorded', () => {
     render(
       <UserAuthenticationDetails
         currentUser={userWith({
@@ -75,6 +75,7 @@ describe('UserAuthenticationDetails', () => {
       />,
     )
 
+    expect(screen.getAllByText('Enabled')).toHaveLength(2)
     expect(screen.queryByText(/Added/)).not.toBeInTheDocument()
   })
 

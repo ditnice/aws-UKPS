@@ -34,7 +34,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
 })
 
 const formatAdded = (updatedAt: string | null) =>
-  updatedAt ? `Added ${dateFormatter.format(new Date(updatedAt))}` : undefined
+  updatedAt ? `Added ${dateFormatter.format(new Date(updatedAt))}` : 'Enabled'
 
 const formatAuthAppMfaMethod = (
   authApp: Exclude<IAuthAppMfaInformation, { $type: 'notEnabled' }>,
@@ -43,11 +43,10 @@ const formatAuthAppMfaMethod = (
 const formatSmsMfaMethod = (sms: Exclude<ISmsMfaInformation, { $type: 'notEnabled' }>) => {
   if (sms.$type === 'unknown') return <div>Unknown</div>
 
-  const added = formatAdded(sms.updatedAt)
   return (
     <>
       <div>Mobile number ({sms.phoneNumber ?? 'Unknown'})</div>
-      {added && <div>{added}</div>}
+      <div>{formatAdded(sms.updatedAt)}</div>
     </>
   )
 }
