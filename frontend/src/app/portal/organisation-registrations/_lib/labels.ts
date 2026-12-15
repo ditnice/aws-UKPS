@@ -5,8 +5,7 @@ import type {
   UserOrgStatus,
 } from '@/client/generated'
 
-/** The statuses an organisation can have, in the order it moves through them. */
-export const registrationStatuses = [
+const organisationStatuses = [
   'RequestedAccess',
   'Rejected',
   'ApprovedPendingSignature',
@@ -15,13 +14,18 @@ export const registrationStatuses = [
   'Removed',
 ] as const satisfies readonly UserOrgStatus[]
 
-export type RegistrationStatus = (typeof registrationStatuses)[number]
+export type RegistrationStatus = (typeof organisationStatuses)[number]
 
 // An organisation is signed while it awaits setup; a user is only pending.
 export const registrationStatusLabels: Record<UserOrgStatus, string> = {
   ...statusLabels,
   AwaitingSetup: 'Signed, awaiting setup',
 }
+
+/** The statuses an organisation can have, alphabetically by label. */
+export const registrationStatuses: readonly RegistrationStatus[] = [...organisationStatuses].sort(
+  (a, b) => registrationStatusLabels[a].localeCompare(registrationStatusLabels[b], 'en-GB'),
+)
 
 export const organisationTypeLabels: Record<OrganisationRegistrationType, string> = {
   TreatmentMedicines: 'Treatment medicines',
@@ -32,7 +36,13 @@ export const organisationTypeLabels: Record<OrganisationRegistrationType, string
 }
 
 export type RegistrationsTableHeaderKey =
-  'email' | 'champion' | 'organisation' | 'organisation-type' | 'status' | 'action'
+  | 'email'
+  | 'champion'
+  | 'organisation'
+  | 'organisation-type'
+  | 'registration-requested'
+  | 'status'
+  | 'action'
 export type RegistrationsTableHeader = {
   key: RegistrationsTableHeaderKey
   label: string
@@ -43,6 +53,7 @@ export const registrationsTableHeaders: RegistrationsTableHeader[] = [
   { key: 'champion', label: 'Champion user name', sortColumn: 'ChampionFullName' },
   { key: 'organisation', label: 'Organisation', sortColumn: 'OrganisationName' },
   { key: 'organisation-type', label: 'Organisation type', sortColumn: 'OrganisationType' },
+  { key: 'registration-requested', label: 'Registration requested', sortColumn: 'SubmittedAt' },
   { key: 'status', label: 'Registration status', sortColumn: 'Status' },
   { key: 'action', label: 'Action', sortColumn: null },
 ] as const

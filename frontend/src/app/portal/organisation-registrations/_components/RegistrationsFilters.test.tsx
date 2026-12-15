@@ -57,7 +57,7 @@ describe('RegistrationsFilters', () => {
     expect(searchBox()).toHaveValue('')
   })
 
-  it('offers every organisation status in the record status filter', () => {
+  it('offers every organisation status in the record status filter, alphabetically', () => {
     renderFilters({})
 
     const group = screen.getByRole('group', { name: 'Record status' })
@@ -66,12 +66,12 @@ describe('RegistrationsFilters', () => {
         .getAllByRole('checkbox')
         .map((box) => box.closest('label')?.textContent),
     ).toEqual([
-      'Requested',
-      'Rejected',
-      'Approved, pending signature',
-      'Signed, awaiting setup',
       'Active',
+      'Approved, pending signature',
+      'Rejected',
       'Removed',
+      'Requested',
+      'Signed, awaiting setup',
     ])
   })
 

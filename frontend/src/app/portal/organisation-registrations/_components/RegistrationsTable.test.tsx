@@ -35,6 +35,7 @@ describe('RegistrationsTable', () => {
       expect.stringContaining('Champion user name'),
       expect.stringContaining('Organisation'),
       expect.stringContaining('Organisation type'),
+      expect.stringContaining('Registration requested'),
       expect.stringContaining('Registration status'),
       'Action',
     ])
@@ -49,9 +50,24 @@ describe('RegistrationsTable', () => {
       'Jo Bloggs',
       'Acme Pharma',
       'Treatment medicines and preventative vaccines',
+      '20/01/2027',
       'Signed, awaiting setup',
       'Manage Acme Pharma',
     ])
+  })
+
+  it('shows newest first as the active sort by default', () => {
+    render(
+      <RegistrationsTable
+        data={{ items: [registration], totalCount: 1, page: 1, pageSize: 10 }}
+        query={{ page: 1, pageSize: 10, sortBy: 'SubmittedAt', sortDirection: 'Descending' }}
+      />,
+    )
+
+    expect(screen.getByRole('columnheader', { name: /Registration requested/ })).toHaveAttribute(
+      'aria-sort',
+      'descending',
+    )
   })
 
   it('links to the request when the body can manage it', () => {

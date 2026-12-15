@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ApplicationTableWithPagination } from '@/app/portal/organisations/[id]/_components/ApplicationTable'
 import { statusTagColours } from '@/app/portal/organisations/[id]/_lib/userLabels'
 import { PaginatedResponseDtoOfOrganisationRegistrationListItemDto } from '@/client/generated'
+import { BreakableEmail } from '@/components/BreakableEmail/BreakableEmail'
 import { Tag } from '@/components/Tag/Tag'
 
 import {
@@ -17,6 +18,9 @@ type RegistrationsTableProps = {
   query: RegistrationsQuery
 }
 
+const formatSubmittedAt = (submittedAt: string) =>
+  new Intl.DateTimeFormat('en-GB').format(new Date(submittedAt))
+
 const RegistrationsTable = ({ data, query }: RegistrationsTableProps) => (
   <ApplicationTableWithPagination
     captionName="Organisation registration requests"
@@ -29,13 +33,15 @@ const RegistrationsTable = ({ data, query }: RegistrationsTableProps) => (
     getData={(key, item) => {
       switch (key) {
         case 'email':
-          return <>{item.championEmail}</>
+          return <BreakableEmail email={item.championEmail} />
         case 'champion':
           return <>{item.championFullName}</>
         case 'organisation':
           return <>{item.organisationName}</>
         case 'organisation-type':
           return <>{organisationTypeLabels[item.scope]}</>
+        case 'registration-requested':
+          return <>{formatSubmittedAt(item.submittedAt)}</>
         case 'status':
           return (
             <Tag colour={statusTagColours[item.status]}>
