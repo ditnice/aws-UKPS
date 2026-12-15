@@ -453,16 +453,21 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnName("normalised_work_email")
                         .HasComputedColumnSql("ukps.normalise_email(work_email)", true);
 
+                    b.Property<DateTime?>("PasswordChangedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("password_changed_at");
+
                     b.Property<int>("PasswordSignInState")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0)
                         .HasColumnName("password_sign_in_state");
 
-                    b.Property<string>("PasswordVerifiedSessionHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("password_verified_session_hash");
+                    b.Property<int>("PasswordVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("password_version");
 
                     b.Property<string>("Title")
                         .HasColumnType("text")
@@ -707,6 +712,54 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasDatabaseName("ix_user_org_membership_user_org");
 
                     b.ToTable("user_org_memberships", "ukps");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserPasswordSession", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("SessionHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("session_hash");
+
+                    b.Property<DateTime>("CheckStartedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("check_started_at");
+
+                    b.Property<int>("PasswordVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("password_version");
+
+                    b.HasKey("UserId", "SessionHash")
+                        .HasName("pk_user_password_session");
+
+                    b.ToTable("user_password_session", "ukps");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserPendingPasswordChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("started_at");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_pending_password_change");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_user_pending_password_change_user_id");
+
+                    b.ToTable("user_pending_password_change", "ukps");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserRegistrationRequest", b =>
@@ -3057,6 +3110,26 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("Organisation");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserPasswordSession", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_password_session_app_user_user_id");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserPendingPasswordChange", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_pending_password_change_app_user_user_id");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserRegistrationRequest", b =>

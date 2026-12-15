@@ -53,8 +53,8 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder
             .Property(x => x.PasswordSignInState)
             .HasDefaultValue(PasswordSignInState.NotSignedIn);
-        builder.Property(x => x.PasswordVerifiedSessionHash).HasMaxLength(64);
-        builder.Ignore(x => x.HasSignedInWithCurrentPassword);
+        builder.Property(x => x.PasswordVersion).HasDefaultValue(0);
+        builder.Property(x => x.PasswordChangedAt).HasColumnType("timestamptz");
         builder
             .HasOne(x => x.OnboardingRecord)
             .WithOne(x => x.ResultingUser)

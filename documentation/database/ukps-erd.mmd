@@ -24,8 +24,9 @@ erDiagram
             timestamptz last_active "nullable"
             text normalised_pending_work_email "nullable"
             text normalised_work_email UK
+            timestamptz password_changed_at "nullable"
             integer password_sign_in_state
-            varchar(64) password_verified_session_hash "nullable"
+            integer password_version
             timestamptz pending_email_requested_at "nullable"
             text pending_email_verification_token "nullable"
             timestamptz pending_email_verified_at "nullable"
@@ -131,6 +132,17 @@ erDiagram
             integer status
             integer user_id FK
             integer user_role
+        }
+        user_password_session:::identity {
+            integer user_id PK, FK
+            varchar(64) session_hash PK
+            timestamptz check_started_at
+            integer password_version
+        }
+        user_pending_password_change:::identity {
+            uuid id PK
+            timestamptz started_at
+            integer user_id FK
         }
         user_registration_requests:::identity {
             integer id PK
@@ -613,6 +625,8 @@ erDiagram
     app_user ||..o{ user_onboarding_records : "created_by_user_id"
     app_user ||..o| user_onboarding_records : "resulting_user_id"
     app_user ||..o{ user_org_memberships : "user_id"
+    app_user ||--o{ user_password_session : "user_id"
+    app_user ||..o{ user_pending_password_change : "user_id"
     app_user |o..o{ user_registration_requests : "approved_by_user_id"
     app_user |o..o{ user_registration_requests : "rejected_by_user_id"
     app_user |o..o{ user_registration_requests : "resulting_user_id"

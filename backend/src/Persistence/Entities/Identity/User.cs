@@ -1,7 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
-using System.Security.Cryptography;
-using System.Text;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Persistence.Enums;
 
@@ -61,20 +59,23 @@ internal sealed partial class User
     public UserStepUpToken? StepUpToken { get; }
 
     /// <summary>
-    /// Progress towards a sign-in since the password was last set. Only a sign-in whose password
-    /// was accepted after the last change counts, so an old-password session that finishes MFA
-    /// after a reset does not.
+    /// Whether a sign-in has completed since the password was last set. An old-password session
+    /// that finishes MFA after a reset does not count (see <see cref="UserPasswordSession"/>).
     /// </summary>
+    /// <remarks>
+    /// Out of date while a <see cref="UserPendingPasswordChange"/> exists. Read through
+    /// <see cref="AppDbContext.HasSignedInWithCurrentPassword"/>.
+    /// </remarks>
     public PasswordSignInState PasswordSignInState { get; private set; }
 
-    /// <summary>
-    /// Hash of the Cognito session whose password was accepted, so only that session finishing
-    /// MFA counts as a sign-in with the current password.
-    /// </summary>
-    public string? PasswordVerifiedSessionHash { get; private set; }
+    /// <summary>Increases each time the password changes.</summary>
+    public int PasswordVersion { get; private set; }
 
-    public bool HasSignedInWithCurrentPassword =>
-        PasswordSignInState == PasswordSignInState.SignedIn;
+    /// <summary>
+    /// When Cognito confirmed the last change, which is before the change was recorded here.
+    /// </summary>
+    public DateTime? PasswordChangedAt { get; private set; }
+
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =
@@ -232,10 +233,8 @@ internal sealed partial class User
     /// <summary>
     /// Records a completed sign-in as the last active time for the user and for each
     /// organisation they are authorised in. Inactive memberships become active again.
-    /// Counts the sign-in as one with the current password only if the session that finished MFA
-    /// is the one whose password was accepted.
     /// </summary>
-    internal void RecordSignIn(DateTime dateTime, string? mfaAuthenticationSession = null)
+    internal void RecordSignIn(DateTime dateTime)
     {
         GuardAgainstUserMembershipsNotLoaded();
 
@@ -251,52 +250,18 @@ internal sealed partial class User
             organisation.LastActive = dateTime;
             membership.RecordActivity(Id, dateTime);
         }
-
-        if (
-            mfaAuthenticationSession is not null
-            && PasswordSignInState == PasswordSignInState.PasswordVerified
-            && string.Equals(
-                PasswordVerifiedSessionHash,
-                HashAuthenticationSession(mfaAuthenticationSession),
-                StringComparison.Ordinal
-            )
-        )
-        {
-            RecordSignedInWithCurrentPassword();
-        }
     }
 
-    /// <summary>
-    /// Records that the current password was accepted for a sign-in that is waiting on MFA. A later
-    /// attempt replaces an earlier one. Returns whether anything changed.
-    /// </summary>
-    internal bool RecordPasswordVerified(string authenticationSession)
-    {
-        if (PasswordSignInState == PasswordSignInState.SignedIn)
-        {
-            return false;
-        }
-
-        PasswordSignInState = PasswordSignInState.PasswordVerified;
-        PasswordVerifiedSessionHash = HashAuthenticationSession(authenticationSession);
-        return true;
-    }
-
-    internal void RecordSignedInWithCurrentPassword()
-    {
+    internal void RecordSignedInWithCurrentPassword() =>
         PasswordSignInState = PasswordSignInState.SignedIn;
-        PasswordVerifiedSessionHash = null;
-    }
 
     internal void RecordPasswordChanged(DateTime dateTime)
     {
         PasswordSignInState = PasswordSignInState.NotSignedIn;
-        PasswordVerifiedSessionHash = null;
+        PasswordVersion++;
+        PasswordChangedAt = dateTime;
         UpdatedAt = dateTime;
     }
-
-    private static string HashAuthenticationSession(string authenticationSession) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(authenticationSession)));
 
     /// <summary>
     /// Whether a session authenticated at <paramref name="authenticatedAt"/> has been revoked.

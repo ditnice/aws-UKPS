@@ -43,6 +43,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 {
     private readonly AppDbContext _appDbContext;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly PasswordChangeTracker _passwordChangeTracker;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -55,6 +56,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     public IdentityAdministrationService(
         AppDbContext appDbContext,
         MfaAuditWriter mfaAuditWriter,
+        PasswordChangeTracker passwordChangeTracker,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -67,6 +69,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         _appDbContext = appDbContext;
         _mfaAuditWriter = mfaAuditWriter;
+        _passwordChangeTracker = passwordChangeTracker;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -357,10 +360,16 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             .Select(x => x.Id)
             .SingleAsync(cancellationToken);
 
-        ChangePasswordResult result = await _identityService.ChangePassword(
-            accessToken,
-            command.CurrentPassword,
-            command.NewPassword,
+        // Cancelling would leave it unknown whether Cognito changed the password.
+        var (result, changeId) = await _passwordChangeTracker.Track(
+            userId,
+            () =>
+                _identityService.ChangePassword(
+                    accessToken,
+                    command.CurrentPassword,
+                    command.NewPassword,
+                    CancellationToken.None
+                ),
             cancellationToken
         );
 
@@ -379,6 +388,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             await _appDbContext.RevokeIssuedTokensAndRecordPasswordChanged(
                 userId,
+                changeId,
                 _dateTimeProvider.GetUtcNow(),
                 CancellationToken.None
             );
@@ -570,7 +580,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         {
             await RecordPasswordVerifiedAsync(
                 userRecord.ResultingUser,
-                setup.AuthenticationSession
+                setup.AuthenticationSession,
+                now
             );
         }
 
@@ -580,16 +591,20 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     // Cognito has already accepted the password, so a failed save must not fail setup: it only
     // stops this attempt counting as a sign-in with the current password.
 #pragma warning disable CA1031
-    private async Task RecordPasswordVerifiedAsync(User user, string authenticationSession)
+    private async Task RecordPasswordVerifiedAsync(
+        User user,
+        string authenticationSession,
+        DateTime checkStartedAt
+    )
     {
-        if (!user.RecordPasswordVerified(authenticationSession))
-        {
-            return;
-        }
-
         try
         {
-            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+            await _appDbContext.RecordPasswordSession(
+                user,
+                authenticationSession,
+                checkStartedAt,
+                CancellationToken.None
+            );
         }
         catch (Exception ex)
         {
@@ -959,7 +974,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         DateTime now = _dateTimeProvider.GetUtcNow();
         userRecord.ResultingUser!.FinaliseSetup(now);
-        userRecord.ResultingUser.RecordSignIn(now, command.AuthenticationSession);
+        await _appDbContext.MarkSignedInIfCurrentPasswordSession(
+            userRecord.ResultingUser,
+            command.AuthenticationSession,
+            CancellationToken.None
+        );
+        userRecord.ResultingUser.RecordSignIn(now);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
         // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).

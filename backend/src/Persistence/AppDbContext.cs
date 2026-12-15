@@ -14,6 +14,12 @@ namespace UKPS.Api.Persistence;
 
 internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    // Longer than Cognito's auth_session_validity (15 minutes), after which MFA cannot finish.
+    private static readonly TimeSpan _passwordSessionRetention = TimeSpan.FromHours(1);
+
+    // Longer than a Cognito request can take, including the SDK's timeouts and retries.
+    private static readonly TimeSpan _passwordChangeMaxDuration = TimeSpan.FromMinutes(10);
+
     // ── Identity & Access Management ────────────────────────────────────────
     public DbSet<Organisation> Organisations => Set<Organisation>();
     public DbSet<TermsAcceptance> TermsAcceptances => Set<TermsAcceptance>();
@@ -23,6 +29,9 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     public DbSet<User> Users => Set<User>();
     public DbSet<UserOnboardingRecord> UserOnboardingRecords => Set<UserOnboardingRecord>();
     public DbSet<UserStepUpToken> UserStepUpTokens => Set<UserStepUpToken>();
+    public DbSet<UserPasswordSession> UserPasswordSessions => Set<UserPasswordSession>();
+    public DbSet<UserPendingPasswordChange> UserPendingPasswordChanges =>
+        Set<UserPendingPasswordChange>();
     public DbSet<UserOrgMembership> UserOrgMemberships => Set<UserOrgMembership>();
     public DbSet<UserAudit> UserAudits => Set<UserAudit>();
     public DbSet<UserRegistrationRequest> UserRegistrationRequests =>
@@ -162,6 +171,7 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     /// </summary>
     internal Task RevokeIssuedTokensAndRecordPasswordChanged(
         int userId,
+        Guid changeId,
         DateTime dateTime,
         CancellationToken cancellationToken
     ) =>
@@ -172,6 +182,7 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
                     await using var transaction = await Database.BeginTransactionAsync(ct);
                     await RevokeIssuedTokensInTransaction(userId, dateTime, ct);
                     await ResetPasswordSignInState(userId, dateTime, ct);
+                    await DeletePendingPasswordChange(changeId, ct);
                     await transaction.CommitAsync(ct);
                 },
                 cancellationToken
@@ -210,21 +221,165 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     }
 
     /// <summary>
+    /// Must succeed before Cognito is asked to change the password.
+    /// </summary>
+    internal async Task<Guid> BeginPasswordChange(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    )
+    {
+        Guid changeId = Guid.CreateVersion7();
+        await CreatePasswordChangeRetryStrategy()
+            .ExecuteAsync(
+                ct =>
+                    Database.ExecuteSqlInterpolatedAsync(
+                        $"""
+                        INSERT INTO ukps.user_pending_password_change (id, user_id, started_at)
+                        VALUES ({changeId}, {userId}, {dateTime})
+                        ON CONFLICT (id) DO NOTHING
+                        """,
+                        ct
+                    ),
+                cancellationToken
+            );
+        return changeId;
+    }
+
+    /// <summary>For a change that Cognito definitely rejected.</summary>
+    internal Task DiscardPasswordChange(Guid changeId, CancellationToken cancellationToken) =>
+        CreatePasswordChangeRetryStrategy()
+            .ExecuteAsync(ct => DeletePendingPasswordChange(changeId, ct), cancellationToken);
+
+    /// <summary>
     /// SQL counterpart of <see cref="User.RecordPasswordChanged"/>. Ignores the row version so a
     /// concurrent sign-in cannot stop the reset and leave an old-password session able to count
     /// as a sign-in with the current password.
     /// </summary>
     internal Task RecordPasswordChanged(
         int userId,
+        Guid changeId,
         DateTime dateTime,
         CancellationToken cancellationToken
     ) =>
         CreatePasswordChangeRetryStrategy()
-            .ExecuteAsync(ct => ResetPasswordSignInState(userId, dateTime, ct), cancellationToken);
+            .ExecuteAsync(
+                async ct =>
+                {
+                    await using var transaction = await Database.BeginTransactionAsync(ct);
+                    await ResetPasswordSignInState(userId, dateTime, ct);
+                    await DeletePendingPasswordChange(changeId, ct);
+                    await transaction.CommitAsync(ct);
+                },
+                cancellationToken
+            );
 
     // Cognito has already changed the password, so a transient failure must not lose the write.
-    // Retrying is safe because the writes are idempotent.
+    // Retrying is safe: at worst the password version increases twice.
     private PasswordChangeRetryStrategy CreatePasswordChangeRetryStrategy() => new(this);
+
+    private Task<int> DeletePendingPasswordChange(
+        Guid changeId,
+        CancellationToken cancellationToken
+    ) =>
+        UserPendingPasswordChanges
+            .Where(x => x.Id == changeId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+    internal Task<bool> HasSignedInWithCurrentPassword(
+        int userId,
+        CancellationToken cancellationToken
+    ) =>
+        Users.AnyAsync(
+            x =>
+                x.Id == userId
+                && x.PasswordSignInState == PasswordSignInState.SignedIn
+                && !UserPendingPasswordChanges.Any(p => p.UserId == userId),
+            cancellationToken
+        );
+
+    /// <summary>
+    /// Records that the password was accepted for a session waiting on MFA. <paramref name="user"/>
+    /// must have been loaded, and <paramref name="checkStartedAt"/> taken, before the password was
+    /// checked.
+    /// </summary>
+    internal async Task RecordPasswordSession(
+        User user,
+        string authenticationSession,
+        DateTime checkStartedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        DateTime staleBefore = checkStartedAt - _passwordSessionRetention;
+        await UserPasswordSessions
+            .Where(x => x.UserId == user.Id && x.CheckStartedAt < staleBefore)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        string sessionHash = UserPasswordSession.Hash(authenticationSession);
+        await Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO ukps.user_password_session (user_id, session_hash, password_version, check_started_at)
+            VALUES ({user.Id}, {sessionHash}, {user.PasswordVersion}, {checkStartedAt})
+            ON CONFLICT (user_id, session_hash) DO NOTHING
+            """,
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Marks <paramref name="user"/> as signed in with the current password, without saving, if the
+    /// session was started with it. A change since the user was loaded fails the save on the row
+    /// version.
+    /// </summary>
+    internal async Task MarkSignedInIfCurrentPasswordSession(
+        User user,
+        string authenticationSession,
+        CancellationToken cancellationToken
+    )
+    {
+        string sessionHash = UserPasswordSession.Hash(authenticationSession);
+        UserPasswordSession? session = await UserPasswordSessions
+            .AsNoTracking()
+            .SingleOrDefaultAsync(
+                x => x.UserId == user.Id && x.SessionHash == sessionHash,
+                cancellationToken
+            );
+
+        if (
+            session is not null
+            && (
+                session.PasswordVersion == user.PasswordVersion
+                || session.CheckStartedAt > user.PasswordChangedAt
+            )
+        )
+        {
+            await MarkSignedInIfCurrentPassword(user, session.CheckStartedAt, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// As <see cref="MarkSignedInIfCurrentPasswordSession"/>, for a password accepted without MFA.
+    /// A pending change may have reached Cognito on either side of the password check, so the
+    /// sign-in only counts, and settles that change, if the check started well after it.
+    /// </summary>
+    internal async Task MarkSignedInIfCurrentPassword(
+        User user,
+        DateTime checkStartedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        List<UserPendingPasswordChange> pendingChanges = await UserPendingPasswordChanges
+            .Where(x => x.UserId == user.Id)
+            .ToListAsync(cancellationToken);
+        DateTime settledBefore = checkStartedAt - _passwordChangeMaxDuration;
+        if (pendingChanges.Any(x => x.StartedAt >= settledBefore))
+        {
+            return;
+        }
+
+        UserPendingPasswordChanges.RemoveRange(pendingChanges);
+        user.RecordSignedInWithCurrentPassword();
+    }
 
     private async Task ResetPasswordSignInState(
         int userId,
@@ -237,7 +392,8 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             .ExecuteUpdateAsync(
                 s =>
                     s.SetProperty(x => x.PasswordSignInState, PasswordSignInState.NotSignedIn)
-                        .SetProperty(x => x.PasswordVerifiedSessionHash, (string?)null)
+                        .SetProperty(x => x.PasswordVersion, x => x.PasswordVersion + 1)
+                        .SetProperty(x => x.PasswordChangedAt, dateTime)
                         .SetProperty(x => x.UpdatedAt, dateTime),
                 cancellationToken
             );

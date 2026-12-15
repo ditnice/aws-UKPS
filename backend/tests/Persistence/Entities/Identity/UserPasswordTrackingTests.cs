@@ -23,8 +23,6 @@ public class UserPasswordTrackingTests
             )
             .Generate();
 
-    private const string Session = "session";
-
     [Fact]
     public void NewUser_IsNotSignedIn()
     {
@@ -32,85 +30,23 @@ public class UserPasswordTrackingTests
     }
 
     [Fact]
-    public void RecordSignIn_WithoutPasswordVerified_StaysNotSignedIn()
+    public void RecordSignIn_DoesNotChangePasswordSignInState()
     {
         User user = CreateUser();
-
-        user.RecordSignIn(_now, Session);
-
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
-    }
-
-    [Fact]
-    public void RecordSignIn_ForVerifiedSession_IsSignedIn()
-    {
-        User user = CreateUser();
-        user.RecordPasswordVerified(Session);
-
-        user.RecordSignIn(_now, Session);
-
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.SignedIn);
-        user.HasSignedInWithCurrentPassword.ShouldBeTrue();
-        user.PasswordVerifiedSessionHash.ShouldBeNull();
-    }
-
-    [Fact]
-    public void RecordSignIn_ForOtherSession_StaysPasswordVerified()
-    {
-        User user = CreateUser();
-        user.RecordPasswordVerified(Session);
-
-        user.RecordSignIn(_now, "other-session");
-
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.PasswordVerified);
-    }
-
-    [Fact]
-    public void RecordSignIn_WhenPasswordChangedSinceVerified_StaysNotSignedIn()
-    {
-        User user = CreateUser();
-        user.RecordPasswordVerified(Session);
-        user.RecordPasswordChanged(_now);
-
-        user.RecordSignIn(_now, Session);
-
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
-    }
-
-    [Fact]
-    public void RecordSignIn_ForSessionVerifiedBeforePasswordChange_StaysPasswordVerified()
-    {
-        User user = CreateUser();
-        user.RecordPasswordVerified("old-password-session");
-        user.RecordPasswordChanged(_now);
-        user.RecordPasswordVerified(Session);
-
-        user.RecordSignIn(_now, "old-password-session");
-
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.PasswordVerified);
-    }
-
-    [Fact]
-    public void RecordPasswordVerified_WhenSignedIn_StaysSignedInAndReportsNoChange()
-    {
-        User user = CreateUser();
-        user.RecordSignedInWithCurrentPassword();
-
-        user.RecordPasswordVerified(Session).ShouldBeFalse();
-
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.SignedIn);
-        user.PasswordVerifiedSessionHash.ShouldBeNull();
-    }
-
-    [Fact]
-    public void RecordSignIn_WithoutMfaSession_DoesNotChangePasswordSignInState()
-    {
-        User user = CreateUser();
-        user.RecordPasswordVerified(Session);
 
         user.RecordSignIn(_now);
 
-        user.PasswordSignInState.ShouldBe(PasswordSignInState.PasswordVerified);
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
+    [Fact]
+    public void RecordSignedInWithCurrentPassword_IsSignedIn()
+    {
+        User user = CreateUser();
+
+        user.RecordSignedInWithCurrentPassword();
+
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.SignedIn);
     }
 
     [Fact]
@@ -122,6 +58,8 @@ public class UserPasswordTrackingTests
         user.RecordPasswordChanged(_now.AddMinutes(1));
 
         user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
+        user.PasswordVersion.ShouldBe(1);
+        user.PasswordChangedAt.ShouldBe(_now.AddMinutes(1));
         user.UpdatedAt.ShouldBe(_now.AddMinutes(1));
     }
 }

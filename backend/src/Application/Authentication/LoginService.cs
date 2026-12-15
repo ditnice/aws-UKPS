@@ -29,6 +29,7 @@ internal partial class LoginService : ILoginService
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly PasswordChangeTracker _passwordChangeTracker;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -39,6 +40,7 @@ internal partial class LoginService : ILoginService
         IIdentityService identityService,
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
+        PasswordChangeTracker passwordChangeTracker,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -49,6 +51,7 @@ internal partial class LoginService : ILoginService
         _identityService = identityService;
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
+        _passwordChangeTracker = passwordChangeTracker;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -71,6 +74,7 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
+        DateTime passwordCheckStartedAt = _dateTimeProvider.GetUtcNow();
         InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
@@ -90,19 +94,29 @@ internal partial class LoginService : ILoginService
             return await StartMultiFactorAuthenticationSetup(
                 lookupResult.User,
                 setupChallenge,
+                passwordCheckStartedAt,
                 cancellationToken
             );
         }
 
         if (result.IsErr && result.Error is InitiateAuthenticationError.Challenge challenge)
         {
-            await RecordPasswordVerified(lookupResult.User, challenge.AuthenticationSession);
+            await RecordPasswordVerified(
+                lookupResult.User,
+                challenge.AuthenticationSession,
+                passwordCheckStartedAt
+            );
         }
 
         return await HandlePostAuthentication(
             result,
             lookupResult,
-            mfaAuthenticationSession: null,
+            () =>
+                _appDbContext.MarkSignedInIfCurrentPassword(
+                    lookupResult.User,
+                    passwordCheckStartedAt,
+                    cancellationToken
+                ),
             cancellationToken
         );
     }
@@ -156,7 +170,12 @@ internal partial class LoginService : ILoginService
         return await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
             lookupResult,
-            command.AuthenticationSession,
+            () =>
+                _appDbContext.MarkSignedInIfCurrentPasswordSession(
+                    lookupResult.User,
+                    command.AuthenticationSession,
+                    cancellationToken
+                ),
             cancellationToken
         );
     }
@@ -187,7 +206,12 @@ internal partial class LoginService : ILoginService
         return await HandlePostAuthentication(
             result,
             lookupResult,
-            command.AuthenticationSession,
+            () =>
+                _appDbContext.MarkSignedInIfCurrentPasswordSession(
+                    lookupResult.User,
+                    command.AuthenticationSession,
+                    cancellationToken
+                ),
             cancellationToken
         );
     }
@@ -241,23 +265,42 @@ internal partial class LoginService : ILoginService
     )
     {
         var user = await _appDbContext.Users.GetByEmailOrDefault(command.Email, cancellationToken);
-        var username = user is not null ? user.CognitoUsername : CreateDummyUsername(command.Email);
-        var result = await _identityService.ConfirmNewPassword(
-            username,
-            command.ConfirmationCode,
-            command.NewPassword,
+        if (user is null)
+        {
+            return await _identityService.ConfirmNewPassword(
+                CreateDummyUsername(command.Email),
+                command.ConfirmationCode,
+                command.NewPassword,
+                cancellationToken
+            );
+        }
+
+        // Cancelling would leave it unknown whether Cognito changed the password.
+        var (result, changeId) = await _passwordChangeTracker.Track(
+            user.Id,
+            () =>
+                _identityService.ConfirmNewPassword(
+                    user.CognitoUsername,
+                    command.ConfirmationCode,
+                    command.NewPassword,
+                    CancellationToken.None
+                ),
             cancellationToken
         );
 
-        if (user is null || !result.IsOk)
+        if (result.IsErr)
+        {
             return result;
+        }
 
         // The password has already changed, so a dropped request must not skip recording it, and
-        // a failed save must not stop the security email.
+        // a failed save must not stop the security email. The change then stays pending, which
+        // the next sign-in with the new password settles.
         try
         {
             await _appDbContext.RecordPasswordChanged(
                 user.Id,
+                changeId,
                 _dateTimeProvider.GetUtcNow(),
                 CancellationToken.None
             );
@@ -289,11 +332,10 @@ internal partial class LoginService : ILoginService
             : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
     }
 
-    // A null session means the password was accepted in this request without MFA.
     private async Task<InitiateAuthenticationResult> HandlePostAuthentication(
         InitiateAuthenticationResult result,
         UserLookupResult userLookupResult,
-        string? mfaAuthenticationSession,
+        Func<Task> markSignedInIfCurrentPassword,
         CancellationToken cancellationToken
     )
     {
@@ -338,11 +380,8 @@ internal partial class LoginService : ILoginService
         }
 
         // Saved along with the organisation reset below.
-        if (mfaAuthenticationSession is null)
-        {
-            userLookupResult.User.RecordSignedInWithCurrentPassword();
-        }
-        userLookupResult.User.RecordSignIn(now, mfaAuthenticationSession);
+        await markSignedInIfCurrentPassword();
+        userLookupResult.User.RecordSignIn(now);
 
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
@@ -352,6 +391,7 @@ internal partial class LoginService : ILoginService
     private async Task<InitiateAuthenticationResult> StartMultiFactorAuthenticationSetup(
         User user,
         InitiateAuthenticationError.Challenge challenge,
+        DateTime passwordCheckStartedAt,
         CancellationToken cancellationToken
     )
     {
@@ -359,7 +399,11 @@ internal partial class LoginService : ILoginService
             new SessionIdentifier.AuthenticationSession(challenge.AuthenticationSession),
             cancellationToken
         );
-        await RecordPasswordVerified(user, association.AuthenticationSession);
+        await RecordPasswordVerified(
+            user,
+            association.AuthenticationSession,
+            passwordCheckStartedAt
+        );
 
         return InitiateAuthenticationResult.Err(
             new InitiateAuthenticationError.Challenge(
@@ -375,16 +419,20 @@ internal partial class LoginService : ILoginService
     // Cognito has already accepted the password, so a failed save must not fail the sign-in: it
     // only stops this attempt counting as a sign-in with the current password.
 #pragma warning disable CA1031
-    private async Task RecordPasswordVerified(User user, string authenticationSession)
+    private async Task RecordPasswordVerified(
+        User user,
+        string authenticationSession,
+        DateTime checkStartedAt
+    )
     {
-        if (!user.RecordPasswordVerified(authenticationSession))
-        {
-            return;
-        }
-
         try
         {
-            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+            await _appDbContext.RecordPasswordSession(
+                user,
+                authenticationSession,
+                checkStartedAt,
+                CancellationToken.None
+            );
         }
         catch (Exception ex)
         {

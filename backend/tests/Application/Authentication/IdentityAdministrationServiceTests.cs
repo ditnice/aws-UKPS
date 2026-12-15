@@ -921,6 +921,37 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenSetupRestarted_ShouldRecordSignInForFirstSession()
+    {
+        var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+        var setupCommand = new SetupSmsMfaCommand
+        {
+            WorkEmail = workEmail,
+            PhoneNumber = "07400123456",
+            Password = _validSetupUserCommand.NewPassword,
+        };
+        SetupSmsMfaResult first = await _harness.Service.SetupSmsMfa(setupCommand, Ct);
+        var laterHarness = _harness.UpdateCurrentTime(_testTime + TimeSpan.FromMinutes(5));
+        (await laterHarness.Service.SetupSmsMfa(setupCommand, Ct)).ShouldBeSuccess();
+
+        (
+            await laterHarness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommand
+                {
+                    WorkEmail = workEmail,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = first.ShouldBeSuccess().AuthenticationSession,
+                },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await GetUserWithOrganisations(userIdentityId)).PasswordSignInState.ShouldBe(
+            PasswordSignInState.SignedIn
+        );
+    }
+
+    [Fact]
     public async Task VerifySmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotRecordLastActive()
     {
         var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
@@ -1632,7 +1663,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                     && r.PreviousPassword == TestUserPassword
                     && r.ProposedPassword == newPassword
                 ),
-                Ct
+                Arg.Any<CancellationToken>()
             );
         _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar + 1);
         SendEmailCommand sent = _harness.Emails.SentCommands.Last();
@@ -1718,7 +1749,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         User user = await _harness
             .GetClearedContext()
             .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
-        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]
@@ -1740,7 +1771,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         User user = await _harness
             .GetClearedContext()
             .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
-        user.HasSignedInWithCurrentPassword.ShouldBeTrue();
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.SignedIn);
     }
 
     private async Task MarkCreatorSignedIn()
@@ -1780,7 +1811,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         User user = await _harness
             .GetClearedContext()
             .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
-        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
         user.TokensValidAfter.ShouldNotBeNull();
     }
 
@@ -1788,7 +1819,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public async Task ChangePassword_WhenRecordingFails_ShouldSignOutEverywhereAndSendEmailThenThrow()
     {
         await using AppDbContext failingContext = Fixture.CreateContext(
-            new FailingNonQueryInterceptor()
+            new FailingNonQueryInterceptor(succeedFirst: 1)
         );
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
         int emailsSentSoFar = _harness.Emails.Sent.Count;
@@ -1811,10 +1842,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
     }
 
-    // Attempts: 1 sets the cutoff, 2 deletes the step-up token, 3 resets the sign-in state.
+    // Attempts: 1 records the pending change, 2 sets the cutoff, 3 deletes the step-up token,
+    // 4 resets the sign-in state, 5 clears the pending change.
     [Theory]
-    [InlineData(1)]
-    [InlineData(3)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(5)]
     public async Task ChangePassword_WhenRecordingFailsTransiently_ShouldRetryAllWrites(
         int failOnAttempt
     )
@@ -1835,11 +1868,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
-        interceptor.Attempts.ShouldBe(failOnAttempt + 3);
+        interceptor.Attempts.ShouldBe(failOnAttempt + 4);
         await using AppDbContext context = Fixture.CreateContext();
         User user = await context.Users.SingleAsync(x => x.Id == _creator.Id, Ct);
         user.TokensValidAfter.ShouldNotBeNull();
-        user.HasSignedInWithCurrentPassword.ShouldBeFalse();
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]

@@ -1,7 +1,7 @@
+using System.Net;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -1037,12 +1037,115 @@ public class LoginServiceTests : DatabaseTestBase
         (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.SignedIn);
     }
 
-    [Fact]
-    public async Task Login_WhenMfaChallenged_ShouldRecordPasswordVerified()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPasswordEnteredTwice_ShouldRecordSignInForEitherSession(
+        int completedIndex
+    )
     {
-        _ = await AttemptLoginAndGetChallenge();
+        InitiateAuthenticationError.Challenge[] challenges =
+        [
+            await AttemptLoginAndGetChallenge(),
+            await AttemptLoginAndGetChallenge(),
+        ];
 
-        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.PasswordVerified);
+        (
+            await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+                _defaultResponseToMfaCommand with
+                {
+                    AuthenticationSession = challenges[completedIndex].AuthenticationSession,
+                },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.SignedIn);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPasswordResetDuringPasswordCheck_ShouldNotRecordSignInWithCurrentPassword()
+    {
+        _harness
+            .Cognito.Mock.When(x =>
+                x.AdminInitiateAuthAsync(
+                    Arg.Any<AdminInitiateAuthRequest>(),
+                    Arg.Any<CancellationToken>()
+                )
+            )
+            .Do(_ =>
+            {
+                using AppDbContext otherContext = Fixture.CreateContext();
+                User user = otherContext.Users.Single(x => x.Id == _user.Id);
+                user.RecordPasswordChanged(_testTime);
+                otherContext.SaveChanges();
+            });
+
+        await CompleteFullLogin();
+
+        (await GetPasswordSessionHashes()).ShouldHaveSingleItem();
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
+    [Fact]
+    public async Task RecordPasswordSession_FromContextsThatLoadedSameUser_ShouldKeepBoth()
+    {
+        await using AppDbContext first = Fixture.CreateContext();
+        await using AppDbContext second = Fixture.CreateContext();
+        User firstUser = await first.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+        User secondUser = await second.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+
+        await first.RecordPasswordSession(firstUser, "session-a", _testTime, Ct);
+        await second.RecordPasswordSession(secondUser, "session-b", _testTime, Ct);
+
+        (await GetPasswordSessionHashes()).ShouldBe(
+            [UserPasswordSession.Hash("session-a"), UserPasswordSession.Hash("session-b")],
+            ignoreOrder: true
+        );
+    }
+
+    [Fact]
+    public async Task RecordPasswordSession_WhenPasswordChangedSinceUserLoaded_ShouldNotCountAsCurrent()
+    {
+        await using AppDbContext staleContext = Fixture.CreateContext();
+        User staleUser = await staleContext.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+        await using AppDbContext context = Fixture.CreateContext();
+        Guid changeId = await context.BeginPasswordChange(_user.Id, _testTime, Ct);
+        await context.RecordPasswordChanged(_user.Id, changeId, _testTime, Ct);
+
+        await staleContext.RecordPasswordSession(staleUser, "old-session", _testTime, Ct);
+
+        User user = await context.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+        (await GetPasswordSessionHashes()).ShouldHaveSingleItem();
+        await context.MarkSignedInIfCurrentPasswordSession(user, "old-session", Ct);
+        user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
+    }
+
+    [Fact]
+    public async Task RecordPasswordSession_WhenOlderSessionsExpired_ShouldDeleteThem()
+    {
+        await using AppDbContext context = Fixture.CreateContext();
+        User user = await context.Users.SingleAsync(x => x.Id == _user.Id, Ct);
+        await context.RecordPasswordSession(user, "expired", _testTime.AddMinutes(-61), Ct);
+        await context.RecordPasswordSession(user, "recent", _testTime.AddMinutes(-10), Ct);
+
+        await context.RecordPasswordSession(user, "new", _testTime, Ct);
+
+        (await GetPasswordSessionHashes()).ShouldBe(
+            [UserPasswordSession.Hash("recent"), UserPasswordSession.Hash("new")],
+            ignoreOrder: true
+        );
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaChallenged_ShouldRecordPasswordSession()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
+        (await GetPasswordSessionHashes()).ShouldBe([
+            UserPasswordSession.Hash(challenge.AuthenticationSession),
+        ]);
     }
 
     [Fact]
@@ -1128,7 +1231,7 @@ public class LoginServiceTests : DatabaseTestBase
             )
         ).ShouldBeSuccess();
 
-        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.PasswordVerified);
+        (await GetPasswordSignInState()).ShouldBe(PasswordSignInState.NotSignedIn);
     }
 
     [Fact]
@@ -1150,7 +1253,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task Login_WhenRecordingPasswordVerifiedFails_ShouldStillReturnChallenge()
     {
         await using AppDbContext failingContext = Fixture.CreateContext(
-            new FailingSaveInterceptor()
+            new FailingNonQueryInterceptor()
         );
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
 
@@ -1160,7 +1263,7 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ConfirmNewPassword_WhenPasswordVerifiedSinceUserLoaded_ShouldClearIt()
+    public async Task ConfirmNewPassword_WhenSignedInSinceUserLoaded_ShouldClearIt()
     {
         await _harness.Service.InitiateForgottenPasswordProcedure(
             new() { Email = _user.WorkEmail },
@@ -1177,7 +1280,7 @@ public class LoginServiceTests : DatabaseTestBase
             {
                 using AppDbContext otherContext = Fixture.CreateContext();
                 User user = otherContext.Users.Single(x => x.Id == _user.Id);
-                user.RecordPasswordVerified("old-password-session");
+                user.RecordSignedInWithCurrentPassword();
                 otherContext.SaveChanges();
             });
 
@@ -1190,7 +1293,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task ConfirmNewPassword_WhenSaveFails_ShouldStillSendSecurityEmail()
     {
         await using AppDbContext failingContext = Fixture.CreateContext(
-            new FailingNonQueryInterceptor()
+            new FailingNonQueryInterceptor(succeedFirst: 1)
         );
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
         await _harness.Service.InitiateForgottenPasswordProcedure(
@@ -1204,10 +1307,174 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmNewPassword_WhenPendingChangeCannotBeRecorded_ShouldNotChangePassword()
+    {
+        await using AppDbContext failingContext = Fixture.CreateContext(
+            new FailingNonQueryInterceptor()
+        );
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+
+        await Should.ThrowAsync<DbUpdateException>(() => MakeValidConfirmPasswordRequest());
+
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .ConfirmForgotPasswordAsync(
+                Arg.Any<ConfirmForgotPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenSaveFails_ShouldNotCountAsSignedInUntilNewPasswordIsUsed()
+    {
+        await CompleteFullLogin();
+        RequireMfaAgain();
+        InitiateAuthenticationError.Challenge oldPasswordChallenge =
+            await AttemptLoginAndGetChallenge();
+        await ResetPasswordWithFailedSave();
+        (await HasSignedInWithCurrentPassword()).ShouldBeFalse();
+
+        (await CompleteMfa(oldPasswordChallenge)).ShouldBeSuccess();
+        (await HasSignedInWithCurrentPassword()).ShouldBeFalse();
+
+        _harness.UpdateCurrentTime(_testTime.AddMinutes(11));
+        RequireMfaAgain();
+        InitiateAuthenticationError.Challenge newPasswordChallenge =
+            await AttemptLoginAndGetChallenge(
+                _defaultLoginRequest with
+                {
+                    Password = "new-password",
+                }
+            );
+        (await CompleteMfa(newPasswordChallenge)).ShouldBeSuccess();
+
+        (await HasSignedInWithCurrentPassword()).ShouldBeTrue();
+        (await GetPendingPasswordChangeCount()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenRejected_ShouldDiscardPendingChange()
+    {
+        await CompleteFullLogin();
+
+        (
+            await MakeValidConfirmPasswordRequest(x => x with { ConfirmationCode = "wrong" })
+        ).ShouldBeError();
+
+        (await GetPendingPasswordChangeCount()).ShouldBe(0);
+        (await HasSignedInWithCurrentPassword()).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenCognitoRejectsRequestAsInvalid_ShouldDiscardPendingChange()
+    {
+        MockConfirmForgotPasswordFailure(
+            new InvalidParameterException("invalid") { StatusCode = HttpStatusCode.BadRequest }
+        );
+
+        await Should.ThrowAsync<InvalidParameterException>(() => MakeValidConfirmPasswordRequest());
+
+        (await GetPendingPasswordChangeCount()).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenOutcomeUnknown_ShouldKeepPendingChange()
+    {
+        await CompleteFullLogin();
+        MockConfirmForgotPasswordFailure(new HttpRequestException("connection lost"));
+
+        await Should.ThrowAsync<HttpRequestException>(() => MakeValidConfirmPasswordRequest());
+
+        (await GetPendingPasswordChangeCount()).ShouldBe(1);
+        (await HasSignedInWithCurrentPassword()).ShouldBeFalse();
+    }
+
+    // The new password is accepted while the change is still waiting to be recorded.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(-1, false)]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPasswordCheckedBeforeChangeRecorded_ShouldCountOnlyIfCheckedAfterChange(
+        int checkOffsetSeconds,
+        bool expected
+    )
+    {
+        await CompleteFullLogin();
+        RequireMfaAgain();
+        await using AppDbContext changeContext = Fixture.CreateContext();
+        Guid changeId = await changeContext.BeginPasswordChange(
+            _user.Id,
+            _testTime.AddSeconds(-2),
+            Ct
+        );
+        _harness.UpdateCurrentTime(_testTime.AddSeconds(checkOffsetSeconds));
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        await changeContext.RecordPasswordChanged(_user.Id, changeId, _testTime, Ct);
+        _harness.GetClearedContext();
+
+        (await CompleteMfa(challenge)).ShouldBeSuccess();
+
+        (await HasSignedInWithCurrentPassword()).ShouldBe(expected);
+    }
+
+    private async Task ResetPasswordWithFailedSave()
+    {
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+        _harness
+            .Cognito.Mock.When(x =>
+                x.ConfirmForgotPasswordAsync(
+                    Arg.Any<ConfirmForgotPasswordRequest>(),
+                    Arg.Any<CancellationToken>()
+                )
+            )
+            .Do(_ => Context.Database.ExecuteSqlRaw(BlockPasswordVersionUpdates));
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+        await Context.Database.ExecuteSqlRawAsync(AllowPasswordVersionUpdates, Ct);
+        _harness.GetClearedContext();
+    }
+
+    private const string BlockPasswordVersionUpdates =
+        "ALTER TABLE ukps.app_user ADD CONSTRAINT test_block_version CHECK (password_version = 0) NOT VALID";
+
+    private const string AllowPasswordVersionUpdates =
+        "ALTER TABLE ukps.app_user DROP CONSTRAINT test_block_version";
+
+    // The mock stops challenging a user who has completed MFA.
+    private void RequireMfaAgain() =>
+        _harness.Cognito.SetSoftwareTokenMfa(_user.CognitoUsername.Value, enabled: false);
+
+    private void MockConfirmForgotPasswordFailure(Exception exception) =>
+        _harness
+            .Cognito.Mock.ConfirmForgotPasswordAsync(
+                Arg.Any<ConfirmForgotPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(exception);
+
+    private Task<LoginResult> CompleteMfa(InitiateAuthenticationError.Challenge challenge) =>
+        _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+            },
+            Ct
+        );
+
+    private Task<bool> HasSignedInWithCurrentPassword() =>
+        _harness.GetClearedContext().HasSignedInWithCurrentPassword(_user.Id, Ct);
+
+    private Task<int> GetPendingPasswordChangeCount() =>
+        _harness
+            .GetClearedContext()
+            .UserPendingPasswordChanges.CountAsync(x => x.UserId == _user.Id, Ct);
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenRecordingFailsTransiently_ShouldRetryAndClearSignIn()
     {
         await CompleteFullLogin();
-        var interceptor = new TransientNonQueryFailureInterceptor(failOnAttempt: 1);
+        var interceptor = new TransientNonQueryFailureInterceptor(failOnAttempt: 2);
         await using AppDbContext failingContext = Fixture.CreateContext(interceptor);
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
         await _harness.Service.InitiateForgottenPasswordProcedure(
@@ -1217,19 +1484,10 @@ public class LoginServiceTests : DatabaseTestBase
 
         (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
 
-        interceptor.Attempts.ShouldBe(2);
+        interceptor.Attempts.ShouldBe(4);
         await using AppDbContext context = Fixture.CreateContext();
         User user = await context.Users.SingleAsync(x => x.Id == _user.Id, Ct);
         user.PasswordSignInState.ShouldBe(PasswordSignInState.NotSignedIn);
-    }
-
-    private sealed class FailingSaveInterceptor : SaveChangesInterceptor
-    {
-        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
-            DbContextEventData eventData,
-            InterceptionResult<int> result,
-            CancellationToken cancellationToken = default
-        ) => throw new DbUpdateException("Simulated save failure.");
     }
 
     [Theory]
@@ -1762,6 +2020,13 @@ public class LoginServiceTests : DatabaseTestBase
             .UserOrgMemberships.Where(x => x.Id == membership.Id)
             .Select(x => x.Status)
             .SingleAsync(Ct);
+
+    private Task<string[]> GetPasswordSessionHashes() =>
+        _harness
+            .GetClearedContext()
+            .UserPasswordSessions.Where(x => x.UserId == _user.Id)
+            .Select(x => x.SessionHash)
+            .ToArrayAsync(Ct);
 
     private Task<PasswordSignInState> GetPasswordSignInState() =>
         _harness
