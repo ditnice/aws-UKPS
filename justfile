@@ -53,6 +53,10 @@ stack-up:
 stack-down:
     docker compose --profile e2e down --volumes --remove-orphans
 
+# Start the local development Postgres on 127.0.0.1:5432.
+db-up:
+    ./scripts/start-db.sh
+
 erd:
     ./scripts/generate-erd.sh
 
