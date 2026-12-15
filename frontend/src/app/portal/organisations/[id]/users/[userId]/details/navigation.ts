@@ -25,7 +25,7 @@ export type TypedParams = {
   mfaReset?: MfaResetOutcome
 }
 
-const mfaResetOutcomes = ['emailSent', 'emailNotSent'] as const
+const mfaResetOutcomes = ['emailSent', 'emailNotSent', 'noSignInAccount'] as const
 export type MfaResetOutcome = (typeof mfaResetOutcomes)[number]
 
 const isMfaResetOutcome = (value: string | undefined): value is MfaResetOutcome =>

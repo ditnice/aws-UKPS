@@ -4817,7 +4817,8 @@ export type ResetUserMfaErrors = {
      */
     404: ProblemDetails;
     /**
-     * Conflict
+     * The user has no sign-in account, so there was no MFA to reset. The step-up token has been used
+     * and the user's sessions ended. Its problem type tells it apart from an organisation mismatch.
      */
     409: AuthenticationProblemDetails;
 };

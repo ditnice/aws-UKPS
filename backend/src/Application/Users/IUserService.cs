@@ -244,6 +244,10 @@ public interface IUserService
     /// users may do this, and not for themselves.
     /// </summary>
     /// <param name="userId">The unique identifier of the user whose MFA is to be reset.</param>
+    /// <param name="stepUpToken">
+    /// The caller's step-up token. It is used up only if the reset is otherwise allowed, and stays
+    /// used even if the reset then fails, because it may be partly done.
+    /// </param>
     /// <param name="cancellationToken">
     /// A token to monitor for cancellation requests. It stops the reset before the user's MFA is
     /// changed, but not the recovery email once the reset has happened.
@@ -254,5 +258,9 @@ public interface IUserService
     /// <see cref="ResetUserMfaError"/>. <see cref="ResetUserMfaError.RecoveryEmailNotSent"/> means
     /// the reset happened but the email could not be sent.
     /// </returns>
-    Task<Result<ResetUserMfaError>> ResetUserMfa(int userId, CancellationToken cancellationToken);
+    Task<Result<ResetUserMfaError>> ResetUserMfa(
+        int userId,
+        string? stepUpToken,
+        CancellationToken cancellationToken
+    );
 }

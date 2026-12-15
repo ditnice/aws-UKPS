@@ -49,6 +49,7 @@ internal partial class UserService(
     IOrganisationAuthoriser organisationAuthoriser,
     IDateTimeProvider timeProvider,
     IIdentityService identityService,
+    IReauthenticationService reauthenticationService,
     CurrentDbUserEntityService currentDbUserEntityService,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
@@ -1110,6 +1111,7 @@ internal partial class UserService(
 
     public async Task<Result<ResetUserMfaError>> ResetUserMfa(
         int userId,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
@@ -1135,6 +1137,18 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(userId));
         }
 
+        // Keep this after the checks and before the first change. The token is then never used up by
+        // a refused request, and never needs restoring, which would let it be used on another user.
+        if (
+            await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is null
+        )
+        {
+            return Result<ResetUserMfaError>.Err(
+                new ResetUserMfaError.ReauthenticationRequired(userId)
+            );
+        }
+
         // The old device may be lost or compromised, so every existing session must end. Cognito's
         // global sign-out revokes the refresh tokens, but access tokens it has already issued stay
         // valid until they expire, so record a cutoff that token validation enforces. This is done
@@ -1148,7 +1162,9 @@ internal partial class UserService(
 
         if (!cognitoUserExists)
         {
-            return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
+            return Result<ResetUserMfaError>.Err(
+                new ResetUserMfaError.CognitoAccountNotFound(userId)
+            );
         }
 
         return await SendMfaRecoveryEmail(user);

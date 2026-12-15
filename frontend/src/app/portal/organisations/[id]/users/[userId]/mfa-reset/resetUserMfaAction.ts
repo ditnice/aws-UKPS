@@ -15,6 +15,9 @@ import { buildViewUserDetailsHref } from '../details/navigation'
 
 import { buildConfirmResetUsersMfaHref } from './navigations'
 
+// Mirrors UserController.SignInAccountNotFoundProblemType.
+const signInAccountNotFoundProblemType = 'urn:ukps:problem:sign-in-account-not-found'
+
 const argsSchema = z.object({
   organisationId: positiveIdSchema,
   userId: positiveIdSchema,
@@ -61,6 +64,15 @@ export const resetUserMfaAction = async (
     await clearStepUpToken({ path })
     redirect(
       getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
+      RedirectType.replace,
+    )
+  }
+
+  // Unlike the other refusals, this one comes after the token was used.
+  if (error?.type === signInAccountNotFoundProblemType) {
+    await clearStepUpToken({ path })
+    redirect(
+      buildViewUserDetailsHref({ organisationId, userId, mfaReset: 'noSignInAccount' }),
       RedirectType.replace,
     )
   }

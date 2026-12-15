@@ -57,6 +57,15 @@ const Page = async (params: PageParams) => {
           </p>
         </Alert>
       )}
+      {mfaReset === 'noSignInAccount' && (
+        <Alert type="caution" showOnce={searchParamNames.mfaReset}>
+          <h3>Multi-factor authentication not reset</h3>
+          <p>
+            This user doesn&rsquo;t have a sign-in account, so there was no authenticator to reset.
+            Any sessions they had open have been ended.
+          </p>
+        </Alert>
+      )}
       <PageHeader backLink={<BackLinkBrowser />} heading="Manage details" />
       {!user || error ? (
         <ErrorState>{errorMessages.failedToRetrieveUser}</ErrorState>
