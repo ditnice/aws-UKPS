@@ -335,7 +335,7 @@ internal sealed class AllRecordsService(
         int[] recordIds = [.. page.Select(row => row.Id)];
         int[] organisationIds = [.. page.Select(row => row.OrganisationId).Distinct()];
 
-        Dictionary<int, string> lastUpdaterEmails = await GetLastUpdaterEmails(
+        Dictionary<int, string?> lastUpdaterEmails = await GetLastUpdaterEmails(
             recordIds,
             cancellationToken
         );
@@ -354,7 +354,7 @@ internal sealed class AllRecordsService(
 
     // The newest event on each record made by someone who is an enabled member of the record's
     // own organisation. This leaves out QA reviewers and system events.
-    private async Task<Dictionary<int, string>> GetLastUpdaterEmails(
+    private async Task<Dictionary<int, string?>> GetLastUpdaterEmails(
         int[] recordIds,
         CancellationToken cancellationToken
     )
@@ -364,9 +364,7 @@ internal sealed class AllRecordsService(
                 recordIds.Contains(e.RecordId)
                 && e.PerformedBy != null
                 && dbContext.UserOrgMemberships.Any(m =>
-                    m.UserId == e.PerformedBy
-                    && m.OrganisationId == e.Record!.OrganisationId
-                    && UserOrgMembership.EnabledStatuses.Contains(m.Status)
+                    m.UserId == e.PerformedBy && m.OrganisationId == e.Record!.OrganisationId
                 )
             )
             .Select(e => new
@@ -375,6 +373,11 @@ internal sealed class AllRecordsService(
                 e.PerformedAt,
                 e.Id,
                 Email = e.PerformedByUser!.WorkEmail,
+                IsEnabled = dbContext.UserOrgMemberships.Any(m =>
+                    m.UserId == e.PerformedBy
+                    && m.OrganisationId == e.Record!.OrganisationId
+                    && UserOrgMembership.EnabledStatuses.Contains(m.Status)
+                ),
             })
             .ToListAsync(cancellationToken);
 
@@ -383,10 +386,12 @@ internal sealed class AllRecordsService(
             .ToDictionary(
                 g => g.Key,
                 g =>
-                    g.OrderByDescending(e => e.PerformedAt)
+                {
+                    var newest = g.OrderByDescending(e => e.PerformedAt)
                         .ThenByDescending(e => e.Id)
-                        .First()
-                        .Email
+                        .First();
+                    return newest.IsEnabled ? newest.Email : null;
+                }
             );
     }
 
