@@ -46,4 +46,11 @@ public sealed record AllRecordsItemDto
     /// Gets a value indicating whether the record is on the current user's watchlist.
     /// </summary>
     public required bool IsOnWatchlist { get; init; }
+
+    /// <summary>
+    /// Gets the email address to contact about the record: the user who last updated it for the
+    /// organisation, or the organisation's most recently active champion when that user is no
+    /// longer enabled. Null when neither exists.
+    /// </summary>
+    public required string? ContactEmail { get; init; }
 }

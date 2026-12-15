@@ -40,6 +40,7 @@ public class AllRecordsControllerTests
         LastUpdatedAt = _lastUpdatedAt,
         DisplayStatus = RecordDisplayStatus.OnHold,
         IsOnWatchlist = true,
+        ContactEmail = "contact@example.com",
     };
 
     private readonly IAllRecordsService _mockAllRecordsService =
@@ -114,6 +115,7 @@ public class AllRecordsControllerTests
         item.LastUpdatedAt.ShouldBe(_record.LastUpdatedAt);
         item.DisplayStatus.ShouldBe(_record.DisplayStatus);
         item.IsOnWatchlist.ShouldBe(_record.IsOnWatchlist);
+        item.ContactEmail.ShouldBe(_record.ContactEmail);
     }
 
     [Fact]

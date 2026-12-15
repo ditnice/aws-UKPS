@@ -870,6 +870,319 @@ public class AllRecordsServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<UpdateWatchlistError.RecordNotFound>();
     }
 
+    // The horizon scanner user who publishes every record in AddPublishedRecord is not a member of
+    // the record's organisation, so the contact email tests below also show that a publish event
+    // by such a user is ignored.
+    [Fact]
+    public async Task GetAllRecords_ShouldReturnTheEmailOfTheUserWhoLastUpdatedTheRecord()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        User updater = await AddMember(company, "updater@example.com");
+        await AddRecordEvent(record, updater, RecordEventType.SubmittedToQa, _now.AddDays(-1));
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("updater@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenSeveralMembersUpdatedTheRecord_ShouldReturnTheNewestUpdatersEmail()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        User newest = await AddMember(company, "newest@example.com");
+        User earlier = await AddMember(company, "earlier@example.com");
+        await AddRecordEvent(record, newest, RecordEventType.SubmittedToQa, _now.AddDays(-1));
+        await AddRecordEvent(record, earlier, RecordEventType.RevisionCreated, _now.AddDays(-5));
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("newest@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_ShouldIgnoreEventsThatNoUserPerformed()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        User updater = await AddMember(company, "updater@example.com");
+        await AddRecordEvent(record, updater, RecordEventType.SubmittedToQa, _now.AddDays(-5));
+        await AddRecordEvent(
+            record,
+            performer: null,
+            RecordEventType.RecordStatusChanged,
+            _now.AddDays(-1)
+        );
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("updater@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenTheLastUpdaterIsInactive_ShouldStillReturnTheirEmail()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        User updater = await AddMember(
+            company,
+            "updater@example.com",
+            UserOrgMembershipStatus.Inactive
+        );
+        await AddRecordEvent(record, updater, RecordEventType.SubmittedToQa, _now.AddDays(-1));
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("updater@example.com");
+    }
+
+    [Theory]
+    [InlineData(UserOrgStatus.Deactivated)]
+    [InlineData(UserOrgStatus.Removed)]
+    public async Task GetAllRecords_WhenTheLastUpdaterIsNoLongerEnabled_ShouldReturnTheChampionsEmail(
+        UserOrgStatus updaterStatus
+    )
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        User updater = await AddMember(
+            company,
+            "updater@example.com",
+            (UserOrgMembershipStatus)updaterStatus
+        );
+        await AddMember(company, "champion@example.com", role: UserRole.Champion);
+        await AddRecordEvent(record, updater, RecordEventType.SubmittedToQa, _now.AddDays(-1));
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("champion@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenNoMemberUpdatedTheRecord_ShouldReturnTheChampionsEmail()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        await AddPublishedRecord(organisation: company);
+        await AddMember(company, "champion@example.com", role: UserRole.Champion);
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("champion@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenThereAreSeveralChampions_ShouldReturnTheMostRecentlyActiveOne()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        await AddPublishedRecord(organisation: company);
+        await AddMember(
+            company,
+            "older@example.com",
+            role: UserRole.Champion,
+            lastActive: _now.AddDays(-30)
+        );
+        await AddMember(
+            company,
+            "recent@example.com",
+            role: UserRole.Champion,
+            lastActive: _now.AddDays(-2)
+        );
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("recent@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenAChampionHasNeverSignedIn_ShouldPreferAChampionWhoHas()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        await AddPublishedRecord(organisation: company);
+        // Added first so that it has the lower id: only the sign-in time may decide.
+        await AddMember(company, "never@example.com", role: UserRole.Champion);
+        await AddMember(
+            company,
+            "signed-in@example.com",
+            role: UserRole.Champion,
+            lastActive: _now.AddDays(-200)
+        );
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("signed-in@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_ShouldNotReturnTheEmailOfAChampionWhoIsNotEnabled()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        await AddPublishedRecord(organisation: company);
+        await AddMember(
+            company,
+            "deactivated@example.com",
+            UserOrgMembershipStatus.Deactivated,
+            UserRole.Champion,
+            _now.AddDays(-1)
+        );
+        await AddMember(
+            company,
+            "active@example.com",
+            role: UserRole.Champion,
+            lastActive: _now.AddDays(-30)
+        );
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("active@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_ShouldNotReturnTheEmailOfAChampionOfAnotherOrganisation()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation otherCompany = await AddOrganisation("Other Pharma");
+        await AddPublishedRecord(organisation: company);
+        await AddMember(
+            company,
+            "own@example.com",
+            role: UserRole.Champion,
+            lastActive: _now.AddDays(-30)
+        );
+        await AddMember(
+            otherCompany,
+            "other@example.com",
+            role: UserRole.Champion,
+            lastActive: _now.AddDays(-1)
+        );
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("own@example.com");
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenNoEnabledUpdaterOrChampionExists_ShouldReturnNoContactEmail()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        // A standard member who has not updated the record is never the contact.
+        await AddMember(company, "standard@example.com");
+        User deactivatedUpdater = await AddMember(
+            company,
+            "updater@example.com",
+            UserOrgMembershipStatus.Deactivated
+        );
+        await AddRecordEvent(
+            record,
+            deactivatedUpdater,
+            RecordEventType.SubmittedToQa,
+            _now.AddDays(-1)
+        );
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetAllRecords_ShouldReturnTheContactEmailOfEachRecordsOwnOrganisation()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Organisation otherCompany = await AddOrganisation("Other Pharma");
+        Record record = await AddPublishedRecord(organisation: company);
+        Record otherRecord = await AddPublishedRecord(organisation: otherCompany);
+        await AddMember(company, "own@example.com", role: UserRole.Champion);
+        await AddMember(otherCompany, "other@example.com", role: UserRole.Champion);
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        var items = result.ShouldBeSuccess().Items.ToDictionary(x => x.Id);
+        items[record.Id].ContactEmail.ShouldBe("own@example.com");
+        items[otherRecord.Id].ContactEmail.ShouldBe("other@example.com");
+    }
+
+    private async Task<User> AddMember(
+        Organisation organisation,
+        string email,
+        UserOrgMembershipStatus status = UserOrgMembershipStatus.Active,
+        UserRole role = UserRole.Standard,
+        DateTime? lastActive = null
+    )
+    {
+        User user = new UserFaker()
+            .RuleFor(x => x.WorkEmail, _ => email)
+            .RuleFor(x => x.LastActive, _ => lastActive)
+            .Generate();
+        await AddEntity(
+            new UserOrgMembershipFaker()
+                .RuleFor(x => x.Status, _ => status)
+                .RuleFor(x => x.UserRole, _ => role)
+                .RuleFor(x => x.OrganisationId, _ => organisation.Id)
+                .RuleFor(x => x.User, _ => user)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
+        Context.ChangeTracker.Clear();
+        return user;
+    }
+
+    private async Task AddRecordEvent(
+        Record record,
+        User? performer,
+        RecordEventType eventType,
+        DateTime performedAt
+    )
+    {
+        await AddEntity(
+            new RecordEvent
+            {
+                RecordId = record.Id,
+                EventType = eventType,
+                PerformedBy = performer?.Id,
+                PerformedAt = performedAt,
+            },
+            TestContext.Current.CancellationToken
+        );
+        Context.ChangeTracker.Clear();
+    }
+
     private async Task<User> AddUser() =>
         await AddEntity(new UserFaker().Generate(), TestContext.Current.CancellationToken);
 

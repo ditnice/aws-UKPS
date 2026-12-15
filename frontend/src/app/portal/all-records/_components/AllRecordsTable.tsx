@@ -57,7 +57,6 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
             </Tag>
           )
         case 'actions':
-          // The email action arrives in a later PR of URP-880.
           // TODO(URP-778): the timeline page does not exist yet, so this 404s for now.
           return (
             <>
@@ -65,6 +64,11 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
               <Link href={`/portal/all-records/${item.id}/timeline`}>
                 View timeline<span className="visually-hidden"> for record {item.id}</span>
               </Link>
+              {item.contactEmail && (
+                <a href={`mailto:${item.contactEmail}`}>
+                  Email<span className="visually-hidden"> contact for record {item.id}</span>
+                </a>
+              )}
             </>
           )
       }
