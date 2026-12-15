@@ -57,6 +57,10 @@ stack-down:
 db-up:
     ./scripts/start-db.sh
 
+# Stop the local development Postgres, keeping its data.
+db-down:
+    ./scripts/stop-db.sh
+
 erd:
     ./scripts/generate-erd.sh
 
