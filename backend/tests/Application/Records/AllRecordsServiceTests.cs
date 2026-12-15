@@ -975,6 +975,29 @@ public class AllRecordsServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetAllRecords_WhenTheNewestUpdaterIsNoLongerEnabled_ShouldNotFallBackToAnEarlierUpdater()
+    {
+        Organisation company = await AddOrganisation("Zeezapin Direct");
+        Record record = await AddPublishedRecord(organisation: company);
+        User earlier = await AddMember(company, "earlier@example.com");
+        User newest = await AddMember(
+            company,
+            "newest@example.com",
+            UserOrgMembershipStatus.Deactivated
+        );
+        await AddMember(company, "champion@example.com", role: UserRole.Champion);
+        await AddRecordEvent(record, earlier, RecordEventType.RevisionCreated, _now.AddDays(-5));
+        await AddRecordEvent(record, newest, RecordEventType.SubmittedToQa, _now.AddDays(-1));
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.Single().ContactEmail.ShouldBe("champion@example.com");
+    }
+
+    [Fact]
     public async Task GetAllRecords_WhenNoMemberUpdatedTheRecord_ShouldReturnTheChampionsEmail()
     {
         Organisation company = await AddOrganisation("Zeezapin Direct");
