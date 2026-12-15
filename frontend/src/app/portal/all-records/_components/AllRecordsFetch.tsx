@@ -1,8 +1,10 @@
+import { redirect } from 'next/navigation'
+
 import { getAllRecords, PaginatedResponseDtoOfAllRecordsItemDto } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
-import { AllRecordsQuery } from '../_lib/allRecordsQuery'
+import { AllRecordsQuery, convertQueryToSearchParams } from '../_lib/allRecordsQuery'
 
 export type AllRecordsFetchProps = {
   query: AllRecordsQuery
@@ -30,6 +32,11 @@ export const AllRecordsFetch = async ({ query, children }: AllRecordsFetchProps)
         There was a problem retrieving the View all records page. Please try again later.
       </ErrorState>
     )
+  }
+
+  const lastPage = Math.max(1, Math.ceil(allRecords.totalCount / allRecords.pageSize))
+  if (allRecords.page > lastPage) {
+    redirect(`?${convertQueryToSearchParams({ ...query, page: lastPage }).toString()}`)
   }
 
   return children(allRecords)
