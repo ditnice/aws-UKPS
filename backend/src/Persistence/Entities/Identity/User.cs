@@ -232,8 +232,10 @@ internal sealed partial class User
     /// <summary>
     /// Records a completed sign-in as the last active time for the user and for each
     /// organisation they are authorised in. Inactive memberships become active again.
+    /// Counts the sign-in as one with the current password only if the session that finished MFA
+    /// is the one whose password was accepted.
     /// </summary>
-    internal void RecordSignIn(DateTime dateTime)
+    internal void RecordSignIn(DateTime dateTime, string? mfaAuthenticationSession = null)
     {
         GuardAgainstUserMembershipsNotLoaded();
 
@@ -248,6 +250,19 @@ internal sealed partial class User
                 );
             organisation.LastActive = dateTime;
             membership.RecordActivity(Id, dateTime);
+        }
+
+        if (
+            mfaAuthenticationSession is not null
+            && PasswordSignInState == PasswordSignInState.PasswordVerified
+            && string.Equals(
+                PasswordVerifiedSessionHash,
+                HashAuthenticationSession(mfaAuthenticationSession),
+                StringComparison.Ordinal
+            )
+        )
+        {
+            RecordSignedInWithCurrentPassword();
         }
     }
 
@@ -265,25 +280,6 @@ internal sealed partial class User
         PasswordSignInState = PasswordSignInState.PasswordVerified;
         PasswordVerifiedSessionHash = HashAuthenticationSession(authenticationSession);
         return true;
-    }
-
-    /// <summary>
-    /// Counts the sign-in as one with the current password only if the session that finished MFA
-    /// is the one whose password was accepted.
-    /// </summary>
-    internal void RecordMultiFactorAuthenticationPassed(string authenticationSession)
-    {
-        if (
-            PasswordSignInState == PasswordSignInState.PasswordVerified
-            && string.Equals(
-                PasswordVerifiedSessionHash,
-                HashAuthenticationSession(authenticationSession),
-                StringComparison.Ordinal
-            )
-        )
-        {
-            RecordSignedInWithCurrentPassword();
-        }
     }
 
     internal void RecordSignedInWithCurrentPassword()

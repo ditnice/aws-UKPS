@@ -955,10 +955,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         DateTime now = _dateTimeProvider.GetUtcNow();
         userRecord.ResultingUser!.FinaliseSetup(now);
-        userRecord.ResultingUser.RecordMultiFactorAuthenticationPassed(
-            command.AuthenticationSession
-        );
-        userRecord.ResultingUser.RecordSignIn(now);
+        userRecord.ResultingUser.RecordSignIn(now, command.AuthenticationSession);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
         // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).

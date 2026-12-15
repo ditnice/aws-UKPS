@@ -342,11 +342,7 @@ internal partial class LoginService : ILoginService
         {
             userLookupResult.User.RecordSignedInWithCurrentPassword();
         }
-        else
-        {
-            userLookupResult.User.RecordMultiFactorAuthenticationPassed(mfaAuthenticationSession);
-        }
-        userLookupResult.User.RecordSignIn(now);
+        userLookupResult.User.RecordSignIn(now, mfaAuthenticationSession);
 
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
