@@ -25,4 +25,34 @@ public interface IAllRecordsService
         GetAllRecordsQueryDto query,
         CancellationToken cancellationToken
     );
+
+    /// <summary>
+    /// Adds a published, on hold or archived record to the current user's watchlist. Adding a
+    /// record that is already on the watchlist succeeds without changing anything.
+    /// </summary>
+    /// <param name="recordId">The identifier of the record to add.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A task whose result is success, or an <see cref="UpdateWatchlistError"/> when the caller is
+    /// not a horizon scanner or the record is not visible to them.
+    /// </returns>
+    Task<Result<UpdateWatchlistError>> AddToWatchlist(
+        int recordId,
+        CancellationToken cancellationToken
+    );
+
+    /// <summary>
+    /// Removes a published, on hold or archived record from the current user's watchlist. Removing a
+    /// record that is already not on the watchlist succeeds without changing anything.
+    /// </summary>
+    /// <param name="recordId">The identifier of the record to remove.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>
+    /// A task whose result is success, or an <see cref="UpdateWatchlistError"/> when the caller is
+    /// not a horizon scanner or the record is not visible to them.
+    /// </returns>
+    Task<Result<UpdateWatchlistError>> RemoveFromWatchlist(
+        int recordId,
+        CancellationToken cancellationToken
+    );
 }

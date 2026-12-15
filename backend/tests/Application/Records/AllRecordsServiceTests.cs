@@ -1,14 +1,17 @@
 using System.Globalization;
 using Bogus;
+using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using UKPS.Api.Application.Records;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Entities.MedicinesRevisionContent;
 using UKPS.Api.Persistence.Entities.RecordWorkflow;
 using UKPS.Api.Persistence.Entities.SharedRevisionContent;
+using UKPS.Api.Persistence.Entities.UserFeatures;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Fixtures;
@@ -587,6 +590,266 @@ public class AllRecordsServiceTests : DatabaseTestBase
         dto.TotalCount.ShouldBe(3);
         dto.Page.ShouldBe(2);
         dto.PageSize.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetAllRecords_ShouldFlagOnlyRecordsOnTheCurrentUsersWatchlist()
+    {
+        Record watched = await AddPublishedRecord();
+        Record notWatched = await AddPublishedRecord();
+        Record watchedByAnotherUser = await AddPublishedRecord();
+        await AddWatchlistEntry(watched, _user);
+        await AddWatchlistEntry(watchedByAnotherUser, await AddUser());
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto(),
+            TestContext.Current.CancellationToken
+        );
+
+        var items = result.ShouldBeSuccess().Items.ToDictionary(x => x.Id);
+        items[watched.Id].IsOnWatchlist.ShouldBeTrue();
+        items[notWatched.Id].IsOnWatchlist.ShouldBeFalse();
+        items[watchedByAnotherUser.Id].IsOnWatchlist.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenFilteringByOnWatchlist_ShouldReturnOnlyWatchedRecords()
+    {
+        Record watched = await AddPublishedRecord();
+        await AddPublishedRecord();
+        await AddWatchlistEntry(watched, _user);
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto { Watchlist = [WatchlistFilter.OnWatchlist] },
+            TestContext.Current.CancellationToken
+        );
+
+        var dto = result.ShouldBeSuccess();
+        dto.Items.ShouldHaveSingleItem().Id.ShouldBe(watched.Id);
+        dto.TotalCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenFilteringByNotOnWatchlist_ShouldReturnOnlyUnwatchedRecords()
+    {
+        Record watched = await AddPublishedRecord();
+        Record notWatched = await AddPublishedRecord();
+        await AddWatchlistEntry(watched, _user);
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto { Watchlist = [WatchlistFilter.NotOnWatchlist] },
+            TestContext.Current.CancellationToken
+        );
+
+        var dto = result.ShouldBeSuccess();
+        dto.Items.ShouldHaveSingleItem().Id.ShouldBe(notWatched.Id);
+        dto.TotalCount.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetAllRecords_WhenBothOrNeitherWatchlistOptionIsSelected_ShouldNotRestrictTheRecords(
+        bool selectBoth
+    )
+    {
+        Record watched = await AddPublishedRecord();
+        Record notWatched = await AddPublishedRecord();
+        await AddWatchlistEntry(watched, _user);
+        WatchlistFilter[] selected = selectBoth
+            ? [WatchlistFilter.OnWatchlist, WatchlistFilter.NotOnWatchlist]
+            : [];
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto { Watchlist = selected },
+            TestContext.Current.CancellationToken
+        );
+
+        var dto = result.ShouldBeSuccess();
+        dto.Items.Select(x => x.Id).ShouldBe([watched.Id, notWatched.Id], ignoreOrder: true);
+        dto.TotalCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetAllRecords_WhenTheSameWatchlistOptionIsSelectedTwice_ShouldStillFilter()
+    {
+        Record watched = await AddPublishedRecord();
+        await AddPublishedRecord();
+        await AddWatchlistEntry(watched, _user);
+
+        var result = await Service.GetAllRecords(
+            new GetAllRecordsQueryDto
+            {
+                Watchlist = [WatchlistFilter.OnWatchlist, WatchlistFilter.OnWatchlist],
+            },
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess().Items.ShouldHaveSingleItem().Id.ShouldBe(watched.Id);
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_ShouldAddTheRecordToTheCurrentUsersWatchlist()
+    {
+        Record record = await AddPublishedRecord();
+
+        var result = await Service.AddToWatchlist(record.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        var entry = await verifyContext.RecordWatchlists.SingleAsync(
+            TestContext.Current.CancellationToken
+        );
+        entry.UserId.ShouldBe(_user.Id);
+        entry.RecordId.ShouldBe(record.Id);
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_WhenTheRecordIsAlreadyOnTheWatchlist_ShouldSucceedWithoutAddingAnother()
+    {
+        Record record = await AddPublishedRecord();
+        await AddWatchlistEntry(record, _user);
+
+        var result = await Service.AddToWatchlist(record.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        (
+            await verifyContext.RecordWatchlists.CountAsync(TestContext.Current.CancellationToken)
+        ).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_WhenCallerIsNotAHorizonScanner_ShouldReturnNotAllowedAndAddNothing()
+    {
+        Record record = await AddPublishedRecord();
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                OrganisationType = OrganisationType.PharmaCompany,
+            }
+        );
+
+        var result = await Service.AddToWatchlist(record.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<UpdateWatchlistError.NotAllowed>();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        (
+            await verifyContext.RecordWatchlists.AnyAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeFalse();
+    }
+
+    // A record that horizon scanners cannot see in the table cannot be watched either.
+    [Theory]
+    [InlineData(RecordStatus.Unpublished, WorkflowStatus.Published)]
+    [InlineData(RecordStatus.Discarded, WorkflowStatus.Published)]
+    [InlineData(RecordStatus.Published, WorkflowStatus.QAReview)]
+    public async Task AddToWatchlist_WhenTheRecordIsNotVisibleToHorizonScanners_ShouldReturnRecordNotFoundAndAddNothing(
+        RecordStatus recordStatus,
+        WorkflowStatus workflowStatus
+    )
+    {
+        Record record = await AddPublishedRecord(
+            recordStatus: recordStatus,
+            workflowStatus: workflowStatus
+        );
+
+        var result = await Service.AddToWatchlist(record.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<UpdateWatchlistError.RecordNotFound>();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        (
+            await verifyContext.RecordWatchlists.AnyAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_WhenTheRecordDoesNotExist_ShouldReturnRecordNotFound()
+    {
+        var result = await Service.AddToWatchlist(999_999, TestContext.Current.CancellationToken);
+
+        result.ShouldBeError().ShouldBeOfType<UpdateWatchlistError.RecordNotFound>();
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_ShouldRemoveOnlyTheCurrentUsersEntry()
+    {
+        Record record = await AddPublishedRecord();
+        User otherUser = await AddUser();
+        await AddWatchlistEntry(record, _user);
+        await AddWatchlistEntry(record, otherUser);
+
+        var result = await Service.RemoveFromWatchlist(
+            record.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        var remaining = await verifyContext.RecordWatchlists.SingleAsync(
+            TestContext.Current.CancellationToken
+        );
+        remaining.UserId.ShouldBe(otherUser.Id);
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_WhenTheRecordIsNotOnTheWatchlist_ShouldSucceed()
+    {
+        Record record = await AddPublishedRecord();
+
+        var result = await Service.RemoveFromWatchlist(
+            record.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_WhenCallerIsNotAHorizonScanner_ShouldReturnNotAllowedAndRemoveNothing()
+    {
+        Record record = await AddPublishedRecord();
+        await AddWatchlistEntry(record, _user);
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                OrganisationType = OrganisationType.PharmaCompany,
+            }
+        );
+
+        var result = await Service.RemoveFromWatchlist(
+            record.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UpdateWatchlistError.NotAllowed>();
+        await using AppDbContext verifyContext = Fixture.CreateContext();
+        (
+            await verifyContext.RecordWatchlists.CountAsync(TestContext.Current.CancellationToken)
+        ).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_WhenTheRecordDoesNotExist_ShouldReturnRecordNotFound()
+    {
+        var result = await Service.RemoveFromWatchlist(
+            999_999,
+            TestContext.Current.CancellationToken
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UpdateWatchlistError.RecordNotFound>();
+    }
+
+    private async Task<User> AddUser() =>
+        await AddEntity(new UserFaker().Generate(), TestContext.Current.CancellationToken);
+
+    private async Task AddWatchlistEntry(Record record, User user)
+    {
+        await AddEntity(
+            new RecordWatchlist { UserId = user.Id, RecordId = record.Id },
+            TestContext.Current.CancellationToken
+        );
+        Context.ChangeTracker.Clear();
     }
 
     private async Task<Organisation> AddOrganisation(string name) =>

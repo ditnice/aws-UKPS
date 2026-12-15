@@ -41,4 +41,9 @@ public sealed record AllRecordsItemDto
     /// Gets the status of the record: published, on hold or archived.
     /// </summary>
     public required RecordDisplayStatus DisplayStatus { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the record is on the current user's watchlist.
+    /// </summary>
+    public required bool IsOnWatchlist { get; init; }
 }

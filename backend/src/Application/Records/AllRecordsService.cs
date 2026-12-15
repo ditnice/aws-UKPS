@@ -2,11 +2,14 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.RecordForms.Model;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
 using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Entities.UserFeatures;
 using UKPS.Api.Persistence.Enums;
 using AllRecordsResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Common.PaginatedResponseDto<UKPS.Api.Application.Records.Dtos.AllRecordsItemDto>,
@@ -18,7 +21,8 @@ namespace UKPS.Api.Application.Records;
 internal sealed class AllRecordsService(
     AppDbContext dbContext,
     IOrganisationAuthoriser organisationAuthoriser,
-    IDateTimeProvider timeProvider
+    IDateTimeProvider timeProvider,
+    CurrentDbUserEntityService currentDbUserEntityService
 ) : IAllRecordsService
 {
     public async Task<AllRecordsResult> GetAllRecords(
@@ -31,7 +35,9 @@ internal sealed class AllRecordsService(
             return AllRecordsResult.Err(new GetAllRecordsError.NotAllowed());
         }
 
-        IQueryable<AllRecordsRow> rows = ApplyFilters(GetRows(), query);
+        User currentUser = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
+
+        IQueryable<AllRecordsRow> rows = ApplyFilters(GetRows(currentUser.Id), query);
 
         int totalCount = await rows.CountAsync(cancellationToken);
 
@@ -62,6 +68,7 @@ internal sealed class AllRecordsService(
                         : null,
                 LastUpdatedAt = row.LastUpdatedAt,
                 DisplayStatus = row.DisplayStatus,
+                IsOnWatchlist = row.IsOnWatchlist,
             }),
         ];
 
@@ -76,6 +83,75 @@ internal sealed class AllRecordsService(
         );
     }
 
+    public async Task<Result<UpdateWatchlistError>> AddToWatchlist(
+        int recordId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (organisationAuthoriser.GetAuthorisedOrganisations(Operation.ManageWatchlist).IsNone)
+        {
+            return Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.NotAllowed());
+        }
+
+        bool isVisible = await GetPublishedRecords()
+            .AnyAsync(r => r.Id == recordId, cancellationToken);
+
+        if (!isVisible)
+        {
+            return Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.RecordNotFound());
+        }
+
+        User currentUser = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
+
+        bool alreadyOnWatchlist = await dbContext.RecordWatchlists.AnyAsync(
+            w => w.UserId == currentUser.Id && w.RecordId == recordId,
+            cancellationToken
+        );
+
+        if (!alreadyOnWatchlist)
+        {
+            dbContext.RecordWatchlists.Add(
+                new RecordWatchlist { UserId = currentUser.Id, RecordId = recordId }
+            );
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result<UpdateWatchlistError>.Ok();
+    }
+
+    public async Task<Result<UpdateWatchlistError>> RemoveFromWatchlist(
+        int recordId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (organisationAuthoriser.GetAuthorisedOrganisations(Operation.ManageWatchlist).IsNone)
+        {
+            return Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.NotAllowed());
+        }
+
+        bool isVisible = await GetPublishedRecords()
+            .AnyAsync(r => r.Id == recordId, cancellationToken);
+
+        if (!isVisible)
+        {
+            return Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.RecordNotFound());
+        }
+
+        User currentUser = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
+        RecordWatchlist? entry = await dbContext.RecordWatchlists.FirstOrDefaultAsync(
+            w => w.UserId == currentUser.Id && w.RecordId == recordId,
+            cancellationToken
+        );
+
+        if (entry is not null)
+        {
+            dbContext.RecordWatchlists.Remove(entry);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result<UpdateWatchlistError>.Ok();
+    }
+
     private sealed record AllRecordsRow
     {
         public int Id { get; init; }
@@ -87,6 +163,7 @@ internal sealed class AllRecordsService(
         public DateOnly? UkLicenceDateValue { get; init; }
         public DatePrecision? UkLicenceDatePrecision { get; init; }
         public string? FirstGenericName { get; init; } // sort only
+        public bool IsOnWatchlist { get; init; }
     }
 
     private sealed record PublishedRecord
@@ -125,7 +202,7 @@ internal sealed class AllRecordsService(
             })
             .Where(x => x.PublishedRevisionId != null);
 
-    private IQueryable<AllRecordsRow> GetRows() =>
+    private IQueryable<AllRecordsRow> GetRows(int userId) =>
         GetPublishedRecords()
             .Join(
                 dbContext.RecordProductDetails,
@@ -175,6 +252,10 @@ internal sealed class AllRecordsService(
                     .ThenBy(n => n.Id)
                     .Select(n => n.Name)
                     .FirstOrDefault(),
+
+                IsOnWatchlist = dbContext.RecordWatchlists.Any(w =>
+                    w.RecordId == y.x.Id && w.UserId == userId
+                ),
             });
 
     private IQueryable<AllRecordsRow> ApplyFilters(
@@ -194,6 +275,12 @@ internal sealed class AllRecordsService(
             DateTime now = timeProvider.GetUtcNow();
             DateTime updatedSince = query.LastUpdated.Min(period => GetEarliestUpdate(now, period));
             rows = rows.Where(r => r.LastUpdatedAt >= updatedSince);
+        }
+
+        if (query.Watchlist.Distinct().Count() == 1)
+        {
+            bool onWatchlist = query.Watchlist.Contains(WatchlistFilter.OnWatchlist);
+            rows = rows.Where(r => r.IsOnWatchlist == onWatchlist);
         }
 
         string? search = query.Search;
