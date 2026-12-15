@@ -1,91 +1,70 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization;
+
 namespace UKPS.Api.Application.Users.Dtos;
 
-/// <summary>
-/// Represents the multi-factor authentication (MFA) methods a user has set up.
-/// </summary>
-/// <remarks>
-/// <para>
-/// An instance is in one of two states:
-/// </para>
-/// <list type="bullet">
-///   <item>
-///     <description>
-///     <b>Known</b> (<see cref="Unknown"/> is <see langword="false"/>): each MFA method
-///     property holds that method's details, or <see langword="null"/> if the user has
-///     not set it up.
-///     </description>
-///   </item>
-///   <item>
-///     <description>
-///     <b>Unknown</b> (<see cref="Unknown"/> is <see langword="true"/>): the user's MFA
-///     setup could not be found. Every MFA method property is <see langword="null"/>,
-///     and that does not mean the methods are missing.
-///     </description>
-///   </item>
-/// </list>
-/// <para>
-/// Use <see cref="UnknownInformation"/> to create an unknown instance. Callers should check
-/// <see cref="Unknown"/> before reading the method properties, so "no MFA set up" is not
-/// confused with "MFA status unknown".
-/// </para>
-/// </remarks>
+/// <summary>The state of each of a user's MFA methods.</summary>
 public record MfaInformationDto
 {
-    /// <summary>
-    /// Gets the details of the user's authenticator app MFA.
-    /// </summary>
-    /// <value>
-    /// The authenticator app details, or <see langword="null"/> if the user has not set up
-    /// an authenticator app or if <see cref="Unknown"/> is <see langword="true"/>.
-    /// </value>
-    public required AuthAppMfaInformation? AuthApp { get; init; }
+    /// <summary>The state of authenticator app MFA.</summary>
+    public required IAuthAppMfaInformation AuthApp { get; init; }
 
-    /// <summary>
-    /// Gets the details of the user's SMS MFA.
-    /// </summary>
-    /// <value>
-    /// The SMS MFA details, or <see langword="null"/> if the user has not set up SMS MFA
-    /// or if <see cref="Unknown"/> is <see langword="true"/>.
-    /// </value>
-    public required SmsMfaInformation? Sms { get; init; }
+    /// <summary>The state of SMS MFA.</summary>
+    public required ISmsMfaInformation Sms { get; init; }
 
-    /// <summary>
-    /// Gets a value indicating whether the user's MFA setup could not be found.
-    /// </summary>
-    /// <value>
-    /// <see langword="true"/> if the MFA setup is unknown. In that case
-    /// <see cref="AuthApp"/> and <see cref="Sms"/> are always <see langword="null"/> and say
-    /// nothing about which methods the user has. Otherwise, <see langword="false"/>.
-    /// </value>
-    public bool Unknown { get; private set; }
-
-    /// <summary>
-    /// Creates an instance that represents an MFA setup that could not be found.
-    /// </summary>
-    /// <returns>
-    /// A new <see cref="MfaInformationDto"/> with <see cref="Unknown"/> set to
-    /// <see langword="true"/> and every MFA method set to <see langword="null"/>.
-    /// </returns>
+    /// <summary>Creates an instance where the state of every method is unknown.</summary>
     public static MfaInformationDto UnknownInformation()
     {
         return new()
         {
-            AuthApp = null,
-            Sms = null,
-            Unknown = true,
+            AuthApp = new AuthAppMfaInformationUnknown(),
+            Sms = new SmsMfaInformationUnknown(),
         };
     }
 
-    /// <summary>
-    /// Represents an authenticator app the user has set up for MFA.
-    /// </summary>
-    /// <param name="UpdatedAt">The date and time the authenticator app was set up or last changed, or <see langword="null"/> if not recorded.</param>
-    public record AuthAppMfaInformation(DateTime? UpdatedAt);
+    /// <summary>The state of authenticator app MFA.</summary>
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+    [JsonDerivedType(typeof(AuthAppMfaInformationSet), "set")]
+    [JsonDerivedType(typeof(AuthAppMfaInformationUnknown), "unknown")]
+    [JsonDerivedType(typeof(AuthAppMfaInformationNotEnabled), "notEnabled")]
+    [SuppressMessage(
+        "Design",
+        "CA1040:Avoid empty interfaces",
+        Justification = "Base type for a discriminated union."
+    )]
+    public interface IAuthAppMfaInformation;
 
-    /// <summary>
-    /// Represents SMS MFA the user has set up.
-    /// </summary>
-    /// <param name="UpdatedAt">The date and time SMS MFA was set up or last changed, or <see langword="null"/> if not recorded.</param>
-    /// <param name="PhoneNumber">The phone number that MFA codes are sent to.</param>
-    public record SmsMfaInformation(DateTime? UpdatedAt, string PhoneNumber);
+    /// <summary>Authenticator app MFA is set up.</summary>
+    /// <param name="UpdatedAt">When the method was last updated, or <see langword="null"/> if not recorded.</param>
+    public record AuthAppMfaInformationSet(DateTime? UpdatedAt) : IAuthAppMfaInformation;
+
+    /// <summary>Authenticator app MFA state could not be retrieved.</summary>
+    public record AuthAppMfaInformationUnknown : IAuthAppMfaInformation;
+
+    /// <summary>Authenticator app MFA is not set up.</summary>
+    public record AuthAppMfaInformationNotEnabled : IAuthAppMfaInformation;
+
+    /// <summary>The state of SMS MFA.</summary>
+    [JsonPolymorphic(TypeDiscriminatorPropertyName = "$type")]
+    [JsonDerivedType(typeof(SmsMfaInformationSet), "set")]
+    [JsonDerivedType(typeof(SmsMfaInformationUnknown), "unknown")]
+    [JsonDerivedType(typeof(SmsMfaInformationNotEnabled), "notEnabled")]
+    [SuppressMessage(
+        "Design",
+        "CA1040:Avoid empty interfaces",
+        Justification = "Base type for a discriminated union."
+    )]
+    public interface ISmsMfaInformation;
+
+    /// <summary>SMS MFA is set up.</summary>
+    /// <param name="UpdatedAt">When the method was last updated, or <see langword="null"/> if not recorded.</param>
+    /// <param name="PhoneNumber">The obfuscated phone number that codes are sent to. If the phone number is <see langword="null"/> it could not be found.</param>
+    public record SmsMfaInformationSet(DateTime? UpdatedAt, string? PhoneNumber)
+        : ISmsMfaInformation;
+
+    /// <summary>SMS MFA state could not be retrieved.</summary>
+    public record SmsMfaInformationUnknown : ISmsMfaInformation;
+
+    /// <summary>SMS MFA is not set up.</summary>
+    public record SmsMfaInformationNotEnabled : ISmsMfaInformation;
 }

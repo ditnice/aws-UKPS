@@ -1423,15 +1423,19 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         {
             CustomInstantiator(f => new MfaInformationDto
             {
-                AuthApp = f.Random.Bool()
-                    ? new MfaInformationDto.AuthAppMfaInformation(OptionalRecentUtc(f))
-                    : null,
-                Sms = f.Random.Bool()
-                    ? new MfaInformationDto.SmsMfaInformation(
+                AuthApp = f.PickRandom<MfaInformationDto.IAuthAppMfaInformation>(
+                    new MfaInformationDto.AuthAppMfaInformationSet(OptionalRecentUtc(f)),
+                    new MfaInformationDto.AuthAppMfaInformationUnknown(),
+                    new MfaInformationDto.AuthAppMfaInformationNotEnabled()
+                ),
+                Sms = f.PickRandom<MfaInformationDto.ISmsMfaInformation>(
+                    new MfaInformationDto.SmsMfaInformationSet(
                         OptionalRecentUtc(f),
                         $"*******{f.Random.ReplaceNumbers("####")}"
-                    )
-                    : null,
+                    ),
+                    new MfaInformationDto.SmsMfaInformationUnknown(),
+                    new MfaInformationDto.SmsMfaInformationNotEnabled()
+                ),
             });
         }
 

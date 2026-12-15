@@ -8,6 +8,7 @@ import {
   CurrentUserInformationDto,
 } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { notFound, redirect } from '@/test-utils/nextNavigation'
 
 import SwitchOrganisationPage from './page'
@@ -51,7 +52,7 @@ const currentUser: CurrentUserInformationDto = {
   userRole: 'Standard',
   status: 'Active',
   hasMultipleOrganisations: true,
-  mfaInformation: { authApp: null, sms: null, unknown: true },
+  mfaInformation: unknownMfaInformation,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
   actions: [],
 }

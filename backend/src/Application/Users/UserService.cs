@@ -112,23 +112,26 @@ internal partial class UserService(
             {
                 return MfaInformationDto.UnknownInformation();
             }
+            string? phoneNumber = string.IsNullOrWhiteSpace(mfaDetails.MfaPhoneNumber)
+                ? null
+                : mfaDetails.MfaPhoneNumber;
             return new()
             {
                 AuthApp = mfaDetails.EnabledMethods.Contains(MfaMethod.AuthenticatorApp)
-                    ? new MfaInformationDto.AuthAppMfaInformation(
+                    ? new MfaInformationDto.AuthAppMfaInformationSet(
                         await GetWhenMfaLastUpdated(
                             user.Id,
                             MfaMethod.AuthenticatorApp,
                             cancellationToken
                         )
                     )
-                    : null,
+                    : new MfaInformationDto.AuthAppMfaInformationNotEnabled(),
                 Sms = mfaDetails.EnabledMethods.Contains(MfaMethod.Sms)
-                    ? new MfaInformationDto.SmsMfaInformation(
+                    ? new MfaInformationDto.SmsMfaInformationSet(
                         await GetWhenMfaLastUpdated(user.Id, MfaMethod.Sms, cancellationToken),
-                        mfaDetails.MfaPhoneNumber
+                        phoneNumber
                     )
-                    : null,
+                    : new MfaInformationDto.SmsMfaInformationNotEnabled(),
             };
         }
         catch (AmazonServiceException ex)

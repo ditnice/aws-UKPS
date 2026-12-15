@@ -11,6 +11,7 @@ import {
 } from '@/client/generated/types.gen'
 import { getMfaMethodUsed } from '@/lib/auth/mfaMethodUsedCookie'
 import { hasNoPrimaryMfaFlag } from '@/lib/auth/noPrimaryMfaFlagCookie'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 
 import { CreateRecordActionBanner } from './_components/CreateRecordActionBanner'
 import OrganisationRecordsPage from './page'
@@ -126,15 +127,13 @@ vi.mock('./_lib/recordActionAlert', async (importOriginal) => {
 })
 
 const authAppMfaInformation: MfaInformationDto = {
-  authApp: { updatedAt: null },
-  sms: null,
-  unknown: false,
+  authApp: { $type: 'set', updatedAt: null },
+  sms: { $type: 'notEnabled' },
 }
 
 const smsOnlyMfaInformation: MfaInformationDto = {
-  authApp: null,
-  sms: { updatedAt: null, phoneNumber: '07700900000' },
-  unknown: false,
+  authApp: { $type: 'notEnabled' },
+  sms: { $type: 'set', updatedAt: null, phoneNumber: '07700900000' },
 }
 
 const currentUser = {
@@ -359,7 +358,7 @@ describe('OrganisationRecordsPage (direct invocation)', () => {
 
   it.each<[string, MfaInformationDto]>([
     ['has an authenticator app', authAppMfaInformation],
-    ['has unknown MFA', { authApp: null, sms: null, unknown: true }],
+    ['has unknown MFA', unknownMfaInformation],
   ])(
     'does not prompt the user to set up a primary MFA method when the user %s',
     async (_, mfaInformation) => {
@@ -408,6 +407,20 @@ describe('OrganisationRecordsPage (direct invocation)', () => {
     ['an unknown method', undefined],
   ])('does not warn the user when they signed in with %s', async (_, mfaMethodUsed) => {
     vi.mocked(getMfaMethodUsed).mockResolvedValue(mfaMethodUsed)
+
+    await renderPage()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Update your authentication device' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each<[string, MfaInformationDto]>([
+    ['only has SMS', smsOnlyMfaInformation],
+    ['has unknown MFA', unknownMfaInformation],
+  ])('does not warn the user when they signed in with SMS and %s', async (_, mfaInformation) => {
+    mockCurrentUser('Champion', mfaInformation)
+    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
 
     await renderPage()
 

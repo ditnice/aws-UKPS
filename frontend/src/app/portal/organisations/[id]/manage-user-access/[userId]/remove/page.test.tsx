@@ -7,6 +7,7 @@ import {
   PharmaceuticalEntity,
   type UserInformationDto,
 } from '@/client/generated/types.gen'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { notFound, notFoundError } from '@/test-utils/nextNavigation'
 
 import RemoveUser from './page'
@@ -49,7 +50,7 @@ const user: UserInformationDto = {
 
 const currentUser: CurrentUserInformationDto = {
   ...user,
-  mfaInformation: { authApp: null, sms: null, unknown: true },
+  mfaInformation: unknownMfaInformation,
   hasMultipleOrganisations: false,
 }
 

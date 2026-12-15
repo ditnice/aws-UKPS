@@ -229,12 +229,20 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData("SMS_MFA", false, true)]
-    [InlineData("SOFTWARE_TOKEN_MFA", true, false)]
+    [InlineData(
+        "SMS_MFA",
+        typeof(MfaInformationDto.AuthAppMfaInformationNotEnabled),
+        typeof(MfaInformationDto.SmsMfaInformationSet)
+    )]
+    [InlineData(
+        "SOFTWARE_TOKEN_MFA",
+        typeof(MfaInformationDto.AuthAppMfaInformationSet),
+        typeof(MfaInformationDto.SmsMfaInformationNotEnabled)
+    )]
     public async Task GetCurrentUser_ShouldFallbackToPreferredMfaSetting_WhenUserMfaSettingListIsEmpty(
         string preferredMfaSetting,
-        bool expectAuthApp,
-        bool expectSms
+        Type expectedAuthApp,
+        Type expectedSms
     )
     {
         User currentUser = _faker.PickRandom(ViewableUsers);
@@ -268,9 +276,8 @@ public class UserServiceTests : DatabaseTestBase
 
         CurrentUserInformationDto result = await Service.GetCurrentUser(Ct);
 
-        result.MfaInformation.Unknown.ShouldBeFalse();
-        (result.MfaInformation.AuthApp is not null).ShouldBe(expectAuthApp);
-        (result.MfaInformation.Sms is not null).ShouldBe(expectSms);
+        result.MfaInformation.AuthApp.ShouldBeOfType(expectedAuthApp);
+        result.MfaInformation.Sms.ShouldBeOfType(expectedSms);
     }
 
     [Theory]
@@ -3016,9 +3023,8 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
-        mfa.Unknown.ShouldBeFalse();
-        mfa.AuthApp.ShouldNotBeNull();
-        mfa.Sms.ShouldBeNull();
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationSet>();
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationNotEnabled>();
     }
 
     [Fact]
@@ -3043,8 +3049,9 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
-        mfa.AuthApp.ShouldBeNull();
-        mfa.Sms.ShouldNotBeNull().PhoneNumber.ShouldBe("+44******0123");
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationNotEnabled>();
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .PhoneNumber.ShouldBe("+44******0123");
     }
 
     [Fact]
@@ -3069,8 +3076,42 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
-        mfa.AuthApp.ShouldBeNull();
-        mfa.Sms.ShouldNotBeNull().PhoneNumber.ShouldBe("+1******0123");
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationNotEnabled>();
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .PhoneNumber.ShouldBe("+1******0123");
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsNullPhoneNumber_WhenSmsIsEnabledWithoutAPhoneNumber()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        _harness
+            .Cognito.Mock.AdminGetUserAsync(
+                Arg.Is<AdminGetUserRequest>(r => r.Username == user.CognitoUsername.Value),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                Task.FromResult(
+                    new AdminGetUserResponse
+                    {
+                        Username = user.CognitoUsername.Value,
+                        UserAttributes = [],
+                        UserMFASettingList = ["SMS_MFA"],
+                    }
+                )
+            );
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                Ct
+            );
+
+        result
+            .ShouldBeSuccess()
+            .MfaInformation.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .PhoneNumber.ShouldBeNull();
     }
 
     [Fact]
@@ -3086,7 +3127,10 @@ public class UserServiceTests : DatabaseTestBase
                 Ct
             );
 
-        result.ShouldBeSuccess().MfaInformation.AuthApp.ShouldNotBeNull().UpdatedAt.ShouldBeNull();
+        result
+            .ShouldBeSuccess()
+            .MfaInformation.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationSet>()
+            .UpdatedAt.ShouldBeNull();
     }
 
     [Fact]
@@ -3128,8 +3172,10 @@ public class UserServiceTests : DatabaseTestBase
             );
 
         MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
-        mfa.AuthApp.ShouldNotBeNull().UpdatedAt.ShouldBe(latestAuthApp);
-        mfa.Sms.ShouldNotBeNull().UpdatedAt.ShouldBe(latestSms);
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationSet>()
+            .UpdatedAt.ShouldBe(latestAuthApp);
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .UpdatedAt.ShouldBe(latestSms);
     }
 
     private static UserAudit MfaAudit(int userId, MfaMethod method, DateTime updatedAt) =>

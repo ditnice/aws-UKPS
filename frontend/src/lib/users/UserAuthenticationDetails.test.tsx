@@ -2,20 +2,16 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import type { CurrentUserInformationDto, MfaInformationDto } from '@/client/generated'
-import {
-  fakeAuthAppMfaInformation,
-  fakeCurrentUserInformationDto,
-  fakeSmsMfaInformation,
-} from '@/client/generated/@faker-js/faker.gen'
+import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
+import { fakeAuthAppSet, fakeSmsSet, unknownMfaInformation } from '@/test-utils/mfaInformation'
 
 import { UserAuthenticationDetails } from './UserAuthenticationDetails'
 
-const sms = { ...fakeSmsMfaInformation(), phoneNumber: '+44******0123' }
+const sms = { ...fakeSmsSet(), phoneNumber: '+44******0123' }
 
 const bothMfa: MfaInformationDto = {
-  authApp: fakeAuthAppMfaInformation(),
+  authApp: fakeAuthAppSet(),
   sms,
-  unknown: false,
 }
 
 const userWith = (mfaInformation: MfaInformationDto): CurrentUserInformationDto => ({
@@ -59,9 +55,8 @@ describe('UserAuthenticationDetails', () => {
     render(
       <UserAuthenticationDetails
         currentUser={userWith({
-          authApp: { updatedAt: '2025-07-09T10:00:00Z' },
+          authApp: { $type: 'set', updatedAt: '2025-07-09T10:00:00Z' },
           sms: { ...sms, updatedAt: '2025-12-31T23:30:00Z' },
-          unknown: false,
         })}
       />,
     )
@@ -74,9 +69,8 @@ describe('UserAuthenticationDetails', () => {
     render(
       <UserAuthenticationDetails
         currentUser={userWith({
-          authApp: { updatedAt: null },
+          authApp: { $type: 'set', updatedAt: null },
           sms: { ...sms, updatedAt: null },
-          unknown: false,
         })}
       />,
     )
@@ -87,13 +81,13 @@ describe('UserAuthenticationDetails', () => {
   it.each<[string, MfaInformationDto, boolean, boolean]>([
     [
       'only an authenticator app',
-      { authApp: fakeAuthAppMfaInformation(), sms: null, unknown: false },
+      { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } },
       true,
       false,
     ],
-    ['only SMS', { authApp: null, sms, unknown: false }, false, true],
-    ['unknown MFA', { authApp: null, sms: null, unknown: true }, false, false],
-  ])('renders only the configured MFA rows for %s', (_, mfaInformation, showsAuthApp, showsSms) => {
+    ['only SMS', { authApp: { $type: 'notEnabled' }, sms }, false, true],
+    ['unknown MFA', unknownMfaInformation, true, true],
+  ])('renders the expected MFA rows for %s', (_, mfaInformation, showsAuthApp, showsSms) => {
     render(<UserAuthenticationDetails currentUser={userWith(mfaInformation)} />)
 
     expect(screen.queryByText('Authentication device') !== null).toBe(showsAuthApp)
@@ -139,11 +133,8 @@ describe('UserAuthenticationDetails', () => {
   })
 
   it.each<[string, MfaInformationDto]>([
-    [
-      'only an authenticator app',
-      { authApp: fakeAuthAppMfaInformation(), sms: null, unknown: false },
-    ],
-    ['only SMS', { authApp: null, sms, unknown: false }],
+    ['only an authenticator app', { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } }],
+    ['only SMS', { authApp: { $type: 'notEnabled' }, sms }],
   ])(
     'renders the add backup method action when provided and the user has %s',
     (_, mfaInformation) => {
@@ -163,7 +154,7 @@ describe('UserAuthenticationDetails', () => {
   it('does not render the add backup method action when not provided', () => {
     render(
       <UserAuthenticationDetails
-        currentUser={userWith({ authApp: fakeAuthAppMfaInformation(), sms: null, unknown: false })}
+        currentUser={userWith({ authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } })}
       />,
     )
 

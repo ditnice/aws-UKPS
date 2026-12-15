@@ -34,9 +34,10 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
   const canManageRecords = !!currentUser && currentUser.userRole !== UserRole.SUPER
   const mfaInformation = currentUser?.mfaInformation
   const hasSmsOnly =
-    !!mfaInformation && !mfaInformation.unknown && !!mfaInformation.sms && !mfaInformation.authApp
+    mfaInformation?.sms.$type === 'set' && mfaInformation.authApp.$type === 'notEnabled'
   const setUpPrimaryMfa = hasSmsOnly && (await hasNoPrimaryMfaFlag())
-  const signedInWithSms = !setUpPrimaryMfa && !!currentUser && (await getMfaMethodUsed()) === 'Sms'
+  const signedInWithSms =
+    mfaInformation?.authApp.$type === 'set' && (await getMfaMethodUsed()) === 'Sms'
 
   let championEmails: string[] = []
   if (isStandardUser) {

@@ -3,12 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MfaInformationDto, UserInformationAdminViewDto } from '@/client/generated'
 import {
-  fakeAuthAppMfaInformation,
   fakeProblemDetails,
-  fakeSmsMfaInformation,
   fakeUserInformationAdminViewDto,
 } from '@/client/generated/@faker-js/faker.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { fakeAuthAppSet, fakeSmsSet, unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { navigationState, notFoundError } from '@/test-utils/nextNavigation'
 
 import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigations'
@@ -27,7 +26,7 @@ const resetMfaButtonName = 'Reset authenticator'
 
 const user: UserInformationAdminViewDto = {
   ...fakeUserInformationAdminViewDto(),
-  mfaInformation: { authApp: null, sms: fakeSmsMfaInformation(), unknown: false },
+  mfaInformation: { authApp: { $type: 'notEnabled' }, sms: fakeSmsSet() },
 }
 
 const mockOtherUser = (overrides: Partial<typeof user> = {}) =>
@@ -94,12 +93,9 @@ describe('User details page', () => {
 
   describe('reset MFA button', () => {
     it.each<[string, MfaInformationDto]>([
-      ['SMS', { authApp: null, sms: fakeSmsMfaInformation(), unknown: false }],
-      ['authenticator app', { authApp: fakeAuthAppMfaInformation(), sms: null, unknown: false }],
-      [
-        'both',
-        { authApp: fakeAuthAppMfaInformation(), sms: fakeSmsMfaInformation(), unknown: false },
-      ],
+      ['SMS', { authApp: { $type: 'notEnabled' }, sms: fakeSmsSet() }],
+      ['authenticator app', { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } }],
+      ['both', { authApp: fakeAuthAppSet(), sms: fakeSmsSet() }],
     ])('links to the MFA reset page when the user has %s MFA', async (_, mfaInformation) => {
       mockOtherUser({ mfaInformation })
 
@@ -112,8 +108,8 @@ describe('User details page', () => {
     })
 
     it.each<[string, MfaInformationDto]>([
-      ['has no MFA set up', { authApp: null, sms: null, unknown: false }],
-      ['has unknown MFA', { authApp: null, sms: null, unknown: true }],
+      ['has no MFA set up', { authApp: { $type: 'notEnabled' }, sms: { $type: 'notEnabled' } }],
+      ['has unknown MFA', unknownMfaInformation],
     ])('is hidden when the user %s', async (_, mfaInformation) => {
       mockOtherUser({ mfaInformation })
 

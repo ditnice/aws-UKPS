@@ -1,9 +1,9 @@
 import Link from 'next/link'
 
 import type {
-  AuthAppMfaInformation,
+  IAuthAppMfaInformation,
   CurrentUserInformationDto,
-  SmsMfaInformation,
+  ISmsMfaInformation,
 } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
@@ -36,13 +36,17 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
 const formatAdded = (updatedAt: string | null) =>
   updatedAt ? `Added ${dateFormatter.format(new Date(updatedAt))}` : undefined
 
-const formatAuthAppMfaMethod = (authApp: AuthAppMfaInformation) => formatAdded(authApp.updatedAt)
+const formatAuthAppMfaMethod = (
+  authApp: Exclude<IAuthAppMfaInformation, { $type: 'notEnabled' }>,
+) => (authApp.$type === 'unknown' ? 'Unknown' : formatAdded(authApp.updatedAt))
 
-const formatSmsMfaMethod = (sms: SmsMfaInformation) => {
+const formatSmsMfaMethod = (sms: Exclude<ISmsMfaInformation, { $type: 'notEnabled' }>) => {
+  if (sms.$type === 'unknown') return <div>Unknown</div>
+
   const added = formatAdded(sms.updatedAt)
   return (
     <>
-      <div>Mobile number ({sms.phoneNumber ?? 'unknown'})</div>
+      <div>Mobile number ({sms.phoneNumber ?? 'Unknown'})</div>
       {added && <div>{added}</div>}
     </>
   )
@@ -70,7 +74,7 @@ export const UserAuthenticationDetails = ({
             </SummaryListAction>
           )}
         </SummaryListRow>
-        {currentUser.mfaInformation.authApp != undefined && (
+        {currentUser.mfaInformation.authApp.$type !== 'notEnabled' && (
           <SummaryListRow
             label="Authentication device"
             value={formatAuthAppMfaMethod(currentUser.mfaInformation.authApp)}
@@ -85,7 +89,7 @@ export const UserAuthenticationDetails = ({
             )}
           </SummaryListRow>
         )}
-        {currentUser.mfaInformation.sms != undefined && (
+        {currentUser.mfaInformation.sms.$type !== 'notEnabled' && (
           <SummaryListRow
             label="Sms authenticator"
             value={formatSmsMfaMethod(currentUser.mfaInformation.sms)}
@@ -101,8 +105,8 @@ export const UserAuthenticationDetails = ({
           </SummaryListRow>
         )}
       </SummaryList>
-      {(currentUser.mfaInformation.sms == undefined ||
-        currentUser.mfaInformation.authApp == undefined) &&
+      {(currentUser.mfaInformation.sms.$type !== 'set' ||
+        currentUser.mfaInformation.authApp.$type !== 'set') &&
         actions?.addBackupMfa && (
           <Button elementType={Link} href={actions.addBackupMfa} variant="primary">
             Add another authentication method

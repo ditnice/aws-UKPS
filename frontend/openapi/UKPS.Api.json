@@ -7531,23 +7531,6 @@
   },
   "components": {
     "schemas": {
-      "AuthAppMfaInformation": {
-        "required": [
-          "updatedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "updatedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "The date and time the authenticator app was set up or last changed, or `null` if not recorded.",
-            "format": "date-time"
-          }
-        },
-        "description": "Represents an authenticator app the user has set up for MFA."
-      },
       "AuthenticationFailCode": {
         "enum": [
           "NoDbUserExistsWithUsername",
@@ -8057,6 +8040,76 @@
         "type": "string",
         "description": "Specifies the fields by which users can be sorted when querying users."
       },
+      "IAuthAppMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of authenticator app MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet",
+            "unknown": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        }
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA is not set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationSet": {
+        "required": [
+          "updatedAt"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          }
+        },
+        "description": "Authenticator app MFA is set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA state could not be retrieved."
+      },
       "InitiateForgottenPasswordProcedureCommand": {
         "required": [
           "email"
@@ -8132,6 +8185,84 @@
         },
         "description": "The problems that stop a record being submitted. `errors` is keyed by question ID;\n`fields` adds each problem's page and task."
       },
+      "ISmsMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of SMS MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet",
+            "unknown": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        }
+      },
+      "ISmsMfaInformationSmsMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA is not set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationSet": {
+        "required": [
+          "updatedAt",
+          "phoneNumber"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          },
+          "phoneNumber": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The obfuscated phone number that codes are sent to. If the phone number is `null` it could not be found."
+          }
+        },
+        "description": "SMS MFA is set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA state could not be retrieved."
+      },
       "LoginRequest": {
         "required": [
           "username",
@@ -8166,39 +8297,20 @@
       "MfaInformationDto": {
         "required": [
           "authApp",
-          "sms",
-          "unknown"
+          "sms"
         ],
         "type": "object",
         "properties": {
           "authApp": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the details of the user's authenticator app MFA.\nThe authenticator app details, or `null` if the user has not set up\nan authenticator app or if bool MfaInformationDto.Unknown is `true`.",
-                "$ref": "#/components/schemas/AuthAppMfaInformation"
-              }
-            ]
+            "description": "The state of authenticator app MFA.",
+            "$ref": "#/components/schemas/IAuthAppMfaInformation"
           },
           "sms": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the details of the user's SMS MFA.\nThe SMS MFA details, or `null` if the user has not set up SMS MFA\nor if bool MfaInformationDto.Unknown is `true`.",
-                "$ref": "#/components/schemas/SmsMfaInformation"
-              }
-            ]
-          },
-          "unknown": {
-            "type": "boolean",
-            "description": "Gets a value indicating whether the user's MFA setup could not be found.\n`true` if the MFA setup is unknown. In that case\nAuthAppMfaInformation? MfaInformationDto.AuthApp and SmsMfaInformation? MfaInformationDto.Sms are always `null` and say\nnothing about which methods the user has. Otherwise, `false`."
+            "description": "The state of SMS MFA.",
+            "$ref": "#/components/schemas/ISmsMfaInformation"
           }
         },
-        "description": "Represents the multi-factor authentication (MFA) methods a user has set up."
+        "description": "The state of each of a user's MFA methods."
       },
       "MfaMethod": {
         "enum": [
@@ -10182,28 +10294,6 @@
           }
         },
         "description": "Represents the command used to complete user setup by validating a setup token\nand assigning a new password to the user."
-      },
-      "SmsMfaInformation": {
-        "required": [
-          "updatedAt",
-          "phoneNumber"
-        ],
-        "type": "object",
-        "properties": {
-          "updatedAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "The date and time SMS MFA was set up or last changed, or `null` if not recorded.",
-            "format": "date-time"
-          },
-          "phoneNumber": {
-            "type": "string",
-            "description": "The phone number that MFA codes are sent to."
-          }
-        },
-        "description": "Represents SMS MFA the user has set up."
       },
       "SmsMultiFactorAuthenticationSetupDto": {
         "required": [

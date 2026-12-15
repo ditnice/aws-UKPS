@@ -9,7 +9,7 @@ const addBackupTotpMfaHref = '/portal/user/me/add-mfa/totp'
  * adds SMS and an SMS user adds TOTP.
  */
 export const buildAddBackupMfaLink = (mfaInformation: MfaInformationDto): string | undefined => {
-  if (!mfaInformation.authApp || mfaInformation.unknown) return addBackupTotpMfaHref
-  if (!mfaInformation.sms) return addBackupSmsMfaHref
+  if (mfaInformation.authApp.$type !== 'set') return addBackupTotpMfaHref
+  if (mfaInformation.sms.$type !== 'set') return addBackupSmsMfaHref
   return undefined
 }
