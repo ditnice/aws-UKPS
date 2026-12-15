@@ -1,11 +1,12 @@
 import { notFound } from 'next/navigation'
 
-import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
-import { buildSignInHref, getSafeReturnTo } from '@/lib/auth/routing'
+import { getSafeReturnTo } from '@/lib/auth/routing'
 
 import { getSignInMfaChallenge } from '../_components/signInMfaChallenge'
 import { SignInMfaForm } from '../_components/SignInMfaForm'
+
+import { SwitchToAuthenticatorBackLink } from './SwitchToAuthenticatorBackLink'
 
 export default async function SignInSmsMfa({
   searchParams,
@@ -21,9 +22,10 @@ export default async function SignInSmsMfa({
   }
 
   const backLink = challenge.alternativeAvailableMethods?.includes('AuthenticatorApp') ? (
-    <BackLink href={buildSignInHref(returnTo, { mfaPreference: 'AuthenticatorApp' })}>
-      Back
-    </BackLink>
+    <SwitchToAuthenticatorBackLink
+      returnTo={getSafeReturnTo(returnTo)}
+      username={challenge.username}
+    />
   ) : undefined
 
   return (
