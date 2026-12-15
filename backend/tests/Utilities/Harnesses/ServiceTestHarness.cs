@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -40,6 +42,9 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
             .Returns(_ => _sessionAuthenticatedAt);
         _serviceCollection = new ServiceCollection()
             .AddScoped(_ => GetClearedContext())
+            .AddSingleton<IDbContextFactory<AppDbContext>>(
+                new SharedOptionsDbContextFactory(GetContextOptions(context))
+            )
             .AddUkpsServices()
             .AddTransient(_ => _mockCurrentUserInfoService)
             .AddTransient(_ => Cognito.Mock)
@@ -60,6 +65,11 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
         Emails = harness.Emails;
         Cognito = harness.Cognito;
     }
+
+    private static DbContextOptions<AppDbContext> GetContextOptions(AppDbContext context) =>
+        context.GetService<IDbContextOptions>() is DbContextOptions<AppDbContext> options
+            ? options
+            : throw new InvalidOperationException("AppDbContext has no typed options.");
 
     public AppDbContext GetClearedContext()
     {

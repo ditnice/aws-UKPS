@@ -28,6 +28,7 @@ internal partial class LoginService : ILoginService
 {
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
+    private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -37,6 +38,7 @@ internal partial class LoginService : ILoginService
     public LoginService(
         IIdentityService identityService,
         IUserService userService,
+        MfaAuditWriter mfaAuditWriter,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -46,6 +48,7 @@ internal partial class LoginService : ILoginService
     {
         _identityService = identityService;
         _userService = userService;
+        _mfaAuditWriter = mfaAuditWriter;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -140,7 +143,15 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        await ApplyTotpMfaPreferenceAsync(user.CognitoUsername, cancellationToken);
+        // Verified: authenticator registered in Cognito, so finish regardless of client cancel.
+        // Audit only once Cognito confirms the MFA preference.
+        if (await ApplyTotpMfaPreferenceAsync(user.CognitoUsername, CancellationToken.None))
+        {
+            await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+                user.CognitoUsername,
+                MfaMethod.AuthenticatorApp
+            );
+        }
 
         return await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
@@ -454,7 +465,7 @@ internal partial class LoginService : ILoginService
     private sealed record UserLookupResult(User User, bool FoundFromPendingEmail);
 
     // Best effort: the user is already authenticated, so a failure here shouldn't fail sign-in.
-    private async Task ApplyTotpMfaPreferenceAsync(
+    private async Task<bool> ApplyTotpMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
     )
@@ -466,14 +477,17 @@ internal partial class LoginService : ILoginService
                 new MfaOptions() { AuthenticatorAppEnabled = true },
                 cancellationToken
             );
+            return true;
         }
         catch (AmazonServiceException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
         catch (AmazonClientException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
     }
 

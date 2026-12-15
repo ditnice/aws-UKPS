@@ -42,6 +42,7 @@ namespace UKPS.Api.Application.Authentication;
 internal partial class IdentityAdministrationService : IIdentityAdministrationService
 {
     private readonly AppDbContext _appDbContext;
+    private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -53,6 +54,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
+        MfaAuditWriter mfaAuditWriter,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -64,6 +66,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         _appDbContext = appDbContext;
+        _mfaAuditWriter = mfaAuditWriter;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -123,8 +126,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-            await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -139,10 +140,16 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        await SendSecurityNotificationAsync(
-            _currentUserInfoService.GetCurrentUserInfo(),
-            ChangedUserData.AuthenticatorApp
+        // Verified: authenticator changed in Cognito, so finish regardless of client cancel, and
+        // audit even if the preference call failed.
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None);
+        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+            currentUser.CognitoUsername,
+            MfaMethod.AuthenticatorApp
         );
+
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.AuthenticatorApp);
 
         return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
@@ -272,13 +279,18 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
 
+        // Verified: phone changed in Cognito, so finish regardless of client cancel and always
+        // notify. Only audit MFA update if the preference call succeeded.
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
+        if (await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None))
+        {
+            await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+                currentUser.CognitoUsername,
+                MfaMethod.Sms
+            );
+        }
 
-        await SendSecurityNotificationAsync(
-            _currentUserInfoService.GetCurrentUserInfo(),
-            ChangedUserData.PhoneNumber
-        );
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
     }
 
     private async Task ApplyTotpMfaPreferenceAsync(
@@ -304,7 +316,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
     }
 
-    private async Task ApplySmsMfaPreferenceAsync(
+    private async Task<bool> ApplySmsMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
     )
@@ -320,11 +332,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         catch (AmazonServiceException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
         catch (AmazonClientException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
+        return true;
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
@@ -944,7 +959,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             command.AuthenticationSession
         );
         userRecord.ResultingUser.RecordSignIn(now);
-        await _appDbContext.SaveChangesAsync(cancellationToken);
+        // Cognito has issued credentials, so a client cancel must not skip finalisation.
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
+        // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
+        // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.
+        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(cognitoUsername, MfaMethod.Sms);
 
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }
