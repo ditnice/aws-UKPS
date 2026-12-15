@@ -1,0 +1,285 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Temporal;
+using UKPS.Api.Application.RecordForms.Model;
+using UKPS.Api.Application.Records.Dtos;
+using UKPS.Api.Application.Records.Errors;
+using UKPS.Api.Persistence;
+using UKPS.Api.Persistence.Enums;
+using AllRecordsResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Common.PaginatedResponseDto<UKPS.Api.Application.Records.Dtos.AllRecordsItemDto>,
+    UKPS.Api.Application.Records.Errors.GetAllRecordsError
+>;
+
+namespace UKPS.Api.Application.Records;
+
+internal sealed class AllRecordsService(
+    AppDbContext dbContext,
+    IOrganisationAuthoriser organisationAuthoriser,
+    IDateTimeProvider timeProvider
+) : IAllRecordsService
+{
+    public async Task<AllRecordsResult> GetAllRecords(
+        GetAllRecordsQueryDto query,
+        CancellationToken cancellationToken
+    )
+    {
+        if (organisationAuthoriser.GetAuthorisedOrganisations(Operation.ViewAllRecords).IsNone)
+        {
+            return AllRecordsResult.Err(new GetAllRecordsError.NotAllowed());
+        }
+
+        IQueryable<AllRecordsRow> rows = ApplyFilters(GetRows(), query);
+
+        int totalCount = await rows.CountAsync(cancellationToken);
+
+        IQueryable<AllRecordsRow> sortedRows = Sort(rows, query.SortBy, query.SortDirection);
+
+        List<AllRecordsRow> page = await sortedRows
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+
+        ILookup<int, string> namesByDetail = await GetGenericNamesByProductDetail(
+            page.Select(row => row.RecordProductDetailId),
+            cancellationToken
+        );
+
+        AllRecordsItemDto[] items =
+        [
+            .. page.Select(row => new AllRecordsItemDto
+            {
+                Id = row.Id,
+                OrganisationName = row.OrganisationName,
+                Indication = row.Indication,
+                GenericNames = [.. namesByDetail[row.RecordProductDetailId]],
+                UkLicenceDate =
+                    row.UkLicenceDatePrecision is { } precision
+                    && row.UkLicenceDateValue is { } value
+                        ? DateAnswer.Format(precision, value)
+                        : null,
+                LastUpdatedAt = row.LastUpdatedAt,
+                DisplayStatus = row.DisplayStatus,
+            }),
+        ];
+
+        return AllRecordsResult.Ok(
+            new PaginatedResponseDto<AllRecordsItemDto>
+            {
+                Items = items,
+                TotalCount = totalCount,
+                Page = query.Page,
+                PageSize = query.PageSize,
+            }
+        );
+    }
+
+    private sealed record AllRecordsRow
+    {
+        public int Id { get; init; }
+        public required string OrganisationName { get; init; }
+        public int RecordProductDetailId { get; init; }
+        public string? Indication { get; init; }
+        public RecordDisplayStatus DisplayStatus { get; init; }
+        public DateTime LastUpdatedAt { get; init; }
+        public DateOnly? UkLicenceDateValue { get; init; }
+        public DatePrecision? UkLicenceDatePrecision { get; init; }
+        public string? FirstGenericName { get; init; } // sort only
+    }
+
+    private sealed record PublishedRecord
+    {
+        public int Id { get; init; }
+        public required string OrganisationName { get; init; }
+        public RecordStatus RecordStatus { get; init; }
+        public int? PublishedRevisionId { get; init; }
+    }
+
+    // The status comes from the record, not the latest revision, and the content from the latest
+    // published revision. A published record with an update in draft or QA review therefore stays
+    // visible, showing its published content and never the unpublished changes. Records that were
+    // never published, and discarded records, are left out.
+    private IQueryable<PublishedRecord> GetPublishedRecords() =>
+        dbContext
+            .Records.Where(r =>
+                r.RecordType == RecordType.Medicine
+                && (
+                    r.RecordStatus == RecordStatus.Published
+                    || r.RecordStatus == RecordStatus.OnHold
+                    || r.RecordStatus == RecordStatus.Archived
+                )
+            )
+            .Select(r => new PublishedRecord
+            {
+                Id = r.Id,
+                OrganisationName = r.Organisation!.OrganisationName,
+                RecordStatus = r.RecordStatus,
+                PublishedRevisionId = r
+                    .Revisions.Where(rev => rev.WorkflowStatus == WorkflowStatus.Published)
+                    .OrderByDescending(rev => rev.CreatedAt)
+                    .ThenByDescending(rev => rev.Id)
+                    .Select(rev => (int?)rev.Id)
+                    .FirstOrDefault(),
+            })
+            .Where(x => x.PublishedRevisionId != null);
+
+    private IQueryable<AllRecordsRow> GetRows() =>
+        GetPublishedRecords()
+            .Join(
+                dbContext.RecordProductDetails,
+                x => x.PublishedRevisionId,
+                d => d.RevisionId,
+                (x, d) => new { x, d }
+            )
+            .Select(y => new AllRecordsRow
+            {
+                Id = y.x.Id,
+                OrganisationName = y.x.OrganisationName,
+                RecordProductDetailId = y.d.Id,
+                Indication = dbContext
+                    .MedicinesIndicationDetails.Where(i => i.RevisionId == y.x.PublishedRevisionId)
+                    .Select(i => i.Indication)
+                    .FirstOrDefault(),
+                DisplayStatus =
+                    y.x.RecordStatus == RecordStatus.OnHold ? RecordDisplayStatus.OnHold
+                    : y.x.RecordStatus == RecordStatus.Archived ? RecordDisplayStatus.Archived
+                    : RecordDisplayStatus.Published,
+                LastUpdatedAt = dbContext
+                    .RecordEvents.Where(e =>
+                        e.RecordId == y.x.Id && e.EventType == RecordEventType.RecordPublished
+                    )
+                    .OrderByDescending(e => e.PerformedAt)
+                    .Select(e => e.PerformedAt)
+                    .FirstOrDefault(),
+                UkLicenceDateValue = dbContext
+                    .RecordMhraDates.Where(m => m.RevisionId == y.x.PublishedRevisionId)
+                    .Select(m =>
+                        m.UkLicenceDate == null ? null : (DateOnly?)m.UkLicenceDate.DateValue
+                    )
+                    .FirstOrDefault(),
+                UkLicenceDatePrecision = dbContext
+                    .RecordMhraDates.Where(m => m.RevisionId == y.x.PublishedRevisionId)
+                    .Select(m =>
+                        m.UkLicenceDate == null
+                            ? null
+                            : (DatePrecision?)m.UkLicenceDate.DatePrecision
+                    )
+                    .FirstOrDefault(),
+                FirstGenericName = y
+                    .d.NamesAndIdentifiers.Where(n =>
+                        n.NameType == NameAndIdentifierType.GenericName
+                    )
+                    .OrderBy(n => n.DisplayOrder ?? int.MaxValue)
+                    .ThenBy(n => n.Id)
+                    .Select(n => n.Name)
+                    .FirstOrDefault(),
+            });
+
+    private IQueryable<AllRecordsRow> ApplyFilters(
+        IQueryable<AllRecordsRow> rows,
+        GetAllRecordsQueryDto query
+    )
+    {
+        if (query.DisplayStatus.Count > 0)
+        {
+            rows = rows.Where(r => query.DisplayStatus.Contains(r.DisplayStatus));
+        }
+
+        if (query.LastUpdated is { } period)
+        {
+            DateTime updatedSince = GetEarliestUpdate(timeProvider.GetUtcNow(), period);
+            rows = rows.Where(r => r.LastUpdatedAt >= updatedSince);
+        }
+
+        string? search = query.Search;
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string pattern = $"%{Helpers.EscapeLikePattern(search.Trim())}%";
+
+            rows = rows.Where(r =>
+                EF.Functions.ILike(r.OrganisationName, pattern, "\\")
+                || (r.Indication != null && EF.Functions.ILike(r.Indication, pattern, "\\"))
+                || dbContext.RecordNamesAndIdentifiers.Any(n =>
+                    n.RecordProductDetailId == r.RecordProductDetailId
+                    && n.NameType == NameAndIdentifierType.GenericName
+                    && EF.Functions.ILike(n.Name, pattern, "\\")
+                )
+#pragma warning disable CA1305, MA0011 // Translated to SQL, so locale does not apply
+                || EF.Functions.ILike(r.Id.ToString(), pattern, "\\")
+#pragma warning restore CA1305, MA0011
+            );
+        }
+
+        return rows;
+    }
+
+    private static DateTime GetEarliestUpdate(DateTime now, LastUpdatedPeriod period) =>
+        period switch
+        {
+            LastUpdatedPeriod.LastMonth => now.AddMonths(-1),
+            LastUpdatedPeriod.LastSixMonths => now.AddMonths(-6),
+            LastUpdatedPeriod.LastYear => now.AddYears(-1),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(period),
+                $"Unexpected value: {period}"
+            ),
+        };
+
+    private static IQueryable<AllRecordsRow> Sort(
+        IQueryable<AllRecordsRow> rows,
+        GetAllRecordsSortValue sortBy,
+        SortDirection sortDirection
+    )
+    {
+        Expression<Func<AllRecordsRow, object?>> sortExpression = sortBy switch
+        {
+            GetAllRecordsSortValue.LastUpdated => r => r.LastUpdatedAt,
+            GetAllRecordsSortValue.Id => r => r.Id,
+            GetAllRecordsSortValue.Company => r => r.OrganisationName,
+            GetAllRecordsSortValue.Indication => r => r.Indication,
+            GetAllRecordsSortValue.GenericNames => r => r.FirstGenericName,
+            // Records without a licence date last when ascending, so the soonest comes first.
+            GetAllRecordsSortValue.UkLicenceDate => r => r.UkLicenceDateValue ?? DateOnly.MaxValue,
+            // Archived, on hold, published when ascending: the reverse of the enum order.
+            GetAllRecordsSortValue.Status => r => -(int)r.DisplayStatus,
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(sortBy),
+                $"Unexpected value: {sortBy}"
+            ),
+        };
+
+        return sortDirection switch
+        {
+            SortDirection.Ascending => rows.OrderBy(sortExpression).ThenBy(r => r.Id),
+            SortDirection.Descending => rows.OrderByDescending(sortExpression)
+                .ThenByDescending(r => r.Id),
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(sortDirection),
+                $"Unexpected value: {sortDirection}"
+            ),
+        };
+    }
+
+    private async Task<ILookup<int, string>> GetGenericNamesByProductDetail(
+        IEnumerable<int> productDetailIds,
+        CancellationToken cancellationToken
+    )
+    {
+        int[] ids = [.. productDetailIds];
+
+        var names = await dbContext
+            .RecordNamesAndIdentifiers.Where(n =>
+                ids.Contains(n.RecordProductDetailId)
+                && n.NameType == NameAndIdentifierType.GenericName
+            )
+            .OrderBy(n => n.DisplayOrder ?? int.MaxValue)
+            .ThenBy(n => n.Id)
+            .Select(n => new { n.RecordProductDetailId, n.Name })
+            .ToListAsync(cancellationToken);
+
+        return names.ToLookup(n => n.RecordProductDetailId, n => n.Name);
+    }
+}

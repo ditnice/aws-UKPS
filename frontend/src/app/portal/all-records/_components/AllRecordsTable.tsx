@@ -1,0 +1,70 @@
+import Link from 'next/link'
+
+import { ApplicationTableWithPagination } from '@/app/portal/organisations/[id]/_components/ApplicationTable'
+import {
+  recordStatusLabels,
+  recordStatusTagColours,
+} from '@/app/portal/organisations/[id]/records/labels'
+import { AllRecordsItemDto, PaginatedResponseDtoOfAllRecordsItemDto } from '@/client/generated'
+import { Tag } from '@/components/Tag/Tag'
+import { formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
+
+import { AllRecordsQuery, convertQueryToSearchParams } from '../_lib/allRecordsQuery'
+import { allRecordsTableHeaders } from '../_lib/labels'
+
+type AllRecordsTableProps = {
+  data: PaginatedResponseDtoOfAllRecordsItemDto
+  query: AllRecordsQuery
+}
+
+const formatLastUpdated = (lastUpdatedAt: AllRecordsItemDto['lastUpdatedAt']) =>
+  new Intl.DateTimeFormat('en-GB').format(new Date(lastUpdatedAt))
+
+// The licence question takes a quarter, a month or a day, so it is shown as the record form shows it.
+const formatLicenceDate = (ukLicenceDate: AllRecordsItemDto['ukLicenceDate']) =>
+  ukLicenceDate ? formatDateAnswer(ukLicenceDate, 'PrecisionDate') : ''
+
+const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
+  <ApplicationTableWithPagination
+    captionName="View all records"
+    result={data}
+    getItemKey={(item) => item.id}
+    headers={allRecordsTableHeaders}
+    query={query}
+    queryToSearchParams={convertQueryToSearchParams}
+    fallbackText="No records found"
+    getData={(key, item) => {
+      switch (key) {
+        case 'id':
+          // TODO(URP-777): the record page this links to does not exist yet.
+          return <Link href={`/portal/all-records/${item.id}`}>{item.id}</Link>
+        case 'company':
+          return <>{item.organisationName}</>
+        case 'indication':
+          return <>{item.indication}</>
+        case 'generic-names':
+          return <>{item.genericNames.join(', ')}</>
+        case 'uk-licence-date':
+          return <>{formatLicenceDate(item.ukLicenceDate)}</>
+        case 'last-updated':
+          return <>{formatLastUpdated(item.lastUpdatedAt)}</>
+        case 'status':
+          return (
+            <Tag colour={recordStatusTagColours[item.displayStatus]}>
+              {recordStatusLabels[item.displayStatus]}
+            </Tag>
+          )
+        case 'actions':
+          // Watchlist and email actions arrive in later PRs of URP-880.
+          // TODO(URP-778): the timeline page does not exist yet, so this 404s for now.
+          return (
+            <Link href={`/portal/all-records/${item.id}/timeline`}>
+              View timeline<span className="visually-hidden"> for record {item.id}</span>
+            </Link>
+          )
+      }
+    }}
+  />
+)
+
+export default AllRecordsTable
