@@ -16,6 +16,10 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder
             .Property(x => x.CognitoUsername)
             .HasConversion((x) => x.Value, (x) => CognitoUsername.Parse(x));
+        builder
+            .HasIndex(x => x.CognitoUsername)
+            .IsUnique()
+            .HasDatabaseName("ix_app_user_cognito_username");
         builder.Property(x => x.WorkEmail).IsRequired();
         builder
             .Property(u => u.NormalisedWorkEmail)
@@ -44,6 +48,7 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.CreatedAt).HasColumnType("timestamptz");
         builder.Property(x => x.UpdatedAt).HasColumnType("timestamptz");
         builder.Property(x => x.LastActive).HasColumnType("timestamptz");
+        builder.Property(x => x.TokensValidAfter).HasColumnType("timestamptz");
         builder
             .HasOne(x => x.OnboardingRecord)
             .WithOne(x => x.ResultingUser)

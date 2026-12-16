@@ -4,6 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RecordPageDto, RecordPageQuestionDto } from '@/client/generated'
 import { emptyEntryMessage } from '@/lib/dynamic-form/answers'
+import {
+  clearSessionScenario,
+  sdkThroughFetch,
+  stubSessionScenario,
+  type SessionScenario,
+} from '@/test-utils/sessionScenarios'
 
 import { FormPage } from './FormPage'
 
@@ -394,6 +400,7 @@ describe('FormPage', () => {
         expect(mocks.push).toHaveBeenCalledWith('/portal/records/5/bnf-chapter')
       })
       expect(mocks.saveRecordFormPage).toHaveBeenCalledWith({
+        fetch: expect.any(Function),
         path: { recordId: 5, pageId: 'indication' },
         body: {
           formVersion: '2026.10.1',
@@ -561,6 +568,28 @@ describe('FormPage', () => {
       expect(mocks.push).not.toHaveBeenCalled()
     })
 
+    it('saves a corrected answer after the server rejected the earlier one', async () => {
+      mocks.saveRecordFormPage.mockResolvedValueOnce({
+        error: { errors: { 'medicines_indication_detail.indication': ['Server says no'] } },
+        response: { ok: false, status: 400 },
+      })
+      render(
+        <FormPage page={page({ answers: { 'medicines_indication_detail.indication': 'x' } })} />,
+      )
+
+      save()
+
+      expect(await screen.findByText('Server says no')).toBeInTheDocument()
+
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hepatitis C' } })
+      save()
+
+      await waitFor(() => {
+        expect(mocks.push).toHaveBeenCalledWith('/portal/records/5/bnf-chapter')
+      })
+      expect(mocks.saveRecordFormPage).toHaveBeenCalledTimes(2)
+    })
+
     it('offers a reload when the page has changed since it was loaded', async () => {
       mocks.saveRecordFormPage.mockResolvedValue({
         error: {
@@ -692,7 +721,7 @@ describe('FormPage', () => {
   })
 
   describe('controls', () => {
-    it('associates radio hints and errors and revalidates on selection', async () => {
+    it('associates radio hints and errors, and keeps the error until the next save', async () => {
       const user = userEvent.setup()
       render(
         <FormPage
@@ -728,9 +757,13 @@ describe('FormPage', () => {
       }
       expect(mocks.saveRecordFormPage).not.toHaveBeenCalled()
       await user.click(yes)
-      await waitFor(() => expect(screen.queryByText('Choose yes or no')).not.toBeInTheDocument())
       expect(yes).toHaveFocus()
       expect(yes).toBeChecked()
+      // The error stays until the next save.
+      expect(screen.getByText('Choose yes or no')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }))
+      await waitFor(() => expect(screen.queryByText('Choose yes or no')).not.toBeInTheDocument())
+      expect(mocks.saveRecordFormPage).toHaveBeenCalledTimes(1)
       expect(yes).not.toHaveAttribute('aria-invalid')
       expect(screen.getByRole('group', { name: 'Choose an answer' })).not.toHaveAttribute(
         'aria-invalid',
@@ -804,7 +837,7 @@ describe('FormPage', () => {
       ).not.toHaveAccessibleDescription()
     })
 
-    it('associates checkbox hints and errors and revalidates on selection', async () => {
+    it('associates checkbox hints and errors, and keeps the error until the next save', async () => {
       const user = userEvent.setup()
       render(
         <FormPage
@@ -840,10 +873,14 @@ describe('FormPage', () => {
       expect(mocks.saveRecordFormPage).not.toHaveBeenCalled()
       expect(document.querySelectorAll('.checkbox--error')).toHaveLength(1)
       await user.click(first)
+      expect(first).toHaveFocus()
+      // The error stays until the next save.
+      expect(screen.getByText('Choose at least one method')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Save and continue' }))
       await waitFor(() =>
         expect(screen.queryByText('Choose at least one method')).not.toBeInTheDocument(),
       )
-      expect(first).toHaveFocus()
+      expect(mocks.saveRecordFormPage).toHaveBeenCalledTimes(1)
       expect(first).not.toHaveAttribute('aria-invalid')
       expect(screen.getByRole('group', { name: 'Choose contact methods' })).not.toHaveAttribute(
         'aria-invalid',
@@ -1409,8 +1446,12 @@ describe('FormPage', () => {
       await user.type(screen.getByRole('textbox', { name: 'Year' }), '2027')
       save()
 
-      expect(await screen.findByText('Select a quarter')).toBeInTheDocument()
-      expect(invalidParts()).toEqual(['Quarter'])
+      // The quarter select's placeholder option has the same text, so check the message is the
+      // one describing the select, rather than matching by text.
+      await waitFor(() => expect(invalidParts()).toEqual(['Quarter']))
+      expect(screen.getByRole('combobox', { name: 'Quarter' })).toHaveAccessibleDescription(
+        /Select a quarter/,
+      )
     })
 
     it('rejects parts that are not real, marking only those parts', async () => {
@@ -1516,7 +1557,7 @@ describe('FormPage', () => {
       }
     })
 
-    it('clears the error when another precision is chosen until focus leaves the question', async () => {
+    it('clears the error when another precision is chosen, and asks again on the next save', async () => {
       const user = userEvent.setup()
       render(<FormPage page={datePage()} />)
 
@@ -1531,15 +1572,16 @@ describe('FormPage', () => {
         screen.queryByText('Actual date of submission must be a real date'),
       ).not.toBeInTheDocument()
 
-      // Moving into and between the parts does not revalidate.
+      // Moving into, between and out of the parts does not revalidate.
       await user.click(screen.getByRole('textbox', { name: 'Month' }))
       await user.keyboard('7')
+      await user.tab()
       await user.tab()
       expect(screen.queryByText('Enter the estimated submission date')).not.toBeInTheDocument()
       expect(invalidParts()).toEqual([])
 
-      // Leaving the question does, marking only the blank year.
-      await user.tab()
+      // The next save does, marking only the blank year.
+      save()
       expect(await screen.findByText('Enter the estimated submission date')).toBeInTheDocument()
       expect(invalidParts()).toEqual(['Year'])
     })
@@ -2176,14 +2218,13 @@ describe('FormPage names and identifiers', () => {
     expect(screen.getByLabelText('Active substance 2')).toHaveValue('velpatasvir')
   })
 
-  it('adds an entry, focusing it, and sends the entries in order without blanks', async () => {
+  it('adds an entry, focusing it, and sends the entries in order', async () => {
     const user = userEvent.setup()
     render(<FormPage page={namesPage(['sofosbuvir'])} />)
 
     await user.click(screen.getByRole('button', { name: 'Add another active substance' }))
     expect(screen.getByLabelText('Active substance 2')).toHaveFocus()
-    await user.click(screen.getByRole('button', { name: 'Add another active substance' }))
-    await user.type(screen.getByLabelText('Active substance 3'), 'voxilaprevir')
+    await user.type(screen.getByLabelText('Active substance 2'), 'voxilaprevir')
     saveAndReturn()
 
     await waitFor(() => expect(mocks.saveRecordFormPage).toHaveBeenCalledTimes(1))
@@ -2306,12 +2347,158 @@ describe('FormPage names and identifiers', () => {
       error: { errors: { [`${genericNames.id}[1]`]: ['Server says this one is repeated'] } },
       response: { ok: false, status: 400 },
     })
-    render(<FormPage page={namesPage(['sofosbuvir', '', 'velpatasvir'])} />)
+    render(<FormPage page={namesPage(['sofosbuvir', 'velpatasvir', 'voxilaprevir'])} />)
 
     saveAndReturn()
 
     expect(await screen.findByText('Server says this one is repeated')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(mocks.push).not.toHaveBeenCalled()
+  })
+})
+
+describe('FormPage when the session needs renewing', () => {
+  const indication = 'medicines_indication_detail.indication'
+  const typeIndication = () =>
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Hepatitis C' } })
+
+  beforeEach(() => {
+    mocks.saveRecordFormPage.mockImplementation(sdkThroughFetch('/backend-api/records/5/pages'))
+  })
+
+  afterEach(() => {
+    clearSessionScenario()
+  })
+
+  it('saves after renewing the session and goes to the next page', async () => {
+    stubSessionScenario('renewed', { nextPageId: 'bnf-chapter' })
+    render(<FormPage page={page()} />)
+
+    typeIndication()
+    save()
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/portal/records/5/bnf-chapter'))
+    expect(mocks.saveRecordFormPage).toHaveBeenCalledTimes(1)
+  })
+
+  it.each<[SessionScenario, RegExp]>([
+    ['expired', /Your session has ended/],
+    ['csrfFailed', /could not confirm you are still signed in/],
+    ['unavailable', /could not confirm you are still signed in/],
+    ['organisationRequired', /you need to choose an organisation/],
+    ['stillUnauthorised', /the request was not allowed/],
+  ])('keeps the answers and stays on the page when renewal ends %s', async (scenario, message) => {
+    stubSessionScenario(scenario, { nextPageId: 'bnf-chapter' })
+    render(<FormPage page={page()} />)
+
+    typeIndication()
+    save()
+
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByRole('textbox')).toHaveValue('Hepatitis C')
+    expect(mocks.push).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Save and continue' })).toBeEnabled()
+  })
+
+  it('offers sign-in in a new tab when the session has ended', async () => {
+    stubSessionScenario('expired')
+    render(<FormPage page={page()} />)
+
+    typeIndication()
+    save()
+
+    const link = await screen.findByRole('link', { name: /Sign in again/ })
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link.getAttribute('href')).toMatch(/^\/auth\/sign-in\?returnTo=/)
+  })
+
+  it('links to organisation selection in a new tab', async () => {
+    stubSessionScenario('organisationRequired')
+    render(<FormPage page={page()} />)
+
+    typeIndication()
+    save()
+
+    const link = await screen.findByRole('link', { name: /Choose your organisation/ })
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link.getAttribute('href')).toMatch(/^\/portal\/organisations\/select/)
+  })
+
+  describe('company code suggestions', () => {
+    const companyCodePage = () =>
+      page({
+        questions: [
+          question({
+            id: 'record_product_detail.company_code',
+            type: 'Text',
+            label: 'Company code',
+            display: 'autocomplete:company-codes',
+          }),
+        ],
+        answers: { 'record_product_detail.company_code': null },
+      })
+
+    beforeEach(() => {
+      mocks.getOrganisationCompanyCodes.mockImplementation(
+        sdkThroughFetch('/backend-api/records/organisations/3/company-codes'),
+      )
+    })
+
+    it.each<SessionScenario>([
+      'expired',
+      'csrfFailed',
+      'unavailable',
+      'organisationRequired',
+      'stillUnauthorised',
+    ])('keeps typing undisturbed when renewal ends %s', async (scenario) => {
+      const backend = stubSessionScenario(scenario)
+      const user = userEvent.setup()
+      render(<FormPage page={companyCodePage()} />)
+
+      const input = screen.getByRole('combobox', { name: 'Company code' })
+      await user.type(input, 'AB')
+      await waitFor(() => expect(backend.refreshCalls()).toBeGreaterThan(0))
+      await user.type(input, 'C')
+
+      expect(input).toHaveValue('ABC')
+      expect(input).toHaveFocus()
+      expect(mocks.push).not.toHaveBeenCalled()
+      expect(screen.queryByRole('option')).not.toBeInTheDocument()
+    })
+
+    it('stops trying to renew once the session has ended', async () => {
+      const backend = stubSessionScenario('expired')
+      const user = userEvent.setup()
+      render(<FormPage page={companyCodePage()} />)
+
+      const input = screen.getByRole('combobox', { name: 'Company code' })
+      await user.type(input, 'A')
+      await waitFor(() => expect(backend.refreshCalls()).toBe(1))
+      await user.type(input, 'BC')
+      await waitFor(() =>
+        expect(mocks.getOrganisationCompanyCodes.mock.calls.length).toBeGreaterThan(1),
+      )
+
+      expect(backend.refreshCalls()).toBe(1)
+    })
+  })
+
+  it('saves the same answers once when the user saves again after signing in elsewhere', async () => {
+    const backend = stubSessionScenario('expired', { nextPageId: 'bnf-chapter' })
+    render(<FormPage page={page()} />)
+
+    typeIndication()
+    save()
+    await screen.findByText(/Your session has ended/)
+
+    backend.recover()
+    save()
+
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/portal/records/5/bnf-chapter'))
+    expect(screen.queryByText(/Your session has ended/)).not.toBeInTheDocument()
+    expect(backend.successfulWrites()).toBe(1)
+    expect(mocks.saveRecordFormPage.mock.calls.at(-1)?.[0].body.answers).toEqual({
+      [indication]: 'Hepatitis C',
+    })
   })
 })

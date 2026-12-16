@@ -1,3 +1,4 @@
+import { taskListHref } from '../../../src/lib/dynamic-form/links'
 import { expect, test } from '../fixtures/test'
 import { forRoles } from '../helpers/roles'
 import { mutatesDataTag } from '../helpers/test-environment'
@@ -41,11 +42,11 @@ test.describe(
       await expect(page).not.toHaveURL(/action=/)
 
       // Discard one: the records list shows the banner once, and the parameter leaves the URL.
-      // Through the record page, as a user would: the discard page needs the record type, which
+      // Through the task list, as a user would: the discard page needs the record type, which
       // the links carry.
       await page.goto(recordsPath)
       await recordsTable
-        .getByRole('link', { name: new RegExp(`^View record ${recordToDiscardId}$`) })
+        .getByRole('link', { name: new RegExp(`^Manage record ${recordToDiscardId}$`) })
         .click()
       await page.getByRole('link', { name: 'Discard record' }).click()
       await page.getByRole('button', { name: 'Confirm' }).click()
@@ -56,9 +57,10 @@ test.describe(
 
       // Open the other record, then go Back: the page is restored without the banner.
       await recordsTable
-        .getByRole('link', { name: new RegExp(`^View record ${recordToOpenId}$`) })
+        .getByRole('link', { name: new RegExp(`^Manage record ${recordToOpenId}$`) })
         .click()
-      await expect(page).toHaveURL(new RegExp(`${recordsPath}/${recordToOpenId}`))
+
+      await expect(page).toHaveURL(taskListHref(Number(recordToOpenId)))
 
       await page.goBack()
 
@@ -83,10 +85,10 @@ test.describe(
 
     test('opens discard and cancels', async ({ page, organisationId }) => {
       await page.goto(`/portal/organisations/${organisationId}/records`)
-      const viewLinks = page
+      const recordLinks = page
         .getByRole('table', { name: 'Organisation Records' })
-        .getByRole('link', { name: /^View/ })
-      const recordPaths = await viewLinks.evaluateAll((links) =>
+        .getByRole('link', { name: /^(View|Manage) record / })
+      const recordPaths = await recordLinks.evaluateAll((links) =>
         links.map((link) => link.getAttribute('href') ?? ''),
       )
 

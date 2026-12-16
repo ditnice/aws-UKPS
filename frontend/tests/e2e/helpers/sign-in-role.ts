@@ -14,9 +14,12 @@ import type {
 const selectOrganisationPath = '/portal/organisations/select'
 const mfaPath = '/auth/sign-in/mfa'
 
+const superLandingPath = '/portal/worklist'
+
 function isSignedInDestination(url: URL): boolean {
   return (
     url.pathname === selectOrganisationPath ||
+    url.pathname === superLandingPath ||
     /^\/portal\/organisations\/\d+\/records$/.test(url.pathname)
   )
 }
@@ -67,7 +70,10 @@ export async function signInRole(
       .click()
   }
 
-  await expect(page).toHaveURL(`/portal/organisations/${expectedOrganisationId}/records`)
+  // The portal home sends super users to the QA worklist and everyone else to their records.
+  await expect(page).toHaveURL(
+    role === 'Super' ? superLandingPath : `/portal/organisations/${expectedOrganisationId}/records`,
+  )
 
   const currentUserResponse = await page.request.get('/backend-api/users/me')
   expect(currentUserResponse.ok(), 'Loading the signed-in user').toBe(true)

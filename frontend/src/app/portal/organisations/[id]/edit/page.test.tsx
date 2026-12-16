@@ -7,6 +7,7 @@ import {
   type CurrentUserInformationDto,
   type UserRole,
 } from '@/client/generated/types.gen'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 
 import EditOrganisationPage from './page'
 
@@ -35,12 +36,13 @@ const currentUser: CurrentUserInformationDto = {
   organisationMembershipId: 9,
   organisationId: 2,
   organisationName: 'Example Pharma',
+  organisationType: 'PharmaCompany',
   userRole: 'Champion',
   status: 'Active',
   hasMultipleOrganisations: false,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
-  mfaMethod: 'Unknown',
-  mfaPhoneNumber: '',
+  mfaInformation: unknownMfaInformation,
+  actions: [],
 }
 
 const params = Promise.resolve({ id: '2' })

@@ -6,6 +6,7 @@ import { ChangeEvent, startTransition, useActionState } from 'react'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import FormLevelErrors from '@/lib/form/FormLevelErrors'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
@@ -74,7 +75,7 @@ const ConfirmResetPasswordForm = ({ email }: ConfirmResetPasswordFormProps) => {
         e.preventDefault()
         // The server checks again, so an earlier server error must not stop the submission.
         shownFields.forEach(clearServerError)
-        void form.handleSubmit({ formData: new FormData(e.currentTarget) })
+        void submitForm(form, { formData: new FormData(e.currentTarget) })
       }}
     >
       <FormLevelErrors errors={state.errors} />

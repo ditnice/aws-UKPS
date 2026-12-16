@@ -1,13 +1,20 @@
 import Link from 'next/link'
 
-import { PaginatedResponseDtoOfRecordListItemDto, RecordListItemDto } from '@/client/generated'
+import {
+  PaginatedResponseDtoOfRecordListItemDto,
+  RecordDisplayStatus,
+  RecordListItemDto,
+  RecordType,
+} from '@/client/generated'
 import { Tag } from '@/components/Tag/Tag'
+import { taskListHref } from '@/lib/dynamic-form/links'
 
 import { ApplicationTableWithPagination } from '../_components/ApplicationTable'
 
 import { buildRecordHref } from './[recordId]/_lib/recordLinks'
 import {
   organisationRecordsTableHeaders,
+  recordActionLabels,
   recordStatusLabels,
   recordStatusTagColours,
 } from './labels'
@@ -17,6 +24,7 @@ type RecordsTableProps = {
   organisationId: number
   data: PaginatedResponseDtoOfRecordListItemDto
   query: RecordsQuery
+  canManageRecords: boolean
 }
 function renderNextUpdate(nextUpdateDue: RecordListItemDto['nextUpdateDue']) {
   if (!nextUpdateDue) {
@@ -31,7 +39,12 @@ function renderNextUpdate(nextUpdateDue: RecordListItemDto['nextUpdateDue']) {
   return new Intl.DateTimeFormat('en-GB').format(dueDate)
 }
 
-const RecordsTable = async ({ organisationId, data: records, query }: RecordsTableProps) => {
+const RecordsTable = async ({
+  organisationId,
+  data: records,
+  query,
+  canManageRecords,
+}: RecordsTableProps) => {
   return (
     <>
       <ApplicationTableWithPagination
@@ -58,12 +71,22 @@ const RecordsTable = async ({ organisationId, data: records, query }: RecordsTab
               return <>{renderNextUpdate(data.nextUpdateDue)}</>
             case 'records-title':
               return <>{data.title}</>
-            case 'actions':
+            case 'actions': {
+              const href =
+                canManageRecords &&
+                data.displayStatus === RecordDisplayStatus.DRAFT &&
+                // TODO: Remove the Medicine check once vaccine forms exist. The task list currently only supports medicines.
+                data.recordType === RecordType.MEDICINE
+                  ? taskListHref(data.id)
+                  : buildRecordHref(organisationId, data.id, data.recordType)
+
               return (
-                <Link href={buildRecordHref(organisationId, data.id, data.recordType)}>
-                  View<span className="visually-hidden"> record {data.id}</span>
+                <Link href={href}>
+                  {canManageRecords ? recordActionLabels[data.displayStatus] : 'View'}
+                  <span className="visually-hidden"> record {data.id}</span>
                 </Link>
               )
+            }
           }
         }}
       />

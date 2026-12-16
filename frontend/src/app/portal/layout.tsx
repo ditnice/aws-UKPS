@@ -8,6 +8,9 @@ import { createLinks } from './linkCreation'
 
 import type { ReactNode } from 'react'
 
+// Links depend on the current user, so the whole portal must render per request.
+export const dynamic = 'force-dynamic'
+
 export const metadata = {
   description: 'An essential first step to market access for medicines.',
   title: 'UK PharmaScan Portal',

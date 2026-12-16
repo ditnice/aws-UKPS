@@ -1,0 +1,11 @@
+@use '@/styles/colours';
+
+// The design rules the row above as well as below; the summary list only draws the bottom rule.
+.requested-change {
+  border-top: 1px solid colours.$border;
+}
+
+// Keeps the line breaks QA typed, and without a paragraph's margin the text lines up with its label.
+.requested-change__details {
+  white-space: pre-line;
+}

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,12 @@ internal class TokenValidationHandler : ITokenValidationHandler
             return;
         }
 
+        if (IsRevoked(user, context))
+        {
+            context.Fail(AuthenticationFailCode.TokenRevoked.ToString());
+            return;
+        }
+
         var identity = context.Principal?.Identity as ClaimsIdentity;
 
         MembershipSelection selection = GetSelectedMembership(user, context);
@@ -68,11 +75,33 @@ internal class TokenValidationHandler : ITokenValidationHandler
             return;
         }
 
+        AddMembershipClaims(identity, user, membership);
+    }
+
+    private static void AddMembershipClaims(
+        ClaimsIdentity? identity,
+        User user,
+        UserOrgMembership membership
+    )
+    {
+        Organisation organisation =
+            membership.Organisation
+            ?? throw new InvalidOperationException(
+                "Cannot add the organisation type claim because the membership's organisation has not been loaded."
+            );
+
         identity?.AddClaim(new Claim(UkpsClaimTypes.Email, user.WorkEmail));
         identity?.AddClaim(
             new Claim(UkpsClaimTypes.OrganisationId, $"{membership.OrganisationId}")
         );
         identity?.AddClaim(new Claim(UkpsClaimTypes.UserRole, $"{membership.UserRole}"));
+        identity?.AddClaim(
+            new Claim(UkpsClaimTypes.OrganisationType, $"{organisation.OrganisationType}")
+        );
+        if (organisation.ApprovalBody is { } approvalBody)
+        {
+            identity?.AddClaim(new Claim(UkpsClaimTypes.ApprovalBody, $"{approvalBody}"));
+        }
 
         foreach (
             UserOrgMembership selectable in user.UserOrgMemberships!.Where(x => x.IsSelectable())
@@ -82,6 +111,28 @@ internal class TokenValidationHandler : ITokenValidationHandler
                 new Claim(UkpsClaimTypes.SelectableOrganisationId, $"{selectable.OrganisationId}")
             );
         }
+    }
+
+    private static bool IsRevoked(User user, TokenValidatedContext context)
+    {
+        // auth_time is kept when a session is refreshed, unlike iat, so a refresh racing a
+        // revocation cannot produce a token that passes the cutoff.
+        string? authTimeClaim = context.Principal?.FindFirst("auth_time")?.Value;
+
+        // Cognito always sets auth_time. A token without one cannot be shown to postdate a revocation.
+        if (
+            !long.TryParse(
+                authTimeClaim,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out long authTime
+            )
+        )
+        {
+            return user.TokensValidAfter is not null;
+        }
+
+        return user.IsSessionRevoked(DateTimeOffset.FromUnixTimeSeconds(authTime));
     }
 
     private static MembershipSelection GetSelectedMembership(

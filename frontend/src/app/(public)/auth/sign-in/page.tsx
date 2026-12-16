@@ -1,3 +1,4 @@
+import { MfaMethod } from '@/client/generated'
 import { Alert } from '@/components/Alert/Alert'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { getSafeReturnTo } from '@/lib/auth/routing'
@@ -8,11 +9,19 @@ type SignInProps = {
   searchParams: Promise<{
     returnTo?: string
     emailVerified?: string
+    passwordSet?: string
+    mfaPreference?: string
   }>
 }
 
 export default async function SignIn({ searchParams }: SignInProps) {
-  const { returnTo: returnToSearchParams, emailVerified } = await searchParams
+  const {
+    returnTo: returnToSearchParams,
+    emailVerified,
+    passwordSet,
+    mfaPreference,
+  } = await searchParams
+  const parsedMfaPreference = Object.values(MfaMethod).find((x) => x === mfaPreference)
   const returnTo = getSafeReturnTo(returnToSearchParams)
 
   return (
@@ -27,7 +36,13 @@ export default async function SignIn({ searchParams }: SignInProps) {
           </p>
         </Alert>
       ) : undefined}
-      <SignInForm returnTo={returnTo} />
+      {passwordSet === String(true) ? (
+        <Alert type="success" title="Password created">
+          <h3>Password created</h3>
+          <p>Sign in with your new password to set up multi-factor authentication.</p>
+        </Alert>
+      ) : undefined}
+      <SignInForm returnTo={returnTo} mfaPreference={parsedMfaPreference} />
     </>
   )
 }

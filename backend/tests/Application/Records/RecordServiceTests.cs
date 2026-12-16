@@ -285,6 +285,38 @@ public class RecordServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetRecords_FilteredByOverdue_ExcludesPublishedRecordInQaReview()
+    {
+        var (published, inQaReview) = await AddOverduePublishedRecords();
+
+        GetRecordsResult result = await Service.GetOrganisationRecords(
+            _organisationId,
+            new GetRecordsQueryDto { UpdateStatus = [UpdateStatus.Overdue], PageSize = 1000 },
+            TestContext.Current.CancellationToken
+        );
+
+        var ids = result.ShouldBeSuccess().Items.Select(x => x.Id).ToArray();
+        ids.ShouldContain(published.Id);
+        ids.ShouldNotContain(inQaReview.Id);
+    }
+
+    [Fact]
+    public async Task GetRecords_FilteredByNotOverdue_IncludesPublishedRecordInQaReview()
+    {
+        var (published, inQaReview) = await AddOverduePublishedRecords();
+
+        GetRecordsResult result = await Service.GetOrganisationRecords(
+            _organisationId,
+            new GetRecordsQueryDto { UpdateStatus = [UpdateStatus.NotOverdue], PageSize = 1000 },
+            TestContext.Current.CancellationToken
+        );
+
+        var items = result.ShouldBeSuccess().Items;
+        items.Select(x => x.Id).ShouldNotContain(published.Id);
+        items.Single(x => x.Id == inQaReview.Id).NextUpdateDue.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetRecords_SearchDoesNotMatchUnrelatedRecords()
     {
         GetRecordsResult result = await Service.GetOrganisationRecords(
@@ -706,6 +738,49 @@ public class RecordServiceTests : DatabaseTestBase
         await AddEntities(revisions, cancellationToken);
 
         return (record, user);
+    }
+
+    /// <summary>
+    /// Adds two published medicines reviewed a year ago, so both are past their update due date:
+    /// one whose latest revision is published and one whose latest revision is in QA review.
+    /// </summary>
+    private async Task<(Record Published, Record InQaReview)> AddOverduePublishedRecords()
+    {
+        var userFaker = new UserFaker();
+
+        Record CreateRecord(WorkflowStatus latestRevisionStatus)
+        {
+            Record record = new RecordFaker()
+                .RuleFor(x => x.OrganisationId, _organisationId)
+                .RuleFor(x => x.RecordType, RecordType.Medicine)
+                .RuleFor(x => x.RecordStatus, RecordStatus.Published)
+                .RuleFor(x => x.ReviewedAt, _currentDateTime.AddYears(-1))
+                .RuleFor(x => x.CreatedByUser, _ => userFaker.Generate())
+                .Generate();
+            RecordRevision revision = new RecordRevisionFaker()
+                .RuleFor(x => x.Record, record)
+                .RuleFor(x => x.WorkflowStatus, latestRevisionStatus)
+                .RuleFor(x => x.CreatedByUser, _ => userFaker.Generate())
+                .Generate();
+            record.Revisions.Add(revision);
+            return record;
+        }
+
+        Record published = CreateRecord(WorkflowStatus.Published);
+        Record inQaReview = CreateRecord(WorkflowStatus.QAReview);
+
+        await AddEntities(
+            new[] { published, inQaReview }
+                .Select(record =>
+                    new RecordProductDetailFaker(RecordType.Medicine)
+                        .RuleFor(x => x.Revision, record.Revisions.Single())
+                        .Generate()
+                )
+                .ToArray(),
+            TestContext.Current.CancellationToken
+        );
+
+        return (published, inQaReview);
     }
 
     private sealed class ChangeWhenTimeIsReadProvider(Action change, DateTime now)

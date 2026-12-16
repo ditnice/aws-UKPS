@@ -35,7 +35,7 @@ flowchart TD
     EDIT -->|"another page"| EDIT
     EDIT --> SUBMIT["4, 7. Submit to QA"]
     SUBMIT --> DECISION{"QA decision"}
-    DECISION -->|"8. approve"| PUBLISHED(["Published"])
+    DECISION -->|"8. approve, with or without requested changes"| PUBLISHED(["Published"])
     DECISION --->|"5. reject"| BRANCH
     PUBLISHED -->|"10. update"| BRANCH
     BRANCH["6, 10. First save branches a new revision<br/>copy-forward"] --> EDIT
@@ -61,7 +61,7 @@ stateDiagram-v2
         [*] --> Draft: record created, or branched (copy-forward)
         Draft --> QAReview: submit
         QAReview --> Rejected: QA rejects
-        QAReview --> Published: QA approves
+        QAReview --> Published: QA approves (with or without requested changes)
         Rejected --> [*]: frozen. Further edits branch a new revision
         Published --> [*]: stays Published after being superseded
         Draft --> Discarded: user, or system after a year untouched (first revision only)
@@ -627,6 +627,9 @@ The QA user approves revision 2, and the record is published for the first time.
 | 6 | 1 | 2 | 2 | `record_published` | 15 | 2026-01-19T15:00:00Z | NULL | NULL |
 
 > [!NOTE]
+> **Approving with requested changes** writes exactly the same rows. The only differences are that `qa_reviews.outcome` is `approved_with_changes` instead of `approved`, and `qa_reviews.note` holds the changes QA requests. The revision and record are still published.
+
+> [!NOTE]
 > Only one event is written, `record_published`. There is no extra `record_status_changed`, even though a status history row is written. This follows a general rule:
 > - Every `record_status_histories` row has exactly one event. It is `record_status_changed`, unless the status change is a side effect of a more specific event (`record_created` in [stage 1](#stage-1-first-save-and-continue-on-a-brand-new-record), `record_published` here).
 > - Every `record_status_changed` event has exactly one `record_status_histories` row.
@@ -692,6 +695,9 @@ The UK submission has now happened, so user 9 updates the record. Their first sa
 > - **No status change.** `records.record_status` is already `published`, so only `reviewed_at` changes (to 2026-06-29T09:20:00Z) and **no status history row** is written. Don't call `Record.ChangeStatus` with the current status, or it writes a `published → published` row.
 > - **Superseded revisions stay published.** Revision 2 keeps `workflow_status` `published`, because there is no superseded status. The "current published revision" is the latest `published` revision by `id`, not the latest revision. While revision 3 is in `draft` or `qa_review`, horizon scanners still see revision 2.
 > - **Publication diffs can span revisions.** The diff from revision 2 to 3 is the netted audit rows on revision 3. If revision 3 had been rejected and revision 4 approved, the diff would need the audit rows on both 3 **and** 4, found by walking `based_on_revision_id` back from the new published revision to the previous one.
+
+> [!NOTE]
+> **The QA review screen shows what changed without the audit table.** For a record that is already `published`, `QaReviewService.GetReview` builds the answers of the revision in `qa_review` and of the current published revision (the latest other `published` revision), and `QaReviewChanges.Between` lists the questions whose answers differ: new, changed and no longer applicable. The page shows them under "Updated sections" and tags those rows "Changed" in the whole record. A group question (such as clinical trials) counts as changed if any item differs. A first submission has no published revision, so nothing is compared. `record_field_audit` is not read for this.
 
 <br>
 

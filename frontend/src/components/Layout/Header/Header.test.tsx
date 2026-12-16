@@ -24,6 +24,7 @@ let user: ReturnType<typeof userEvent.setup>
 
 beforeEach(() => {
   user = userEvent.setup()
+  document.cookie = 'csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
 })
 
 const defaultLinks: HeaderProps['links'] = [
@@ -90,6 +91,17 @@ describe('Header', () => {
         name: 'UK PharmaScan homepage',
       }),
     ).toHaveAttribute('href', '/')
+  })
+
+  it('links the logo to the portal landing page when signed in', () => {
+    document.cookie = 'csrf_token=abc; path=/'
+
+    renderHeader()
+
+    expect(screen.getByRole('link', { name: 'UK PharmaScan homepage' })).toHaveAttribute(
+      'href',
+      '/portal',
+    )
   })
 
   it('renders the Funded by UK Government mark', () => {

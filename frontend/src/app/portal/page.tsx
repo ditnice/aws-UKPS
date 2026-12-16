@@ -24,6 +24,14 @@ export default async function PortalDashboard({ searchParams }: PortalDashboardP
     return <ErrorState>Unable to load the data for the current user.</ErrorState>
   }
 
+  if (me.userRole === 'Super' && !action) {
+    return redirect('/portal/worklist')
+  }
+
+  if (me.organisationType === 'HorizonScanning' && !action) {
+    return redirect('/portal/all-records')
+  }
+
   return redirect(
     action
       ? buildRecordActionHref(me.organisationId, action)

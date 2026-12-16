@@ -59,6 +59,9 @@ In this table, *x* stands for `draft`, `published` or `rejected`, and the latest
 | Archive | (`published`, *x*) or (`on_hold`, *x*) | (`archived`, *x*) | By a user, or automatically ([stage 12](lifecycle.md#stage-12-archive)) |
 | Discard | (`unpublished`, `draft`) | (`discarded`, `discarded`) | First revision only, by a user or automatically ([stage 13](lifecycle.md#stage-13-discard-a-draft-record)) |
 
+> [!NOTE]
+> Approve covers both approving and approving with requested changes. Both publish the revision.
+
 > [!WARNING]
 > - **CreateRevision creates a new revision.** The `draft` in the new state is the new revision's status. The revision it was created from keeps its status, so a `rejected` revision stays `rejected`.
 > - **Discard needs the first revision.** The pair can't show whether the latest revision is the first, so the caller checks that the record has exactly one revision before sending Discard.

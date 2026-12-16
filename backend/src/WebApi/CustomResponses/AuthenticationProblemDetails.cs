@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
 
 namespace UKPS.Api.WebApi.CustomResponses;
@@ -25,9 +26,20 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
     public UkpsChallengeType? ChallengeType { get; init; }
 
     /// <summary>
+    /// Gets the other MFA methods the user can switch to instead of the current challenge.
+    /// </summary>
+    public IReadOnlyCollection<MfaMethod>? AlternativeMfaMethods { get; init; }
+
+    /// <summary>
     /// Gets the session identifier associated with the authentication challenge.
     /// </summary>
     public string? AuthenticationSession { get; init; }
+
+    /// <summary>
+    /// Gets the OTP auth URI to configure an authenticator app with, when multi-factor
+    /// authentication must be set up before authentication can continue.
+    /// </summary>
+    public Uri? OtpAuthUri { get; init; }
 
     /// <summary>
     /// Creates an authentication problem details response indicating that
@@ -53,13 +65,22 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
     /// <param name="authenticationSession">
     /// The session identifier required to continue the authentication flow.
     /// </param>
+    /// <param name="alternativeMfaMethods">
+    /// The other MFA methods the user can switch to.
+    /// </param>
+    /// <param name="otpAuthUri">
+    /// The OTP auth URI to set up an authenticator app with, when multi-factor
+    /// authentication must be set up.
+    /// </param>
     /// <returns>
     /// An <see cref="AuthenticationProblemDetails"/> containing the required
     /// authentication challenge information.
     /// </returns>
     public static AuthenticationProblemDetails Challenge(
         UkpsChallengeType challengeType,
-        string authenticationSession
+        string authenticationSession,
+        IReadOnlyCollection<MfaMethod>? alternativeMfaMethods,
+        Uri? otpAuthUri = null
     ) =>
         new()
         {
@@ -67,5 +88,7 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
             Detail = "Additional authentication required.",
             ChallengeType = challengeType,
             AuthenticationSession = authenticationSession,
+            AlternativeMfaMethods = alternativeMfaMethods,
+            OtpAuthUri = otpAuthUri,
         };
 }

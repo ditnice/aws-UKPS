@@ -6,9 +6,9 @@ namespace UKPS.Api.Persistence.Enums;
 public enum TermsAcceptanceStatus
 {
     /// <summary>
-    /// Indicates that the terms have not yet been accepted.
+    /// Indicates that the agreement has been sent to the signing authority and not yet signed.
     /// </summary>
-    Pending = 0,
+    Sent = 0,
 
     /// <summary>
     /// Indicates that the terms have been accepted and signed.

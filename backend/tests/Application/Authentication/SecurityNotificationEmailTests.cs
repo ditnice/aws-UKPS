@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Shouldly;
 using UKPS.Api.Application.Authentication.SecurityNotification;
@@ -75,17 +74,34 @@ public sealed class SecurityNotificationEmailTests
         html.ShouldNotContain(HelpDeskEmail);
     }
 
-    // Guards against new UserData values being added without the email still reading correctly
     [Theory]
-    [MemberData(nameof(AllUserDataValues))]
-    public void SubjectAndHtml_ForEveryUserDataValue_UseLowercasedName(ChangedUserData changedValue)
+    [InlineData(ChangedUserData.Password, "password")]
+    [InlineData(ChangedUserData.Email, "email")]
+    [InlineData(ChangedUserData.AuthenticatorApp, "authenticator app")]
+    [InlineData(ChangedUserData.PhoneNumber, "phone number")]
+    public void SubjectAndHtml_ForUserDataValue_UseReadableName(
+        ChangedUserData changedValue,
+        string expected
+    )
     {
-        var expected = changedValue.ToString().ToLower(CultureInfo.CurrentCulture);
         var email = CreateEmail(changedValue);
 
         email.Subject.ShouldBe($"Your {expected} was changed");
         email
             .GetHtmlContent(CreateContextData())
             .ShouldContain($"Your {expected} was recently changed.");
+    }
+
+    // Guards against new UserData values being added without display text for the email
+    [Theory]
+    [MemberData(nameof(AllUserDataValues))]
+    public void SubjectAndHtml_ForEveryUserDataValue_RenderWithoutThrowing(
+        ChangedUserData changedValue
+    )
+    {
+        var email = CreateEmail(changedValue);
+
+        Should.NotThrow(() => email.Subject);
+        Should.NotThrow(() => email.GetHtmlContent(CreateContextData()));
     }
 }

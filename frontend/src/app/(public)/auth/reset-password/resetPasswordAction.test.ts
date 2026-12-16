@@ -1,6 +1,8 @@
 import { initialFormState, ServerValidateError } from '@tanstack/react-form-nextjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { createAccountRecoveryHref } from '../account-recovery/navigation'
+
 import { resetPasswordAction } from './resetPasswordAction'
 import { passwordRestFormOptions, resetEmailCookieName } from './resetPasswordShared'
 
@@ -44,7 +46,6 @@ vi.mock('@/lib/form/formErrorHandling', () => ({
 
 const GENERIC_ERROR =
   'An unexpected error occurred while attempting to reset your password. Please try again.'
-const RATE_LIMIT_ERROR = 'Number of requests exceeded limit. Try again later.'
 
 const values = { email: 'user@example.com' }
 const apiClient = { name: 'api-client' }
@@ -157,7 +158,7 @@ describe('resetPasswordAction', () => {
     it('returns the submitted values merged with the server errors', async () => {
       const result = await run()
 
-      expect(mocks.getFormStateServerErrors).toHaveBeenCalledWith(problem.errors)
+      expect(mocks.getFormStateServerErrors).toHaveBeenCalledWith(problem.errors, ['email'])
       expect(result).toEqual({ ...initialFormState, values, ...serverErrors })
     })
 
@@ -167,12 +168,22 @@ describe('resetPasswordAction', () => {
     })
   })
 
+  describe('when the API rate limits the request (429)', () => {
+    beforeEach(() =>
+      givenApiResult({ error: { title: 'Too many' }, response: { ok: false, status: 429 } }),
+    )
+
+    it('redirects to account recovery without setting the cookie', async () => {
+      await run()
+
+      expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith(
+        createAccountRecoveryHref({ numberOfPasswordResetRequestsExceeded: true }),
+      )
+      expect(mocks.cookieSet).not.toHaveBeenCalled()
+    })
+  })
+
   describe.each([
-    {
-      name: 'rate limited (429)',
-      result: { error: { title: 'Too many' }, response: { ok: false, status: 429 } },
-      message: RATE_LIMIT_ERROR,
-    },
     {
       name: 'server error (500)',
       result: { error: { title: 'Boom' }, response: { ok: false, status: 500 } },

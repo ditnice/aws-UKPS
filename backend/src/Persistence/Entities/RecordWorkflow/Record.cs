@@ -160,6 +160,118 @@ internal sealed class Record
         );
     }
 
+    /// <summary>
+    /// Approves the latest revision, with or without requested changes, if the record's state
+    /// permits. Completes the pending QA review, publishes the revision and record, and adds the
+    /// timeline event. <see cref="ReviewedAt"/> becomes the submission time, not the QA decision
+    /// time.
+    /// </summary>
+    /// <param name="latestRevision">The record's latest revision.</param>
+    /// <param name="outcome">Approved or ApprovedWithChanges.</param>
+    /// <param name="note">The requested changes, for ApprovedWithChanges.</param>
+    /// <param name="time">When QA decided.</param>
+    /// <param name="submittedAt">When the revision was submitted to QA.</param>
+    /// <param name="reviewer">The QA user.</param>
+    /// <returns>Whether the revision was approved. Nothing is changed when it can't be.</returns>
+    internal bool TryApprove(
+        RecordRevision latestRevision,
+        QaOutcome outcome,
+        string? note,
+        DateTime time,
+        DateTime submittedAt,
+        User reviewer
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(outcome, QaOutcome.Rejected);
+
+        if (
+            !TryDecide(
+                RecordLifecycleStateMachine.Command.Approve,
+                latestRevision,
+                outcome,
+                note,
+                time,
+                reviewer,
+                RecordEventType.RecordPublished
+            )
+        )
+        {
+            return false;
+        }
+
+        ReviewedAt = submittedAt;
+        return true;
+    }
+
+    /// <summary>
+    /// Rejects the latest revision, if the record's state permits. Completes the pending QA
+    /// review and adds the timeline event. <see cref="ReviewedAt"/> is unchanged: QA tracks data
+    /// validity, not currency.
+    /// </summary>
+    /// <param name="latestRevision">The record's latest revision.</param>
+    /// <param name="note">The changes QA requires.</param>
+    /// <param name="time">When QA decided.</param>
+    /// <param name="reviewer">The QA user.</param>
+    /// <returns>Whether the revision was rejected. Nothing is changed when it can't be.</returns>
+    internal bool TryReject(
+        RecordRevision latestRevision,
+        string note,
+        DateTime time,
+        User reviewer
+    ) =>
+        TryDecide(
+            RecordLifecycleStateMachine.Command.Reject,
+            latestRevision,
+            QaOutcome.Rejected,
+            note,
+            time,
+            reviewer,
+            RecordEventType.RevisionRejected
+        );
+
+    private bool TryDecide(
+        RecordLifecycleStateMachine.Command command,
+        RecordRevision latestRevision,
+        QaOutcome outcome,
+        string? note,
+        DateTime time,
+        User reviewer,
+        RecordEventType eventType
+    )
+    {
+        QaReview? review = latestRevision.QaReviews.SingleOrDefault(x => x.Outcome is null);
+        var result = new RecordLifecycleStateMachine(
+            new(RecordStatus, latestRevision.WorkflowStatus)
+        ).TrySendCommand(command);
+        if (!result.Success || review is null)
+        {
+            return false;
+        }
+
+        review.Outcome = outcome;
+        review.Note = note;
+        review.ReviewedByUser = reviewer;
+        review.ReviewedAt = time;
+        latestRevision.WorkflowStatus = result.CurrentState.LatestRevisionStatus;
+        if (RecordStatus != result.CurrentState.RecordStatus)
+        {
+            ChangeStatus(result.CurrentState.RecordStatus, time, reviewer);
+        }
+
+        Events.Add(
+            new RecordEvent
+            {
+                Record = this,
+                Revision = latestRevision,
+                QaReview = review,
+                EventType = eventType,
+                PerformedAt = time,
+                PerformedByUser = reviewer,
+            }
+        );
+        return true;
+    }
+
     private static RecordAction? ConvertCommandToAction(
         RecordLifecycleStateMachine.Command command,
         RecordStatus recordStatus

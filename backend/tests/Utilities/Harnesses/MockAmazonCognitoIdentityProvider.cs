@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Bogus;
@@ -34,7 +35,12 @@ internal sealed class MockAmazonCognitoIdentityProvider
 
     private readonly HashSet<string> _mfaSessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _phoneNumbers = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _verifiedPhoneNumbers = new(StringComparer.Ordinal);
     private readonly HashSet<string> _revokedRefreshTokens = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _globallySignedOutUsers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string[]> _selectableMfaTypes = new(StringComparer.Ordinal);
+
+    public IReadOnlyCollection<string> GloballySignedOutUsers => _globallySignedOutUsers;
 
     public MockAmazonCognitoIdentityProvider()
     {
@@ -178,6 +184,34 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     throw new UserNotFoundException($"User '{username}' not found.");
                 }
 
+                if (
+                    request.AuthParameters.TryGetValue("PASSWORD", out string? password)
+                    && string.Equals(password, InvalidPassword, StringComparison.Ordinal)
+                )
+                {
+                    throw new NotAuthorizedException("Incorrect username or password.");
+                }
+
+                if (_selectableMfaTypes.TryGetValue(username, out string[]? mfasCanChoose))
+                {
+                    var session = Guid.NewGuid().ToString();
+                    _mfaSessions.Add(session);
+
+                    return Task.FromResult(
+                        new AdminInitiateAuthResponse
+                        {
+                            ChallengeName = ChallengeNameType.SELECT_MFA_TYPE,
+                            Session = session,
+                            ChallengeParameters = new Dictionary<string, string>(
+                                StringComparer.Ordinal
+                            )
+                            {
+                                ["MFAS_CAN_CHOOSE"] = JsonSerializer.Serialize(mfasCanChoose),
+                            },
+                        }
+                    );
+                }
+
                 if (_phoneNumbers.ContainsKey(username))
                 {
                     var session = Guid.NewGuid().ToString();
@@ -301,6 +335,15 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (!string.IsNullOrWhiteSpace(newPhoneNumberValue))
                 {
                     _phoneNumbers[request.Username] = newPhoneNumberValue;
+                    _verifiedPhoneNumbers.Remove(request.Username);
+                }
+                bool phoneVerified = request.UserAttributes.Any(x =>
+                    string.Equals(x.Name, "phone_number_verified", StringComparison.Ordinal)
+                    && x.Value.Equals("true", StringComparison.OrdinalIgnoreCase)
+                );
+                if (phoneVerified)
+                {
+                    _verifiedPhoneNumbers.Add(request.Username);
                 }
                 _users = _users
                     .Select(u =>
@@ -342,6 +385,38 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 return Task.FromResult(new VerifyUserAttributeResponse());
             });
 
+        Mock.ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<ChangePasswordRequest>();
+                if (
+                    !string.Equals(
+                        request.PreviousPassword,
+                        TestUser.Password,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    throw new NotAuthorizedException("Incorrect username or password.");
+                }
+
+                if (
+                    string.Equals(
+                        request.ProposedPassword,
+                        InvalidPassword,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    throw new InvalidPasswordException("Password does not conform to policy.");
+                }
+
+                return Task.FromResult(new ChangePasswordResponse());
+            });
+
+        Mock.GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new GlobalSignOutResponse()));
+
         Mock.AdminGetUserAsync(Arg.Any<AdminGetUserRequest>(), Arg.Any<CancellationToken>())
             .Returns(callInfo =>
             {
@@ -356,24 +431,37 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 }
 
                 List<AttributeType> attributes = [new() { Name = "email", Value = user.Email }];
-                List<string> mfaSettings;
-                string? preferredMfa;
+                List<string> mfaSettings = [];
+                bool smsEnabled = _phoneNumbers.TryGetValue(user.Username, out string? phoneNumber);
 
-                if (_phoneNumbers.TryGetValue(user.Username, out string? phoneNumber))
+                if (smsEnabled)
                 {
                     attributes.Add(new() { Name = "phone_number", Value = phoneNumber });
-                    mfaSettings = ["SMS_MFA"];
-                    preferredMfa = "SMS_MFA";
+                    attributes.Add(
+                        new()
+                        {
+                            Name = "phone_number_verified",
+                            Value = _verifiedPhoneNumbers.Contains(user.Username)
+                                ? "true"
+                                : "false",
+                        }
+                    );
+                    mfaSettings.Add("SMS_MFA");
                 }
-                else if (user.MfaSetup)
+
+                if (user.MfaSetup)
                 {
-                    mfaSettings = ["SOFTWARE_TOKEN_MFA"];
+                    mfaSettings.Add("SOFTWARE_TOKEN_MFA");
+                }
+
+                string? preferredMfa = null;
+                if (user.MfaSetup)
+                {
                     preferredMfa = "SOFTWARE_TOKEN_MFA";
                 }
-                else
+                else if (smsEnabled)
                 {
-                    mfaSettings = [];
-                    preferredMfa = null;
+                    preferredMfa = "SMS_MFA";
                 }
 
                 return Task.FromResult(
@@ -386,6 +474,43 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     }
                 );
             });
+
+        Mock.AdminGetUserAuthFactorsAsync(
+                Arg.Any<AdminGetUserAuthFactorsRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async callInfo =>
+            {
+                var request = callInfo.Arg<AdminGetUserAuthFactorsRequest>();
+                var user = await Mock.AdminGetUserAsync(
+                    new AdminGetUserRequest
+                    {
+                        UserPoolId = request.UserPoolId,
+                        Username = request.Username,
+                    },
+                    callInfo.Arg<CancellationToken>()
+                );
+
+                List<string> configured = ["PASSWORD"];
+                if (user.UserMFASettingList.Contains("SOFTWARE_TOKEN_MFA", StringComparer.Ordinal))
+                {
+                    configured.Add("SOFTWARE_TOKEN");
+                }
+
+                return new AdminGetUserAuthFactorsResponse
+                {
+                    Username = user.Username,
+                    UserMFASettingList = user.UserMFASettingList,
+                    PreferredMfaSetting = user.PreferredMfaSetting,
+                    ConfiguredUserAuthFactors = configured,
+                };
+            });
+
+        Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(Task.FromResult(new AdminSetUserMFAPreferenceResponse()));
 
         Mock.AdminRespondToAuthChallengeAsync(
                 Arg.Any<AdminRespondToAuthChallengeRequest>(),
@@ -410,6 +535,22 @@ internal sealed class MockAmazonCognitoIdentityProvider
                     throw new UserNotFoundException($"User '{username}' not found.");
                 }
 
+                if (request.ChallengeName == ChallengeNameType.SELECT_MFA_TYPE)
+                {
+                    var session = Guid.NewGuid().ToString();
+                    _mfaSessions.Add(session);
+
+                    return Task.FromResult(
+                        new AdminRespondToAuthChallengeResponse
+                        {
+                            ChallengeName = ChallengeNameType.FindValue(
+                                request.ChallengeResponses["ANSWER"]
+                            ),
+                            Session = session,
+                        }
+                    );
+                }
+
                 string mfaCode = request.ChallengeResponses.TryGetValue(
                     "SMS_MFA_CODE",
                     out string? smsCode
@@ -419,6 +560,12 @@ internal sealed class MockAmazonCognitoIdentityProvider
                 if (!IsValidMfaToken(mfaCode))
                 {
                     throw new CodeMismatchException("Invalid MFA code.");
+                }
+
+                // Cognito marks the phone number as verified once an SMS MFA code is accepted.
+                if (smsCode is not null)
+                {
+                    _verifiedPhoneNumbers.Add(username);
                 }
 
                 _users = _users.Select(x => x == user ? x with { MfaSetup = true } : x).ToList();
@@ -434,6 +581,80 @@ internal sealed class MockAmazonCognitoIdentityProvider
                         },
                     }
                 );
+            });
+
+        Mock.AdminSetUserMFAPreferenceAsync(
+                Arg.Any<AdminSetUserMFAPreferenceRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminSetUserMFAPreferenceRequest>();
+                _ = GetExistingUser(request.Username);
+
+                if (
+                    request.SMSMfaSettings?.Enabled == true
+                    && !_verifiedPhoneNumbers.Contains(request.Username)
+                )
+                {
+                    throw new InvalidParameterException(
+                        "User does not have delivery config set to turn on SMS_MFA"
+                    );
+                }
+
+                // Like Cognito, changing the preference does not remove a TOTP registration.
+                return Task.FromResult(new AdminSetUserMFAPreferenceResponse());
+            });
+
+        Mock.AdminDeleteSoftwareTokenAsync(
+                Arg.Any<AdminDeleteSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminDeleteSoftwareTokenRequest>();
+                var user = GetExistingUser(request.Username);
+
+                if (!user.MfaSetup)
+                {
+                    throw new ResourceNotFoundException(
+                        $"User '{request.Username}' has no software token."
+                    );
+                }
+
+                _users = _users.Select(x => x == user ? x with { MfaSetup = false } : x).ToList();
+                return Task.FromResult(new AdminDeleteSoftwareTokenResponse());
+            });
+
+        Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminDeleteUserAttributesRequest>();
+                _ = GetExistingUser(request.Username);
+
+                if (request.UserAttributeNames.Contains("phone_number", StringComparer.Ordinal))
+                {
+                    _phoneNumbers.Remove(request.Username);
+                    _verifiedPhoneNumbers.Remove(request.Username);
+                }
+
+                return Task.FromResult(new AdminDeleteUserAttributesResponse());
+            });
+
+        Mock.AdminUserGlobalSignOutAsync(
+                Arg.Any<AdminUserGlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(callInfo =>
+            {
+                var request = callInfo.Arg<AdminUserGlobalSignOutRequest>();
+                _ = GetExistingUser(request.Username);
+
+                _globallySignedOutUsers.Add(request.Username);
+                return Task.FromResult(new AdminUserGlobalSignOutResponse());
             });
 
         Mock.ForgotPasswordAsync(Arg.Any<ForgotPasswordRequest>(), Arg.Any<CancellationToken>())
@@ -502,9 +723,54 @@ internal sealed class MockAmazonCognitoIdentityProvider
             || _mfaSessions.Contains(session);
     }
 
+    private MockUser GetExistingUser(string username)
+    {
+        return _users.SingleOrDefault(x =>
+                string.Equals(x.Username, username, StringComparison.Ordinal)
+            ) ?? throw new UserNotFoundException($"User '{username}' not found.");
+    }
+
+    internal bool HasPhoneNumber(CognitoUsername username)
+    {
+        return _phoneNumbers.ContainsKey(username.Value);
+    }
+
+    internal void SetPhoneNumber(CognitoUsername username, string phoneNumber)
+    {
+        _phoneNumbers[username.Value] = phoneNumber;
+    }
+
+    internal void MarkPhoneNumberAsVerified(CognitoUsername username)
+    {
+        _verifiedPhoneNumbers.Add(username.Value);
+    }
+
+    internal void RequireMfaTypeSelection(CognitoUsername username, params string[] mfasCanChoose)
+    {
+        _selectableMfaTypes[username.Value] = mfasCanChoose;
+    }
+
     internal void AddCurrentUser(MockUser mockUser)
     {
         _users.Add(mockUser);
+    }
+
+    /// <summary>
+    /// Turns authenticator-app MFA on or off for <paramref name="username"/>, as
+    /// <c>AdminGetUser</c> reports it.
+    /// </summary>
+    internal void SetSoftwareTokenMfa(string username, bool enabled)
+    {
+        _users = _users
+            .Select(x =>
+                string.Equals(x.Username, username, StringComparison.Ordinal)
+                    ? x with
+                    {
+                        MfaSetup = enabled,
+                    }
+                    : x
+            )
+            .ToList();
     }
 
     internal MockUser? GetUser(CognitoUsername targetUser)

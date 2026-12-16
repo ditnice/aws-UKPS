@@ -1,14 +1,18 @@
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { Alert } from '@/components/Alert/Alert'
-import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
+import { UserDetails } from '@/lib/users/UserDetails'
 
-import { UserAuthenticationDetails } from './_components/UserAuthenticationDetails'
-import { UserDetails } from './_components/UserDetails'
+import { buildAddBackupMfaLink } from './add-mfa/navigate'
+import { buildChangePasswordHref } from './change-password/navigations'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
+import { buildUpdateUserMfaLink } from './update-mfa/navigate'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,6 +29,9 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
   const { data: me, error } = await getUsersMe({
     client: apiClient,
   })
+
+  const smsLink = buildUpdateUserSmsMfaLink()
+  const authAppLink = buildUpdateUserMfaLink()
 
   return (
     <>
@@ -51,13 +58,23 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
           <p>You can change your security settings at any time from manage my details.</p>
         </Alert>
       )}
-      <PageHeader backLink={<BackLinkBrowser />} heading="Manage details" />
+      <PageHeader backLink={<BackLink href="/portal">Back</BackLink>} heading="Manage details" />
       {!me || error ? (
         <ErrorState>{errorMessages.failedToRetrieveCurrentUser}</ErrorState>
       ) : (
         <>
-          <UserAuthenticationDetails currentUser={me} />
-          <UserDetails currentUser={me} />
+          <UserAuthenticationDetails
+            currentUser={me}
+            actions={{
+              changePassword: buildChangePasswordHref(),
+              changeMfa: {
+                primary: authAppLink,
+                secondary: smsLink,
+              },
+              addBackupMfa: buildAddBackupMfaLink(me.mfaInformation),
+            }}
+          />
+          <UserDetails user={me} />
         </>
       )}
     </>

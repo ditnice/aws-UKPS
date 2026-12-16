@@ -244,6 +244,44 @@ public class UserEndpointTests : DatabaseTestBase
     }
 
     [Theory]
+    [InlineData(UserRole.Standard)]
+    [InlineData(UserRole.Champion)]
+    public async Task ResetUserMfa_NotAuthorised_ReturnsIndistinguishableNotFoundForExistingAndGuessedIds(
+        UserRole role
+    )
+    {
+        User target = _seededUsers.First();
+        AuthenticateAs(role, target.UserOrgMemberships!.First().OrganisationId);
+
+        using HttpResponseMessage existingResponse = await _httpClient.PostAsync(
+            new Uri($"/users/{target.Id}/mfa/reset", UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+        using HttpResponseMessage guessedResponse = await _httpClient.PostAsync(
+            new Uri("/users/999999/mfa/reset", UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+
+        existingResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        guessedResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        ProblemDetails? existingProblem =
+            await existingResponse.Content.ReadFromJsonAsync<ProblemDetails>(
+                TestContext.Current.CancellationToken
+            );
+        ProblemDetails? guessedProblem =
+            await guessedResponse.Content.ReadFromJsonAsync<ProblemDetails>(
+                TestContext.Current.CancellationToken
+            );
+        existingProblem.ShouldNotBeNull();
+        guessedProblem.ShouldNotBeNull();
+        existingProblem.Status.ShouldBe(guessedProblem.Status);
+        existingProblem.Title.ShouldBe(guessedProblem.Title);
+        existingProblem.Detail.ShouldBe(guessedProblem.Detail);
+    }
+
+    [Theory]
     [InlineData(UserRole.Champion, "GET", "")]
     [InlineData(UserRole.Champion, "PATCH", "/approve")]
     [InlineData(UserRole.Champion, "PATCH", "/reject")]

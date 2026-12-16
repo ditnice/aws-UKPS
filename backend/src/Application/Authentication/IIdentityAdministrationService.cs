@@ -1,3 +1,4 @@
+global using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
 global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto;
 global using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 global using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
@@ -12,12 +13,8 @@ using SetupSmsMfaResult = UKPS.Api.Application.Common.Result<
 >;
 using SetupTokenValidationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.SetupTokenValidationError>;
 using SetupUserResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationSetupDto,
+    UKPS.Api.Application.Authentication.Dtos.UserSetupDto,
     UKPS.Api.Application.Authentication.Errors.UserSetupError
->;
-using VerifyMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationError
 >;
 using VerifySmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
@@ -66,7 +63,7 @@ public interface IIdentityAdministrationService
     /// <param name="command">The command containing the setup token and new password details.</param>
     /// <param name="cancellationToken">The token used to cancel the operation.</param>
     /// <returns>
-    /// A result indicating whether the user setup completed successfully or the reason it failed.
+    /// The set-up user's sign-in details, or the reason setup failed.
     /// </returns>
     Task<SetupUserResult> SetupUser(SetupUserCommand command, CancellationToken cancellationToken);
 
@@ -141,21 +138,19 @@ public interface IIdentityAdministrationService
     );
 
     /// <summary>
-    /// Verifies the user's multi-factor authentication setup by validating the
-    /// provided authentication code and completing the MFA configuration process.
+    /// Changes the password of the user identified by the supplied access token, and
+    /// sends them a security notification email when the change succeeds.
     /// </summary>
-    /// <param name="command">
-    /// The command containing the setup token, authentication code, and authentication
-    /// session required to verify the MFA configuration.
-    /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
+    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
+    /// <param name="command">The user's current password and the new password.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
-    /// A task representing the asynchronous verification operation.
+    /// A successful result when the password has been changed; otherwise, an error
+    /// describing why the password could not be changed.
     /// </returns>
-    Task<VerifyMultiFactorAuthenticationResult> VerifyMultiFactorAuthentication(
-        VerifyMultiFactorAuthenticationCommand command,
+    Task<ChangePasswordResult> ChangePassword(
+        string accessToken,
+        ChangePasswordCommand command,
         CancellationToken cancellationToken
     );
 

@@ -2,25 +2,12 @@ import { type Browser, type Page } from '@playwright/test'
 
 import { expect, test } from '../fixtures/test'
 import { forRoles } from '../helpers/roles'
-import { uniqueEmail } from '../helpers/test-data'
 import { isEphemeralStack, mutatesDataTag } from '../helpers/test-environment'
 import { OrganisationUsersPage } from '../pages/organisation-users.page'
+import { requestAccess } from '../pages/registration-request.page'
 
-// The seeded registration request is read-only, so each test submits its own through the form.
-async function requestAccess(page: Page, organisationId: string): Promise<string> {
-  const workEmail = uniqueEmail('request')
-  await page.goto('/register/provide-details')
-  const organisation = page.getByLabel('Select the organisation you are requesting access for')
-  // Selected by ID, as other tests rename the organisation.
-  await expect(organisation.locator(`option[value="${organisationId}"]`)).toBeAttached()
-  await organisation.selectOption(organisationId)
-  await page.getByLabel('Full name').fill('Playwright Requester')
-  await page.getByLabel('Work email address').fill(workEmail)
-  await page.getByLabel('Contact number').fill('07123456789')
-  await page.getByRole('button', { name: 'Submit request' }).click()
-  await expect(page).toHaveURL('/register/request-submitted')
-  return workEmail
-}
+// The seeded registration request is read-only, so each test submits its own through the form
+// (see requestAccess).
 
 async function openRequest(page: Page, organisationId: string, workEmail: string) {
   const usersPage = new OrganisationUsersPage(page)

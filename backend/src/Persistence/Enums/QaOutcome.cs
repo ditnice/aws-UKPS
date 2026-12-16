@@ -14,4 +14,10 @@ public enum QaOutcome
     /// Indicates that the QA process has been approved.
     /// </summary>
     Approved = 1,
+
+    /// <summary>
+    /// Indicates that the QA process has been approved and QA has requested changes. The record
+    /// is still published; the requested changes are held in <c>QaReview.Note</c>.
+    /// </summary>
+    ApprovedWithChanges = 2,
 }

@@ -8,8 +8,8 @@ const GenerateOtpButton = () => {
   const { pending } = useFormStatus()
 
   return (
-    <Button buttonType="submit" type="cta" disabled={pending}>
-      Generate OTP
+    <Button buttonType="submit" variant="cta" disabled={pending}>
+      Confirm
     </Button>
   )
 }

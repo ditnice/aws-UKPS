@@ -13,7 +13,8 @@ internal static class RecordQueryExtensions
     /// Projects each record with its latest revision and the status shown to users. On hold and
     /// archived records show their record status; otherwise the latest revision's workflow status
     /// is shown, with a rejected revision shown as a draft since it is returned to the user to
-    /// edit.
+    /// edit. The next update due date is only set for published records whose latest revision is
+    /// not in QA review, and for on hold records.
     /// </summary>
     /// <param name="records">The records to project.</param>
     /// <returns>The records with their latest revision details.</returns>
@@ -46,6 +47,7 @@ internal static class RecordQueryExtensions
                 NextUpdateDue =
                     x.Record.ReviewedAt == null ? null
                     : x.Record.RecordStatus == RecordStatus.Published
+                    && (x.Latest == null || x.Latest.WorkflowStatus != WorkflowStatus.QAReview)
                         ? x.Record.RecordType == RecordType.Vaccine
                                 ? x.Record.ReviewedAt.Value.AddMonths(6)
                             : x.Record.ReviewedAt.Value.AddMonths(3)

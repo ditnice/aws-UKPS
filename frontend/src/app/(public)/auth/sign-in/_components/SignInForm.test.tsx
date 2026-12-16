@@ -1,18 +1,35 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { vi } from 'vitest'
 
 import { login } from '@/client/generated'
+import { setMfaMethodUsedCookieAction } from '@/lib/auth/setMfaMethodUsedCookieAction'
 import { router } from '@/test-utils/nextNavigation'
 import { fillInput } from '@/test-utils/userInteractions'
+
+import { PasswordProvider, usePassword } from '../../_lib/PasswordContext'
+import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
+import { signInMfaSetupStorageKey } from '../mfa/setup/_lib/signInMfaSetupStorage'
 
 import { SignInForm } from './SignInForm'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
+vi.mock('@/lib/auth/setNoPrimaryMfaFlagCookieAction', () => ({
+  setNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/setMfaMethodUsedCookieAction', () => ({
+  setMfaMethodUsedCookieAction: vi.fn(),
+}))
+
 vi.mock('@/client/generated', () => ({
   login: vi.fn(),
+}))
+
+vi.mock('../mfa/_components/setSignInMfaChallengeAction', () => ({
+  setSignInMfaChallengeAction: vi.fn(),
 }))
 
 vi.mock('../../EmailVerificationRequiredAlert', () => ({
@@ -33,9 +50,13 @@ beforeEach(() => {
   user = userEvent.setup()
 })
 
+afterEach(() => {
+  sessionStorage.clear()
+})
+
 describe('SignInForm', () => {
   it('renders the sign-in controls', () => {
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     expect(screen.getByLabelText('Email address')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
@@ -52,7 +73,7 @@ describe('SignInForm', () => {
   })
 
   it('shows required validation errors when submitted empty', async () => {
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -61,7 +82,7 @@ describe('SignInForm', () => {
   })
 
   it('shows an email format validation error', async () => {
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'not-an-email-address')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -75,7 +96,7 @@ describe('SignInForm', () => {
   })
 
   it('does not show validation errors for valid values', async () => {
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -90,8 +111,8 @@ describe('SignInForm', () => {
     })
   })
 
-  it('revalidates fields on blur after a failed submit', async () => {
-    render(<SignInForm />)
+  it('keeps validation errors until the next submit, which then submits the fixed values', async () => {
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
@@ -104,14 +125,19 @@ describe('SignInForm', () => {
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
     await user.tab()
 
+    expect(screen.getByText('Enter your email address')).toBeInTheDocument()
+    expect(screen.getByText('Enter your password')).toBeInTheDocument()
+    expect(login).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
     await waitFor(() => {
-      expect(screen.queryByText('Enter your email address')).toBeNull()
-      expect(screen.queryByText('Enter your password')).toBeNull()
+      expect(login).toHaveBeenCalledOnce()
     })
   })
 
   it('submits valid credentials and redirects to the portal', async () => {
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -127,12 +153,17 @@ describe('SignInForm', () => {
         credentials: 'include',
       })
 
+      expect(setMfaMethodUsedCookieAction).toHaveBeenCalledWith({
+        mfaMethodUsed: undefined,
+      })
       expect(replace).toHaveBeenCalledWith('/portal/organisations/select')
     })
   })
 
   it('redirects to the organisation selection page with the returnTo path after successful authentication', async () => {
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />)
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" mfaPreference={undefined} />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -147,7 +178,7 @@ describe('SignInForm', () => {
   })
 
   it('submits values that were autofilled without firing an input event', async () => {
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     const emailInput = screen.getByLabelText('Email address')
     const passwordInput = screen.getByLabelText('Password')
@@ -188,7 +219,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'incorrect-password')
@@ -222,7 +253,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -238,9 +269,11 @@ describe('SignInForm', () => {
         credentials: 'include',
       })
 
-      expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa?username=name%40example.com&session=test-authentication-session',
-      )
+      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
+        username: 'name@example.com',
+        session: 'test-authentication-session',
+      })
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa')
     })
   })
 
@@ -253,7 +286,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -261,10 +294,112 @@ describe('SignInForm', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => {
-      expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa/sms?username=name%40example.com&session=test-authentication-session',
-      )
+      expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
+        username: 'name@example.com',
+        session: 'test-authentication-session',
+      })
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/sms')
     })
+  })
+
+  it('stores the setup details and redirects to the MFA setup page if MFA must be set up', async () => {
+    const otpAuthUri =
+      'otpauth://totp/UK%20PharmaScan:name@example.com?secret=JBSWY3DPEHPK3PXP&issuer=UK%20PharmaScan'
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'MultiFactorAuthenticationSetupRequired',
+        authenticationSession: 'test-authentication-session',
+        otpAuthUri,
+      },
+      data: undefined,
+    })
+
+    render(<SignInForm returnTo="/portal/organisations/1" mfaPreference={undefined} />, {
+      wrapper: PasswordProvider,
+    })
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/setup')
+    })
+    expect(JSON.parse(sessionStorage.getItem(signInMfaSetupStorageKey) ?? 'null')).toEqual({
+      username: 'name@example.com',
+      authenticationSession: 'test-authentication-session',
+      otpAuthUri,
+      returnTo: '/portal/organisations/1',
+    })
+    expect(
+      screen.queryByText('The email address or password you entered is incorrect'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('keeps the password in memory if there is an MFA challenge', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'SmsMultiFactorAuthenticationRequired',
+        authenticationSession: 'test-authentication-session',
+      },
+      data: undefined,
+    })
+
+    function StoredPassword() {
+      const { password } = usePassword()
+      return <div data-testid="stored-password">{password ?? 'none'}</div>
+    }
+
+    render(
+      <>
+        <SignInForm mfaPreference={undefined} />
+        <StoredPassword />
+      </>,
+      { wrapper: PasswordProvider },
+    )
+
+    expect(screen.getByTestId('stored-password')).toHaveTextContent('none')
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('stored-password')).toHaveTextContent('secure-password'),
+    )
+  })
+
+  it('keeps the password in memory if MFA must be set up', async () => {
+    vi.mocked(login).mockResolvedValue({
+      error: {
+        challengeType: 'MultiFactorAuthenticationSetupRequired',
+        authenticationSession: 'test-authentication-session',
+        otpAuthUri: 'otpauth://totp/test?secret=JBSWY3DPEHPK3PXP',
+      },
+      data: undefined,
+    })
+
+    const StoredPassword = () => {
+      const { password } = usePassword()
+      return <div data-testid="stored-password">{password ?? 'none'}</div>
+    }
+
+    render(
+      <>
+        <SignInForm mfaPreference={undefined} />
+        <StoredPassword />
+      </>,
+      { wrapper: PasswordProvider },
+    )
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('stored-password')).toHaveTextContent('secure-password'),
+    )
   })
 
   it('passes returnTo to the MFA page if there is an MFA challenge', async () => {
@@ -276,7 +411,9 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm returnTo="/portal/organisations/1?tab=users" />)
+    render(<SignInForm returnTo="/portal/organisations/1?tab=users" mfaPreference={undefined} />, {
+      wrapper: PasswordProvider,
+    })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -285,7 +422,7 @@ describe('SignInForm', () => {
 
     await waitFor(() => {
       expect(router.push).toHaveBeenCalledWith(
-        '/auth/sign-in/mfa?username=name%40example.com&session=test-authentication-session&returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
+        '/auth/sign-in/mfa?returnTo=%2Fportal%2Forganisations%2F1%3Ftab%3Dusers',
       )
     })
   })
@@ -298,7 +435,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
@@ -320,6 +457,28 @@ describe('SignInForm', () => {
     expect(replace).not.toHaveBeenCalled()
   })
 
+  it('submits again after the email verification required alert was shown', async () => {
+    vi.mocked(login).mockResolvedValueOnce({
+      error: { code: 'PendingEmailRequiredVerification' },
+      data: undefined,
+    })
+
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
+
+    await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
+    await fillInput(user, screen.getByLabelText('Password'), 'secure-password')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    expect(await screen.findByTestId('email-verification-required-alert')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+    await waitFor(() => {
+      expect(login).toHaveBeenCalledTimes(2)
+    })
+    expect(screen.queryByTestId('email-verification-required-alert')).toBeNull()
+  })
+
   it('shows the pending email expired alert if the pending email has expired', async () => {
     vi.mocked(login).mockResolvedValue({
       error: {
@@ -328,7 +487,7 @@ describe('SignInForm', () => {
       data: undefined,
     })
 
-    render(<SignInForm />)
+    render(<SignInForm mfaPreference={undefined} />, { wrapper: PasswordProvider })
 
     await fillInput(user, screen.getByLabelText('Email address'), 'name@example.com')
     await fillInput(user, screen.getByLabelText('Password'), 'secure-password')

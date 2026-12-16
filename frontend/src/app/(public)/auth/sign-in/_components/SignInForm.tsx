@@ -2,23 +2,24 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import { login } from '@/client/generated'
+import { MfaMethod } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Details } from '@/components/Details/Details'
 import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
-import { navigateOnSuccessfulAuth } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
+import { createAccountRecoveryHref } from '../../account-recovery/navigation'
 import EmailVerificationRequiredAlert from '../../EmailVerificationRequiredAlert'
 import PendingEmailExpiredAlert from '../../PendingEmailExpiredAlert'
 import { createResetPasswordHref } from '../../reset-password/navigation'
+import { useSignIn } from '../_lib/useSignIn'
 
 const signInSchema = z.object({
   email: z
@@ -32,10 +33,11 @@ const signInSchema = z.object({
 type SignInFormValues = z.input<typeof signInSchema>
 type SignInFormProps = {
   returnTo?: string
+  mfaPreference: MfaMethod | undefined
 }
 
-export function SignInForm({ returnTo }: SignInFormProps) {
-  const router = useRouter()
+export function SignInForm({ returnTo, mfaPreference }: SignInFormProps) {
+  const { signIn } = useSignIn()
   const form = useForm({
     defaultValues: {
       email: '',
@@ -43,7 +45,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
     } satisfies SignInFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: signInSchema,
@@ -51,58 +53,29 @@ export function SignInForm({ returnTo }: SignInFormProps) {
     onSubmit: async ({ value, formApi }) => {
       signInSchema.parse(value)
 
-      const result = await login({
-        body: {
-          username: value.email,
-          password: value.password,
-        },
-        credentials: 'include',
+      const failure = await signIn({
+        email: value.email,
+        password: value.password,
+        returnTo,
+        mfaPreference,
       })
 
-      if (!result.error) {
-        navigateOnSuccessfulAuth(returnTo)
+      if (failure === 'PendingEmailRequiredVerification' || failure === 'PendingEmailExpired') {
+        formApi.setErrorMap({ onSubmit: { form: failure, fields: {} } })
         return
       }
 
-      if (
-        result.error?.code === 'PendingEmailRequiredVerification' ||
-        result.error?.code === 'PendingEmailExpired'
-      ) {
+      if (failure === 'MfaSetupNotSaved') {
         formApi.setErrorMap({
           onSubmit: {
-            form: result.error.code,
+            form: 'We could not continue to two-factor authentication setup. Try signing in again.',
             fields: {},
           },
         })
         return
       }
 
-      const { challengeType } = result.error
-      if (
-        challengeType === 'MultiFactorAuthenticationRequired' ||
-        challengeType === 'SmsMultiFactorAuthenticationRequired'
-      ) {
-        const { authenticationSession } = result.error
-
-        if (!authenticationSession) {
-          throw new Error('Expected authentication session to be set.')
-        }
-
-        const params = new URLSearchParams({
-          username: value.email,
-          session: authenticationSession,
-        })
-        if (returnTo) params.set('returnTo', returnTo)
-
-        const mfaPath =
-          challengeType === 'SmsMultiFactorAuthenticationRequired'
-            ? '/auth/sign-in/mfa/sms'
-            : '/auth/sign-in/mfa'
-        router.push(`${mfaPath}?${params.toString()}`)
-        return
-      }
-
-      if (result.error.status === 401) {
+      if (failure === 'InvalidCredentials') {
         formApi.setErrorMap({
           onSubmit: {
             fields: {
@@ -133,7 +106,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
           form.setFieldValue('email', String(formData.get('email') ?? ''))
           form.setFieldValue('password', String(formData.get('password') ?? ''))
 
-          form.handleSubmit()
+          void submitForm(form)
         }}
       >
         <form.Subscribe selector={(state) => getFormErrorMessage(state.errorMap.onSubmit)}>
@@ -196,7 +169,7 @@ export function SignInForm({ returnTo }: SignInFormProps) {
 
         <Details summary="I cannot access my account">
           If you cannot access your account, visit the{' '}
-          <Link href="/auth/account-recovery" target="_blank" rel="noopener noreferrer">
+          <Link href={createAccountRecoveryHref()} target="_blank" rel="noopener noreferrer">
             account recovery (opens in a new tab)
           </Link>{' '}
           page.

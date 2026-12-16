@@ -16,9 +16,9 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.MockInternalServices;
 using UKPS.Api.WebApi.InternalServices.Authentication;
-using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
+using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
+    UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
 >;
 using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
@@ -78,7 +78,7 @@ public class MultiFactorAuthenticationControllerTests
                 Arg.Any<RefreshAuthenticationTokenCommand>(),
                 Arg.Any<CancellationToken>()
             )
-            .Returns(InitiatedAuthenticationResult.Ok(_validAuthenticationCredentials));
+            .Returns(RefreshAuthenticationTokenResult.Ok(_validAuthenticationCredentials));
         _mockedLoginService
             .SignOut(Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);

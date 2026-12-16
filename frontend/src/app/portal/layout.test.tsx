@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import PortalLayout, { metadata } from './layout'
+import PortalLayout, { dynamic, metadata } from './layout'
 
 import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
@@ -47,8 +47,15 @@ const buildContext = (
   organisationId: defaultOrganisationId,
   organisationName: 'Acme Pharma',
   userRole: 'Super',
+  organisationType: 'PharmaCompany',
   hasMultipleOrganisations: false,
   ...overrides,
+})
+
+describe('dynamic', () => {
+  it('forces every portal route to render dynamically', () => {
+    expect(dynamic).toBe('force-dynamic')
+  })
 })
 
 describe('metadata', () => {
@@ -102,6 +109,7 @@ describe('PortalLayout', () => {
 
     const { links } = applicationLayoutSpy.mock.calls[0][0]
     expect(links.map((l: { href: string }) => l.href)).toEqual([
+      '/portal/worklist',
       `/portal/organisations/${defaultOrganisationId}/records`,
       `/portal/organisations/${defaultOrganisationId}`,
       '/portal/user/me',

@@ -25,7 +25,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.ConfigureAwsSecrets();
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options
         .UseNpgsql(
             DatabaseConnectionStringFactory.GetConnectionString(builder.Configuration),
@@ -39,6 +39,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserInfoService, WebApiCurrentUserInfoService>();
 builder.Services.AddScoped<ISetupLinkCreator, SetupLinkCreator>();
 builder.Services.AddScoped<IEmailVerificationLinkCreator, EmailVerificationLinkCreator>();
+builder.Services.AddScoped<ISignInLinkCreator, SignInLinkCreator>();
 builder.Services.AddScoped<IAccessTokenProvider, HttpContextAccessTokenProvider>();
 builder.Services.AddUkpsServices();
 builder.Services.AddSeedingServices();
@@ -52,6 +53,7 @@ builder
     .BindAppOptions<EmailOptions>()
     .BindAppOptions<HostingOptions>()
     .BindAppOptions<AccountRecoveryOptions>()
+    .BindAppOptions<ReauthenticationOptions>()
     .BindAppOptions<UserOnboardingOptions>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>

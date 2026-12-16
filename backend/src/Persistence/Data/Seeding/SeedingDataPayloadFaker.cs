@@ -37,8 +37,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
         [OrganisationType.Strategic] = UserType.StrategicUser,
     };
 
-    private readonly UserFaker _userFaker = new UserFaker();
-
     // Removed is excluded: seeded users are never anonymised, so seeding one as Removed
     // would leave fake PII on a membership that should have none (BR-16).
     private readonly UserOrgMembershipStatus[] _statuses = Enum.GetValues<UserOrgMembershipStatus>()
@@ -100,10 +98,52 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                     CreatedAt = ToUtc(o.CreatedAt),
                     LastActive = o.LastActive is { } lastActive ? ToUtc(lastActive) : null,
                 }),
+            // Added last so the synthetic organisations keep their ids.
+            ApprovalBodyOrganisation(
+                "National Institute for Health and Care Excellence",
+                OrganisationType.HorizonScanning,
+                PharmaceuticalEntity.Medicines,
+                ApprovalBody.Nice,
+                "nice.example"
+            ),
+            ApprovalBodyOrganisation(
+                "Joint Committee on Vaccination and Immunisation",
+                OrganisationType.HorizonScanning,
+                PharmaceuticalEntity.Vaccines,
+                ApprovalBody.Jcvi,
+                "jcvi.example"
+            ),
+            ApprovalBodyOrganisation(
+                "Association of the British Pharmaceutical Industry",
+                OrganisationType.Strategic,
+                PharmaceuticalEntity.Medicines,
+                ApprovalBody.Abpi,
+                "abpi.example"
+            ),
         ];
 
+    private Organisation ApprovalBodyOrganisation(
+        string name,
+        OrganisationType organisationType,
+        PharmaceuticalEntity pharmaceuticalEntity,
+        ApprovalBody approvalBody,
+        string domain
+    ) =>
+        new()
+        {
+            OrganisationName = name,
+            OrganisationType = organisationType,
+            AllowedPharmaceuticalEntity = pharmaceuticalEntity,
+            ApprovalBody = approvalBody,
+            HeadOfficeAddress = "1 Example Street\nLondon\nSW1A 1AA",
+            HeadOfficeTelephone = "020 7946 0000",
+            HeadOfficeEmail = $"office@{domain}",
+            Status = UserOrgStatus.Active,
+            CreatedAt = ToUtc(_dataSet.AsOf).AddYears(-1),
+        };
+
     /// <summary>Creates users of each organisation's type, with email addresses at its domain.</summary>
-    private User[] FakeUsers(Faker faker, SeedingDataPayload payload)
+    private static User[] FakeUsers(Faker faker, SeedingDataPayload payload)
     {
         HashSet<string> emails = new(StringComparer.OrdinalIgnoreCase);
         return
@@ -111,22 +151,32 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
             .. payload.Organisations.SelectMany(organisation =>
             {
                 string domain = organisation.HeadOfficeEmail.Split('@')[1];
-                return _userFaker
-                    .Generate(UsersPerOrganisation)
-                    .Select(user =>
-                    {
-                        user.UserType = _userTypes[organisation.OrganisationType];
-                        user.WorkEmail = UniqueEmail(faker, user.FullName, domain, emails);
-                        // Users join soon after their organisation, before they edit any records.
-                        user.CreatedAt = organisation.CreatedAt.AddDays(faker.Random.Int(0, 3));
-                        user.UpdatedAt = faker.Random.Bool(0.5f)
-                            ? faker.Date.Between(user.CreatedAt, DateTime.UtcNow)
-                            : null;
-                        user.LastActive = faker.Random.Bool(0.8f)
-                            ? faker.Date.Between(user.CreatedAt, DateTime.UtcNow)
-                            : null;
-                        return user;
-                    });
+                return new UserFaker()
+                    .RuleFor(x => x.UserType, _ => _userTypes[organisation.OrganisationType])
+                    .RuleFor(
+                        x => x.WorkEmail,
+                        (_, user) => UniqueEmail(faker, user.FullName, domain, emails)
+                    )
+                    // Users join soon after their organisation, before they edit any records.
+                    .RuleFor(
+                        x => x.CreatedAt,
+                        _ => organisation.CreatedAt.AddDays(faker.Random.Int(0, 3))
+                    )
+                    .RuleFor(
+                        x => x.UpdatedAt,
+                        (_, user) =>
+                            faker.Random.Bool(0.5f)
+                                ? faker.Date.Between(user.CreatedAt, DateTime.UtcNow)
+                                : null
+                    )
+                    .RuleFor(
+                        x => x.LastActive,
+                        (_, user) =>
+                            faker.Random.Bool(0.8f)
+                                ? faker.Date.Between(user.CreatedAt, DateTime.UtcNow)
+                                : null
+                    )
+                    .Generate(UsersPerOrganisation);
             }),
         ];
     }
@@ -173,7 +223,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                         // Cycle through every non-Removed status per organisation for variety.
                         Status = _statuses[userIndex % _statuses.Length],
                         UserRole = RoleFor(faker, organisation, userIndex),
-                        AllowedPharmaceuticalEntity = organisation.AllowedPharmaceuticalEntity,
                         CreatedAt = user.CreatedAt,
                     }
                 );
@@ -259,11 +308,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
             Organisation = organisation,
             UserRole = role,
             Status = status,
-            // The Super user works across every organisation, so it isn't limited to the organisation's.
-            AllowedPharmaceuticalEntity =
-                role == UserRole.Super
-                    ? PharmaceuticalEntity.Both
-                    : organisation.AllowedPharmaceuticalEntity,
             CreatedAt = organisation.CreatedAt,
         };
 

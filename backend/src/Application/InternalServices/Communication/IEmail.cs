@@ -16,6 +16,7 @@ namespace UKPS.Api.Application.InternalServices.Communication;
 [JsonDerivedType(typeof(UserAddedToOrganisationEmail), "UserAddedToOrganisation")]
 [JsonDerivedType(typeof(RecordArchivedNotificationEmail), "RecordArchivedNotification")]
 [JsonDerivedType(typeof(RecordOnHoldNotificationEmail), "RecordOnHoldNotification")]
+[JsonDerivedType(typeof(MfaRecoveryEmail), "MfaRecoveryEmail")]
 [JsonDerivedType(
     typeof(UserMembershipRequestApprovedExistingUserEmail),
     "UserMembershipRequestApprovedExistingUser"
@@ -33,6 +34,16 @@ namespace UKPS.Api.Application.InternalServices.Communication;
 [JsonDerivedType(
     typeof(EmailChangeVerificationRequestEmail),
     "EmailChangeVerificationRequestEmail"
+)]
+[JsonDerivedType(typeof(RecordApprovedNotificationEmail), "RecordApprovedNotification")]
+[JsonDerivedType(
+    typeof(RecordApprovedWithChangesNotificationEmail),
+    "RecordApprovedWithChangesNotification"
+)]
+[JsonDerivedType(typeof(RecordRejectedNotificationEmail), "RecordRejectedNotification")]
+[JsonDerivedType(
+    typeof(OrganisationRegistrationReceivedEmail),
+    "OrganisationRegistrationReceivedEmail"
 )]
 public interface IEmail
 {

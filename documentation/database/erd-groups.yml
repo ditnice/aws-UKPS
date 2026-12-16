@@ -15,12 +15,14 @@ groups:
     tables:
       - app_user
       - organisation_audits
+      - organisation_registration_requests
       - organisations
       - terms_acceptances
       - user_audits
       - user_onboarding_records
       - user_org_memberships
       - user_registration_requests
+      - user_step_up_token
 
   record_workflow:
     title: Record Workflow

@@ -22,10 +22,10 @@ public sealed class DataSeederInMemoryTests
     {
         SeedingDataPayload payload = DataSeederInMemory.BuildPayload(new SeedingOptions());
 
-        payload.Organisations.Count.ShouldBe(50);
-        payload.Users.Count.ShouldBe(800);
-        payload.Memberships.Count.ShouldBe(809); // Plus the three dev users and six E2E subjects
-        payload.Records.Count.ShouldBe(566); // 500 synthetic records and 66 discarded ones
+        payload.Organisations.Count.ShouldBe(56); // 53 synthetic and the three approval bodies
+        payload.Users.Count.ShouldBe(896);
+        payload.Memberships.Count.ShouldBe(905); // Plus the three dev users and six E2E subjects
+        payload.Records.Count.ShouldBe(586); // 500 synthetic records and 86 discarded ones
     }
 
     [Theory]
@@ -135,7 +135,6 @@ public sealed class DataSeederInMemoryTests
         membership.Organisation.ShouldBeSameAs(payload.Organisations.First());
         membership.UserRole.ShouldBe(UserRole.Super);
         membership.Status.ShouldBe(UserOrgMembershipStatus.Active);
-        membership.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
     }
 
     [Fact]
@@ -220,7 +219,6 @@ public sealed class DataSeederInMemoryTests
         {
             membership.UserRole.ShouldBe(expectedRole);
             membership.Status.ShouldBe(UserOrgMembershipStatus.Active);
-            membership.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
         }
     }
 

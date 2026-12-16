@@ -25,10 +25,17 @@ public abstract record UpdateUserDetailsError
     /// </param>
     public sealed record ValidationError(string ErrorMessage) : UpdateUserDetailsError;
 
+    /// <summary>
+    /// Indicates that the user's membership status does not permit their details to be changed,
+    /// such as when they are awaiting setup, deactivated or removed.
+    /// </summary>
+    public sealed record InvalidUserState : UpdateUserDetailsError;
+
     internal TResult Match<TResult>(
         Func<TResult> unauthorised,
         Func<TResult> userDoesNotExist,
-        Func<ValidationError, TResult> validationError
+        Func<ValidationError, TResult> validationError,
+        Func<TResult> invalidUserState
     )
     {
         return this switch
@@ -36,6 +43,7 @@ public abstract record UpdateUserDetailsError
             Unauthorised => unauthorised(),
             UserDoesNotExist => userDoesNotExist(),
             ValidationError ve => validationError(ve),
+            InvalidUserState => invalidUserState(),
             _ => throw new UnreachableException($"Unrecognised {nameof(UpdateUserDetailsError)}"),
         };
     }

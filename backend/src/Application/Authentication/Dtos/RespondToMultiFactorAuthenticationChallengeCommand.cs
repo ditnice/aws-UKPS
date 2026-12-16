@@ -27,4 +27,10 @@ public sealed record RespondToMultiFactorAuthenticationChallengeCommand
     /// </summary>
     [Required(AllowEmptyStrings = false)]
     public required string AuthenticationSession { get; init; }
+
+    /// <summary>
+    /// The MFA method the challenge was issued for. When omitted, the user's
+    /// Cognito MFA settings are used to infer it.
+    /// </summary>
+    public MfaMethod? MfaMethod { get; init; }
 }

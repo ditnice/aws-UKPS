@@ -54,12 +54,26 @@ public sealed class SeededRecordHistoryTests
                 new Dictionary<OrganisationType, int>
                 {
                     [OrganisationType.Internal] = 1,
-                    [OrganisationType.PharmaCompany] = 35,
-                    [OrganisationType.HorizonScanning] = 10,
-                    [OrganisationType.Strategic] = 4,
+                    [OrganisationType.PharmaCompany] = 38,
+                    // Plus NICE and JCVI.
+                    [OrganisationType.HorizonScanning] = 12,
+                    // Plus ABPI.
+                    [OrganisationType.Strategic] = 5,
                 },
                 ignoreOrder: true
             );
+    }
+
+    [Fact]
+    public void Records_ShouldBelongToOrganisationsAllowedMedicines()
+    {
+        Payload.Organisations.ShouldContain(o =>
+            o.OrganisationType == OrganisationType.PharmaCompany
+            && o.AllowedPharmaceuticalEntity == PharmaceuticalEntity.Vaccines
+        );
+        Payload.Records.ShouldAllBe(r =>
+            r.Organisation!.AllowedPharmaceuticalEntity.HasFlag(PharmaceuticalEntity.Medicines)
+        );
     }
 
     [Fact]
@@ -99,7 +113,9 @@ public sealed class SeededRecordHistoryTests
             foreach (RecordRevision revision in record.Revisions)
             {
                 activeMembers[record.Organisation].ShouldContain(revision.CreatedByUser!);
-                revision.QaReviews.ShouldAllBe(r => r.ReviewedByUser!.UserType == UserType.QaUser);
+                revision
+                    .QaReviews.Where(r => r.Outcome is not null)
+                    .ShouldAllBe(r => r.ReviewedByUser!.UserType == UserType.QaUser);
             }
             record.CreatedByUser.ShouldBeSameAs(record.Revisions.First().CreatedByUser);
         }
@@ -129,7 +145,8 @@ public sealed class SeededRecordHistoryTests
             DateTime? submitted = SubmittedAt(revision);
             lastSaved?.ShouldBeGreaterThan(revision.CreatedAt);
             submitted?.ShouldBeGreaterThan(lastSaved ?? revision.CreatedAt);
-            foreach (QaReview review in revision.QaReviews)
+            // A revision still in QA review has its pending review, which has no decision yet.
+            foreach (QaReview review in revision.QaReviews.Where(r => r.Outcome is not null))
             {
                 review.ReviewedAt!.Value.ShouldBeGreaterThan(submitted!.Value);
             }

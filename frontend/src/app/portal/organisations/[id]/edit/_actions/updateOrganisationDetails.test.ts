@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateOrganisationDetails } from '@/client/generated/sdk.gen'
 import type { UpdateOrganisationDetailsDto } from '@/client/generated/types.gen'
 import { createServerApiClient } from '@/client/server-api'
+import { errorMessages } from '@/lib/form/errorMessages'
 
 import { updateOrganisationDetailsAction } from './updateOrganisationDetails'
 
@@ -106,6 +107,20 @@ describe('updateOrganisationDetailsAction', () => {
       expect(revalidatePath).not.toHaveBeenCalled()
     },
   )
+
+  it('explains that the name is taken when the backend returns 409', async () => {
+    vi.mocked(updateOrganisationDetails).mockResolvedValue({
+      error: { status: 409, detail: 'Private backend information' },
+      data: undefined,
+      response: new Response(null, { status: 409 }),
+    })
+
+    expect(await updateOrganisationDetailsAction(7, details)).toEqual({
+      status: 'error',
+      message: errorMessages.organisationNameTaken,
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
 
   it('propagates authentication control flow without mutation or revalidation', async () => {
     const redirect = new Error('NEXT_REDIRECT')

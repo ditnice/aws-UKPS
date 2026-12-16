@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { resetSessionRefreshForTests } from '@/lib/auth/sessionRefresh'
+
+import { createClient, createConfig } from './generated/client'
 import { createClientConfig } from './hey-api'
 
 const protectedUrl = '/backend-api/widgets'
@@ -16,8 +19,13 @@ function stubLocation(pathname = '/portal/widgets', search = '?tab=details') {
 }
 
 beforeEach(() => {
+  resetSessionRefreshForTests()
   document.cookie = 'csrf_token=test%20token; path=/'
 })
+
+function refreshRejected(code: string) {
+  return Response.json({ code }, { status: 401 })
+}
 
 afterEach(() => {
   document.cookie = 'csrf_token=; Max-Age=0; path=/'
@@ -25,25 +33,15 @@ afterEach(() => {
 })
 
 describe('createClientConfig', () => {
-  it('uses the environment base URL and native fetch on the server without a fallback', () => {
-    const nativeFetch = globalThis.fetch
-    const previousBaseUrl = process.env.BACKEND_API_BASE_URL
+  it('rejects server requests that do not use an explicit server client', async () => {
+    const nativeFetch = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', nativeFetch)
     vi.stubGlobal('window', undefined)
 
-    process.env.BACKEND_API_BASE_URL = 'https://api.example.test'
-    expect(createClientConfig({})).toMatchObject({
-      baseUrl: 'https://api.example.test',
-      fetch: nativeFetch,
-    })
-
-    delete process.env.BACKEND_API_BASE_URL
     expect(createClientConfig({}).baseUrl).toBeUndefined()
-
-    if (previousBaseUrl === undefined) {
-      delete process.env.BACKEND_API_BASE_URL
-    } else {
-      process.env.BACKEND_API_BASE_URL = previousBaseUrl
-    }
+    const client = createClient(createClientConfig(createConfig()))
+    await expect(client.get({ url: '/widgets' })).rejects.toThrow('createServerApiClient')
+    expect(nativeFetch).not.toHaveBeenCalled()
   })
 
   it('uses the backend proxy and refreshes a protected 401 before one retry', async () => {
@@ -87,12 +85,12 @@ describe('createClientConfig', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('returns the original 401 when refresh fails', async () => {
+  it('redirects to sign-in when refresh says the session has ended', async () => {
     const original401 = new Response(null, { status: 401 })
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(original401)
-      .mockRejectedValueOnce(new Error('refresh unavailable'))
+      .mockResolvedValueOnce(refreshRejected('RefreshCredentialsRejected'))
     vi.stubGlobal('fetch', fetchMock)
     const replace = stubLocation()
 
@@ -105,7 +103,29 @@ describe('createClientConfig', () => {
     )
   })
 
-  it('retries at most once when the protected request remains unauthorized', async () => {
+  it.each([
+    ['a network error', () => Promise.reject(new Error('refresh unavailable'))],
+    ['a 503', () => Promise.resolve(new Response(null, { status: 503 }))],
+    ['an uncoded 401', () => Promise.resolve(new Response(null, { status: 401 }))],
+    ['a CSRF failure', () => Promise.resolve(refreshRejected('CsrfValidationFailed'))],
+  ])(
+    'returns the original 401 without redirecting when refresh fails with %s',
+    async (_, refresh) => {
+      const original401 = new Response(null, { status: 401 })
+      const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(original401)
+      fetchMock.mockImplementationOnce(refresh)
+      vi.stubGlobal('fetch', fetchMock)
+      const replace = stubLocation()
+
+      const response = await configuredFetch()(protectedUrl)
+
+      expect(response).toBe(original401)
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(replace).not.toHaveBeenCalled()
+    },
+  )
+
+  it('retries at most once, without redirecting, when the protected request remains unauthorized', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
@@ -118,8 +138,24 @@ describe('createClientConfig', () => {
 
     expect(response.status).toBe(401)
     expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('redirects to organisation selection when the retry after renewal needs one', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json({ code: 'SelectedOrganisationRequired' }, { status: 401 }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    const replace = stubLocation('/portal/organisations/2/records', '')
+
+    await configuredFetch()(protectedUrl)
+
     expect(replace).toHaveBeenCalledWith(
-      '/auth/sign-in?returnTo=%2Fportal%2Forganisations%2F1%3Fpage%3D2',
+      '/portal/organisations/select?returnTo=%2Fportal%2Forganisations%2F2%2Frecords',
     )
   })
 
@@ -205,7 +241,7 @@ describe('createClientConfig', () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(original401)
-      .mockRejectedValueOnce(new Error('refresh unavailable'))
+      .mockResolvedValueOnce(refreshRejected('RefreshCredentialsRejected'))
     vi.stubGlobal('fetch', fetchMock)
     const replace = stubLocation('/auth/sign-in', '?returnTo=%2Fportal')
 

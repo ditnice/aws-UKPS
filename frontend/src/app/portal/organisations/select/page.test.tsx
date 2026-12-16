@@ -67,7 +67,7 @@ describe('SelectOrganisationPage (direct invocation)', () => {
     expect(mocks.redirect).not.toHaveBeenCalled()
   })
 
-  it('requests a replacement redirect to records when the user has a single organisation', async () => {
+  it('requests a replacement redirect to the portal home when the user has a single organisation', async () => {
     mockOrganisations({
       data: [{ id: 7, organisationName: 'Only organisation' }],
       error: undefined,
@@ -75,7 +75,7 @@ describe('SelectOrganisationPage (direct invocation)', () => {
 
     await expect(renderPage()).rejects.toThrow('NEXT_REDIRECT')
 
-    expect(mocks.redirect).toHaveBeenCalledWith('/portal/organisations/7/records', 'replace')
+    expect(mocks.redirect).toHaveBeenCalledWith('/portal', 'replace')
   })
 
   it('passes a safe returnTo to the organisation table', async () => {

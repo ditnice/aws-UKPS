@@ -125,6 +125,22 @@ const eslintConfig = [
   },
   ...ndsWrapperRestrictions,
   {
+    // Forms validate on submit only, so a plain handleSubmit would not submit a corrected form
+    // (see submitForm in src/lib/form/formErrorHandling.ts).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/lib/form/formErrorHandling.ts', 'src/lib/form/formErrorHandling.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='handleSubmit']",
+          message:
+            "Use submitForm(form, meta?) from '@/lib/form/formErrorHandling' instead of form.handleSubmit().",
+        },
+      ],
+    },
+  },
+  {
     ignores: [
       '.next/',
       'next-env.d.ts',

@@ -7,12 +7,14 @@ import { ChangeEvent, useState } from 'react'
 import z from 'zod'
 
 import {
-  verifyMultiFactorAuthentication,
+  respondToMultiFactorAuthenticationSetupChallenge,
   verifyMultiFactorAuthenticationUpdate,
 } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
+import { buildSignInHref } from '@/lib/auth/routing'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import styles from './SetupMfaForm.module.scss'
@@ -32,22 +34,16 @@ const signUpSetMfaSchema = z.object({
     ),
 })
 
-export const signUpMfaSetupSchema = z.object({
-  authenticationSession: z.string().min(1),
-  otpAuthUri: z.string().min(1),
-  setupToken: z.string().min(1),
-})
-
 type CommonMfaSetupParameters = {
   otpAuthUri: string
 }
 type MfaSetupParameters = (
-  { type: 'update' } | { type: 'initialise'; setupToken: string; authenticationSession: string }
+  | { type: 'update' }
+  | { type: 'signIn'; username: string; authenticationSession: string; returnTo?: string }
 ) &
   CommonMfaSetupParameters
 
 type SignUpSetMfaFormValues = z.input<typeof signUpSetMfaSchema>
-export type SignUpMfaSetup = z.infer<typeof signUpMfaSetupSchema>
 type Setup2FAFormProps = {
   setup: MfaSetupParameters
   alternativeHref?: string
@@ -61,14 +57,15 @@ const SetupMfaForm = ({
   onSuccess,
 }: Setup2FAFormProps) => {
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [signInVerificationFailed, setSignInVerificationFailed] = useState(false)
   const sendRequest = async (securityCode: string) => {
     const normalisedSecurityToken = normaliseSecurityCode(securityCode)
-    if (setup.type === 'initialise') {
-      return await verifyMultiFactorAuthentication({
+    if (setup.type === 'signIn') {
+      return await respondToMultiFactorAuthenticationSetupChallenge({
         body: {
+          username: setup.username,
           authenticationSession: setup.authenticationSession,
           code: normalisedSecurityToken,
-          setupToken: setup.setupToken,
         },
         credentials: 'include',
       })
@@ -84,7 +81,7 @@ const SetupMfaForm = ({
     } satisfies SignUpSetMfaFormValues,
     validationLogic: revalidateLogic({
       mode: 'submit',
-      modeAfterSubmission: 'blur',
+      modeAfterSubmission: 'submit',
     }),
     validators: {
       onDynamic: signUpSetMfaSchema,
@@ -92,6 +89,7 @@ const SetupMfaForm = ({
     onSubmit: async ({ value, formApi }) => {
       const { securityCode } = signUpSetMfaSchema.parse(value)
       setSubmitError(null)
+      setSignInVerificationFailed(false)
 
       try {
         const result = await sendRequest(securityCode)
@@ -101,7 +99,14 @@ const SetupMfaForm = ({
           return
         }
 
-        if (result.response?.status === 400) {
+        // The sign-in setup challenge returns the same 401 for a wrong code and an expired
+        // session, so the user is offered both retrying and restarting sign-in.
+        if (setup.type === 'signIn' && result.response?.status === 401) {
+          setSignInVerificationFailed(true)
+          return
+        }
+
+        if (setup.type !== 'signIn' && result.response?.status === 400) {
           formApi.setErrorMap({
             onSubmit: {
               fields: {
@@ -140,7 +145,7 @@ const SetupMfaForm = ({
         onSubmit={(event) => {
           event.preventDefault()
           event.stopPropagation()
-          void form.handleSubmit()
+          void submitForm(form)
         }}
       >
         <form.Field name="securityCode">
@@ -175,6 +180,13 @@ const SetupMfaForm = ({
         )}
 
         {submitError ? <p>{submitError}</p> : null}
+        {/* TODO: [UKPS-870] Confirm the wording and placement of this message with design. */}
+        {setup.type === 'signIn' && signInVerificationFailed ? (
+          <p>
+            We couldn&apos;t verify your code. Try again or{' '}
+            <Link href={buildSignInHref(setup.returnTo)}>sign in again</Link>.
+          </p>
+        ) : null}
 
         <div className={styles.actions}>
           <Button type="submit" variant="cta">

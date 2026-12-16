@@ -11,6 +11,7 @@ namespace UKPS.Api.Tests.Persistence.Entities.RecordWorkflow;
 public sealed class RecordTests
 {
     private static readonly DateTime _now = new(2026, 3, 20, 15, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime _submittedAt = _now.AddDays(-2);
 
     [Theory]
     [InlineData(
@@ -518,6 +519,245 @@ public sealed class RecordTests
         isSubmitted.ShouldBeFalse();
         ShouldBeUnchanged(record, revision, recordStatus, latestRevisionStatus);
         revision.QaReviews.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TryApprove_WhenNewRecordIsInQaReview_PublishesTheRecordAndRevision()
+    {
+        User reviewer = new UserFaker().Generate();
+        (Record record, RecordRevision revision, QaReview review) = CreateInQaReview(
+            RecordStatus.Unpublished
+        );
+
+        bool isApproved = record.TryApprove(
+            revision,
+            QaOutcome.Approved,
+            note: null,
+            _now,
+            _submittedAt,
+            reviewer
+        );
+
+        isApproved.ShouldBeTrue();
+        record.RecordStatus.ShouldBe(RecordStatus.Published);
+        revision.WorkflowStatus.ShouldBe(WorkflowStatus.Published);
+        record.ReviewedAt.ShouldBe(_submittedAt);
+
+        review.Outcome.ShouldBe(QaOutcome.Approved);
+        review.Note.ShouldBeNull();
+        review.ReviewedByUser.ShouldBe(reviewer);
+        review.ReviewedAt.ShouldBe(_now);
+
+        RecordStatusHistory history = record.StatusHistory.ShouldHaveSingleItem();
+        history.FromStatus.ShouldBe(RecordStatus.Unpublished);
+        history.ToStatus.ShouldBe(RecordStatus.Published);
+        history.UpdatedByUser.ShouldBe(reviewer);
+        history.UpdatedAt.ShouldBe(_now);
+
+        RecordEvent recordEvent = record.Events.ShouldHaveSingleItem();
+        recordEvent.EventType.ShouldBe(RecordEventType.RecordPublished);
+        recordEvent.Revision.ShouldBe(revision);
+        recordEvent.QaReview.ShouldBe(review);
+        recordEvent.PerformedByUser.ShouldBe(reviewer);
+        recordEvent.PerformedAt.ShouldBe(_now);
+        recordEvent.Note.ShouldBeNull();
+    }
+
+    [Fact]
+    public void TryApprove_WhenPublishedRecordHasAnUpdateInQaReview_PublishesTheRevisionOnly()
+    {
+        (Record record, RecordRevision revision, QaReview review) = CreateInQaReview(
+            RecordStatus.Published
+        );
+
+        bool isApproved = record.TryApprove(
+            revision,
+            QaOutcome.Approved,
+            note: null,
+            _now,
+            _submittedAt,
+            new UserFaker().Generate()
+        );
+
+        isApproved.ShouldBeTrue();
+        record.RecordStatus.ShouldBe(RecordStatus.Published);
+        revision.WorkflowStatus.ShouldBe(WorkflowStatus.Published);
+        record.ReviewedAt.ShouldBe(_submittedAt);
+        review.Outcome.ShouldBe(QaOutcome.Approved);
+        record.StatusHistory.ShouldBeEmpty();
+        record.Events.ShouldHaveSingleItem().EventType.ShouldBe(RecordEventType.RecordPublished);
+    }
+
+    [Fact]
+    public void TryApprove_WithRequestedChanges_PublishesAndStoresTheOutcomeAndNote()
+    {
+        (Record record, RecordRevision revision, QaReview review) = CreateInQaReview(
+            RecordStatus.Unpublished
+        );
+
+        bool isApproved = record.TryApprove(
+            revision,
+            QaOutcome.ApprovedWithChanges,
+            "Fix the brand name",
+            _now,
+            _submittedAt,
+            new UserFaker().Generate()
+        );
+
+        isApproved.ShouldBeTrue();
+        record.RecordStatus.ShouldBe(RecordStatus.Published);
+        revision.WorkflowStatus.ShouldBe(WorkflowStatus.Published);
+        review.Outcome.ShouldBe(QaOutcome.ApprovedWithChanges);
+        review.Note.ShouldBe("Fix the brand name");
+
+        RecordEvent recordEvent = record.Events.ShouldHaveSingleItem();
+        recordEvent.EventType.ShouldBe(RecordEventType.RecordPublished);
+        recordEvent.Note.ShouldBeNull();
+    }
+
+    [Fact]
+    public void TryApprove_WhenOutcomeIsRejected_Throws()
+    {
+        (Record record, RecordRevision revision, _) = CreateInQaReview(RecordStatus.Unpublished);
+
+        Should.Throw<ArgumentOutOfRangeException>(() =>
+            record.TryApprove(
+                revision,
+                QaOutcome.Rejected,
+                "A note",
+                _now,
+                _submittedAt,
+                new UserFaker().Generate()
+            )
+        );
+    }
+
+    [Theory]
+    [InlineData(RecordStatus.Unpublished, WorkflowStatus.Draft)]
+    [InlineData(RecordStatus.Unpublished, WorkflowStatus.Rejected)]
+    [InlineData(RecordStatus.Published, WorkflowStatus.Draft)]
+    [InlineData(RecordStatus.Published, WorkflowStatus.Published)]
+    [InlineData(RecordStatus.OnHold, WorkflowStatus.Published)]
+    [InlineData(RecordStatus.Archived, WorkflowStatus.Published)]
+    public void TryApprove_WhenStateDoesNotPermitIt_ChangesNothing(
+        RecordStatus recordStatus,
+        WorkflowStatus latestRevisionStatus
+    )
+    {
+        (Record record, RecordRevision revision, QaReview review) = CreateInQaReview(
+            recordStatus,
+            latestRevisionStatus
+        );
+        DateTime reviewedAt = _now.AddMonths(-4);
+        record.ReviewedAt = reviewedAt;
+
+        bool isApproved = record.TryApprove(
+            revision,
+            QaOutcome.Approved,
+            note: null,
+            _now,
+            _submittedAt,
+            new UserFaker().Generate()
+        );
+
+        isApproved.ShouldBeFalse();
+        ShouldBeUnchanged(record, revision, recordStatus, latestRevisionStatus);
+        record.ReviewedAt.ShouldBe(reviewedAt);
+        review.Outcome.ShouldBeNull();
+    }
+
+    [Fact]
+    public void TryApprove_WhenThereIsNoPendingReview_ChangesNothing()
+    {
+        (Record record, RecordRevision revision) = CreateRecord(
+            RecordStatus.Unpublished,
+            WorkflowStatus.QAReview
+        );
+
+        bool isApproved = record.TryApprove(
+            revision,
+            QaOutcome.Approved,
+            note: null,
+            _now,
+            _submittedAt,
+            new UserFaker().Generate()
+        );
+
+        isApproved.ShouldBeFalse();
+        ShouldBeUnchanged(record, revision, RecordStatus.Unpublished, WorkflowStatus.QAReview);
+    }
+
+    [Theory]
+    [InlineData(RecordStatus.Unpublished)]
+    [InlineData(RecordStatus.Published)]
+    public void TryReject_WhenInQaReview_RejectsTheRevisionAndLeavesTheRecordStatus(
+        RecordStatus recordStatus
+    )
+    {
+        User reviewer = new UserFaker().Generate();
+        (Record record, RecordRevision revision, QaReview review) = CreateInQaReview(recordStatus);
+        DateTime reviewedAt = _now.AddMonths(-4);
+        record.ReviewedAt = reviewedAt;
+
+        bool isRejected = record.TryReject(revision, "Missing indication", _now, reviewer);
+
+        isRejected.ShouldBeTrue();
+        record.RecordStatus.ShouldBe(recordStatus);
+        revision.WorkflowStatus.ShouldBe(WorkflowStatus.Rejected);
+        record.ReviewedAt.ShouldBe(reviewedAt);
+        record.StatusHistory.ShouldBeEmpty();
+
+        review.Outcome.ShouldBe(QaOutcome.Rejected);
+        review.Note.ShouldBe("Missing indication");
+        review.ReviewedByUser.ShouldBe(reviewer);
+        review.ReviewedAt.ShouldBe(_now);
+
+        RecordEvent recordEvent = record.Events.ShouldHaveSingleItem();
+        recordEvent.EventType.ShouldBe(RecordEventType.RevisionRejected);
+        recordEvent.Revision.ShouldBe(revision);
+        recordEvent.QaReview.ShouldBe(review);
+        recordEvent.PerformedByUser.ShouldBe(reviewer);
+        recordEvent.PerformedAt.ShouldBe(_now);
+        recordEvent.Note.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(RecordStatus.Unpublished, WorkflowStatus.Draft)]
+    [InlineData(RecordStatus.Published, WorkflowStatus.Published)]
+    [InlineData(RecordStatus.OnHold, WorkflowStatus.Published)]
+    [InlineData(RecordStatus.Archived, WorkflowStatus.Published)]
+    public void TryReject_WhenStateDoesNotPermitIt_ChangesNothing(
+        RecordStatus recordStatus,
+        WorkflowStatus latestRevisionStatus
+    )
+    {
+        (Record record, RecordRevision revision, QaReview review) = CreateInQaReview(
+            recordStatus,
+            latestRevisionStatus
+        );
+
+        bool isRejected = record.TryReject(
+            revision,
+            "Missing indication",
+            _now,
+            new UserFaker().Generate()
+        );
+
+        isRejected.ShouldBeFalse();
+        ShouldBeUnchanged(record, revision, recordStatus, latestRevisionStatus);
+        review.Outcome.ShouldBeNull();
+    }
+
+    // A revision in QA review has the pending review that submitting it creates.
+    private static (Record Record, RecordRevision Revision, QaReview Review) CreateInQaReview(
+        RecordStatus recordStatus,
+        WorkflowStatus revisionStatus = WorkflowStatus.QAReview
+    )
+    {
+        (Record record, RecordRevision revision) = CreateRecord(recordStatus, revisionStatus);
+        QaReview review = new() { Revision = revision };
+        revision.QaReviews.Add(review);
+        return (record, revision, review);
     }
 
     private static (Record Record, RecordRevision Revision) CreateRecord(

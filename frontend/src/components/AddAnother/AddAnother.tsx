@@ -5,7 +5,6 @@ import { ChangeEvent, CSSProperties } from 'react'
 import { Button } from '@/components/Button/Button'
 import { Input, inputWidthStyles } from '@/components/Input/Input'
 import type { InputFluidWidth, LabelSize } from '@/components/Input/Input'
-import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { clearFormApiErrors } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
@@ -97,9 +96,10 @@ export const AddAnother = <T extends string>({
   field,
   getSubfield,
 }: AddAnotherProps<T>) => {
-  const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+  const listErrorMessage = getFieldErrorMessage(field.state.meta.errors)
   const canRemoveItem = field.state.value.length > 1
   const hintId = hint ? `${field.name}-hint` : undefined
+  const listErrorId = listErrorMessage ? `${field.name}-error` : undefined
   const { headingRef, itemRef, focusField, focusHeading } = useAddAnotherFocus()
   const visibleItemLabel = itemLabel?.trim() || undefined
   const prefix = visibleItemLabel ?? labelPrefix
@@ -131,7 +131,11 @@ export const AddAnother = <T extends string>({
           {hint}
         </p>
       )}
-      {errorMessage && <ErrorState>{errorMessage}</ErrorState>}
+      {listErrorMessage && (
+        <p className="input__error" id={listErrorId}>
+          <span className="visually-hidden">Error:</span> {listErrorMessage}
+        </p>
+      )}
       {field.state.value.map((_, i) => (
         <div
           className={
@@ -152,13 +156,16 @@ export const AddAnother = <T extends string>({
               const errorMessage = getFieldErrorMessage(subfield.state.meta.errors)
               return (
                 <Input
-                  error={Boolean(errorMessage)}
+                  error={Boolean(errorMessage) || Boolean(listErrorMessage)}
+                  aria-describedby={
+                    [i === 0 ? hintId : undefined, listErrorId].filter(Boolean).join(' ') ||
+                    undefined
+                  }
                   errorMessage={errorMessage}
                   label={getItemLabel(i)}
                   name={subfield.name}
                   onBlur={subfield.handleBlur}
                   value={subfield.state.value}
-                  aria-describedby={i === 0 ? hintId : undefined}
                   onChange={(event: ChangeEvent<HTMLInputElement>) => {
                     subfield.handleChange(event.target.value)
                     field.setMeta(clearFormApiErrors())

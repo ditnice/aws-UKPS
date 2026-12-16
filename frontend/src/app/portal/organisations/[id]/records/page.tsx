@@ -2,11 +2,15 @@ import { TableAndFiltersGrid } from '@/app/portal/components/_components/TableAn
 import { getCurrentOrganisationChampions, getUsersMe, UserRole } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { getMfaMethodUsed } from '@/lib/auth/mfaMethodUsedCookie'
+import { hasNoPrimaryMfaFlag } from '@/lib/auth/noPrimaryMfaFlagCookie'
 
 import OrganisationPageWrapper from '../_components/OrganisationPageWrapper'
 
 import { CreateRecordActionBanner } from './_components/CreateRecordActionBanner'
 import { RecordActionAlert } from './_components/RecordActionAlert'
+import { SetUpPrimaryMfaAlert } from './_components/SetUpPrimaryMfaAlert'
+import { SmsUsedToLogInAlert } from './_components/SmsUsedToLogInAlert'
 import { parseRecordAction, type RecordActionSearchParams } from './_lib/recordActionAlert'
 import { RecordsFetch } from './RecordsFetch'
 import { OrganisationRecordsSearchParams, parseQueryFromSearchParams } from './recordsQuery'
@@ -27,7 +31,13 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
   const apiClient = await createServerApiClient()
   const { data: currentUser } = await getUsersMe({ client: apiClient })
   const isStandardUser = currentUser?.userRole === UserRole.STANDARD
-  const canCreateRecords = currentUser && currentUser.userRole !== UserRole.SUPER
+  const canManageRecords = !!currentUser && currentUser.userRole !== UserRole.SUPER
+  const mfaInformation = currentUser?.mfaInformation
+  const hasSmsOnly =
+    mfaInformation?.sms.$type === 'set' && mfaInformation.authApp.$type === 'notEnabled'
+  const setUpPrimaryMfa = hasSmsOnly && (await hasNoPrimaryMfaFlag())
+  const signedInWithSms =
+    mfaInformation?.authApp.$type === 'set' && (await getMfaMethodUsed()) === 'Sms'
 
   let championEmails: string[] = []
   if (isStandardUser) {
@@ -42,6 +52,8 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
       {(organisation) => (
         <>
           {recordAction && <RecordActionAlert action={recordAction} />}
+          {setUpPrimaryMfa && <SetUpPrimaryMfaAlert />}
+          {signedInWithSms && <SmsUsedToLogInAlert />}
           <PageHeader heading={`${organisation.organisationName}`} />
           {isStandardUser && championEmails.length > 0 && (
             <>
@@ -66,7 +78,7 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
               </div>
             </>
           )}
-          {canCreateRecords && (
+          {canManageRecords && (
             <CreateRecordActionBanner
               organisationId={organisationId}
               allowedPharmaceuticalEntity={currentUser.allowedPharmaceuticalEntity}
@@ -80,7 +92,12 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
                 {(data) => (
                   <>
                     <RecordsQueryResultsSummary query={query} data={data} />
-                    <RecordsTable organisationId={organisation.id} data={data} query={query} />
+                    <RecordsTable
+                      organisationId={organisation.id}
+                      data={data}
+                      query={query}
+                      canManageRecords={canManageRecords}
+                    />
                   </>
                 )}
               </RecordsFetch>

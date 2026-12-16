@@ -17,6 +17,16 @@ export const recordStatusTagColours: Record<RecordDisplayStatus, TagColour> = {
   Archived: 'grey',
 }
 
+// Mirrors the actions the record page offers: see ManageRecordActionBanner, which works from the
+// actions the API permits. Keep the two in step if record permissions or the lifecycle change.
+export const recordActionLabels: Record<RecordDisplayStatus, 'View' | 'Manage'> = {
+  Draft: 'Manage',
+  QAReview: 'View',
+  Published: 'Manage',
+  OnHold: 'Manage',
+  Archived: 'View',
+}
+
 export const updateStatusLabels: Record<UpdateStatus, string> = {
   Overdue: 'Overdue',
   NotOverdue: 'Not overdue',

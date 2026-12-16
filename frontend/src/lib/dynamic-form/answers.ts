@@ -276,7 +276,25 @@ const textListError = (question: Question, value: FormValue | undefined) => {
       }
     })
   }
-  const listRules = ownRules(question).filter((rule) => rule.kind !== RuleKind.MAX_LENGTH)
+
+  // Client-only, on purpose: the server drops blank entries before it checks Required, so it
+  // accepts ['Aspirin', '']. The page flags each blank box of a required list instead, so a box the
+  // user added and left empty is not silently lost on save.
+  const blankMessage = question.rules.find((rule) => rule.kind === RuleKind.REQUIRED)?.message
+  // An empty list is drawn as one blank box, so it is checked as one.
+  const boxes: unknown[] = Array.isArray(value) && value.length > 0 ? value : ['']
+  // A required list flags each blank box itself, so the list need not repeat the message.
+  const listRules = ownRules(question).filter(
+    (rule) =>
+      rule.kind !== RuleKind.MAX_LENGTH && !(blankMessage && rule.kind === RuleKind.REQUIRED),
+  )
+  if (blankMessage) {
+    boxes.forEach((box, index) => {
+      if (typeof box !== 'string' || !box.trim()) {
+        items[String(index)] = blankMessage
+      }
+    })
+  }
   return { message: firstFailure(listRules, normaliseAnswer(entries)), items }
 }
 

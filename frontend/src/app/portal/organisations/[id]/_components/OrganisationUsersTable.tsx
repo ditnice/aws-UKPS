@@ -2,7 +2,11 @@ import Link from 'next/link'
 
 import type { Client } from '@/client/generated/client'
 import { getUsers } from '@/client/generated/sdk.gen'
-import type { UserListItemDto, UserMembershipAction } from '@/client/generated/types.gen'
+import type {
+  CurrentUserInformationDto,
+  UserListItemDto,
+  UserMembershipAction,
+} from '@/client/generated/types.gen'
 import { Button } from '@/components/Button/Button'
 import { Tag } from '@/components/Tag/Tag'
 
@@ -24,6 +28,7 @@ interface OrganisationUsersTableProps {
   apiClient: Client
   organisationId: number
   query: UserListQuery
+  currentUser: CurrentUserInformationDto
 }
 
 function formatDate(date: string | null | undefined): string {
@@ -40,11 +45,20 @@ function renderStatus(status: UserListItemDto['status']) {
   return status ? <Tag colour={statusTagColours[status]}>{label}</Tag> : <Tag>{label}</Tag>
 }
 
-function renderActions(user: UserListItemDto, organisationId: number) {
+function renderActions(
+  user: UserListItemDto,
+  organisationId: number,
+  me: CurrentUserInformationDto | undefined,
+) {
+  if (user.userId === me?.userId) {
+    return 'Not applicable' // User cannot act on themselves in this page.
+  }
+
   const editActivities: UserMembershipAction[] = [
     'EditUserRole',
     'DeactivateMembership',
     'RemoveUser',
+    'ManageUserDetails',
   ]
 
   const links: { key: string; label: string; href: string }[] = []
@@ -104,6 +118,7 @@ export async function OrganisationUsersTable({
   apiClient,
   organisationId,
   query,
+  currentUser,
 }: OrganisationUsersTableProps) {
   const { page, pageSize, status, role, email, lastActive, sortBy, sortDirection } = query
 
@@ -145,7 +160,7 @@ export async function OrganisationUsersTable({
           getData={(key, data) => {
             switch (key) {
               case 'actions':
-                return <>{renderActions(data, organisationId)}</>
+                return <>{renderActions(data, organisationId, currentUser)}</>
               case 'email':
                 return <>{data.emailAddress ?? 'N/A'}</>
               case 'lastActive':

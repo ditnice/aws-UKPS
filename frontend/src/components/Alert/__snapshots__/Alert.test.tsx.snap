@@ -83,6 +83,34 @@ exports[`Alert > renders an info alert by default 1`] = `
 </DocumentFragment>
 `;
 
+exports[`Alert dismiss button > renders a dismiss button that submits the given action 1`] = `
+<DocumentFragment>
+  <div
+    class="_wrapper_7b834f"
+  >
+    <div
+      aria-atomic="true"
+      aria-live="polite"
+      class="alert alert--info"
+      data-component="alert--info"
+    >
+      Update your primary authenticator method
+      <form
+        action="javascript:throw new Error('A React form was unexpectedly submitted. If you called form.submit() manually, consider using form.requestSubmit() instead. If you\\'re trying to use event.stopPropagation() in a submit event handler, consider also calling event.preventDefault().')"
+      >
+        <button
+          class="btn btn--secondary"
+          data-component="button--secondary--submit"
+          type="submit"
+        >
+          Dismiss
+        </button>
+      </form>
+    </div>
+  </div>
+</DocumentFragment>
+`;
+
 exports[`Alert dismiss button > renders a dismiss link pointing at the given href 1`] = `
 <DocumentFragment>
   <div

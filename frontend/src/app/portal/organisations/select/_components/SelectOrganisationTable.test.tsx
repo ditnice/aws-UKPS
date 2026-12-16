@@ -35,7 +35,7 @@ describe('SelectOrganisationTable', () => {
     expect(screen.getAllByRole('button', { name: /Manage Organisation/ })).toHaveLength(2)
   })
 
-  it('updates the current organisation and navigates to its records when successful', async () => {
+  it('updates the current organisation and navigates to the portal home when successful', async () => {
     vi.mocked(updateCurrentOrganisation).mockResolvedValue({
       data: undefined,
       error: undefined,
@@ -47,14 +47,14 @@ describe('SelectOrganisationTable', () => {
 
     expect(updateCurrentOrganisation).toHaveBeenCalledWith({ body: { organisationId: 456 } })
     await waitFor(() => {
-      expect(assign).toHaveBeenCalledWith('/portal/organisations/456/records')
+      expect(assign).toHaveBeenCalledWith('/portal')
     })
     expect(screen.queryByTestId('organisation-selection-error')).toBeNull()
   })
 
   it.each([
     ['/portal/organisations/456/records/9', '/portal/organisations/456/records/9'],
-    ['/portal/organisations/123/records', '/portal/organisations/456/records'],
+    ['/portal/organisations/123/records', '/portal'],
   ])(
     'navigates to returnTo %s only when it is for the selected organisation',
     async (returnTo, expected) => {

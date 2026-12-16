@@ -20,4 +20,9 @@ public sealed record LoginRequest
     [Required]
     [RegularExpression(@".*\S.*", ErrorMessage = "Password cannot be empty or whitespace.")]
     public required string Password { get; init; }
+
+    /// <summary>
+    /// Gets the MFA method the user would prefer to be challenged with, when more than one is enabled.
+    /// </summary>
+    public MfaMethod? Preference { get; init; }
 }

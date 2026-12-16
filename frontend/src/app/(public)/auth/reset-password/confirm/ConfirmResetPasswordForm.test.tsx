@@ -209,6 +209,30 @@ describe('ConfirmResetPasswordForm', () => {
       expect(mockAction).not.toHaveBeenCalled()
     })
 
+    it('keeps the validation error until the next submit, which then submits the fixed code', async () => {
+      const { user } = setup()
+
+      await user.type(getInput('confirmationCode'), '123')
+      await user.type(getInput('newPassword'), 'Passw0rd!')
+      await user.click(screen.getByRole('button', { name: /Reset password/i }))
+      expect(
+        await screen.findByText('Confirmation code must be 6 characters long'),
+      ).toBeInTheDocument()
+
+      await user.type(getInput('confirmationCode'), '456')
+      await user.tab()
+
+      expect(screen.getByText('Confirmation code must be 6 characters long')).toBeInTheDocument()
+      expect(mockAction).not.toHaveBeenCalled()
+
+      await user.click(screen.getByRole('button', { name: /Reset password/i }))
+
+      await vi.waitFor(() => expect(mockAction).toHaveBeenCalledOnce())
+      expect(
+        screen.queryByText('Confirmation code must be 6 characters long'),
+      ).not.toBeInTheDocument()
+    })
+
     it('calls the action with the form data when the values are valid', async () => {
       const { user } = setup()
 

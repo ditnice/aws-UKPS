@@ -9,10 +9,13 @@ const manageDetailsLink = /manage my\s*details/i
 test.describe('Portal navigation', { tag: forRoles(allRoles) }, () => {
   test.use({ readOnly: true })
 
-  test("opens on the user's own organisation's records", async ({ page, organisationId }) => {
+  test("opens on the role's landing page", async ({ page, organisationId, userRole }) => {
     await page.goto('/portal')
 
-    await expect(page).toHaveURL(`/portal/organisations/${organisationId}/records`)
+    // Super users land on the QA worklist; everyone else on their own organisation's records.
+    await expect(page).toHaveURL(
+      userRole === 'Super' ? '/portal/worklist' : `/portal/organisations/${organisationId}/records`,
+    )
   })
 
   test('shows the links for the role', async ({ page, organisationId, userRole }) => {

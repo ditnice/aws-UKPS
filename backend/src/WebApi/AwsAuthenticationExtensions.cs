@@ -46,6 +46,11 @@ internal static class AwsAuthenticationExtensions
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateLifetime = true,
+                    // The default skew is 5 minutes, so the API accepted access tokens for up to
+                    // 20 minutes while the frontend proxy, which allows none, rejected them after
+                    // 15. A save then succeeded without refreshing, and the next page load sent
+                    // the user to renew or sign in. A small allowance keeps the two close.
+                    ClockSkew = TimeSpan.FromSeconds(30),
                     ValidateIssuer = true,
                     ValidIssuer = authority.AbsoluteUri,
                     ValidateIssuerSigningKey = true,

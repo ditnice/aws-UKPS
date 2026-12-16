@@ -1,0 +1,72 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { buildViewUserDetailsHref } from '../details/navigation'
+
+import { resetUserMfaAction, ResetUserMfaActionResult } from './resetUserMfaAction'
+import ResetUserMfaControls from './ResetUserMfaControls'
+
+vi.mock('./resetUserMfaAction', () => ({
+  resetUserMfaAction: vi.fn(),
+}))
+
+const mockReset = (result: ResetUserMfaActionResult) =>
+  vi.mocked(resetUserMfaAction).mockResolvedValue(result)
+
+const getResetButton = () => screen.getByRole('button', { name: 'Reset authenticator' })
+const getCancelLink = () => screen.getByRole('link', { name: 'Cancel' })
+const getActionError = () => screen.queryByTestId('action-error')
+
+let user: ReturnType<typeof userEvent.setup>
+
+beforeEach(() => {
+  user = userEvent.setup()
+  mockReset({ status: 'error' })
+  render(<ResetUserMfaControls organisationId={12} userId={34} />)
+})
+
+describe('ResetUserMfaControls', () => {
+  it('does not render an error by default', () => {
+    expect(getActionError()).toBeNull()
+  })
+
+  it('resets the MFA of the user', async () => {
+    await user.click(getResetButton())
+
+    expect(resetUserMfaAction).toHaveBeenCalledExactlyOnceWith({ organisationId: 12, userId: 34 })
+  })
+
+  it('disables the reset button while the reset is in progress', async () => {
+    let resolve: (result: ResetUserMfaActionResult) => void = () => {}
+    vi.mocked(resetUserMfaAction).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+
+    await user.click(getResetButton())
+
+    expect(getResetButton()).toBeDisabled()
+    expect(getActionError()).toBeNull()
+
+    resolve({ status: 'error' })
+    await waitFor(() => expect(getResetButton()).toBeEnabled())
+  })
+
+  it('shows an error and re-enables the button on failure', async () => {
+    mockReset({ status: 'error' })
+
+    await user.click(getResetButton())
+
+    await waitFor(() => expect(getResetButton()).toBeEnabled())
+    expect(getActionError()).toBeInTheDocument()
+  })
+
+  it('links cancel to the user details', () => {
+    expect(getCancelLink()).toHaveAttribute(
+      'href',
+      buildViewUserDetailsHref({ organisationId: 12, userId: 34 }),
+    )
+  })
+})

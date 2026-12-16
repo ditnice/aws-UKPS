@@ -11,13 +11,17 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 vi.mock('server-only', () => ({}))
-vi.mock('@/client/generated', () => ({ getUsersMe: mocks.getUsersMe }))
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
+  getUsersMe: mocks.getUsersMe,
+}))
 vi.mock('@/client/server-api', () => ({ createServerApiClient: mocks.createServerApiClient }))
 
 const client = { id: 'server-client' }
 
 beforeEach(() => {
   mocks.createServerApiClient.mockResolvedValue(client)
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 
 describe('getUserOrganisationContext', () => {
@@ -45,11 +49,29 @@ describe('getUserOrganisationContext', () => {
     expect(mocks.getUsersMe).toHaveBeenCalledWith({ client, fetch: globalThis.fetch })
   })
 
-  it('returns undefined when the current user cannot be retrieved', async () => {
-    mocks.getUsersMe.mockResolvedValue({ data: undefined, error: { status: 401 } })
+  it('returns undefined and logs an error when the current user cannot be retrieved', async () => {
+    const error = { status: 401, code: 'NoDbUserExistsWithUsername' }
+    mocks.getUsersMe.mockResolvedValue({ data: undefined, error })
 
     await expect(getUserOrganisationContext()).resolves.toBeUndefined()
+    expect(console.error).toHaveBeenCalledWith('Fetching user organisation context failed', {
+      error,
+    })
   })
+
+  it.each([
+    'SelectedOrganisationRequired',
+    'SelectedOrganisationIsNotValid',
+    'SelectedOrganisationMismatch',
+  ])(
+    'returns undefined without logging when the organisation selection fails with %s',
+    async (code) => {
+      mocks.getUsersMe.mockResolvedValue({ data: undefined, error: { status: 401, code } })
+
+      await expect(getUserOrganisationContext()).resolves.toBeUndefined()
+      expect(console.error).not.toHaveBeenCalled()
+    },
+  )
 
   it('returns undefined when the request fails', async () => {
     const error = new Error('Network error')

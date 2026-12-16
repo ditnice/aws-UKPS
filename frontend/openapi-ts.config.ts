@@ -1,7 +1,7 @@
 import { defineConfig } from '@hey-api/openapi-ts'
 
 export default defineConfig({
-  input: '../backend/openapi/UKPS.Api.json',
+  input: './openapi/UKPS.Api.json',
   output: 'src/client/generated',
   plugins: [
     {

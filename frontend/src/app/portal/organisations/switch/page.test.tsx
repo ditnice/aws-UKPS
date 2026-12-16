@@ -8,6 +8,7 @@ import {
   CurrentUserInformationDto,
 } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { notFound, redirect } from '@/test-utils/nextNavigation'
 
 import SwitchOrganisationPage from './page'
@@ -47,12 +48,13 @@ const currentUser: CurrentUserInformationDto = {
   organisationMembershipId: 10,
   organisationId: 1,
   organisationName: 'First organisation',
+  organisationType: 'PharmaCompany',
   userRole: 'Standard',
   status: 'Active',
   hasMultipleOrganisations: true,
-  mfaMethod: 'Unknown',
-  mfaPhoneNumber: '',
+  mfaInformation: unknownMfaInformation,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
+  actions: [],
 }
 
 const organisations = [
@@ -103,7 +105,7 @@ describe('SwitchOrganisationPage (direct invocation)', () => {
 
   it.each([
     ['/portal/organisations/2/records/5', '/portal/organisations/2/records/5'],
-    ['https://example.com', '/portal/organisations/2/records'],
+    ['https://example.com', '/portal'],
   ])(
     "confirms to returnTo %s and cancels to the current organisation's records",
     async (returnTo, confirmHref) => {
