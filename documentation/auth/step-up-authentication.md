@@ -152,11 +152,12 @@ public async Task<ActionResult> ChangeEmail(
 7. **Keep HTTP out of the service.** It takes the token as a plain string and returns an error
    such as `ReauthenticationRequired`. The header name, status code and problem type belong to the
    controller.
-8. **If the change takes two requests, consume the token in the first.** The authenticator app
-   update in `IdentityAdministrationService` does this: the first request returns the
-   authenticator secret, and the second only works with a code that came from it. Only do this
-   when the second request cannot succeed without the first. On the frontend, call `requireStepUp`
-   only for the first step, as the token is used by the second.
+8. **If the change takes two requests, consume the token in the first.** The MFA updates in
+   `IdentityAdministrationService` do this: the first request returns the authenticator secret or
+   texts the new number, and the second only works with a code that came from it. Nothing is sent
+   before re-authentication, and a slow text message cannot outlast the token. Only do this when
+   the second request cannot succeed without the first. On the frontend, call `requireStepUp` only
+   for the first step, as the token is used by the second.
 
 ### Response on failure
 

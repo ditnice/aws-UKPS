@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
+
 import { addBackupSmsMfaHref } from '../../add-mfa/navigate'
 import { buildUpdateUserSmsMfaLink } from '../../update-sms-mfa/navigate'
 
@@ -26,4 +28,6 @@ export const smsMfaFlowPaths: Record<SmsMfaFlow, SmsMfaFlowPaths> = {
   },
 }
 
-export const getChangePhoneNumberHref = (flow: SmsMfaFlow) => smsMfaFlowPaths[flow].enterPhoneNumber
+// Sending a code uses up the step-up token, so going back to the number needs a new one.
+export const getChangePhoneNumberHref = (flow: SmsMfaFlow) =>
+  getConfirmIdentityPageHref({ returnTo: smsMfaFlowPaths[flow].enterPhoneNumber })

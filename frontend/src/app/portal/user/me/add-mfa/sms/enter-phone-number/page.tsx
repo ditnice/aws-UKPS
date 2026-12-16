@@ -1,8 +1,11 @@
-'use client'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { EnterPhoneNumberForm } from '../../../_components/sms-mfa-flow/EnterPhoneNumberForm'
+import { addBackupSmsMfaHref } from '../../navigate'
 
-export default function EnterPhoneNumber() {
+const EnterPhoneNumber = async () => {
+  await requireStepUp({ returnTo: addBackupSmsMfaHref })
+
   return (
     <EnterPhoneNumberForm
       flow="add"
@@ -15,3 +18,5 @@ export default function EnterPhoneNumber() {
     />
   )
 }
+
+export default EnterPhoneNumber

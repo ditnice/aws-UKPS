@@ -1323,11 +1323,14 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         const string accessToken = "access_token";
         const string phoneNumber = "+447123123123";
 
-        await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
             accessToken,
             phoneNumber,
+            StepUpToken,
             Ct
         );
+
+        result.ShouldBeSuccess();
 
         await _harness
             .Cognito.Mock.Received(1)
@@ -1338,6 +1341,65 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 ),
                 Ct
             );
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rejected-token")]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenStepUpTokenRejected_ShouldNotCallCognito(
+        string? stepUpToken
+    )
+    {
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            "+447123123123",
+            stepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateSmsMultiFactorAuthenticationUpdateError.ReauthenticationRequired>();
+        _harness.Cognito.Mock.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    public static TheoryData<
+        Exception,
+        InitiateSmsMultiFactorAuthenticationUpdateError
+    > SmsUpdateFailures =>
+        new()
+        {
+            {
+                new LimitExceededException("slow down"),
+                new InitiateSmsMultiFactorAuthenticationUpdateError.TooManyRequests()
+            },
+            {
+                new CodeDeliveryFailureException("undeliverable"),
+                new InitiateSmsMultiFactorAuthenticationUpdateError.CodeDeliveryFailed()
+            },
+        };
+
+    [Theory]
+    [MemberData(nameof(SmsUpdateFailures))]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCognitoFails_ShouldReturnErrorAndKeepTheStepUpTokenUsed(
+        Exception exception,
+        InitiateSmsMultiFactorAuthenticationUpdateError expected
+    )
+    {
+        _harness
+            .Cognito.Mock.UpdateUserAttributesAsync(Arg.Any<UpdateUserAttributesRequest>(), Ct)
+            .ThrowsAsync(exception);
+
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            "+447123123123",
+            StepUpToken,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBe(expected);
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]

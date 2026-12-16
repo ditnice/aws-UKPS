@@ -93,18 +93,18 @@ describe('Me (direct invocation)', () => {
 
     await renderPage()
 
-    const changePasswordHref = buildChangePasswordHref()
-    const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
+    const addBackupMfaHref = buildAddBackupMfaLink(exampleUser.mfaInformation)
     expect(vi.mocked(UserAuthenticationDetails)).toHaveBeenCalledWith(
       {
         currentUser: exampleUser,
         actions: {
-          changePassword: confirmIdentityHref,
+          changePassword: getConfirmIdentityPageHref({ returnTo: buildChangePasswordHref() }),
           changeMfa: {
             primary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() }),
-            secondary: buildUpdateUserSmsMfaLink(),
+            secondary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserSmsMfaLink() }),
           },
-          addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaInformation),
+          addBackupMfa:
+            addBackupMfaHref && getConfirmIdentityPageHref({ returnTo: addBackupMfaHref }),
         },
       },
       undefined,

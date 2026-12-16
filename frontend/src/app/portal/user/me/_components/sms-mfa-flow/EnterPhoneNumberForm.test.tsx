@@ -1,115 +1,142 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { buildSignInHref } from '@/lib/auth/routing'
+import { refreshSession } from '@/lib/auth/sessionRefresh'
+import { errorMessages } from '@/lib/form/errorMessages'
+import { router } from '@/test-utils/nextNavigation'
+
+import { buildMyDetailsHref } from '../../navigation'
+
 import { EnterPhoneNumberForm } from './EnterPhoneNumberForm'
 import { smsMfaFlowPaths } from './flows'
+import { startSmsMfaUpdateAction } from './startSmsMfaUpdateAction'
 
-const { pushMock, initiateMock, buildMyDetailsHrefMock } = vi.hoisted(() => ({
-  pushMock: vi.fn(),
-  initiateMock: vi.fn(),
-  buildMyDetailsHrefMock: vi.fn(),
-}))
+vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+vi.mock('@/lib/auth/sessionRefresh', () => ({ refreshSession: vi.fn() }))
+vi.mock('./startSmsMfaUpdateAction', () => ({ startSmsMfaUpdateAction: vi.fn() }))
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
-}))
-
-vi.mock('@/client/generated/sdk.gen', () => ({
-  initiateUpdateSmsMultiFactorAuthentication: initiateMock,
-}))
-
-vi.mock('../../navigation', () => ({
-  buildMyDetailsHref: buildMyDetailsHrefMock,
-}))
-
-vi.mock('@/components/PageHeader/PageHeader', () => ({
-  PageHeader: ({ heading, backLink }: { heading: string; backLink: React.ReactNode }) => (
-    <header>
-      <h1>{heading}</h1>
-      {backLink}
-    </header>
-  ),
-}))
-
-vi.mock('@/components/BackLink/BackLink', () => ({
-  BackLink: ({ href, children }: { href: string; children?: React.ReactNode }) => (
-    <a href={href}>{children ?? 'Back'}</a>
-  ),
-}))
-
-vi.mock('@/components/Placeholder/ErrorState', () => ({
-  ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
-}))
-
+const validPhoneNumber = '07123212321'
 const copy = {
-  heading: 'Enter your phone number',
+  heading: 'Form heading',
   intro: 'Intro copy',
   submitErrorFallback: 'Fallback error',
 }
 
+let user: ReturnType<typeof userEvent.setup>
+
+const getInput = () => screen.getByLabelText(/Phone number/i)
+const submit = async (phoneNumber?: string) => {
+  if (phoneNumber) {
+    await user.clear(getInput())
+    await user.type(getInput(), phoneNumber)
+  }
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+}
+
+beforeEach(() => {
+  user = userEvent.setup()
+  vi.mocked(refreshSession).mockResolvedValue('renewed')
+  vi.mocked(startSmsMfaUpdateAction).mockResolvedValue({ status: 'error' })
+  render(<EnterPhoneNumberForm flow="add" copy={copy} />)
+})
+
 describe('EnterPhoneNumberForm', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    buildMyDetailsHrefMock.mockReturnValue('/my-details')
+  it('renders the form with the flow-specific copy', () => {
+    expect(screen.getByRole('heading', { name: copy.heading, level: 1 })).toBeVisible()
+    expect(screen.getByText(copy.intro)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', buildMyDetailsHref())
+    expect(getInput()).toHaveValue('')
+    expect(getInput()).toHaveAttribute('type', 'tel')
+    expect(getInput()).toHaveAttribute('autocomplete', 'tel')
+    expect(screen.getByText('For international numbers include a country code.')).toBeVisible()
+    expect(startSmsMfaUpdateAction).not.toHaveBeenCalled()
   })
 
-  it('renders flow-specific copy and submits a valid phone number', async () => {
-    initiateMock.mockResolvedValue({ data: {}, error: undefined, response: { status: 200 } })
-    const user = userEvent.setup()
+  it.each([undefined, '   '])('requires a phone number (%j)', async (phoneNumber) => {
+    await submit(phoneNumber)
 
-    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
-
-    expect(screen.getByRole('heading', { name: 'Enter your phone number' })).toBeInTheDocument()
-    expect(screen.getByText('Intro copy')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/my-details')
-
-    await user.type(screen.getByLabelText(/Phone number/i), '07123456789')
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
-
-    await waitFor(() => {
-      expect(initiateMock).toHaveBeenCalledWith({
-        body: { phoneNumber: '07123456789' },
-        credentials: 'include',
-      })
-    })
-    expect(pushMock).toHaveBeenCalledWith(smsMfaFlowPaths.update.checkYourPhone)
+    expect(await screen.findByText(errorMessages.personalPhoneRequired)).toBeVisible()
+    expect(startSmsMfaUpdateAction).not.toHaveBeenCalled()
   })
 
-  it('maps 400 errors to the phone number field', async () => {
-    initiateMock.mockResolvedValue({
-      data: undefined,
-      error: { detail: 'Bad request' },
-      response: { status: 400 },
-    })
-    const user = userEvent.setup()
+  it.each(['123', 'abcdefghijk', '07700', '+999123456789'])(
+    'rejects the invalid phone number %s',
+    async (phoneNumber) => {
+      await submit(phoneNumber)
 
-    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
+      expect(await screen.findByText(errorMessages.phoneFormat)).toBeVisible()
+      expect(startSmsMfaUpdateAction).not.toHaveBeenCalled()
+    },
+  )
 
-    await user.type(screen.getByLabelText(/Phone number/i), '07123456789')
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
+  it('only validates on submit', async () => {
+    await user.type(getInput(), '123')
+    await user.tab()
+    expect(screen.queryByText(errorMessages.phoneFormat)).not.toBeInTheDocument()
 
-    await waitFor(() => {
-      expect(
-        screen.getByText(
-          'Enter a phone number, like 01632 960 001, 07700 900 982 or +44 808 157 0192',
-        ),
-      ).toBeInTheDocument()
-    })
-    expect(pushMock).not.toHaveBeenCalled()
+    await submit()
+    expect(await screen.findByText(errorMessages.phoneFormat)).toBeVisible()
+
+    await submit(validPhoneNumber)
+    expect(startSmsMfaUpdateAction).toHaveBeenCalledOnce()
   })
 
-  it('shows flow-specific fallback for unexpected errors', async () => {
-    initiateMock.mockRejectedValue(new Error('network'))
-    const user = userEvent.setup()
+  it.each([
+    [validPhoneNumber, validPhoneNumber],
+    ['+447532123432', '+447532123432'],
+    [`  ${validPhoneNumber}  `, validPhoneNumber],
+  ])('renews the session, then submits %j', async (entered, phoneNumber) => {
+    await submit(entered)
 
-    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
+    expect(startSmsMfaUpdateAction).toHaveBeenCalledExactlyOnceWith({ flow: 'add', phoneNumber })
+    expect(refreshSession).toHaveBeenCalledBefore(vi.mocked(startSmsMfaUpdateAction))
+  })
 
-    await user.type(screen.getByLabelText(/Phone number/i), '07123456789')
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
+  it('goes to sign in without submitting when the session has ended', async () => {
+    vi.mocked(refreshSession).mockResolvedValue('expired')
 
-    await waitFor(() => {
-      expect(screen.getByRole('alert')).toHaveTextContent('Fallback error')
-    })
+    await submit(validPhoneNumber)
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(
+      buildSignInHref(smsMfaFlowPaths.add.enterPhoneNumber),
+    )
+    expect(startSmsMfaUpdateAction).not.toHaveBeenCalled()
+  })
+
+  it.each(['csrfFailed', 'unavailable'] as const)(
+    'shows an error without submitting when renewal is %s',
+    async (outcome) => {
+      vi.mocked(refreshSession).mockResolvedValue(outcome)
+
+      await submit(validPhoneNumber)
+
+      expect(await screen.findByText(copy.submitErrorFallback)).toBeVisible()
+      expect(startSmsMfaUpdateAction).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ['invalidPhoneNumber', errorMessages.phoneFormat],
+    ['tooManyRequests', errorMessages.tooManySecurityCodeRequests],
+    ['error', copy.submitErrorFallback],
+  ] as const)('shows the error for %s and keeps the number', async (status, message) => {
+    vi.mocked(startSmsMfaUpdateAction).mockResolvedValue({ status })
+
+    await submit(validPhoneNumber)
+
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(getInput()).toHaveValue(validPhoneNumber)
+  })
+
+  it('can be resubmitted after the action throws', async () => {
+    vi.mocked(startSmsMfaUpdateAction).mockRejectedValue(new Error('network'))
+
+    await submit(validPhoneNumber)
+    expect(await screen.findByText(copy.submitErrorFallback)).toBeVisible()
+    await submit()
+
+    expect(startSmsMfaUpdateAction).toHaveBeenCalledTimes(2)
   })
 })

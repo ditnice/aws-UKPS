@@ -31,10 +31,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
     client: apiClient,
   })
 
-  const smsLink = buildUpdateUserSmsMfaLink()
-  const authAppLink = getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() })
-  const changePasswordHref = buildChangePasswordHref()
-  const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
+  const addBackupMfaHref = me && buildAddBackupMfaLink(me.mfaInformation)
 
   return (
     <>
@@ -69,12 +66,13 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
           <UserAuthenticationDetails
             currentUser={me}
             actions={{
-              changePassword: confirmIdentityHref,
+              changePassword: getConfirmIdentityPageHref({ returnTo: buildChangePasswordHref() }),
               changeMfa: {
-                primary: authAppLink,
-                secondary: smsLink,
+                primary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() }),
+                secondary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserSmsMfaLink() }),
               },
-              addBackupMfa: buildAddBackupMfaLink(me.mfaInformation),
+              addBackupMfa:
+                addBackupMfaHref && getConfirmIdentityPageHref({ returnTo: addBackupMfaHref }),
             }}
           />
           <UserDetails user={me} />

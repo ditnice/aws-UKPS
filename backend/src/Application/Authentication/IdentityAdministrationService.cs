@@ -267,16 +267,40 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         );
     }
 
-    public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
+    public async Task<InitiateUpdateSmsMultiFactorAuthenticationResult> InitiateUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string phoneNumber,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
-        return _identityService.UpdateUserPhoneNumberWithAccessToken(
-            accessToken,
-            phoneNumber,
-            cancellationToken
+        // Verifying needs the code sent from here, so the token is only needed now.
+        if (
+            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is null
+        )
+        {
+            return InitiateUpdateSmsMultiFactorAuthenticationResult.Err(
+                new InitiateSmsMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+            );
+        }
+
+        SendSmsVerificationCodeResult result =
+            await _identityService.UpdateUserPhoneNumberWithAccessToken(
+                accessToken,
+                phoneNumber,
+                cancellationToken
+            );
+
+        return result.Match(
+            InitiateUpdateSmsMultiFactorAuthenticationResult.Ok,
+            err =>
+                InitiateUpdateSmsMultiFactorAuthenticationResult.Err(
+                    err.Match<InitiateSmsMultiFactorAuthenticationUpdateError>(
+                        codeDeliveryFailed: _ => new InitiateSmsMultiFactorAuthenticationUpdateError.CodeDeliveryFailed(),
+                        tooManyRequests: _ => new InitiateSmsMultiFactorAuthenticationUpdateError.TooManyRequests()
+                    )
+                )
         );
     }
 

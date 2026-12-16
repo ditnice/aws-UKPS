@@ -22,11 +22,11 @@ using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Commo
     UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto,
     UKPS.Api.Application.Authentication.Errors.InitiateMultiFactorAuthenticationUpdateError
 >;
+using InitiateUpdateSmsMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.InitiateSmsMultiFactorAuthenticationUpdateError>;
 using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
 >;
-using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
 
 namespace UKPS.Api.Tests.WebApi.Controllers;
@@ -191,6 +191,7 @@ public class MultiFactorAuthenticationControllerTests
             .InitiateUpdateSmsMultiFactorAuthentication(
                 Arg.Any<string>(),
                 Arg.Any<string>(),
+                Arg.Any<string?>(),
                 Arg.Any<CancellationToken>()
             );
     }
@@ -198,13 +199,7 @@ public class MultiFactorAuthenticationControllerTests
     [Fact]
     public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenPhoneNumberValid_ShouldPassE164NumberToService()
     {
-        _mockedAuthorisationService
-            .InitiateUpdateSmsMultiFactorAuthentication(
-                AccessToken,
-                Arg.Any<string>(),
-                Arg.Any<CancellationToken>()
-            )
-            .Returns(SendSmsVerificationCodeResult.Ok());
+        MockInitiateSmsUpdate(InitiateUpdateSmsMultiFactorAuthenticationResult.Ok());
 
         var command = new UpdateSmsMultiFactorAuthenticationCommand
         {
@@ -219,8 +214,26 @@ public class MultiFactorAuthenticationControllerTests
             .InitiateUpdateSmsMultiFactorAuthentication(
                 AccessToken,
                 "+447123123123",
+                StepUpToken,
                 Arg.Any<CancellationToken>()
             );
+    }
+
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenReauthenticationRequired_ShouldReturn403()
+    {
+        MockInitiateSmsUpdate(
+            InitiateUpdateSmsMultiFactorAuthenticationResult.Err(
+                new InitiateSmsMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+            )
+        );
+
+        var response = await SendInitiateUpdateSmsMultiFactorAuthenticationRequest(
+            new UpdateSmsMultiFactorAuthenticationCommand { PhoneNumber = "07123 123123" },
+            stepUpToken: null
+        );
+
+        await ShouldRequireReauthentication(response);
     }
 
     [Fact]
@@ -302,6 +315,16 @@ public class MultiFactorAuthenticationControllerTests
             )
             .Returns(result);
 
+    private void MockInitiateSmsUpdate(InitiateUpdateSmsMultiFactorAuthenticationResult result) =>
+        _mockedAuthorisationService
+            .InitiateUpdateSmsMultiFactorAuthentication(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(result);
+
     private static async Task ShouldRequireReauthentication(HttpResponseMessage response)
     {
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
@@ -371,15 +394,13 @@ public class MultiFactorAuthenticationControllerTests
         );
     }
 
-    private Task<HttpResponseMessage> SendInitiateUpdateSmsMultiFactorAuthenticationRequest(
-        UpdateSmsMultiFactorAuthenticationCommand command
+    private async Task<HttpResponseMessage> SendInitiateUpdateSmsMultiFactorAuthenticationRequest(
+        UpdateSmsMultiFactorAuthenticationCommand command,
+        string? stepUpToken = StepUpToken
     )
     {
-        return _client.PostAsJsonAsync(
-            new Uri($"/{ControllerPath}/sms/update", UriKind.Relative),
-            command,
-            TestContext.Current.CancellationToken
-        );
+        using var content = JsonContent.Create(command);
+        return await SendWithStepUpToken("sms/update", content, stepUpToken);
     }
 
     private Task<HttpResponseMessage> SendVerifyUpdateSmsMultiFactorAuthenticationRequest(

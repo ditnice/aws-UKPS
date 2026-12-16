@@ -57,7 +57,7 @@ describe('RequestNewCodeForm', () => {
     expect(await screen.findByText(errorMessages.mfaCodeRequestFailed)).toBeVisible()
   })
 
-  it('links back to the phone number page to change the number', () => {
+  it('confirms identity before changing the number', () => {
     render(<RequestNewCodeForm flow="update" />)
 
     expect(

@@ -129,13 +129,23 @@ public class MultiFactorAuthenticationController : ControllerBase
     }
 
     /// <summary>
-    /// Initiates an update of the phone number used for SMS multi-factor authentication.
+    /// Initiates an update of the phone number used for SMS multi-factor authentication. The
+    /// caller must have just re-authenticated: send the step-up token from
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header.
     /// </summary>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
+    /// <param name="command">The new phone number.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired or already used.
+    /// </response>
     [HttpPost("sms/update", Name = nameof(InitiateUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> InitiateUpdateSmsMultiFactorAuthentication(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         [FromBody] UpdateSmsMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
     )
@@ -152,6 +162,7 @@ public class MultiFactorAuthenticationController : ControllerBase
             await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
                 accessToken,
                 e164Number!,
+                stepUpToken,
                 cancellationToken
             );
 
@@ -159,8 +170,10 @@ public class MultiFactorAuthenticationController : ControllerBase
             () => (ActionResult)Ok(),
             err =>
                 err.Match<ActionResult>(
-                    _ => BadRequest("We could not request a new security code."),
-                    _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                    codeDeliveryFailed: _ =>
+                        BadRequest("We could not request a new security code."),
+                    tooManyRequests: _ => StatusCode(StatusCodes.Status429TooManyRequests),
+                    reauthenticationRequired: _ => ReauthenticationRequired()
                 )
         );
     }

@@ -1,9 +1,12 @@
-'use client'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { NewAuthenticationAlert } from '../../_components/NewAuthenticationAlert'
 import { EnterPhoneNumberForm } from '../../_components/sms-mfa-flow/EnterPhoneNumberForm'
+import { buildUpdateUserSmsMfaLink } from '../navigate'
 
-export default function EnterPhoneNumber() {
+const EnterPhoneNumber = async () => {
+  await requireStepUp({ returnTo: buildUpdateUserSmsMfaLink() })
+
   return (
     <>
       <NewAuthenticationAlert />
@@ -19,3 +22,5 @@ export default function EnterPhoneNumber() {
     </>
   )
 }
+
+export default EnterPhoneNumber
