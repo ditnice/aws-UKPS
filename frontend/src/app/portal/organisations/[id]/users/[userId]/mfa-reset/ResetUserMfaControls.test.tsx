@@ -17,6 +17,7 @@ const mockReset = (result: ResetUserMfaActionResult) =>
 const getResetButton = () => screen.getByRole('button', { name: 'Reset authenticator' })
 const getCancelLink = () => screen.getByRole('link', { name: 'Cancel' })
 const getActionError = () => screen.queryByTestId('action-error')
+const getUnknownOutcome = () => screen.queryByTestId('action-unknown-outcome')
 
 let user: ReturnType<typeof userEvent.setup>
 
@@ -61,6 +62,21 @@ describe('ResetUserMfaControls', () => {
 
     await waitFor(() => expect(getResetButton()).toBeEnabled())
     expect(getActionError()).toBeInTheDocument()
+  })
+
+  it('warns the reset may have happened when the action throws, until retried', async () => {
+    vi.mocked(resetUserMfaAction).mockRejectedValueOnce(new Error('network failure'))
+
+    await user.click(getResetButton())
+
+    await waitFor(() => expect(getUnknownOutcome()).toBeInTheDocument())
+    expect(getActionError()).toBeNull()
+    expect(getResetButton()).toBeEnabled()
+
+    await user.click(getResetButton())
+
+    await waitFor(() => expect(getActionError()).toBeInTheDocument())
+    expect(getUnknownOutcome()).toBeNull()
   })
 
   it('links cancel to the user details', () => {
