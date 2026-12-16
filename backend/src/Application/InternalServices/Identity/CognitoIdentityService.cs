@@ -99,7 +99,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
         try
         {
-            await _cognito.AdminSetUserPasswordAsync(request, cancellationToken);
+            await _cognitoWithoutRetries.AdminSetUserPasswordAsync(request, cancellationToken);
         }
         catch (InvalidPasswordException)
         {

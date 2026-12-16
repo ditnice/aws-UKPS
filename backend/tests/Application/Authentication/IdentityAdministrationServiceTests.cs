@@ -688,6 +688,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         [
             new InvalidParameterException("Invalid parameter"),
             new NotAuthorizedException("Not authorised"),
+            new PasswordHistoryPolicyViolationException("Password already used"),
             new ResourceNotFoundException("User pool not found"),
             new TooManyRequestsException("Throttled"),
             new UserNotFoundException("User not found"),
@@ -696,7 +697,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public static TheoryData<Exception> AmbiguousPasswordUpdateFailures =>
         [
             new InternalErrorException("Cognito unavailable"),
-            new PasswordHistoryPolicyViolationException("Password already used"),
             new HttpRequestException("Connection lost"),
             new TaskCanceledException("Timed out"),
         ];
@@ -760,7 +760,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task SetupUser_WhenMarkingEmailAsVerifiedThrows_ShouldKeepSetupTokenClaimAndRethrow()
+    public async Task SetupUser_WhenMarkingEmailAsVerifiedThrows_ShouldStillSucceedAndConsumeSetupToken()
     {
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
 
@@ -771,17 +771,20 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             )
             .ThrowsAsync(new InternalErrorException("Cognito unavailable"));
 
-        Func<Task<UserSetupResult>> act = () =>
-            _harness.Service.SetupUser(
-                _validSetupUserCommand with
-                {
-                    SetupToken = entity.SetupToken,
-                },
-                Ct
-            );
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
 
-        await act.ShouldThrowAsync<InternalErrorException>();
-        await AssertSetupTokenIsInProgress(entity.SetupToken);
+        result.ShouldBeSuccess();
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == entity.SetupToken, Ct);
+        record.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Consumed);
+        record.ConsumedAt.ShouldBe(_testTime);
     }
 
     [Fact]

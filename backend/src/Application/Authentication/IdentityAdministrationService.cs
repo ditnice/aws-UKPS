@@ -119,7 +119,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupUserResult.Err(new UserSetupError.Consumed());
         }
 
-        UserSetupError? passwordError = await SetPasswordAndVerifyEmailAsync(
+        UserSetupError? passwordError = await SetPasswordAsync(
             command.SetupToken,
             userRecord.ResultingUserId,
             userRecord.ResultingUser!.CognitoUsername,
@@ -132,6 +132,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         await MarkSetupTokenConsumedAsync(command.SetupToken, userRecord.ResultingUserId, now);
+        await TryMarkEmailAsVerifiedAsync(
+            userRecord.ResultingUserId,
+            userRecord.ResultingUser.CognitoUsername
+        );
 
         return SetupUserResult.Ok(
             new UserSetupDto { WorkEmail = userRecord.ResultingUser.WorkEmail }
@@ -141,7 +145,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     // Only releases the token claim when the password is known not to have been set. Otherwise the
     // setup link could be used again to replace a password that was set. Ignores client cancel, which
     // would leave that unknown and the user stuck with a claimed token.
-    private async Task<UserSetupError?> SetPasswordAndVerifyEmailAsync(
+    private async Task<UserSetupError?> SetPasswordAsync(
         Guid setupToken,
         int resultingUserId,
         CognitoUsername cognitoUsername,
@@ -157,9 +161,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 CancellationToken.None
             );
         }
-        // InternalErrorException and timeouts are excluded: Cognito may have applied the change. So
-        // is PasswordHistoryPolicyViolationException: an SDK retry can trigger it after an earlier
-        // attempt succeeded.
+        // InternalErrorException and timeouts are excluded: Cognito may have applied the change.
         catch (Exception ex)
             when (ex
                     is InvalidParameterException
@@ -167,6 +169,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                         or ResourceNotFoundException
                         or TooManyRequestsException
                         or UserNotFoundException
+                        or PasswordHistoryPolicyViolationException
             )
         {
             LogPasswordSetupFailed(ex, resultingUserId);
@@ -182,10 +185,27 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        // Redeeming the setup link proves ownership of the email address.
-        await _identityService.MarkEmailAsVerified(cognitoUsername, CancellationToken.None);
         return null;
     }
+
+    // Redeeming the setup link proves ownership of the email address. Best effort: the password is
+    // already set, and LoginService verifies the email again when it finalises setup.
+#pragma warning disable CA1031
+    private async Task TryMarkEmailAsVerifiedAsync(
+        int resultingUserId,
+        CognitoUsername cognitoUsername
+    )
+    {
+        try
+        {
+            await _identityService.MarkEmailAsVerified(cognitoUsername, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMarkEmailAsVerifiedFailed(ex, resultingUserId);
+        }
+    }
+#pragma warning restore CA1031
 
     private async Task<bool> TryClaimSetupTokenAsync(
         Guid setupToken,
@@ -265,6 +285,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         Message = "Password setup failed for user {ResultingUserId}; releasing setup token claim."
     )]
     private partial void LogPasswordSetupFailed(Exception exception, int resultingUserId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to mark email as verified during setup for user {ResultingUserId}."
+    )]
+    private partial void LogMarkEmailAsVerifiedFailed(Exception exception, int resultingUserId);
 
     public async Task<VerifyMultiFactorAuthenticationUpdateResult> VerifyMultiFactorAuthenticationUpdate(
         string accessToken,
