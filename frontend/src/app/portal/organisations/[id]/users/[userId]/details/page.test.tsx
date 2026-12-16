@@ -2,12 +2,13 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
-import type { MfaMethod, UserInformationAdminViewDto } from '@/client/generated'
+import type { MfaInformationDto, UserInformationAdminViewDto } from '@/client/generated'
 import {
   fakeProblemDetails,
   fakeUserInformationAdminViewDto,
 } from '@/client/generated/@faker-js/faker.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
+import { fakeAuthAppSet, fakeSmsSet, unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { navigationState, notFoundError } from '@/test-utils/nextNavigation'
 
 import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigations'
@@ -26,7 +27,7 @@ const resetMfaButtonName = 'Reset authenticator'
 
 const user: UserInformationAdminViewDto = {
   ...fakeUserInformationAdminViewDto(),
-  mfaMethod: 'Sms',
+  mfaInformation: { authApp: { $type: 'notEnabled' }, sms: fakeSmsSet() },
 }
 
 const mockOtherUser = (overrides: Partial<typeof user> = {}) =>
@@ -92,24 +93,28 @@ describe('User details page', () => {
   })
 
   describe('reset MFA button', () => {
-    it.each<MfaMethod>(['Sms', 'AuthenticatorApp'])(
-      'links to confirm identity before the MFA reset page when the user has %s MFA',
-      async (mfaMethod) => {
-        mockOtherUser({ mfaMethod })
+    it.each<[string, MfaInformationDto]>([
+      ['SMS', { authApp: { $type: 'notEnabled' }, sms: fakeSmsSet() }],
+      ['authenticator app', { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } }],
+      ['both', { authApp: fakeAuthAppSet(), sms: fakeSmsSet() }],
+    ])('links to the MFA reset page when the user has %s MFA', async (_, mfaInformation) => {
+      mockOtherUser({ mfaInformation })
 
-        await renderPage()
+      await renderPage()
 
-        expect(screen.getByRole('link', { name: resetMfaButtonName })).toHaveAttribute(
-          'href',
-          getConfirmIdentityPageHref({
-            returnTo: buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
-          }),
-        )
-      },
-    )
+      expect(screen.getByRole('link', { name: resetMfaButtonName })).toHaveAttribute(
+        'href',
+        getConfirmIdentityPageHref({
+          returnTo: buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
+        }),
+      )
+    })
 
-    it('is hidden when the user has no MFA set up', async () => {
-      mockOtherUser({ mfaMethod: null })
+    it.each<[string, MfaInformationDto]>([
+      ['has no MFA set up', { authApp: { $type: 'notEnabled' }, sms: { $type: 'notEnabled' } }],
+      ['has unknown MFA', unknownMfaInformation],
+    ])('is hidden when the user %s', async (_, mfaInformation) => {
+      mockOtherUser({ mfaInformation })
 
       await renderPage()
 

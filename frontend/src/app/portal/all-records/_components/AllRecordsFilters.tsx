@@ -8,7 +8,13 @@ import { FilterByInput } from '@/components/FilterByInput/FilterByInput'
 import { useUpdateSearchParams } from '@/lib/search-and-filter/useUpdateSearchParams'
 
 import { getActiveFilters, AllRecordsQuery } from '../_lib/allRecordsQuery'
-import { displayStatusLabels, lastUpdatedLabels, visibleStatuses } from '../_lib/labels'
+import {
+  displayStatusLabels,
+  lastUpdatedLabels,
+  visibleStatuses,
+  watchlistLabels,
+  watchlistOptions,
+} from '../_lib/labels'
 
 import type { SubmitEvent } from 'react'
 
@@ -34,7 +40,11 @@ const AllRecordsFilters = ({ query }: AllRecordsFiltersProps) => {
     })
   }
 
-  const handleMultiChanged = (key: 'displayStatus', value: string, isSelected: boolean) => {
+  const handleMultiChanged = (
+    key: 'displayStatus' | 'watchlist',
+    value: string,
+    isSelected: boolean,
+  ) => {
     updateParams((params) => {
       const selected = params.getAll(key)
       const next = isSelected
@@ -78,6 +88,14 @@ const AllRecordsFilters = ({ query }: AllRecordsFiltersProps) => {
         labels={displayStatusLabels}
         isSelected={(s) => query.displayStatus?.includes(s) ?? false}
         onChanged={(s, on) => handleMultiChanged('displayStatus', s, on)}
+      />
+      <FilterOptionsGroup
+        heading="Watchlist"
+        id="watchlist-filter"
+        options={watchlistOptions}
+        labels={watchlistLabels}
+        isSelected={(option) => query.watchlist?.includes(option) ?? false}
+        onChanged={(option, on) => handleMultiChanged('watchlist', option, on)}
       />
       <FilterOptionsGroup
         heading="Last updated"

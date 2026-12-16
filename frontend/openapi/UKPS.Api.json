@@ -41,6 +41,17 @@
             }
           },
           {
+            "name": "Watchlist",
+            "in": "query",
+            "description": "Gets or initialises whether to include records that are on the current user's watchlist,\nrecords that are not, or both. When empty, no restriction applies.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/WatchlistFilter"
+              }
+            }
+          },
+          {
             "name": "Page",
             "in": "query",
             "description": "Gets or initialises the 1-based page number.",
@@ -252,6 +263,216 @@
           },
           "403": {
             "description": "The caller is not authorised to create the requested record.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{recordId}/watchlist": {
+      "put": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Adds a record to the current user's watchlist. Adding a record already on it succeeds.",
+        "operationId": "AddToWatchlist",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to add.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record is on the watchlist."
+          },
+          "403": {
+            "description": "The caller is not a horizon scanner.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not visible to horizon scanners.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Removes a record from the current user's watchlist. Removing a record not on it succeeds.",
+        "operationId": "RemoveFromWatchlist",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to remove.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record is not on the watchlist."
+          },
+          "403": {
+            "description": "The caller is not a horizon scanner.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not visible to horizon scanners.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7722,7 +7943,9 @@
           "genericNames",
           "ukLicenceDate",
           "lastUpdatedAt",
-          "displayStatus"
+          "displayStatus",
+          "isOnWatchlist",
+          "contactEmail"
         ],
         "type": "object",
         "properties": {
@@ -7764,6 +7987,17 @@
           "displayStatus": {
             "description": "Gets the status of the record: published, on hold or archived.",
             "$ref": "#/components/schemas/RecordDisplayStatus"
+          },
+          "isOnWatchlist": {
+            "type": "boolean",
+            "description": "Gets a value indicating whether the record is on the current user's watchlist."
+          },
+          "contactEmail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the email address to contact about the record: the user who last updated it for the\norganisation, or the organisation's most recently active champion when that user is no\nlonger enabled. Null when neither exists."
           }
         },
         "description": "A record as shown in a row of the all records list."
@@ -8106,9 +8340,7 @@
       },
       "CurrentUserInformationDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -8125,31 +8357,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
@@ -8314,6 +8524,76 @@
         "type": "string",
         "description": "Specifies the fields by which users can be sorted when querying users."
       },
+      "IAuthAppMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of authenticator app MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet",
+            "unknown": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        }
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA is not set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationSet": {
+        "required": [
+          "updatedAt"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          }
+        },
+        "description": "Authenticator app MFA is set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA state could not be retrieved."
+      },
       "InitiateForgottenPasswordProcedureCommand": {
         "required": [
           "email"
@@ -8389,6 +8669,84 @@
         },
         "description": "The problems that stop a record being submitted. `errors` is keyed by question ID;\n`fields` adds each problem's page and task."
       },
+      "ISmsMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of SMS MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet",
+            "unknown": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        }
+      },
+      "ISmsMfaInformationSmsMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA is not set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationSet": {
+        "required": [
+          "updatedAt",
+          "phoneNumber"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          },
+          "phoneNumber": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The obfuscated phone number that codes are sent to. If the phone number is `null` it could not be found."
+          }
+        },
+        "description": "SMS MFA is set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA state could not be retrieved."
+      },
       "LastUpdatedPeriod": {
         "enum": [
           "LastMonth",
@@ -8428,6 +8786,24 @@
           }
         },
         "description": "Represents the credentials provided by a user when attempting to authenticate."
+      },
+      "MfaInformationDto": {
+        "required": [
+          "authApp",
+          "sms"
+        ],
+        "type": "object",
+        "properties": {
+          "authApp": {
+            "description": "The state of authenticator app MFA.",
+            "$ref": "#/components/schemas/IAuthAppMfaInformation"
+          },
+          "sms": {
+            "description": "The state of SMS MFA.",
+            "$ref": "#/components/schemas/ISmsMfaInformation"
+          }
+        },
+        "description": "The state of each of a user's MFA methods."
       },
       "MfaMethod": {
         "enum": [
@@ -10774,9 +11150,7 @@
       },
       "UserInformationAdminViewDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -10793,31 +11167,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
@@ -11202,6 +11554,14 @@
           }
         },
         "description": "Represents a command to verify an SMS multi-factor authentication phone number update."
+      },
+      "WatchlistFilter": {
+        "enum": [
+          "NotOnWatchlist",
+          "OnWatchlist"
+        ],
+        "type": "string",
+        "description": "Whether a record is on the current user's watchlist, used to filter the all records list."
       }
     }
   },

@@ -39,6 +39,8 @@ public class AllRecordsControllerTests
         UkLicenceDate = "2026-Q4",
         LastUpdatedAt = _lastUpdatedAt,
         DisplayStatus = RecordDisplayStatus.OnHold,
+        IsOnWatchlist = true,
+        ContactEmail = "contact@example.com",
     };
 
     private readonly IAllRecordsService _mockAllRecordsService =
@@ -112,6 +114,8 @@ public class AllRecordsControllerTests
         item.UkLicenceDate.ShouldBe(_record.UkLicenceDate);
         item.LastUpdatedAt.ShouldBe(_record.LastUpdatedAt);
         item.DisplayStatus.ShouldBe(_record.DisplayStatus);
+        item.IsOnWatchlist.ShouldBe(_record.IsOnWatchlist);
+        item.ContactEmail.ShouldBe(_record.ContactEmail);
     }
 
     [Fact]
@@ -154,6 +158,7 @@ public class AllRecordsControllerTests
                         + $"&DisplayStatus={RecordDisplayStatus.Published}"
                         + $"&DisplayStatus={RecordDisplayStatus.Archived}"
                         + $"&LastUpdated={LastUpdatedPeriod.LastMonth}"
+                        + $"&Watchlist={WatchlistFilter.OnWatchlist}"
                         + $"&Page={RequestedPage}&PageSize={RequestedPageSize}"
                         + $"&SortBy={GetAllRecordsSortValue.Company}"
                         + $"&SortDirection={SortDirection.Ascending}"
@@ -172,6 +177,7 @@ public class AllRecordsControllerTests
                     && query.DisplayStatus.Contains(RecordDisplayStatus.Published)
                     && query.DisplayStatus.Contains(RecordDisplayStatus.Archived)
                     && query.LastUpdated == LastUpdatedPeriod.LastMonth
+                    && query.Watchlist.Contains(WatchlistFilter.OnWatchlist)
                     && query.Page == RequestedPage
                     && query.PageSize == RequestedPageSize
                     && query.SortBy == GetAllRecordsSortValue.Company
@@ -179,5 +185,102 @@ public class AllRecordsControllerTests
                 ),
                 Arg.Any<CancellationToken>()
             );
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_ReturnsNoContent_AndPassesTheRecordIdToTheService()
+    {
+        _mockAllRecordsService
+            .AddToWatchlist(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<UpdateWatchlistError>.Ok());
+
+        var response = await _client.PutAsync(
+            new Uri("/records/7/watchlist", UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await _mockAllRecordsService.Received(1).AddToWatchlist(7, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_ReturnsForbidden_WhenNotAllowed()
+    {
+        _mockAllRecordsService
+            .AddToWatchlist(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.NotAllowed()));
+
+        var response = await _client.PutAsync(
+            new Uri("/records/7/watchlist", UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task AddToWatchlist_ReturnsNotFound_WhenTheRecordIsNotFound()
+    {
+        _mockAllRecordsService
+            .AddToWatchlist(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.RecordNotFound()));
+
+        var response = await _client.PutAsync(
+            new Uri("/records/7/watchlist", UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_ReturnsNoContent_AndPassesTheRecordIdToTheService()
+    {
+        _mockAllRecordsService
+            .RemoveFromWatchlist(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<UpdateWatchlistError>.Ok());
+
+        var response = await _client.DeleteAsync(
+            new Uri("/records/7/watchlist", UriKind.Relative),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await _mockAllRecordsService
+            .Received(1)
+            .RemoveFromWatchlist(7, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_ReturnsForbidden_WhenNotAllowed()
+    {
+        _mockAllRecordsService
+            .RemoveFromWatchlist(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.NotAllowed()));
+
+        var response = await _client.DeleteAsync(
+            new Uri("/records/7/watchlist", UriKind.Relative),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task RemoveFromWatchlist_ReturnsNotFound_WhenTheRecordIsNotFound()
+    {
+        _mockAllRecordsService
+            .RemoveFromWatchlist(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(Result<UpdateWatchlistError>.Err(new UpdateWatchlistError.RecordNotFound()));
+
+        var response = await _client.DeleteAsync(
+            new Uri("/records/7/watchlist", UriKind.Relative),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 }

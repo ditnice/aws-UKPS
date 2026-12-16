@@ -22,6 +22,7 @@ const query: AllRecordsQuery = {
   search: 'zee',
   displayStatus: ['Published'],
   lastUpdated: 'LastMonth',
+  watchlist: ['OnWatchlist'],
   page: 3,
   pageSize: 25,
   sortBy: 'Company',
@@ -60,13 +61,24 @@ describe('AllRecordsFilters', () => {
     }
   })
 
-  it('offers the three visible statuses and the three last updated periods', () => {
+  it('offers the three visible statuses, the two watchlist options and the three last updated periods', () => {
     renderFilters({})
 
     expect(
       screen.getAllByRole('checkbox').map((checkbox) => checkbox.getAttribute('value')),
-    ).toEqual(['Published', 'OnHold', 'Archived', 'LastMonth', 'LastSixMonths', 'LastYear'])
+    ).toEqual([
+      'Published',
+      'OnHold',
+      'Archived',
+      'OnWatchlist',
+      'NotOnWatchlist',
+      'LastMonth',
+      'LastSixMonths',
+      'LastYear',
+    ])
     expect(screen.getByRole('checkbox', { name: 'On hold' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'On watchlist' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Not on watchlist' })).toBeInTheDocument()
     expect(screen.getByRole('checkbox', { name: 'In the last 6 months' })).toBeInTheDocument()
   })
 
@@ -76,6 +88,8 @@ describe('AllRecordsFilters', () => {
     expect(screen.getByRole('textbox', { name: 'Search records' })).toHaveValue('zee')
     expect(screen.getByRole('checkbox', { name: 'Published' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'On hold' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'On watchlist' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Not on watchlist' })).not.toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'In the last month' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'In the last year' })).not.toBeChecked()
   })
@@ -83,7 +97,7 @@ describe('AllRecordsFilters', () => {
   it('shows the number of active filters in the heading', () => {
     renderFilters(query)
 
-    expect(screen.getByText('Filter (3 active)')).toBeVisible()
+    expect(screen.getByText('Filter (4 active)')).toBeVisible()
   })
 
   it('adds a status, retaining the other filters and sorting and resetting the page', async () => {
@@ -102,6 +116,30 @@ describe('AllRecordsFilters', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Published' }))
 
     expectNavigation({ ...query, displayStatus: ['OnHold'], page: 1 })
+  })
+
+  it('adds a watchlist option, retaining the other filters and resetting the page', async () => {
+    renderFilters(query)
+
+    await user.click(screen.getByRole('checkbox', { name: 'Not on watchlist' }))
+
+    expectNavigation({ ...query, watchlist: ['OnWatchlist', 'NotOnWatchlist'], page: 1 })
+  })
+
+  it('removes only the unchecked watchlist option', async () => {
+    renderFilters({ ...query, watchlist: ['OnWatchlist', 'NotOnWatchlist'] })
+
+    await user.click(screen.getByRole('checkbox', { name: 'On watchlist' }))
+
+    expectNavigation({ ...query, watchlist: ['NotOnWatchlist'], page: 1 })
+  })
+
+  it('removes the watchlist from the URL when its last option is unchecked', async () => {
+    renderFilters({ watchlist: ['OnWatchlist'] })
+
+    await user.click(screen.getByRole('checkbox', { name: 'On watchlist' }))
+
+    expectNavigation({ page: 1 })
   })
 
   it('replaces the selected last updated period with the one chosen, keeping the statuses', async () => {

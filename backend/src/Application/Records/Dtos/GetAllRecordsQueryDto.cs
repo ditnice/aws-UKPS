@@ -26,6 +26,12 @@ public sealed record GetAllRecordsQueryDto
     public LastUpdatedPeriod? LastUpdated { get; init; }
 
     /// <summary>
+    /// Gets or initialises whether to include records that are on the current user's watchlist,
+    /// records that are not, or both. When empty, no restriction applies.
+    /// </summary>
+    public ICollection<WatchlistFilter> Watchlist { get; init; } = [];
+
+    /// <summary>
     /// Gets or initialises the 1-based page number.
     /// </summary>
     [Range(1, int.MaxValue, ErrorMessage = "Page cannot be less than 1.")]

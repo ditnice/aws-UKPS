@@ -78,7 +78,7 @@ internal partial class UserService(
                 "Current user did not have the membership as expected."
             );
 
-        var mfaInformation = await GetUserMfaInformation(user.CognitoUsername, cancellationToken);
+        var mfaInformation = await GetUserMfaInformation(user, cancellationToken);
 
         // The current user's email and role come from the session token claims,
         // as those are what the backend authorises against.
@@ -92,34 +92,48 @@ internal partial class UserService(
             UserRole = currentUser.UserRole,
         };
         return new CurrentUserInformationDto(
-            mfaInformation.MfaMethod,
-            mfaInformation.BackupMfaMethod,
-            mfaInformation.MfaPhoneNumber,
+            mfaInformation,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
         );
     }
 
-    private async Task<MfaInformation> GetUserMfaInformation(
-        CognitoUsername cognitoUsername,
+    private async Task<MfaInformationDto> GetUserMfaInformation(
+        User user,
         CancellationToken cancellationToken
     )
     {
-        MfaMethod? mfaMethod = null;
-        MfaMethod? backupMfaMethod = null;
-        string mfaPhoneNumber = string.Empty;
         try
         {
             UserMfaDetails? mfaDetails = await identityService.GetUserMfaDetails(
-                cognitoUsername,
+                user.CognitoUsername,
                 cancellationToken
             );
-            if (mfaDetails is not null)
+            if (mfaDetails is null)
             {
-                mfaMethod = mfaDetails.MfaMethod;
-                backupMfaMethod = mfaDetails.BackupMfaMethod;
-                mfaPhoneNumber = mfaDetails.MfaPhoneNumber;
+                return MfaInformationDto.UnknownInformation();
             }
+            string? phoneNumber = string.IsNullOrWhiteSpace(mfaDetails.MfaPhoneNumber)
+                ? null
+                : mfaDetails.MfaPhoneNumber;
+            return new()
+            {
+                AuthApp = mfaDetails.EnabledMethods.Contains(MfaMethod.AuthenticatorApp)
+                    ? new MfaInformationDto.AuthAppMfaInformationSet(
+                        await GetWhenMfaLastUpdated(
+                            user.Id,
+                            MfaMethod.AuthenticatorApp,
+                            cancellationToken
+                        )
+                    )
+                    : new MfaInformationDto.AuthAppMfaInformationNotEnabled(),
+                Sms = mfaDetails.EnabledMethods.Contains(MfaMethod.Sms)
+                    ? new MfaInformationDto.SmsMfaInformationSet(
+                        await GetWhenMfaLastUpdated(user.Id, MfaMethod.Sms, cancellationToken),
+                        phoneNumber
+                    )
+                    : new MfaInformationDto.SmsMfaInformationNotEnabled(),
+            };
         }
         catch (AmazonServiceException ex)
         {
@@ -129,14 +143,26 @@ internal partial class UserService(
         {
             LogGettingUserMfaDetailsAwsClientFailed(ex);
         }
-        return new(mfaMethod, backupMfaMethod, mfaPhoneNumber);
+
+        return MfaInformationDto.UnknownInformation();
     }
 
-    private record MfaInformation(
-        MfaMethod? MfaMethod,
-        MfaMethod? BackupMfaMethod,
-        string MfaPhoneNumber
-    );
+    // Null when MFA was set up before MfaUpdated audits existed.
+    private Task<DateTime?> GetWhenMfaLastUpdated(
+        int userId,
+        MfaMethod method,
+        CancellationToken cancellationToken
+    )
+    {
+        string methodValue = method.ToString();
+        return dbContext
+            .UserAudits.Where(x =>
+                x.UserId == userId
+                && x.EventType == IamEventType.MfaUpdated
+                && x.NewValue == methodValue
+            )
+            .MaxAsync(x => (DateTime?)x.UpdatedAt, cancellationToken);
+    }
 
     public async Task<UpdateCurrentOrganisationResult> UpdateCurrentOrganisation(
         UpdateCurrentOrganisationCommand command,
@@ -354,16 +380,11 @@ internal partial class UserService(
             async membership =>
             {
                 User user = membership.User!;
-                var mfaInformation = await GetUserMfaInformation(
-                    user.CognitoUsername,
-                    cancellationToken
-                );
+                var mfaInformation = await GetUserMfaInformation(user, cancellationToken);
 
                 return Result<UserInformationAdminViewDto, GetUsersError>.Ok(
                     new UserInformationAdminViewDto(
-                        mfaInformation.MfaMethod,
-                        mfaInformation.BackupMfaMethod,
-                        mfaInformation.MfaPhoneNumber,
+                        mfaInformation,
                         user.HasMultipleSelectableOrganisations(),
                         MapUserToUserInformationDto(
                             membership,

@@ -10,7 +10,6 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using NSubstitute.ReceivedExtensions;
 using Shouldly;
-using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -1490,13 +1489,6 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     /// </summary>
     private sealed class CurrentUserInformationDtoFaker : Faker<CurrentUserInformationDto>
     {
-        private static readonly MfaMethod?[] _mfaMethods =
-        [
-            MfaMethod.Sms,
-            MfaMethod.AuthenticatorApp,
-            null,
-        ];
-
         public CurrentUserInformationDtoFaker()
             : this(new UserInformationDtoFaker()) { }
 
@@ -1507,70 +1499,57 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // Copy the base user information through the copy constructor; the
             // current-user-only members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new CurrentUserInformationDto(
-                mfaMethod: null,
-                backupMfaMethod: null,
-                mfaPhoneNumber: string.Empty,
+                MfaInformationDto.UnknownInformation(),
                 hasMultipleOrganisations: false,
                 userInformationDto: userInformationDtoFaker.Generate()
             ));
 
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
-
-            RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
-            RuleFor(
-                x => x.BackupMfaMethod,
-                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
-            );
-
-            // Rules run in order, so MfaMethod is already set here.
-            RuleFor(
-                x => x.MfaPhoneNumber,
-                (f, x) =>
-                    x.MfaMethod == MfaMethod.Sms
-                        ? $"*******{f.Random.ReplaceNumbers("####")}"
-                        : string.Empty
-            );
+            RuleFor(x => x.MfaInformation, _ => new MfaInformationDtoFaker().Generate());
         }
     }
 
     private sealed class UserInformationAdminViewDtoFaker : Faker<UserInformationAdminViewDto>
     {
-        private static readonly MfaMethod?[] _mfaMethods =
-        [
-            MfaMethod.Sms,
-            MfaMethod.AuthenticatorApp,
-            null,
-        ];
-
         public UserInformationAdminViewDtoFaker()
         {
             // Copy the base user information through the copy constructor; the admin-view
             // members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new UserInformationAdminViewDto(
-                mfaMethod: null,
-                backupMfaMethod: null,
-                mfaPhoneNumber: string.Empty,
+                MfaInformationDto.UnknownInformation(),
                 hasMultipleOrganisations: false,
                 userInformationDto: new UserInformationDtoFaker().Generate()
             ));
 
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
-
-            RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
-            RuleFor(
-                x => x.BackupMfaMethod,
-                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
-            );
-
-            // Rules run in order, so MfaMethod is already set here.
-            RuleFor(
-                x => x.MfaPhoneNumber,
-                (f, x) =>
-                    x.MfaMethod == MfaMethod.Sms
-                        ? $"*******{f.Random.ReplaceNumbers("####")}"
-                        : string.Empty
-            );
+            RuleFor(x => x.MfaInformation, _ => new MfaInformationDtoFaker().Generate());
         }
+    }
+
+    private sealed class MfaInformationDtoFaker : Faker<MfaInformationDto>
+    {
+        public MfaInformationDtoFaker()
+        {
+            CustomInstantiator(f => new MfaInformationDto
+            {
+                AuthApp = f.PickRandom<MfaInformationDto.IAuthAppMfaInformation>(
+                    new MfaInformationDto.AuthAppMfaInformationSet(OptionalRecentUtc(f)),
+                    new MfaInformationDto.AuthAppMfaInformationUnknown(),
+                    new MfaInformationDto.AuthAppMfaInformationNotEnabled()
+                ),
+                Sms = f.PickRandom<MfaInformationDto.ISmsMfaInformation>(
+                    new MfaInformationDto.SmsMfaInformationSet(
+                        OptionalRecentUtc(f),
+                        $"*******{f.Random.ReplaceNumbers("####")}"
+                    ),
+                    new MfaInformationDto.SmsMfaInformationUnknown(),
+                    new MfaInformationDto.SmsMfaInformationNotEnabled()
+                ),
+            });
+        }
+
+        private static DateTime? OptionalRecentUtc(Faker f) =>
+            f.Random.Bool() ? f.Date.Recent().ToUniversalTime() : null;
     }
 
     private sealed class UserInformationDtoFaker : Faker<UserInformationDto>
