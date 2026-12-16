@@ -1,4 +1,8 @@
+using System.Net;
 using Amazon.CognitoIdentityProvider;
+using Amazon.CognitoIdentityProvider.Model;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -45,7 +49,7 @@ public sealed class AuthenticationDependencyInjectionManagementTests
         authenticationRegistration.Lifetime.ShouldBe(ServiceLifetime.Scoped);
 
         var cognitoRegistration = services.Single(x =>
-            x.ServiceType == typeof(IAmazonCognitoIdentityProvider)
+            x.ServiceType == typeof(IAmazonCognitoIdentityProvider) && !x.IsKeyedService
         );
 
         cognitoRegistration.Lifetime.ShouldBe(ServiceLifetime.Scoped);
@@ -76,6 +80,63 @@ public sealed class AuthenticationDependencyInjectionManagementTests
         CognitoOptions options = provider.GetRequiredService<IOptions<CognitoOptions>>().Value;
         var client = provider.GetRequiredService<IAmazonCognitoIdentityProvider>();
         client.Config.ServiceURL.ShouldBe($"https://cognito-idp.{options.Region}.amazonaws.com/");
+    }
+
+    [Fact]
+    public void AddAuthenticationServices_ShouldOnlyDisableRetriesOnTheNoRetryClient()
+    {
+        using var provider = CreateServiceProvider();
+
+        var client = provider.GetRequiredService<IAmazonCognitoIdentityProvider>();
+        var noRetryClient = provider.GetRequiredKeyedService<IAmazonCognitoIdentityProvider>(
+            CognitoIdentityService.NoRetryClientKey
+        );
+
+        noRetryClient.Config.MaxErrorRetry.ShouldBe(0);
+        noRetryClient.Config.MaxStaleConnectionRetries.ShouldBe(0);
+        noRetryClient.Config.ServiceURL.ShouldBe(client.Config.ServiceURL);
+        client.Config.MaxErrorRetry.ShouldBeGreaterThan(0);
+        client.Config.MaxStaleConnectionRetries.ShouldBeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task NoRetryClient_WhenCognitoFails_ShouldSendOneRequest()
+    {
+        int requests = 0;
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.Run(context =>
+        {
+            Interlocked.Increment(ref requests);
+            context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
+            return Task.CompletedTask;
+        });
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        var services = CreateServices(x =>
+            x with
+            {
+                ServiceUrlOverride = new Uri(server.Urls.Single()),
+            }
+        );
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetRequiredKeyedService<IAmazonCognitoIdentityProvider>(
+            CognitoIdentityService.NoRetryClientKey
+        );
+
+        await Should.ThrowAsync<AmazonCognitoIdentityProviderException>(() =>
+            client.ChangePasswordAsync(
+                new ChangePasswordRequest
+                {
+                    AccessToken = "access-token",
+                    PreviousPassword = "current-password",
+                    ProposedPassword = "new-password",
+                },
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        requests.ShouldBe(1);
     }
 
     private static ServiceCollection CreateServices(

@@ -12,18 +12,30 @@ internal static class AuthenticationDependencyInjectionManagement
     {
         services.TryAddScoped<IIdentityService, CognitoIdentityService>();
         services.TryAddScoped<IReauthenticationService, ReauthenticationService>();
-        services.TryAddScoped<IAmazonCognitoIdentityProvider>(sp =>
-        {
-            CognitoOptions options = sp.GetRequiredService<IOptions<CognitoOptions>>().Value;
-            string serviceUrl = options.ServiceUrl.AbsoluteUri;
-            var config = new AmazonCognitoIdentityProviderConfig
+        services.TryAddScoped<IAmazonCognitoIdentityProvider>(
+            sp => new AmazonCognitoIdentityProviderClient(CreateCognitoConfig(sp))
+        );
+        services.TryAddKeyedScoped<IAmazonCognitoIdentityProvider>(
+            CognitoIdentityService.NoRetryClientKey,
+            (sp, _) =>
             {
-                RegionEndpoint = RegionEndpoint.GetBySystemName(options.Region),
-                ServiceURL = serviceUrl,
-            };
-
-            return new AmazonCognitoIdentityProviderClient(config);
-        });
+                AmazonCognitoIdentityProviderConfig config = CreateCognitoConfig(sp);
+                config.MaxErrorRetry = 0;
+                // Stale connection retries are not limited by MaxErrorRetry.
+                config.MaxStaleConnectionRetries = 0;
+                return new AmazonCognitoIdentityProviderClient(config);
+            }
+        );
         return services;
+    }
+
+    private static AmazonCognitoIdentityProviderConfig CreateCognitoConfig(IServiceProvider sp)
+    {
+        CognitoOptions options = sp.GetRequiredService<IOptions<CognitoOptions>>().Value;
+        return new AmazonCognitoIdentityProviderConfig
+        {
+            RegionEndpoint = RegionEndpoint.GetBySystemName(options.Region),
+            ServiceURL = options.ServiceUrl.AbsoluteUri,
+        };
     }
 }
