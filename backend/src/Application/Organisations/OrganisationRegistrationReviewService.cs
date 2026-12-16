@@ -37,7 +37,7 @@ internal sealed class OrganisationRegistrationReviewService(
         (RegistrationReviewAction.Approve, OrganisationRegistrationAction.Approve),
         (RegistrationReviewAction.Reject, OrganisationRegistrationAction.Reject),
         (RegistrationReviewAction.ChangeScope, OrganisationRegistrationAction.ChangeScope),
-        (RegistrationReviewAction.Overturn, OrganisationRegistrationAction.Overturn),
+        (RegistrationReviewAction.OverturnRejection, OrganisationRegistrationAction.Overturn),
         (RegistrationReviewAction.RevokeAccess, OrganisationRegistrationAction.RevokeAccess),
         (RegistrationReviewAction.RestoreAccess, OrganisationRegistrationAction.RestoreAccess),
     ];

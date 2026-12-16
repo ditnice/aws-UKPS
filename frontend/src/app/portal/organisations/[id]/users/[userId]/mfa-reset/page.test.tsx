@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getUserDetailsWithinOrganisation } from '@/client/generated'
 import { fakeUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 import { createServerApiClient } from '@/client/server-api'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 import { notFoundError } from '@/test-utils/nextNavigation'
 
+import { buildConfirmResetUsersMfaHref } from './navigations'
 import ConfirmResetUsersMfaPage from './page'
 
 import type { ReactElement, ReactNode } from 'react'
@@ -20,6 +22,8 @@ vi.mock('@/client/generated', () => ({
 vi.mock('@/client/server-api', () => ({
   createServerApiClient: vi.fn(),
 }))
+
+vi.mock('@/lib/auth/step-up/stepUpToken', () => ({ requireStepUp: vi.fn() }))
 
 type GetUserResult = Awaited<ReturnType<typeof getUserDetailsWithinOrganisation>>
 
@@ -64,6 +68,18 @@ describe('ConfirmResetUsersMfaPage', () => {
       path: { organisationId: 12, userId: 34 },
       client: apiClient,
     })
+  })
+
+  it('requires step-up before requesting the user', async () => {
+    const redirected = new Error('redirected')
+    vi.mocked(requireStepUp).mockRejectedValue(redirected)
+
+    await expect(renderPage()).rejects.toThrow(redirected)
+
+    expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({
+      returnTo: buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
+    })
+    expect(getUserDetailsWithinOrganisation).not.toHaveBeenCalled()
   })
 
   it('renders the heading', async () => {

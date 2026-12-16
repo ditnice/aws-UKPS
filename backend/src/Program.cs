@@ -25,7 +25,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.ConfigureAwsSecrets();
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options
         .UseNpgsql(
             DatabaseConnectionStringFactory.GetConnectionString(builder.Configuration),
@@ -53,6 +53,7 @@ builder
     .BindAppOptions<EmailOptions>()
     .BindAppOptions<HostingOptions>()
     .BindAppOptions<AccountRecoveryOptions>()
+    .BindAppOptions<ReauthenticationOptions>()
     .BindAppOptions<UserOnboardingOptions>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>

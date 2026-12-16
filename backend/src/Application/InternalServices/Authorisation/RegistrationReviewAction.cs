@@ -30,7 +30,7 @@ internal enum RegistrationReviewAction
     /// Approve a rejected registration. Approvals are never overturned (although access
     /// can be revoked by NICE once active).
     /// </summary>
-    Overturn = 16,
+    OverturnRejection = 16,
 
     /// <summary>Take away an active organisation's access, moving it to removed.</summary>
     RevokeAccess = 32,
