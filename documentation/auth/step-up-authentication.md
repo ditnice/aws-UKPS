@@ -59,58 +59,69 @@ never changes the user's row version.
 
 ## Protecting an endpoint
 
-The check is one call to `IReauthenticationService.TryConsumeStepUpToken`, made from the
-controller. The token is read from the `X-Step-Up-Token` header
-(`ReauthenticationController.StepUpTokenHeader`).
+The application service that performs the action makes the check, with one call to
+`IReauthenticationService.TryConsumeStepUpToken`. Only the service knows which checks are free of
+side effects and when the first change happens. The controller deals with HTTP: it reads the
+`X-Step-Up-Token` header (`ReauthenticationController.StepUpTokenHeader`), passes the value on and
+turns the error into a response. `UserService.ResetUserMfa` is a working example.
+
+In the service:
 
 ```csharp
-[ApiController]
-[Route("account/email")]
-[Authorize] // Step-up only adds to normal authentication; it never replaces it.
-public class ExampleController : ControllerBase
+public async Task<Result<ChangeEmailError>> ChangeEmail(
+    ChangeEmailCommand command,
+    string? stepUpToken,
+    CancellationToken cancellationToken
+)
 {
-    private readonly IReauthenticationService _reauthenticationService;
-    private readonly IExampleService _exampleService;
+    // Permission, existence and validation checks come first. They change nothing.
+    if (await IsEmailInUse(command.Email, cancellationToken))
+    {
+        return Result<ChangeEmailError>.Err(new ChangeEmailError.EmailInUse());
+    }
 
-    // constructor omitted
-
-    /// <summary>
-    /// Changes the signed-in user's email address. The user must have just re-authenticated:
-    /// send the step-up token from <c>POST /reauthenticate/verify</c> in the
-    /// <c>X-Step-Up-Token</c> header.
-    /// </summary>
-    /// <response code="204">The email address was changed.</response>
-    /// <response code="403">The step-up token is missing, wrong, expired or already used.</response>
-    [HttpPut(Name = nameof(ChangeEmail))]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult> ChangeEmail(
-        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
-        [FromBody] ChangeEmailCommand command,
-        CancellationToken cancellationToken
+    // Then the token, immediately before the first change.
+    if (
+        await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken) is null
     )
     {
-        ArgumentNullException.ThrowIfNull(command);
-
-        // Do this first, before anything is loaded or changed.
-        if (
-            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
-            is not { } consumed
-        )
-        {
-            return Problem(
-                type: ReauthenticationController.ReauthenticationRequiredProblemType,
-                title: "Re-authentication required.",
-                detail: "Confirm your password and authentication code, then try again.",
-                statusCode: StatusCodes.Status403Forbidden
-            );
-        }
-
-        // ... perform the action as normal. If it fails without making its change, call
-        // await _reauthenticationService.RestoreStepUpToken(consumed);
-        // so the user can retry without re-authenticating (see rule 5).
+        return Result<ChangeEmailError>.Err(new ChangeEmailError.ReauthenticationRequired());
     }
+
+    // ... make the change. Whatever happens from here, the token stays used.
+}
+```
+
+In the controller:
+
+```csharp
+/// <response code="403">The step-up token is missing, wrong, expired or already used.</response>
+[HttpPut(Name = nameof(ChangeEmail))]
+[Authorize] // Step-up only adds to normal authentication; it never replaces it.
+[ProducesResponseType(StatusCodes.Status204NoContent)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+public async Task<ActionResult> ChangeEmail(
+    [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
+    [FromBody] ChangeEmailCommand command,
+    CancellationToken cancellationToken
+)
+{
+    var result = await exampleService.ChangeEmail(command, stepUpToken, cancellationToken);
+
+    return result.Match<ActionResult>(
+        NoContent,
+        err =>
+            err.Match<ActionResult>(
+                emailInUse: () => Conflict(),
+                reauthenticationRequired: () =>
+                    Problem(
+                        type: ReauthenticationController.ReauthenticationRequiredProblemType,
+                        title: "Re-authentication required.",
+                        detail: "Confirm your password and authentication code, then try again.",
+                        statusCode: StatusCodes.Status403Forbidden
+                    )
+            )
+    );
 }
 ```
 
@@ -118,28 +129,24 @@ public class ExampleController : ControllerBase
 
 1. **Keep `[Authorize]`.** `TryConsumeStepUpToken` reads the signed-in user, so it only
    works on an authenticated request.
-2. **Consume the token before doing anything else.** Nothing should be loaded, changed
-   or sent before the request is known to be allowed. (Cheap side-effect-free checks are
-   the exception, see rule 5.)
+2. **Consume the token after the checks and immediately before the first change.** The checks must
+   have no side effects, and their errors must not tell the caller anything they could not
+   otherwise find out, because they are returned without a valid token. Nothing may be changed or
+   sent before the token is consumed.
 3. **Check the result.** A call to `TryConsumeStepUpToken` that ignores the result does
-   not protect anything. Return `403` and make no change when it is `null`.
+   not protect anything. Return an error and make no change when it is `null`.
 4. **Call it once per request.** A second call always returns `null`, because the first
    call cleared the token.
-5. **Give the token back when the action fails without changing anything.** Body
-   validation from `[ApiController]` runs before the action, so a malformed request never
-   touches the token. If a check is cheap and has no side effects (for example, "this email
-   is already in use"), do it before consuming the token. For a failure after the check,
-   such as Cognito refusing the request, pass the `ConsumedStepUpToken` to
-   `RestoreStepUpToken` and answer with a status other than `2xx` or `403`, so the user can
-   retry without re-authenticating. Restore on an unexpected exception too (in a `catch`
-   that rethrows). Never restore once the change has been made. Restoring keeps the token's
-   original expiry, and does nothing if the user has re-authenticated or had their sessions
-   revoked since.
+5. **Do not restore the token once anything may have changed.** It could then be used for a second
+   action. With the order in rule 2 there is normally nothing to restore. `RestoreStepUpToken` is
+   only for an action that fails after consuming the token and is certain to have changed nothing.
+   Restoring keeps the token's original expiry, and does nothing if the user has re-authenticated
+   or had their sessions revoked since.
 6. **Document the header** in the action's XML comments and declare the `403` with
    `ProducesResponseType`, so it appears in `backend/openapi/UKPS.Api.json`.
-7. **Keep the check in the controller.** The service decides what the action does. The
-   controller decides whether the request may run. Do not pass the token into application
-   services.
+7. **Keep HTTP out of the service.** It takes the token as a plain string and returns an error
+   such as `ReauthenticationRequired`. The header name, status code and problem type belong to the
+   controller.
 
 ### Response on failure
 
@@ -153,28 +160,19 @@ only tell an attacker which case occurred.
 
 ## Testing
 
-Controller tests should replace `IReauthenticationService` with a substitute, the same way
-`ReauthenticationControllerTests` does:
+Service tests should replace `IReauthenticationService` with a substitute, as the `ResetUserMfa`
+tests in `UserServiceTests` do. At minimum, cover these cases:
 
-```csharp
-builder.ConfigureServices(services =>
-{
-    services.RemoveAll<IReauthenticationService>();
-    services.AddSingleton(_mockedReauthenticationService);
-});
-```
+- **Valid token.** `TryConsumeStepUpToken` returns a `ConsumedStepUpToken` (its constructor is
+  internal, which the test project can see) and the action runs.
+- **Invalid or missing token.** `TryConsumeStepUpToken` returns `null`. The service returns its
+  re-authentication error and nothing has changed.
+- **A check fails.** `TryConsumeStepUpToken` is not called.
+- **The action fails after the token is consumed.** `RestoreStepUpToken` is not called.
 
-At minimum, cover these cases:
-
-- **Valid token.** `TryConsumeStepUpToken` returns a `ConsumedStepUpToken` (its
-  constructor is internal, which the test project can see), the action runs, and the
-  header value reaches the service:
-  `Received().TryConsumeStepUpToken("the-token", Arg.Any<CancellationToken>())`.
-- **Invalid or missing token.** `TryConsumeStepUpToken` returns `null`. The response is
-  `403`, and the underlying service `DidNotReceive()` the call.
-- **Unauthenticated.** The response is `401`, and `TryConsumeStepUpToken` is not called.
-- **Action fails.** If the action can fail after the check, `RestoreStepUpToken` receives
-  the consumed token. On success it is not called.
+Controller tests cover the HTTP side: the header value reaches the service, the re-authentication
+error becomes a `403` with the right problem `type`, and an unauthenticated request gets a `401`
+without reaching the service.
 
 Token behaviour (expiry, single use, cross-user use, replacement) is already covered by
 `ReauthenticationServiceTests`, so endpoint tests do not need to repeat it.
@@ -192,10 +190,27 @@ Token behaviour (expiry, single use, cross-user use, replacement) is already cov
    unchanged) and the code. A `400` here means a wrong or expired code. After repeated
    failures, start again from the password. If the user can't use this method, offer
    `alternativeMfaMethods` and restart step 1 with the chosen one as `preference`.
-3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. Hold the token in
-   memory only, never in storage, and drop it after one use.
+3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. The token is kept in an
+   `httpOnly`, `SameSite=Strict` cookie that expires with it. Its path is the protected page's,
+   so it is never sent to another page. Never expose it to browser JavaScript, and delete the
+   cookie after use.
 4. If the protected request returns `403 Re-authentication required.`, for example because
    the token expired while the user was on the page, go back to step 1.
+
+`/portal/confirm-identity` does steps 1 and 2. To protect another page with it (see `mfa-reset`
+for an example):
+
+1. Link to `getConfirmIdentityPageHref({ returnTo })`, not to the page itself, so the user always
+   starts with a fresh token.
+2. Call `requireStepUp({ returnTo })` at the top of the page. It redirects users who have no token.
+3. In the page's server action, send `getStepUpToken()` in the header. If there is no token, or
+   `isReauthenticationRequired(error)` is true, redirect to
+   `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no
+   response the token may be used and the change partly made, so use `reason: 'unknownOutcome'`.
+   If the token may be used but retrying cannot help, such as a `404`, clear it and redirect away
+   from the protected page. Staying there would ask the user to confirm their identity again.
+4. Call `clearStepUpToken({ path })` when the token is used or rejected, or the outcome is unknown. `path` must be the
+   page's own path.
 
 Both re-authentication endpoints have the same cross-site protection as any other endpoint
 that changes data. The Next.js `/backend-api` proxy rejects them when the `Origin` doesn't

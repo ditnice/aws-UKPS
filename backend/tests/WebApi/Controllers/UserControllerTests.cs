@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using NSubstitute.ReceivedExtensions;
 using Shouldly;
 using UKPS.Api.Application.Common;
@@ -18,6 +19,7 @@ using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Persistence.StateMachines;
 using UKPS.Api.Tests.Application.Users;
 using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.WebApi.Controllers;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using SortDirection = UKPS.Api.Application.Common.SortDirection;
 
@@ -63,6 +65,8 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         ];
 
     private const string UsersUrl = "/users";
+    private const string StepUpToken = "the-token";
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly IUserService _mockUserService = Substitute.For<IUserService>();
     private readonly HttpClient _client;
     private readonly UpdateUserDetailsCommandFaker _updateUserDetailsCommandFaker = new();
@@ -71,22 +75,8 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        _client = factory
-            .WithWebHostBuilder(builder =>
-            {
-                builder.ConfigureServices(services =>
-                {
-                    services.RemoveAll<IUserService>();
-                    services.AddSingleton(_mockUserService);
-                });
-                builder.ConfigureNoDatabase();
-                builder.UseSetting("AWS:LoadSecrets", $"{false}");
-                builder.UseSetting(
-                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
-                    $"{true}"
-                );
-            })
-            .CreateClient();
+        _factory = factory;
+        _client = CreateClient(devAuthenticationEnabled: true);
 
         PaginatedResponseDto<UserListItemDto> expected = CreatePaginatedResponse();
         _mockUserService
@@ -758,9 +748,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task ResetUserMfa_WhenSuccessful_ShouldReturnOkWithRecoveryEmailSent()
     {
-        _mockUserService
-            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Result<ResetUserMfaError>.Ok());
+        MockResetUserMfa(Result<ResetUserMfaError>.Ok());
 
         var response = await PostResetUserMfa();
 
@@ -775,9 +763,9 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task ResetUserMfa_WhenTheRecoveryEmailWasNotSent_ShouldReturnOkWithRecoveryEmailNotSent()
     {
-        _mockUserService
-            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1)));
+        MockResetUserMfa(
+            Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1))
+        );
 
         var response = await PostResetUserMfa();
 
@@ -787,6 +775,90 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestContext.Current.CancellationToken
         );
         content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(StepUpToken)]
+    public async Task ResetUserMfa_ShouldPassTheStepUpTokenHeaderToTheService(string? stepUpToken)
+    {
+        MockResetUserMfa(Result<ResetUserMfaError>.Ok());
+
+        _ = await PostResetUserMfa(stepUpToken: stepUpToken);
+
+        await _mockUserService
+            .Received(1)
+            .ResetUserMfa(1, stepUpToken, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenReauthenticationIsRequired_ShouldReturn403WithItsProblemType()
+    {
+        MockResetUserMfa(
+            Result<ResetUserMfaError>.Err(new ResetUserMfaError.ReauthenticationRequired(1))
+        );
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ReadProblem(response)).Type.ShouldBe(
+            ReauthenticationController.ReauthenticationRequiredProblemType
+        );
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenUnauthenticated_ShouldReturn401AndNotReset()
+    {
+        using HttpClient client = CreateClient(devAuthenticationEnabled: false);
+
+        var response = await PostResetUserMfa(client);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await _mockUserService
+            .DidNotReceive()
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenNotAllowedOrUserNotFound_ShouldReturnSame404()
+    {
+        MockResetUserMfa(Result<ResetUserMfaError>.Err(new ResetUserMfaError.NotAllowed(1)));
+        var notAllowedResponse = await PostResetUserMfa();
+        MockResetUserMfa(Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(1)));
+        var notFoundResponse = await PostResetUserMfa();
+
+        notAllowedResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        notFoundResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        ProblemDetails notAllowedProblem = await ReadProblem(notAllowedResponse);
+        ProblemDetails notFoundProblem = await ReadProblem(notFoundResponse);
+        notAllowedProblem.Type.ShouldBe(notFoundProblem.Type);
+        notAllowedProblem.Title.ShouldBe(notFoundProblem.Title);
+        notAllowedProblem.Detail.ShouldBe(notFoundProblem.Detail);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenResettingSelf_ShouldReturnOther403()
+    {
+        MockResetUserMfa(Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(1)));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ReadProblem(response)).Type.ShouldNotBe(
+            ReauthenticationController.ReauthenticationRequiredProblemType
+        );
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheServiceThrows_ShouldReturn500()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Cognito failed"));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
     [Fact]
@@ -1178,14 +1250,51 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
     }
 
-    private async Task<HttpResponseMessage> PostResetUserMfa()
+    private HttpClient CreateClient(bool devAuthenticationEnabled) =>
+        _factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<IUserService>();
+                    services.AddSingleton(_mockUserService);
+                });
+                builder.ConfigureNoDatabase();
+                builder.UseSetting("AWS:LoadSecrets", $"{false}");
+                builder.UseSetting(
+                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
+                    $"{devAuthenticationEnabled}"
+                );
+            })
+            .CreateClient();
+
+    private void MockResetUserMfa(Result<ResetUserMfaError> result) =>
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(result);
+
+    private static async Task<ProblemDetails> ReadProblem(HttpResponseMessage response) =>
+        (
+            await response.Content.ReadFromJsonAsync<ProblemDetails>(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldNotBeNull();
+
+    private async Task<HttpResponseMessage> PostResetUserMfa(
+        HttpClient? client = null,
+        string? stepUpToken = StepUpToken
+    )
     {
-        using StringContent content = new(string.Empty);
-        return await _client.PostAsync(
-            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative),
-            content,
-            TestContext.Current.CancellationToken
+        using HttpRequestMessage request = new(
+            HttpMethod.Post,
+            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative)
         );
+        if (stepUpToken is not null)
+        {
+            request.Headers.Add(ReauthenticationController.StepUpTokenHeader, stepUpToken);
+        }
+
+        return await (client ?? _client).SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private static Uri UserWithinOrganisationUrl(int userId, int organisationId) =>

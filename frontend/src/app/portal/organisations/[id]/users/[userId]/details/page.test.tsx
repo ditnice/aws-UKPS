@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import type { MfaInformationDto, UserInformationAdminViewDto } from '@/client/generated'
 import {
   fakeProblemDetails,
@@ -103,7 +104,9 @@ describe('User details page', () => {
 
       expect(screen.getByRole('link', { name: resetMfaButtonName })).toHaveAttribute(
         'href',
-        buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
+        getConfirmIdentityPageHref({
+          returnTo: buildConfirmResetUsersMfaHref({ organisationId: 12, userId: 34 }),
+        }),
       )
     })
 
@@ -146,6 +149,11 @@ describe('User details page', () => {
         'MFA was reset but the email was not sent',
         { mfaReset: 'emailNotSent' },
         'Multi-factor authentication reset, but we couldn’t email the user',
+      ],
+      [
+        'the account to reset MFA for was not found',
+        { mfaReset: 'accountNotFound' },
+        'Multi-factor authentication not reset',
       ],
     ])('shows an alert when %s', async (_, searchParams, heading) => {
       await renderPage({ searchParams })
