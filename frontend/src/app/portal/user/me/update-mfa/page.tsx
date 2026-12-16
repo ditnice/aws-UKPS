@@ -5,12 +5,14 @@ import { BackLink } from '@/components/BackLink/BackLink'
 import { Button, ButtonGroup } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { NewAuthenticationAlert } from '../_components/NewAuthenticationAlert'
 import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
 import { getOtpCookieData } from './mfaHelpers'
+import { buildUpdateUserMfaLink } from './navigate'
 import { generateOtp } from './serverActions'
 import SetupMfaFormWrapper from './SetupMfaFormWrapper'
 
@@ -44,7 +46,7 @@ const Page = async ({ searchParams }: PageProps) => {
     const setup = await getOtpCookieData()
     // No challenge (expired after 10 mins, or the user landed here directly)
     if (!setup) {
-      redirect('?')
+      redirect(buildUpdateUserMfaLink())
     }
     return (
       <PageWrapper>
@@ -56,6 +58,9 @@ const Page = async ({ searchParams }: PageProps) => {
     )
   }
 
+  // Not needed above: generating the code has already used the token.
+  await requireStepUp({ returnTo: buildUpdateUserMfaLink() })
+
   return (
     <PageWrapper>
       <p>
@@ -65,7 +70,7 @@ const Page = async ({ searchParams }: PageProps) => {
       {error && (
         <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>
       )}
-      <form action={generateOtp}>
+      <form action={generateOtp.bind(null, 'update')}>
         <ButtonGroup>
           <GenerateOtpButton />
           <Button elementType={Link} href={buildMyDetailsHref()} variant="secondary">

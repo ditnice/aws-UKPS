@@ -239,18 +239,32 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     public async Task<InitiateUpdateMultiFactorAuthenticationResult> InitiateUpdateMultiFactorAuthentication(
         string accessToken,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
+        // Verifying needs a code from the secret returned here, so the token is only needed now.
+        if (
+            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is null
+        )
+        {
+            return InitiateUpdateMultiFactorAuthenticationResult.Err(
+                new InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+            );
+        }
+
         CurrentUser currentUserInfo = _currentUserInfoService.GetCurrentUserInfo();
         AssociateSoftwareTokenResult result = await _identityService.AssociateSoftwareToken(
             new SessionIdentifier.AccessToken(accessToken),
             cancellationToken
         );
-        return new MultiFactorAuthenticationUpdateDto()
-        {
-            OtpAuthUri = new OptAuthUri(currentUserInfo.Email, result.Secret).ToUri(),
-        };
+        return InitiateUpdateMultiFactorAuthenticationResult.Ok(
+            new MultiFactorAuthenticationUpdateDto()
+            {
+                OtpAuthUri = new OptAuthUri(currentUserInfo.Email, result.Secret).ToUri(),
+            }
+        );
     }
 
     public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(

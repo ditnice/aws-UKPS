@@ -1149,7 +1149,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public async Task InitiateUpdateMultiFactorAuthentication_ShouldCallAssociateSoftwareTokenAsync()
     {
         var exampleAccessToken = "access_token";
-        _ = await _harness.Service.InitiateUpdateMultiFactorAuthentication(exampleAccessToken, Ct);
+        _ = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            exampleAccessToken,
+            StepUpToken,
+            Ct
+        );
 
         await _harness
             .Cognito.Mock.Received(1)
@@ -1157,6 +1161,44 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Arg.Is<AssociateSoftwareTokenRequest>(r => r.AccessToken == exampleAccessToken),
                 Ct
             );
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rejected-token")]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenStepUpTokenRejected_ShouldNotCallCognito(
+        string? stepUpToken
+    )
+    {
+        var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            "access_token",
+            stepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired>();
+        _harness.Cognito.Mock.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoFails_ShouldKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(new InternalErrorException("unavailable"));
+
+        await Should.ThrowAsync<InternalErrorException>(() =>
+            _harness.Service.InitiateUpdateMultiFactorAuthentication(
+                "access_token",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -1170,10 +1212,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var exampleAccessToken = "access_token";
         var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
             exampleAccessToken,
+            StepUpToken,
             Ct
         );
 
-        result.OtpAuthUri.AbsoluteUri.ShouldContain($"secret={secret}");
+        result.ShouldBeSuccess().OtpAuthUri.AbsoluteUri.ShouldContain($"secret={secret}");
     }
 
     [Fact]
