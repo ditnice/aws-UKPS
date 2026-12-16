@@ -10,7 +10,8 @@ import { buildChangePasswordHref } from './navigations'
 export const dynamic = 'force-dynamic'
 
 const ChangePassword = async () => {
-  await requireStepUp({ returnTo: buildChangePasswordHref() })
+  const returnTo = buildChangePasswordHref()
+  await requireStepUp({ returnTo })
 
   return (
     <>

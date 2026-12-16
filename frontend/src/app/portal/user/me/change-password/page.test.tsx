@@ -15,7 +15,8 @@ it('requires step-up', async () => {
 
   await expect(ChangePassword()).rejects.toThrow(redirected)
 
-  expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo: buildChangePasswordHref() })
+  const returnTo = buildChangePasswordHref()
+  expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo })
 })
 
 it('renders the heading', async () => {

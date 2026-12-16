@@ -93,11 +93,13 @@ describe('Me (direct invocation)', () => {
 
     await renderPage()
 
+    const changePasswordHref = buildChangePasswordHref()
+    const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
     expect(vi.mocked(UserAuthenticationDetails)).toHaveBeenCalledWith(
       {
         currentUser: exampleUser,
         actions: {
-          changePassword: getConfirmIdentityPageHref({ returnTo: buildChangePasswordHref() }),
+          changePassword: confirmIdentityHref,
           changeMfa: {
             primary: buildUpdateUserMfaLink(),
             secondary: buildUpdateUserSmsMfaLink(),

@@ -42,34 +42,31 @@ export const changePasswordAction = async (
   }
 
   const path = buildChangePasswordHref()
+  const expiredHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' })
   const stepUpToken = await getStepUpToken()
   if (!stepUpToken) {
-    redirect(
-      getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' }),
-      RedirectType.replace,
-    )
+    redirect(expiredHref, RedirectType.replace)
   }
 
+  const client = await createServerApiClient()
   const { error, response } = await changePassword({
-    client: await createServerApiClient(),
+    client,
     body: parsed.data,
     headers: { 'X-Step-Up-Token': stepUpToken },
   })
 
   if (isReauthenticationRequired(error)) {
     await clearStepUpToken({ path })
-    redirect(
-      getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' }),
-      RedirectType.replace,
-    )
+    redirect(expiredHref, RedirectType.replace)
   }
 
   if (!response || response.status >= 500) {
     await clearStepUpToken({ path })
-    redirect(
-      getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
-      RedirectType.replace,
-    )
+    const unknownOutcomeHref = getConfirmIdentityPageHref({
+      returnTo: path,
+      reason: 'unknownOutcome',
+    })
+    redirect(unknownOutcomeHref, RedirectType.replace)
   }
 
   // Keep the cookie for the errors below: clearing it re-renders the page, which would redirect
@@ -94,5 +91,8 @@ export const changePasswordAction = async (
 
   await clearStepUpToken({ path })
   await clearAuthCookies()
-  redirect(buildSignInHref(buildMyDetailsHref()), RedirectType.replace)
+
+  const myDetailsHref = buildMyDetailsHref()
+  const signInHref = buildSignInHref(myDetailsHref)
+  redirect(signInHref, RedirectType.replace)
 }

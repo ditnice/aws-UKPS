@@ -29,6 +29,9 @@ const client = {} as ServerApiClient
 const args = { currentPassword: 'CurrentPassword123!', newPassword: 'NewPassword123!' }
 const path = buildChangePasswordHref()
 const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' })
+const unknownOutcomeHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' })
+const myDetailsHref = buildMyDetailsHref()
+const signInHref = buildSignInHref(myDetailsHref)
 
 const mockChange = (result: Partial<ChangePasswordResult>) =>
   vi.mocked(changePassword).mockResolvedValue(result as ChangePasswordResult)
@@ -56,10 +59,7 @@ describe('changePasswordAction', () => {
     })
     expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
     expect(clearAuthCookies).toHaveBeenCalledOnce()
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(
-      buildSignInHref(buildMyDetailsHref()),
-      RedirectType.replace,
-    )
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(signInHref, RedirectType.replace)
   })
 
   it.each([
@@ -102,10 +102,7 @@ describe('changePasswordAction', () => {
 
     expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
     expect(clearAuthCookies).not.toHaveBeenCalled()
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(
-      getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
-      RedirectType.replace,
-    )
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(unknownOutcomeHref, RedirectType.replace)
   })
 
   it.each([

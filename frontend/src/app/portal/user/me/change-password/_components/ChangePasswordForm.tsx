@@ -54,7 +54,10 @@ export const ChangePasswordForm = () => {
         formApi.setErrorMap({ onSubmit: { form, fields } })
 
       try {
-        setErrors(getErrors(await changePasswordAction(changePasswordSchema.parse(value))))
+        const args = changePasswordSchema.parse(value)
+        const result = await changePasswordAction(args)
+        const errors = getErrors(result)
+        setErrors(errors)
       } catch (error) {
         unstable_rethrow(error)
         setErrors({ form: errorMessages.changePasswordOutcomeUnknown })
