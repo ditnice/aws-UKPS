@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using UKPS.Api.Application.Authentication.Dtos;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users.Dtos;
 
@@ -28,4 +29,9 @@ public sealed record CurrentUserInformationDto : CompleteUserInformationDto
             hasMultipleOrganisations,
             userInformationDto
         ) { }
+
+    /// <summary>
+    /// Gets the approval body the user acts for in their selected organisation, if it is one.
+    /// </summary>
+    public ApprovalBody? ApprovalBody { get; init; }
 }

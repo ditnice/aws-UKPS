@@ -55,6 +55,25 @@ describe('createLinks', () => {
   })
 
   it.each(['Champion', 'Standard'] as const)(
+    'adds the registration requests link first for %s users acting for an approval body',
+    (userRole) => {
+      const links = createLinks(buildContext({ userRole, approvalBody: 'Jcvi' }))
+
+      expect(links[0]).toEqual({
+        href: '/portal/organisation-registrations',
+        label: 'View and manage registration requests',
+      })
+      expect(links).toHaveLength(userRole === 'Standard' ? 3 : 4)
+    },
+  )
+
+  it('omits the registration requests link for users not acting for an approval body', () => {
+    const links = createLinks(buildContext({ userRole: 'Champion' }))
+
+    expect(links.map((l) => l.href)).not.toContain('/portal/organisation-registrations')
+  })
+
+  it.each(['Champion', 'Standard'] as const)(
     'omits the "Worklist" link for %s users',
     (userRole) => {
       const links = createLinks(buildContext({ userRole }))

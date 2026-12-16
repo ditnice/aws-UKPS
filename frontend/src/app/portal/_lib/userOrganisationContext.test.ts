@@ -41,6 +41,12 @@ describe('getUserOrganisationContext', () => {
     })
   })
 
+  it('returns the approval body the user acts for', async () => {
+    mocks.getUsersMe.mockResolvedValue({ data: { organisationId: 12, approvalBody: 'Nice' } })
+
+    await expect(getUserOrganisationContext()).resolves.toMatchObject({ approvalBody: 'Nice' })
+  })
+
   it("requests the current user without the server client's redirecting fetch", async () => {
     mocks.getUsersMe.mockResolvedValue({ data: { organisationId: 12 } })
 
