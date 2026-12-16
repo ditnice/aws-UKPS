@@ -44,8 +44,11 @@ public class PasswordController : ControllerBase
     }
 
     /// <summary>
-    /// Changes the authenticated user's password.
+    /// Changes the authenticated user's password. The caller must have just re-authenticated: send
+    /// the step-up token from <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c>
+    /// header.
     /// </summary>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="command">The user's current password and the new password.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
@@ -65,6 +68,9 @@ public class PasswordController : ControllerBase
     /// or when the new password does not meet the password requirements.
     /// The response body is a <see cref="ValidationProblemDetails"/> identifying the invalid field.
     /// </response>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired or already used.
+    /// </response>
     /// <response code="429">
     /// Too many requests were made. The response body is a <see cref="ProblemDetails"/>.
     /// The client should wait before retrying.
@@ -72,8 +78,10 @@ public class PasswordController : ControllerBase
     [HttpPost("change", Name = nameof(ChangePassword))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> ChangePassword(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         [FromBody] ChangePasswordCommand command,
         CancellationToken cancellationToken
     )
@@ -84,6 +92,7 @@ public class PasswordController : ControllerBase
         ChangePasswordResult result = await _identityAdministrationService.ChangePassword(
             accessToken,
             command,
+            stepUpToken,
             cancellationToken
         );
 
@@ -118,6 +127,13 @@ public class PasswordController : ControllerBase
                             title: "Too many requests",
                             detail: "Too many password change requests have been made. Please try again later.",
                             statusCode: StatusCodes.Status429TooManyRequests
+                        ),
+                    reauthenticationRequired: _ =>
+                        Problem(
+                            type: ReauthenticationController.ReauthenticationRequiredProblemType,
+                            title: "Re-authentication required.",
+                            detail: "Confirm your password and authentication code, then try again.",
+                            statusCode: StatusCodes.Status403Forbidden
                         )
                 )
         );

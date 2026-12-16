@@ -1,13 +1,17 @@
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { buildMyDetailsHref } from '../navigation'
 
 import { ChangePasswordForm } from './_components/ChangePasswordForm'
+import { buildChangePasswordHref } from './navigations'
 
 export const dynamic = 'force-dynamic'
 
-export default async function ChangePassword() {
+const ChangePassword = async () => {
+  await requireStepUp({ returnTo: buildChangePasswordHref() })
+
   return (
     <>
       <PageHeader
@@ -22,3 +26,5 @@ export default async function ChangePassword() {
     </>
   )
 }
+
+export default ChangePassword

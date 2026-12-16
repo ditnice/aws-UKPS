@@ -56,6 +56,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     private readonly string _currentUser = "test.user@email.com";
     private readonly User _creator = new UserFaker().Generate();
     private readonly ISetupLinkCreator _setupLinkCreator = Substitute.For<ISetupLinkCreator>();
+    private const string StepUpToken = "the-token";
+    private readonly ConsumedStepUpToken _consumedStepUpToken;
+    private readonly IReauthenticationService _reauthenticationService =
+        Substitute.For<IReauthenticationService>();
 
     private TimeSpan _testExpiryTokenTime = TimeSpan.FromMinutes(15);
     private readonly SetupUserCommand _validSetupUserCommand = new()
@@ -67,6 +71,15 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public IdentityAdministrationServiceTests(PostgresFixture fixture)
         : base(fixture)
     {
+        _consumedStepUpToken = new ConsumedStepUpToken(
+            userId: 1,
+            tokenHash: "hash",
+            expiresAt: _testTime.AddMinutes(5),
+            tokensValidAfter: null
+        );
+        _reauthenticationService
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
+            .Returns(_consumedStepUpToken);
         _harness = CreateTestHarness();
     }
 
@@ -1618,10 +1631,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = newPassword,
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeSuccess();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
         await _harness
             .Cognito.Mock.Received(1)
             .ChangePasswordAsync(
@@ -1654,6 +1669,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
@@ -1686,6 +1702,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
@@ -1715,6 +1732,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
@@ -1738,10 +1756,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = "wrong-password",
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType<ChangePasswordError.IncorrectCurrentPassword>();
+        await ShouldHaveRestoredStepUpToken();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
         await _harness
             .Cognito.Mock.DidNotReceive()
@@ -1764,10 +1784,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = _harness.Cognito.InvalidPassword,
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType<ChangePasswordError.InvalidPassword>();
+        await ShouldHaveRestoredStepUpToken();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
     }
 
@@ -1808,12 +1830,87 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType(expectedError);
+        await ShouldHaveRestoredStepUpToken();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rejected-token")]
+    public async Task ChangePassword_WhenStepUpTokenRejected_ShouldReturnReauthenticationRequiredAndChangeNothing(
+        string? stepUpToken
+    )
+    {
+        int emailsSentSoFar = _harness.Emails.Sent.Count;
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            stepUpToken,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ChangePasswordError.ReauthenticationRequired>();
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>());
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenOutcomeUnknown_ShouldThrowAndKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.ChangePasswordAsync(
+                Arg.Any<ChangePasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InternalErrorException("unavailable"));
+
+        Func<Task<ChangePasswordResult>> act = () =>
+            _harness.Service.ChangePassword(
+                "access_token",
+                new ChangePasswordCommand
+                {
+                    CurrentPassword = TestUserPassword,
+                    NewPassword = "9U26=e6p9g[R",
+                },
+                StepUpToken,
+                Ct
+            );
+
+        await act.ShouldThrowAsync<InternalErrorException>();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    private async Task ShouldHaveConsumedStepUpTokenWithoutRestoring()
+    {
+        await _reauthenticationService
+            .Received(1)
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>());
+        await _reauthenticationService
+            .DidNotReceive()
+            .RestoreStepUpToken(Arg.Any<ConsumedStepUpToken>());
+    }
+
+    private async Task ShouldHaveRestoredStepUpToken() =>
+        await _reauthenticationService.Received(1).RestoreStepUpToken(_consumedStepUpToken);
 
     private async Task<(
         Guid SetupToken,
@@ -2057,6 +2154,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                     )
                 );
                 services.AddTransient(_ => _setupLinkCreator);
+                services.AddSingleton(_reauthenticationService);
                 return services;
             });
     }

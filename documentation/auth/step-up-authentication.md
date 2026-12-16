@@ -140,6 +140,8 @@ public async Task<ActionResult> ChangeEmail(
 5. **Do not restore the token once anything may have changed.** It could then be used for a second
    action. With the order in rule 2 there is normally nothing to restore. `RestoreStepUpToken` is
    only for an action that fails after consuming the token and is certain to have changed nothing.
+   `IdentityAdministrationService.ChangePassword` is an example: Cognito checks both passwords as
+   part of the change, so an error it returns proves nothing changed, but an exception does not.
    Restoring keeps the token's original expiry, and does nothing if the user has re-authenticated
    or had their sessions revoked since.
 6. **Document the header** in the action's XML comments and declare the `403` with
@@ -168,7 +170,8 @@ tests in `UserServiceTests` do. At minimum, cover these cases:
 - **Invalid or missing token.** `TryConsumeStepUpToken` returns `null`. The service returns its
   re-authentication error and nothing has changed.
 - **A check fails.** `TryConsumeStepUpToken` is not called.
-- **The action fails after the token is consumed.** `RestoreStepUpToken` is not called.
+- **The action fails after the token is consumed.** `RestoreStepUpToken` is not called, unless the
+  failure proves nothing changed (rule 5).
 
 Controller tests cover the HTTP side: the header value reaches the service, the re-authentication
 error becomes a `403` with the right problem `type`, and an unauthenticated request gets a `401`

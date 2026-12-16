@@ -49,6 +49,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     private readonly ISetupLinkCreator _setupLinkCreator;
     private readonly IEmailService _emailService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
+    private readonly IReauthenticationService _reauthenticationService;
     private readonly EmailOptions _configuration;
     private readonly ILogger<IdentityAdministrationService> _logger;
 
@@ -61,6 +62,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         ISetupLinkCreator setupLinkCreator,
         IEmailService emailService,
         ICurrentUserInfoService currentUserInfoService,
+        IReauthenticationService reauthenticationService,
         IOptions<EmailOptions> configuration,
         ILogger<IdentityAdministrationService> logger
     )
@@ -73,6 +75,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         _setupLinkCreator = setupLinkCreator;
         _emailService = emailService;
         _currentUserInfoService = currentUserInfoService;
+        _reauthenticationService = reauthenticationService;
         _configuration = configuration.Value;
         _logger = logger;
     }
@@ -345,10 +348,21 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     public async Task<ChangePasswordResult> ChangePassword(
         string accessToken,
         ChangePasswordCommand command,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
+            stepUpToken,
+            cancellationToken
+        );
+
+        if (consumed is null)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.ReauthenticationRequired());
+        }
 
         ChangePasswordResult result = await _identityService.ChangePassword(
             accessToken,
@@ -359,6 +373,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (result.IsErr)
         {
+            // Cognito checks both passwords as part of the change, so a refusal changed nothing.
+            // An exception is different: the change may have been made, so the token stays used.
+            await _reauthenticationService.RestoreStepUpToken(consumed);
             return result;
         }
 
