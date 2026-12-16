@@ -429,26 +429,13 @@ describe('OrganisationRecordsPage (direct invocation)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('does not warn the user when the current user cannot be loaded', async () => {
+  it('renders an error when the current user cannot be loaded', async () => {
     vi.mocked(getUsersMe).mockResolvedValue({ data: undefined, error: {} } as never)
-    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
 
     await renderPage()
 
-    expect(
-      screen.queryByRole('heading', { name: 'Update your authentication device' }),
-    ).not.toBeInTheDocument()
-  })
-
-  it('shows the records table but hides user-dependent components when the current user cannot be loaded', async () => {
-    vi.mocked(getUsersMe).mockResolvedValue({
-      data: undefined,
-      error: {},
-    } as never)
-
-    await renderPage()
+    expect(screen.getByRole('heading', { name: 'Unable to load current user' })).toBeVisible()
     expect(getCurrentOrganisationChampions).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('create-record-action-banner')).not.toBeInTheDocument()
-    expect(screen.getByTestId('records-table')).toBeInTheDocument()
+    expect(screen.queryByTestId('records-table')).not.toBeInTheDocument()
   })
 })

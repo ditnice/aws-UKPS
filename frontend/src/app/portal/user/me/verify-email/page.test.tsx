@@ -77,14 +77,16 @@ describe('Email verification page', () => {
     expect(createServerApiClientMock).not.toHaveBeenCalled()
   })
 
-  it('should return not found when the current user cannot be retrieved', async () => {
-    getUsersMeMock.mockResolvedValue({ data: undefined })
+  it('should render an error when the current user cannot be retrieved', async () => {
+    getUsersMeMock.mockResolvedValue({
+      data: undefined,
+      error: new DOMException('Timed out', 'TimeoutError'),
+    })
 
-    await expect(Page({ searchParams: Promise.resolve({ verificationToken }) })).rejects.toThrow(
-      'NEXT_NOT_FOUND',
-    )
+    render(await Page({ searchParams: Promise.resolve({ verificationToken }) }))
 
-    expect(notFoundMock).toHaveBeenCalledOnce()
+    expect(screen.getByRole('heading', { name: 'Unable to load current user' })).toBeInTheDocument()
+    expect(notFoundMock).not.toHaveBeenCalled()
     expect(verifyPendingEmailAddressMock).not.toHaveBeenCalled()
   })
 
@@ -107,6 +109,21 @@ describe('Email verification page', () => {
     expect(screen.getByText('The verification link is invalid or has expired.')).toBeInTheDocument()
 
     expect(redirectMock).not.toHaveBeenCalled()
+  })
+
+  it('should render a fallback error when the request times out', async () => {
+    verifyPendingEmailAddressMock.mockResolvedValue({
+      error: new DOMException('Timed out', 'TimeoutError'),
+    })
+
+    render(await Page({ searchParams: Promise.resolve({ verificationToken }) }))
+
+    expect(
+      screen.getByRole('heading', { name: 'Unable to verify email address' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('We could not verify your email address. Try again later.'),
+    ).toBeInTheDocument()
   })
 
   it('should redirect to sign-in when email verification succeeds', async () => {

@@ -6,6 +6,7 @@ import { getServerEnv } from '@/env/server'
 import { devRoleCookieName } from '@/lib/auth/cookies'
 import { buildSignInHref, getOrganisationSelectionHref } from '@/lib/auth/routing'
 
+import { backendFetch } from './backendFetch'
 import { AuthenticationFailCode } from './generated'
 import { createClient } from './generated/client'
 
@@ -19,12 +20,11 @@ const fallbackReturnTo = '/portal'
  * call made on behalf of a signed-in user.
  */
 export function createPublicServerApiClient(): Client {
-  return withDefaultTimeout(
-    createClient({
-      baseUrl: getServerEnv().BACKEND_API_BASE_URL,
-      cache: 'no-store',
-    }),
-  )
+  return createClient({
+    baseUrl: getServerEnv().BACKEND_API_BASE_URL,
+    cache: 'no-store',
+    fetch: backendFetch,
+  })
 }
 
 /**
@@ -59,19 +59,12 @@ export async function createServerApiClient(): Promise<Client> {
     return err
   })
 
-  return withDefaultTimeout(client)
-}
-
-const withDefaultTimeout = (client: Client): Client => {
-  client.interceptors.request.use((options) => {
-    options.signal ??= AbortSignal.timeout(getServerEnv().BACKEND_API_TIMEOUT_MS)
-  })
   return client
 }
 
 function createServerFetch(returnTo: string | undefined): typeof fetch {
   return async (input, init) => {
-    const response = await globalThis.fetch(input, init)
+    const response = await backendFetch(input, init)
 
     if ((response.status !== 401 && response.status !== 409) || isAuthRequest(input)) {
       return response

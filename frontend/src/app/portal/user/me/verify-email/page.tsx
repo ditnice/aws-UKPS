@@ -18,10 +18,17 @@ const Page = async ({ searchParams }: PageProps) => {
   }
 
   const client = await createServerApiClient()
-  const { data: me } = await getUsersMe({ client })
+  const { data: me, error: meError } = await getUsersMe({ client })
 
-  if (!me) {
-    notFound()
+  if (meError || !me) {
+    return (
+      <>
+        <PageHeader heading="Unable to load current user" />
+        <ErrorState>
+          There was a problem retrieving the current user. Please try again later.
+        </ErrorState>
+      </>
+    )
   }
 
   const { error } = await verifyPendingEmailAddress({
@@ -33,8 +40,10 @@ const Page = async ({ searchParams }: PageProps) => {
   if (error) {
     return (
       <>
-        <PageHeader heading={error.title} />
-        <ErrorState>{error.detail}</ErrorState>
+        <PageHeader heading={error.title ?? 'Unable to verify email address'} />
+        <ErrorState>
+          {error.detail ?? 'We could not verify your email address. Try again later.'}
+        </ErrorState>
       </>
     )
   }

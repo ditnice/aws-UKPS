@@ -140,10 +140,13 @@ describe('RemoveUser (direct invocation)', () => {
     expect(getUserDetailsWithinOrganisation).not.toHaveBeenCalled()
   })
 
-  it('calls notFound when the current user cannot be retrieved', async () => {
+  it('renders an error when the current user cannot be retrieved', async () => {
     vi.mocked(getUsersMe).mockResolvedValue({ data: undefined, error: { status: 500 } })
 
-    await expect(RemoveUser({ params })).rejects.toBe(notFoundError)
+    render(await RemoveUser({ params }))
+
+    expect(screen.getByRole('heading', { name: 'Unable to load current user' })).toBeVisible()
+    expect(notFound).not.toHaveBeenCalled()
   })
 
   it('calls notFound for an already-removed user', async () => {

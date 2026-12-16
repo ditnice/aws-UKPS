@@ -21,9 +21,18 @@ export default async function RemoveUser({ params }: Props) {
   }
 
   const apiClient = await createServerApiClient()
-  const { data: currentUser } = await getUsersMe({ client: apiClient })
+  const { data: currentUser, error: currentUserError } = await getUsersMe({ client: apiClient })
 
-  if (!currentUser || currentUser.userRole !== 'Super') {
+  if (currentUserError || !currentUser) {
+    return (
+      <section>
+        <PageHeader heading="Unable to load current user" />
+        <p role="alert">There was a problem retrieving the current user. Please try again later.</p>
+      </section>
+    )
+  }
+
+  if (currentUser.userRole !== 'Super') {
     notFound()
   }
 

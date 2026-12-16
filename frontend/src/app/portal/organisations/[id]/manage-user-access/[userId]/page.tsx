@@ -27,12 +27,17 @@ export default async function ManageUserAccess({ params }: Props) {
     path: { userId: selectedUserId, organisationId },
   })
 
-  const { data: currentUser } = await getUsersMe({
+  const { data: currentUser, error: currentUserError } = await getUsersMe({
     client: apiClient,
   })
 
-  if (!currentUser) {
-    notFound()
+  if (currentUserError || !currentUser) {
+    return (
+      <section>
+        <PageHeader heading="Unable to load current user" />
+        <p role="alert">There was a problem retrieving the current user. Please try again later.</p>
+      </section>
+    )
   }
 
   if (response?.status === 404 || user?.status === 'Removed') {

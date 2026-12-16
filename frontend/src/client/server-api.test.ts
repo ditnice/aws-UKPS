@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { redirect } from '@/test-utils/nextNavigation'
 
+import { backendFetch } from './backendFetch'
 import { createPublicServerApiClient, createServerApiClient } from './server-api'
 
 const mocks = vi.hoisted(() => ({
@@ -18,7 +19,7 @@ vi.mock('@/env/server', () => ({
   getServerEnv: () => ({
     AUTHENTICATION_MODE: authenticationMode,
     BACKEND_API_BASE_URL: 'https://api.example.test',
-    BACKEND_API_TIMEOUT_MS: 2500,
+    BACKEND_API_TIMEOUT_MS: 15_000,
   }),
 }))
 vi.mock('./generated/client', () => ({ createClient: mocks.createClient }))
@@ -36,52 +37,10 @@ async function createTestClient(): Promise<ClientWithFetch> {
   return (await createServerApiClient()) as unknown as ClientWithFetch
 }
 
-const defaultClient = {
-  interceptors: { error: { use: vi.fn() }, request: { use: vi.fn() } },
-}
+const defaultClient = { interceptors: { error: { use: vi.fn() } } }
 beforeEach(() => {
   authenticationMode = undefined
   mocks.createClient.mockImplementation((config) => ({ ...config, ...defaultClient }))
-})
-
-describe.each([
-  ['createPublicServerApiClient', async () => createPublicServerApiClient()],
-  ['createServerApiClient', createServerApiClient],
-])('%s timeout', (_name, createApiClient) => {
-  const url = '/users'
-  const fetchMock = vi.fn<typeof fetch>()
-
-  beforeEach(async () => {
-    const { createClient } =
-      await vi.importActual<typeof import('./generated/client')>('./generated/client')
-    mocks.createClient.mockImplementation(createClient)
-    mocks.cookies.mockResolvedValue({ get: vi.fn() })
-    mocks.headers.mockResolvedValue({ get: vi.fn(() => null) })
-    fetchMock.mockReset().mockImplementation(async () => Response.json({}))
-    vi.stubGlobal('fetch', fetchMock)
-  })
-
-  it('applies the configured timeout by default, including with a custom fetch', async () => {
-    const { signal } = new AbortController()
-    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal)
-    const client = await createApiClient()
-
-    await client.get({ url })
-    await client.get({ url, fetch: fetchMock })
-
-    expect(timeoutSpy.mock.calls).toEqual([[2500], [2500]])
-    expect(fetchMock.mock.calls.map(([, init]) => init?.signal)).toEqual([signal, signal])
-    timeoutSpy.mockRestore()
-  })
-
-  it("keeps the caller's signal", async () => {
-    const { signal } = new AbortController()
-    const client = await createApiClient()
-
-    await client.get({ url, signal })
-
-    expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal)
-  })
 })
 
 describe('createPublicServerApiClient', () => {
@@ -91,6 +50,7 @@ describe('createPublicServerApiClient', () => {
     expect(mocks.createClient).toHaveBeenCalledWith({
       baseUrl: 'https://api.example.test',
       cache: 'no-store',
+      fetch: backendFetch,
     })
     expect(mocks.cookies).not.toHaveBeenCalled()
     expect(mocks.headers).not.toHaveBeenCalled()
@@ -232,7 +192,9 @@ describe('createServerApiClient', () => {
 
     const client = await createTestClient()
 
-    await expect(client.fetch('https://api.example.test/organisations')).resolves.toBe(response)
+    const result = await client.fetch('https://api.example.test/organisations')
+    expect(result.status).toBe(409)
+    await expect(result.json()).resolves.toEqual({ title: 'Conflict' })
     expect(redirect).not.toHaveBeenCalled()
   })
 
@@ -293,7 +255,9 @@ describe('createServerApiClient', () => {
 
     const client = await createTestClient()
 
-    await expect(client.fetch('https://api.example.test/users')).resolves.toBe(successResponse)
+    const result = await client.fetch('https://api.example.test/users')
+    expect(result.status).toBe(200)
+    await expect(result.text()).resolves.toBe('{}')
     expect(redirect).not.toHaveBeenCalled()
   })
 })

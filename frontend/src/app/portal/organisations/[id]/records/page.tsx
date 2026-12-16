@@ -29,10 +29,20 @@ const OrganisationRecordsPage = async ({ params, searchParams }: OrganisationRec
   const query = parseQueryFromSearchParams(resolvedSearchParams)
   const recordAction = parseRecordAction(resolvedSearchParams)
   const apiClient = await createServerApiClient()
-  const { data: currentUser } = await getUsersMe({ client: apiClient })
-  const isStandardUser = currentUser?.userRole === UserRole.STANDARD
-  const canManageRecords = !!currentUser && currentUser.userRole !== UserRole.SUPER
-  const mfaInformation = currentUser?.mfaInformation
+  const { data: currentUser, error: currentUserError } = await getUsersMe({ client: apiClient })
+
+  if (currentUserError || !currentUser) {
+    return (
+      <section>
+        <PageHeader heading="Unable to load current user" />
+        <p role="alert">There was a problem retrieving the current user. Please try again later.</p>
+      </section>
+    )
+  }
+
+  const isStandardUser = currentUser.userRole === UserRole.STANDARD
+  const canManageRecords = currentUser.userRole !== UserRole.SUPER
+  const mfaInformation = currentUser.mfaInformation
   const hasSmsOnly =
     mfaInformation?.sms.$type === 'set' && mfaInformation.authApp.$type === 'notEnabled'
   const setUpPrimaryMfa = hasSmsOnly && (await hasNoPrimaryMfaFlag())

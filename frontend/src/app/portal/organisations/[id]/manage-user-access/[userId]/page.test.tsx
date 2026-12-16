@@ -140,12 +140,13 @@ describe('ManageUserAccess (direct invocation)', () => {
     expect(getUserDetailsWithinOrganisation).not.toHaveBeenCalled()
   })
 
-  it('calls notFound when current-user data is missing', async () => {
-    vi.mocked(getUsersMe).mockResolvedValue({ data: undefined, error: { status: 404 } })
+  it('renders an error when the current user cannot be retrieved', async () => {
+    vi.mocked(getUsersMe).mockResolvedValue({ data: undefined, error: { status: 500 } })
 
-    await expect(ManageUserAccess({ params })).rejects.toBe(notFoundError)
+    render(await ManageUserAccess({ params }))
 
-    expect(notFound).toHaveBeenCalledOnce()
+    expect(screen.getByRole('heading', { name: 'Unable to load current user' })).toBeVisible()
+    expect(notFound).not.toHaveBeenCalled()
   })
 
   it('renders an error when the user cannot be retrieved', async () => {
