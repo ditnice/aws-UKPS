@@ -100,7 +100,7 @@ internal static class RegistrationReviewPolicy
         {
             UserOrgStatus.RequestedAccess when GetManagingBody(type) == actingBody => Manage,
             UserOrgStatus.Rejected when isNice => RegistrationReviewAction.View
-                | RegistrationReviewAction.Overturn
+                | RegistrationReviewAction.OverturnRejection
                 | RegistrationReviewAction.ChangeScope,
             UserOrgStatus.Active when isNice => RegistrationReviewAction.View
                 | RegistrationReviewAction.RevokeAccess
