@@ -64,4 +64,28 @@ public enum IamEventType
     /// Indicates that the user's multi-factor authentication method has been set or updated.
     /// </summary>
     MfaUpdated = 11,
+
+    // Approval body actions on an organisation. Each row's field path and values say what
+    // changed: the organisation's status, or for ScopeChanged its registration type.
+
+    /// <summary>A registration was approved by the body that manages it.</summary>
+    RegistrationApproved = 12,
+
+    /// <summary>A registration was rejected by the body that manages it.</summary>
+    RegistrationRejected = 13,
+
+    /// <summary>NICE approved a rejected registration.</summary>
+    RejectionOverturned = 14,
+
+    /// <summary>
+    /// The organisation's scope was changed. On a rejected registration a
+    /// <see cref="RegistrationApproved"/> row follows, as the change approves it.
+    /// </summary>
+    ScopeChanged = 15,
+
+    /// <summary>NICE revoked an active organisation's access.</summary>
+    AccessRevoked = 16,
+
+    /// <summary>NICE restored a removed organisation's access.</summary>
+    AccessRestored = 17,
 }

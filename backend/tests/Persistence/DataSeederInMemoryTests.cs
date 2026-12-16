@@ -22,10 +22,10 @@ public sealed class DataSeederInMemoryTests
     {
         SeedingDataPayload payload = DataSeederInMemory.BuildPayload(new SeedingOptions());
 
-        payload.Organisations.Count.ShouldBe(53);
-        payload.Users.Count.ShouldBe(848);
-        payload.Memberships.Count.ShouldBe(857); // Plus the three dev users and six E2E subjects
-        payload.Records.Count.ShouldBe(572); // 500 synthetic records and 72 discarded ones
+        payload.Organisations.Count.ShouldBe(56); // 53 synthetic and the three approval bodies
+        payload.Users.Count.ShouldBe(896);
+        payload.Memberships.Count.ShouldBe(905); // Plus the three dev users and six E2E subjects
+        payload.Records.Count.ShouldBe(586); // 500 synthetic records and 86 discarded ones
     }
 
     [Theory]

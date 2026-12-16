@@ -116,6 +116,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("allowed_pharmaceutical_entity");
 
+                    b.Property<int?>("ApprovalBody")
+                        .HasColumnType("integer")
+                        .HasColumnName("approval_body");
+
                     b.Property<string>("CountryOrRegion")
                         .HasColumnType("text")
                         .HasColumnName("country_or_region");
@@ -165,6 +169,11 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_organisations");
+
+                    b.HasIndex("ApprovalBody")
+                        .IsUnique()
+                        .HasDatabaseName("ux_organisation_approval_body")
+                        .HasFilter("approval_body IS NOT NULL");
 
                     b.HasIndex("NormalisedOrganisationName")
                         .IsUnique()
@@ -254,9 +263,17 @@ namespace UKPS.Api.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AllowedPharmaceuticalEntity")
+                        .HasColumnType("integer")
+                        .HasColumnName("allowed_pharmaceutical_entity");
+
                     b.Property<DateTime?>("ApprovedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("approved_at");
+
+                    b.Property<int?>("ApprovedByApprovalBody")
+                        .HasColumnType("integer")
+                        .HasColumnName("approved_by_approval_body");
 
                     b.Property<int?>("ApprovedByUserId")
                         .HasColumnType("integer")
@@ -285,9 +302,17 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("organisation_id");
 
+                    b.Property<int>("OrganisationType")
+                        .HasColumnType("integer")
+                        .HasColumnName("organisation_type");
+
                     b.Property<DateTime?>("RejectedAt")
                         .HasColumnType("timestamptz")
                         .HasColumnName("rejected_at");
+
+                    b.Property<int?>("RejectedByApprovalBody")
+                        .HasColumnType("integer")
+                        .HasColumnName("rejected_by_approval_body");
 
                     b.Property<int?>("RejectedByUserId")
                         .HasColumnType("integer")
@@ -316,6 +341,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("signatory_name");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
                     b.HasKey("Id")
                         .HasName("pk_organisation_registration_requests");
 
@@ -333,7 +362,13 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.ToTable("organisation_registration_requests", "ukps", t =>
                         {
-                            t.HasCheckConstraint("ck_organisation_registration_request_approved_at_rejected_at", "approved_at IS NULL OR rejected_at IS NULL");
+                            t.HasCheckConstraint("ck_organisation_registration_request_approved_by_approval_body", "(approved_at IS NULL) = (approved_by_approval_body IS NULL)");
+
+                            t.HasCheckConstraint("ck_organisation_registration_request_rejected_by_approval_body", "(rejected_at IS NULL) = (rejected_by_approval_body IS NULL)");
+
+                            t.HasCheckConstraint("ck_organisation_registration_request_rejection_before_approval", "approved_at IS NULL OR rejected_at IS NULL OR rejected_at < approved_at");
+
+                            t.HasCheckConstraint("ck_organisation_registration_request_status_matches_decision", "(status = 0 AND approved_at IS NULL AND rejected_at IS NULL)\nOR (status = 1 AND approved_at IS NOT NULL)\nOR (status IN (2, 3) AND approved_at IS NULL AND rejected_at IS NOT NULL)");
                         });
                 });
 

@@ -16,14 +16,14 @@ Where an organisation is in onboarding is read from three things: `organisations
 
 | State | Source | Values |
 | --- | --- | --- |
-| Organisation | `organisations.status` (`UserOrgStatus`) | `requested_access`, `awaiting_setup`, `active`, `rejected`, `inactive`, `deactivated`, `removed` |
-| Registration request | Worked out from `approved_at` and `rejected_at` | Pending, approved, rejected |
+| Organisation | `organisations.status` (`UserOrgStatus`) | `requested_access`, `rejected`, `approved_pending_signature`, `awaiting_setup`, `active`, `removed` |
+| Registration request | `organisation_registration_requests.status` (`RegistrationRequestStatus`) | `pending`, `approved`, `rejected`, `superseded` |
 | Agreement | `terms_acceptances.status` (`TermsAcceptanceStatus`) | `sent`, `signed`, `expired` |
 | Membership | `user_org_memberships.status` (`UserOrgMembershipStatus`) | `awaiting_setup`, `active`, `inactive`, `deactivated`, `removed` |
 
 An organisation can have several requests (one per registration attempt) and several agreements (one per send). Only the latest of each, by `created_at`, describes where the organisation is; the rest are history.
 
-`UserOrgStatus` is also used to report membership statuses to the frontend, so it has values, such as `rejected`, that memberships never use.
+`UserOrgStatus` is shared by organisations and memberships, and each value means the same thing for both. Some only apply to one: `approved_pending_signature` only to organisations, and `inactive` and `deactivated` only to memberships. Memberships never use `rejected` or `requested_access` either; those report a request to join.
 
 <br>
 
@@ -31,13 +31,15 @@ An organisation can have several requests (one per registration attempt) and sev
 
 | `organisations.status` | Latest request | Latest agreement | Meaning | Stage |
 | --- | --- | --- | --- | --- |
-| `requested_access` | Pending | None, or from an earlier approval | Awaiting review | 1, 3 |
-| `rejected` | Rejected | None | Rejected; may request access again | 2 |
-| `awaiting_setup` | Approved | `sent` | Agreement sent, awaiting signature | 4, 5 |
-| `awaiting_setup` | Approved | `expired` | Link expired; awaiting a resend (expiry deferred) | 5 |
-| `active` | Approved | `signed` | Agreement signed; champion invited or set up | 6 onwards |
+| `requested_access` | `pending` | None, or from an earlier approval | Awaiting review | 1, 3 |
+| `rejected` | `rejected` | None | Rejected; may request access again | 2 |
+| `approved_pending_signature` | `approved` | `sent` | Agreement sent, awaiting signature | 4, 5 |
+| `approved_pending_signature` | `approved` | `expired` | Link expired; awaiting a resend (expiry deferred) | 5 |
+| `awaiting_setup` | `approved` | `signed` | Agreement signed; champion invited, not yet set up | 6 |
+| `active` | `approved` | `signed` | Champion set up | 7 onwards |
+| `removed` | `approved` | `signed` | NICE revoked access; its members can't select it | Proposed |
 
-Any other pairing is invalid. For example: a pending request on an `active` organisation, an approved request with no agreement, or `active` without a signed agreement.
+Every earlier request is `superseded`. Any other pairing is invalid. For example: a pending request on an `active` organisation, an approved request with no agreement, or `active` without a signed agreement.
 
 An earlier agreement only appears on a `requested_access` organisation if onboarding is ever restarted after approval, which no stage does yet.
 
@@ -45,14 +47,17 @@ An earlier agreement only appears on a `requested_access` organisation if onboar
 
 ## Registration request state
 
-**Built**, decisions proposed. `organisation_registration_requests` follows `user_registration_requests`: the state is worked out from two timestamps rather than stored, and a check constraint stops both being set. Once the approval and rejection endpoints are built, a decided request can't be decided again.
+**Built**, decisions proposed. `status` is stored, and a check constraint keeps it in step with the decision timestamps. Unlike a request to join, both timestamps can be set, but only when NICE overturns a rejection, so a check constraint requires the rejection to come first. An approval is never followed by a rejection. Each decision also records the [approval body](approval-bodies.md) that made it.
 
-| `approved_at` | `rejected_at` | State |
-| --- | --- | --- |
-| NULL | NULL | Pending |
-| Set | NULL | Approved |
-| NULL | Set | Rejected |
-| Set | Set | Invalid |
+| `status` | `approved_at` | `rejected_at` | Meaning |
+| --- | --- | --- | --- |
+| `pending` | NULL | NULL | Awaiting a decision |
+| `approved` | Set | NULL | Approved |
+| `approved` | Set, after `rejected_at` | Set | Rejection overturned by NICE |
+| `rejected` | NULL | Set | Rejected, and still the latest request |
+| `superseded` | NULL | Set | Rejected, then the organisation registered again. Frozen: visible, but nobody can act on it |
+
+Any other combination is refused, including an approval before a rejection.
 
 ```mermaid
 stateDiagram-v2
@@ -60,8 +65,10 @@ stateDiagram-v2
     [*] --> Pending: 1, 3. registers
     Pending --> Approved: 4. reviewer approves
     Pending --> Rejected: 2. reviewer rejects
+    Rejected --> Approved: NICE overturns, or changes the scope
+    Rejected --> Superseded: 3. registers again
     Approved --> [*]
-    Rejected --> [*]: a new attempt adds a new request
+    Superseded --> [*]
 ```
 
 <br>
@@ -97,12 +104,16 @@ stateDiagram-v2
 | (new) | `requested_access` | Registers | Anyone, not signed in | Built |
 | `requested_access` | `rejected` | Rejects the latest request | Reviewer | Proposed |
 | `rejected` | `requested_access` | Registers again under the same name | Anyone, not signed in | Built |
-| `requested_access` | `awaiting_setup` | Approves the latest request; agreement sent | Reviewer | Proposed |
-| `awaiting_setup` | `active` | Agreement signed; champion invited | Signing authority, not signed in | Proposed |
+| `requested_access` | `approved_pending_signature` | Approves the latest request; agreement sent | Managing body | Proposed |
+| `rejected` | `approved_pending_signature` | Overturns the rejection, or changes the scope; agreement sent | NICE | Proposed |
+| `approved_pending_signature` | `awaiting_setup` | Agreement signed; champion invited | Signing authority, not signed in | Proposed |
+| `awaiting_setup` | `active` | Champion sets up their account | The champion | Proposed |
+| `active` | `removed` | Revokes access | NICE | Proposed |
+| `removed` | `active` | Restores access | NICE | Proposed |
 
 Every status except `requested_access` and `rejected` holds the organisation's name, and registering under a held name is refused with a 409. Registrations awaiting review may share a name with each other, and registering under a rejected organisation's name reopens it. Approving a request will need to fail cleanly when another approved organisation already holds the name.
 
-The lifecycle after `active` (`inactive`, `deactivated`, `removed`) isn't designed yet, and is out of scope here.
+Who can do what in each status is in [Approval bodies](approval-bodies.md#what-each-body-can-do). Organisations are never `inactive` or `deactivated`.
 
 <br>
 
@@ -125,8 +136,8 @@ The lifecycle after `active` (`inactive`, `deactivated`, `removed`) isn't design
 
 ## Decisions
 
-- **`awaiting_setup` follows approval**, and the organisation becomes `active` when the agreement is signed, because the champion can't select an organisation that isn't active.
-- **Registration requests and agreements are separate tables.** The request holds who asked and the decision; the agreement holds who it was sent to and the signature.
+- **`approved_pending_signature` follows approval, and `awaiting_setup` follows signing.** The organisation only becomes `active` when the champion sets up their account. Setup has to make it `active` in the same step, because the champion can't select an organisation that isn't active.
+- **Registration requests and agreements are separate tables.** The request holds who asked, its status and the decision; the agreement holds who it was sent to and the signature.
 - **Agreement statuses are `sent`, `signed` and `expired`.** Awaiting approval and rejected are request states.
 - **Resending has no limit.**
 - **Expiry is deferred**: whether a job sets `expired`, or it's worked out from `link_expires_at` when the link is used.
