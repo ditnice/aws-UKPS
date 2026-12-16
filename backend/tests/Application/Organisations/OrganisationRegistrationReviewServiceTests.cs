@@ -260,7 +260,7 @@ public class OrganisationRegistrationReviewServiceTests : DatabaseTestBase
         new[]
         {
             OrganisationRegistrationAction.ChangeScope,
-            OrganisationRegistrationAction.Overturn,
+            OrganisationRegistrationAction.OverturnRejection,
         }
     )]
     [InlineData(

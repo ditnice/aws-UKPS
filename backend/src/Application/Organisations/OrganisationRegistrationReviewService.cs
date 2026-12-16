@@ -29,19 +29,6 @@ internal sealed class OrganisationRegistrationReviewService(
     ICurrentUserInfoService currentUserInfoService
 ) : IOrganisationRegistrationReviewService
 {
-    private static readonly (
-        RegistrationReviewAction Permitted,
-        OrganisationRegistrationAction Action
-    )[] _actions =
-    [
-        (RegistrationReviewAction.Approve, OrganisationRegistrationAction.Approve),
-        (RegistrationReviewAction.Reject, OrganisationRegistrationAction.Reject),
-        (RegistrationReviewAction.ChangeScope, OrganisationRegistrationAction.ChangeScope),
-        (RegistrationReviewAction.OverturnRejection, OrganisationRegistrationAction.Overturn),
-        (RegistrationReviewAction.RevokeAccess, OrganisationRegistrationAction.RevokeAccess),
-        (RegistrationReviewAction.RestoreAccess, OrganisationRegistrationAction.RestoreAccess),
-    ];
-
     public async Task<RegistrationsResult> GetOrganisationRegistrations(
         GetOrganisationRegistrationsQueryDto query,
         CancellationToken cancellationToken
@@ -91,17 +78,12 @@ internal sealed class OrganisationRegistrationReviewService(
         }
 
         OrganisationRegistrationType scope = GetScope(row);
-        RegistrationReviewAction permitted = GetPermittedActions(row, scope, body);
-
         return RegistrationResult.Ok(
             new OrganisationRegistrationReviewDto
             {
                 OrganisationName = row.OrganisationName,
                 Scope = scope,
-                PermittedActions =
-                [
-                    .. _actions.Where(a => permitted.HasFlag(a.Permitted)).Select(a => a.Action),
-                ],
+                PermittedActions = GetPermittedActions(row, scope, body),
                 ScopeChangeOptions = row.IsLatest
                     ?
                     [
@@ -298,21 +280,19 @@ internal sealed class OrganisationRegistrationReviewService(
             Scope = scope,
             Status = row.Status,
             SubmittedAt = row.SubmittedAt,
-            CanManage = GetPermittedActions(row, scope, body) != RegistrationReviewAction.None,
+            CanManage = GetPermittedActions(row, scope, body).Count > 0,
         };
     }
 
-    // Anything beyond viewing. Frozen requests allow nothing, and approval body organisations
-    // are filtered out of the rows.
-    private static RegistrationReviewAction GetPermittedActions(
+    // Frozen requests allow nothing, and approval body organisations are filtered out of the rows.
+    private static IReadOnlyCollection<OrganisationRegistrationAction> GetPermittedActions(
         RequestRow row,
         OrganisationRegistrationType scope,
         ApprovalBody body
     ) =>
         row.IsLatest
             ? RegistrationReviewPolicy.GetPermittedActions(body, scope, row.Status, null)
-                & ~RegistrationReviewAction.View
-            : RegistrationReviewAction.None;
+            : [];
 
     // Every visible row has a registration type: the filter only matches mapped ones.
     private static OrganisationRegistrationType GetScope(RequestRow row) =>
