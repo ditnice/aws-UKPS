@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { backendFetch } from '@/client/backendFetch'
 import { unstable_rethrow } from '@/test-utils/nextNavigation'
 
 import { getUserOrganisationContext } from './userOrganisationContext'
@@ -47,7 +46,7 @@ describe('getUserOrganisationContext', () => {
 
     await getUserOrganisationContext()
 
-    expect(mocks.getUsersMe).toHaveBeenCalledWith({ client, fetch: backendFetch })
+    expect(mocks.getUsersMe).toHaveBeenCalledWith({ client, fetch: globalThis.fetch })
   })
 
   it('returns undefined and logs an error when the current user cannot be retrieved', async () => {

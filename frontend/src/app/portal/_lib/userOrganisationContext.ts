@@ -1,7 +1,6 @@
 import { unstable_rethrow } from 'next/navigation'
 import 'server-only'
 
-import { backendFetch } from '@/client/backendFetch'
 import {
   AuthenticationFailCode,
   getUsersMe,
@@ -25,13 +24,13 @@ const organisationSelectionFailCodes: ReadonlySet<AuthenticationFailCode | null 
     AuthenticationFailCode.SELECTED_ORGANISATION_MISMATCH,
   ])
 
-// Returns undefined when the user has not selected an organisation. backendFetch replaces the
+// Returns undefined when the user has not selected an organisation. The plain fetch replaces the
 // server client's redirecting fetch, which would otherwise loop on the organisation select page.
 export async function getUserOrganisationContext(): Promise<UserOrganisationContext | undefined> {
   try {
     const { data, error } = await getUsersMe({
       client: await createServerApiClient(),
-      fetch: backendFetch,
+      fetch: globalThis.fetch,
     })
 
     if (error && !organisationSelectionFailCodes.has(error.code)) {

@@ -6,7 +6,6 @@ import { getServerEnv } from '@/env/server'
 import { devRoleCookieName } from '@/lib/auth/cookies'
 import { buildSignInHref, getOrganisationSelectionHref } from '@/lib/auth/routing'
 
-import { backendFetch } from './backendFetch'
 import { AuthenticationFailCode } from './generated'
 import { createClient } from './generated/client'
 
@@ -23,7 +22,6 @@ export function createPublicServerApiClient(): Client {
   return createClient({
     baseUrl: getServerEnv().BACKEND_API_BASE_URL,
     cache: 'no-store',
-    fetch: backendFetch,
   })
 }
 
@@ -64,7 +62,7 @@ export async function createServerApiClient(): Promise<Client> {
 
 function createServerFetch(returnTo: string | undefined): typeof fetch {
   return async (input, init) => {
-    const response = await backendFetch(input, init)
+    const response = await globalThis.fetch(input, init)
 
     if ((response.status !== 401 && response.status !== 409) || isAuthRequest(input)) {
       return response
