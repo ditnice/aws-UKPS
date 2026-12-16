@@ -19,10 +19,12 @@ const fallbackReturnTo = '/portal'
  * call made on behalf of a signed-in user.
  */
 export function createPublicServerApiClient(): Client {
-  return createClient({
-    baseUrl: getServerEnv().BACKEND_API_BASE_URL,
-    cache: 'no-store',
-  })
+  return withDefaultTimeout(
+    createClient({
+      baseUrl: getServerEnv().BACKEND_API_BASE_URL,
+      cache: 'no-store',
+    }),
+  )
 }
 
 /**
@@ -57,6 +59,13 @@ export async function createServerApiClient(): Promise<Client> {
     return err
   })
 
+  return withDefaultTimeout(client)
+}
+
+const withDefaultTimeout = (client: Client): Client => {
+  client.interceptors.request.use((options) => {
+    options.signal ??= AbortSignal.timeout(getServerEnv().BACKEND_API_TIMEOUT_MS)
+  })
   return client
 }
 

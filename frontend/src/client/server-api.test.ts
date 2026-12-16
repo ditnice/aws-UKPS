@@ -18,6 +18,7 @@ vi.mock('@/env/server', () => ({
   getServerEnv: () => ({
     AUTHENTICATION_MODE: authenticationMode,
     BACKEND_API_BASE_URL: 'https://api.example.test',
+    BACKEND_API_TIMEOUT_MS: 2500,
   }),
 }))
 vi.mock('./generated/client', () => ({ createClient: mocks.createClient }))
@@ -35,10 +36,52 @@ async function createTestClient(): Promise<ClientWithFetch> {
   return (await createServerApiClient()) as unknown as ClientWithFetch
 }
 
-const defaultClient = { interceptors: { error: { use: vi.fn() } } }
+const defaultClient = {
+  interceptors: { error: { use: vi.fn() }, request: { use: vi.fn() } },
+}
 beforeEach(() => {
   authenticationMode = undefined
   mocks.createClient.mockImplementation((config) => ({ ...config, ...defaultClient }))
+})
+
+describe.each([
+  ['createPublicServerApiClient', async () => createPublicServerApiClient()],
+  ['createServerApiClient', createServerApiClient],
+])('%s timeout', (_name, createApiClient) => {
+  const url = '/users'
+  const fetchMock = vi.fn<typeof fetch>()
+
+  beforeEach(async () => {
+    const { createClient } =
+      await vi.importActual<typeof import('./generated/client')>('./generated/client')
+    mocks.createClient.mockImplementation(createClient)
+    mocks.cookies.mockResolvedValue({ get: vi.fn() })
+    mocks.headers.mockResolvedValue({ get: vi.fn(() => null) })
+    fetchMock.mockReset().mockImplementation(async () => Response.json({}))
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  it('applies the configured timeout by default, including with a custom fetch', async () => {
+    const { signal } = new AbortController()
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(signal)
+    const client = await createApiClient()
+
+    await client.get({ url })
+    await client.get({ url, fetch: fetchMock })
+
+    expect(timeoutSpy.mock.calls).toEqual([[2500], [2500]])
+    expect(fetchMock.mock.calls.map(([, init]) => init?.signal)).toEqual([signal, signal])
+    timeoutSpy.mockRestore()
+  })
+
+  it("keeps the caller's signal", async () => {
+    const { signal } = new AbortController()
+    const client = await createApiClient()
+
+    await client.get({ url, signal })
+
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(signal)
+  })
 })
 
 describe('createPublicServerApiClient', () => {
