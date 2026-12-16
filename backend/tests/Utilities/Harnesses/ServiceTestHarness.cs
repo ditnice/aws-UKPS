@@ -48,6 +48,7 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
             .AddUkpsServices()
             .AddTransient(_ => _mockCurrentUserInfoService)
             .AddTransient(_ => Cognito.Mock)
+            .AddKeyedTransient(CognitoIdentityService.NoRetryClientKey, (_, _) => Cognito.Mock)
             .AddTransient(_ => Emails.Mock)
             .AddSingleton(_ => _timeProvider)
             .AddSingleton(_ => Substitute.For<IEmailVerificationLinkCreator>())

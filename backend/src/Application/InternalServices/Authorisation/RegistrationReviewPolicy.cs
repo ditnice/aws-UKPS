@@ -17,11 +17,12 @@ namespace UKPS.Api.Application.InternalServices.Authorisation;
 // Approval body organisations are never reviewed, by any body, themselves included.
 internal static class RegistrationReviewPolicy
 {
-    private const RegistrationReviewAction Manage =
-        RegistrationReviewAction.View
-        | RegistrationReviewAction.Approve
-        | RegistrationReviewAction.Reject
-        | RegistrationReviewAction.ChangeScope;
+    private static readonly OrganisationRegistrationAction[] _manage =
+    [
+        OrganisationRegistrationAction.Approve,
+        OrganisationRegistrationAction.Reject,
+        OrganisationRegistrationAction.ChangeScope,
+    ];
 
     private static readonly OrganisationRegistrationType[] _abpiTypes =
     [
@@ -80,10 +81,11 @@ internal static class RegistrationReviewPolicy
 
     /// <summary>
     /// What a body may do with an organisation, and its latest registration request, given the
-    /// organisation's current scope and status. A user who isn't acting for an approval body may
+    /// organisation's current scope and status, in <see cref="OrganisationRegistrationAction"/>
+    /// order. Viewing is <see cref="CanView"/>. A user who isn't acting for an approval body may
     /// do nothing, and nobody may do anything with an approval body organisation.
     /// </summary>
-    public static RegistrationReviewAction GetPermittedActions(
+    public static IReadOnlyCollection<OrganisationRegistrationAction> GetPermittedActions(
         ApprovalBody? body,
         OrganisationRegistrationType type,
         UserOrgStatus organisationStatus,
@@ -92,31 +94,32 @@ internal static class RegistrationReviewPolicy
     {
         if (body is not { } actingBody || !CanView(actingBody, type, organisationApprovalBody))
         {
-            return RegistrationReviewAction.None;
+            return [];
         }
 
         bool isNice = actingBody == ApprovalBody.Nice;
         return organisationStatus switch
         {
-            UserOrgStatus.RequestedAccess when GetManagingBody(type) == actingBody => Manage,
-            UserOrgStatus.Rejected when isNice => RegistrationReviewAction.View
-                | RegistrationReviewAction.OverturnRejection
-                | RegistrationReviewAction.ChangeScope,
-            UserOrgStatus.Active when isNice => RegistrationReviewAction.View
-                | RegistrationReviewAction.RevokeAccess
-                | (
-                    ActiveScopeChangeTarget(type) is null
-                        ? RegistrationReviewAction.None
-                        : RegistrationReviewAction.ChangeScope
-                ),
-            UserOrgStatus.Removed when isNice => RegistrationReviewAction.View
-                | RegistrationReviewAction.RestoreAccess,
+            UserOrgStatus.RequestedAccess when GetManagingBody(type) == actingBody => _manage,
+            UserOrgStatus.Rejected when isNice =>
+            [
+                OrganisationRegistrationAction.ChangeScope,
+                OrganisationRegistrationAction.OverturnRejection,
+            ],
+            UserOrgStatus.Active when isNice => ActiveScopeChangeTarget(type) is null
+                ? [OrganisationRegistrationAction.RevokeAccess]
+                :
+                [
+                    OrganisationRegistrationAction.ChangeScope,
+                    OrganisationRegistrationAction.RevokeAccess,
+                ],
+            UserOrgStatus.Removed when isNice => [OrganisationRegistrationAction.RestoreAccess],
             UserOrgStatus.RequestedAccess
             or UserOrgStatus.Rejected
             or UserOrgStatus.ApprovedPendingSignature
             or UserOrgStatus.AwaitingSetup
             or UserOrgStatus.Active
-            or UserOrgStatus.Removed => RegistrationReviewAction.View,
+            or UserOrgStatus.Removed => [],
             _ => throw new ArgumentOutOfRangeException(
                 nameof(organisationStatus),
                 organisationStatus,
@@ -139,7 +142,7 @@ internal static class RegistrationReviewPolicy
     ) =>
         from != to
         && GetPermittedActions(body, from, organisationStatus, organisationApprovalBody)
-            .HasFlag(RegistrationReviewAction.ChangeScope)
+            .Contains(OrganisationRegistrationAction.ChangeScope)
         && (organisationStatus != UserOrgStatus.Active || to == ActiveScopeChangeTarget(from));
 
     // Medicines and vaccines, and horizon scanning, can't be changed once active.

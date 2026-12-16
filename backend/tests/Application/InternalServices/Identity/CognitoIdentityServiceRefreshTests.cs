@@ -23,6 +23,7 @@ public sealed class CognitoIdentityServiceRefreshTests
     {
         _service = new CognitoIdentityService(
             _cognito,
+            Substitute.For<IAmazonCognitoIdentityProvider>(),
             Options.Create(
                 new CognitoOptions
                 {
