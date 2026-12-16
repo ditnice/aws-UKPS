@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
+
+import { buildUpdateUserMfaLink } from './navigate'
 import Page from './page'
 
 vi.mock('server-only', () => ({}))
@@ -28,7 +31,9 @@ vi.mock('./mfaHelpers', () => ({
   getOtpCookieData: getOtpCookieDataMock,
 }))
 
-vi.mock('./generateOtpAction', () => ({
+vi.mock('@/lib/auth/step-up/stepUpToken', () => ({ requireStepUp: vi.fn() }))
+
+vi.mock('./serverActions', () => ({
   generateOtp: generateOtpMock,
 }))
 
@@ -104,6 +109,15 @@ describe('Setup MFA page', () => {
   })
 
   describe('initial step (no verify param)', () => {
+    it('requires step-up', async () => {
+      const redirected = new Error('redirected')
+      vi.mocked(requireStepUp).mockRejectedValueOnce(redirected)
+
+      await expect(renderPage()).rejects.toThrow(redirected)
+
+      expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo: buildUpdateUserMfaLink() })
+    })
+
     it('renders the page header with heading and back link to My Details', async () => {
       await renderPage()
 
@@ -211,6 +225,14 @@ describe('Setup MFA page', () => {
       expect(buildMyDetailsHrefMock).toHaveBeenCalledWith({ mfaUpdated: 'primary' })
     })
 
+    it('does not require step-up, as the token is already used', async () => {
+      getOtpCookieDataMock.mockResolvedValue(setup)
+
+      await renderPage({ verify: 'true' })
+
+      expect(requireStepUp).not.toHaveBeenCalled()
+    })
+
     it('keeps the page header and back link', async () => {
       getOtpCookieDataMock.mockResolvedValue(setup)
 
@@ -236,7 +258,7 @@ describe('Setup MFA page', () => {
       await expect(renderPage({ verify: '1' })).rejects.toThrow('NEXT_REDIRECT')
 
       expect(redirectMock).toHaveBeenCalledTimes(1)
-      expect(redirectMock).toHaveBeenCalledWith('?')
+      expect(redirectMock).toHaveBeenCalledWith(buildUpdateUserMfaLink())
     })
 
     it('prioritises the verify step over an error param', async () => {

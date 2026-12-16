@@ -1,5 +1,8 @@
 global using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
-global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto;
+global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto,
+    UKPS.Api.Application.Authentication.Errors.InitiateMultiFactorAuthenticationUpdateError
+>;
 global using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 global using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -75,6 +78,7 @@ public interface IIdentityAdministrationService
     /// A valid access token identifying the authenticated user whose MFA
     /// configuration is to be updated.
     /// </param>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">
     /// A token that can be used to cancel the asynchronous operation.
     /// </param>
@@ -89,6 +93,7 @@ public interface IIdentityAdministrationService
     /// </exception>
     Task<InitiateUpdateMultiFactorAuthenticationResult> InitiateUpdateMultiFactorAuthentication(
         string accessToken,
+        string? stepUpToken,
         CancellationToken cancellationToken
     );
 

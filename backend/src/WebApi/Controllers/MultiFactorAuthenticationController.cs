@@ -53,7 +53,10 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Initiates the process of updating the authenticated user's multi-factor authentication settings.
+    /// The caller must have just re-authenticated: send the step-up token from
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header.
     /// </summary>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">
     /// A token to monitor for cancellation requests.
     /// </param>
@@ -61,9 +64,14 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// An <see cref="ActionResult"/> containing a <see cref="MultiFactorAuthenticationUpdateDto"/>
     /// with the details required to configure multi-factor authentication.
     /// </returns>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired or already used.
+    /// </response>
     [HttpPost("update", Name = nameof(InitiateUpdateMultiFactorAuthentication))]
     [ProducesResponseType<MultiFactorAuthenticationUpdateDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     public async Task<ActionResult> InitiateUpdateMultiFactorAuthentication(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
@@ -71,10 +79,14 @@ public class MultiFactorAuthenticationController : ControllerBase
         InitiateUpdateMultiFactorAuthenticationResult result =
             await _authorisationAdministrationService.InitiateUpdateMultiFactorAuthentication(
                 accessToken,
+                stepUpToken,
                 cancellationToken
             );
 
-        return Ok(result);
+        return result.Match<ActionResult>(
+            Ok,
+            err => err.Match(reauthenticationRequired: _ => ReauthenticationRequired())
+        );
     }
 
     /// <summary>
@@ -209,4 +221,12 @@ public class MultiFactorAuthenticationController : ControllerBase
             return BadRequest(_invalidMfaSetupCode);
         }
     }
+
+    private ObjectResult ReauthenticationRequired() =>
+        Problem(
+            type: ReauthenticationController.ReauthenticationRequiredProblemType,
+            title: "Re-authentication required.",
+            detail: "Confirm your password and authentication code, then try again.",
+            statusCode: StatusCodes.Status403Forbidden
+        );
 }
