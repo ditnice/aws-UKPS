@@ -3267,6 +3267,297 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Lists the registration requests the caller's approval body can see, whatever their\norganisation's status, with whether it can manage each.",
+        "operationId": "GetOrganisationRegistrations",
+        "parameters": [
+          {
+            "name": "Search",
+            "in": "query",
+            "description": "Gets or initialises the search term, matched against the organisation name and the\nchampion's name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Status",
+            "in": "query",
+            "description": "Gets or initialises the statuses to include. When empty, all are returned.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/UserOrgStatus"
+              }
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "description": "Gets or initialises the 1-based page number.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "description": "Gets or initialises the number of requests per page.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SortBy",
+            "in": "query",
+            "description": "Gets or initialises the field to sort by. Defaults to when the request was made.",
+            "schema": {
+              "$ref": "#/components/schemas/GetOrganisationRegistrationsSortValue"
+            }
+          },
+          {
+            "name": "SortDirection",
+            "in": "query",
+            "description": "Gets or initialises the sort direction. Defaults to descending, newest first.",
+            "schema": {
+              "$ref": "#/components/schemas/SortDirection"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the matching requests.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfOrganisationRegistrationListItemDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfOrganisationRegistrationListItemDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfOrganisationRegistrationListItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The query parameters are invalid.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/registrations/{id}": {
+      "get": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Gets a registration request and what the caller's approval body may do with it.",
+        "operationId": "GetOrganisationRegistration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The registration request identifier.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns the request.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationRegistrationReviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationRegistrationReviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganisationRegistrationReviewDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request doesn't exist, or the body can't see it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/password/change": {
@@ -7287,7 +7578,7 @@
         "tags": [
           "User"
         ],
-        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves.",
+        "summary": "Resets the specified user's multi-factor authentication devices and signs them out\neverywhere, and emails them a link to the sign-in page. Their next sign-in returns the MFA\nsetup challenge. Only Super users may do this, and not for themselves. The caller must have\njust re-authenticated: send the step-up token from `POST /reauthenticate/verify` in the\n`X-Step-Up-Token` header.",
         "operationId": "ResetUserMfa",
         "parameters": [
           {
@@ -7298,6 +7589,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -7323,7 +7621,7 @@
             }
           },
           "403": {
-            "description": "The caller attempted to reset their own MFA devices.",
+            "description": "The step-up token is missing, wrong, expired or already used, or the caller attempted to\nreset their own MFA devices.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -8485,6 +8783,18 @@
         "type": "string",
         "description": "Specifies the fields by which the all records list can be sorted."
       },
+      "GetOrganisationRegistrationsSortValue": {
+        "enum": [
+          "SubmittedAt",
+          "OrganisationName",
+          "Status",
+          "ChampionEmail",
+          "ChampionFullName",
+          "OrganisationType"
+        ],
+        "type": "string",
+        "description": "The fields an approval body's list of registration requests can be sorted by."
+      },
       "GetQaWorklistSortValue": {
         "enum": [
           "Id",
@@ -8996,6 +9306,102 @@
         },
         "description": "Represents the data transfer object for an organisation membership."
       },
+      "OrganisationRegistrationAction": {
+        "enum": [
+          "Approve",
+          "Reject",
+          "ChangeScope",
+          "OverturnRejection",
+          "RevokeAccess",
+          "RestoreAccess"
+        ],
+        "type": "string",
+        "description": "Something an approval body may do with a registration request. Viewing is implied by the\nrequest being returned."
+      },
+      "OrganisationRegistrationListItemDto": {
+        "required": [
+          "id",
+          "championFullName",
+          "championEmail",
+          "organisationName",
+          "scope",
+          "status",
+          "submittedAt",
+          "canManage"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Gets the registration request identifier.",
+            "format": "int32"
+          },
+          "championFullName": {
+            "type": "string",
+            "description": "Gets the full name of the person who asked to become the organisation's champion."
+          },
+          "championEmail": {
+            "type": "string",
+            "description": "Gets the champion's email address."
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the organisation's name."
+          },
+          "scope": {
+            "description": "Gets the registration type: the organisation's current one for its latest request, or the\none an earlier request was rejected under.",
+            "$ref": "#/components/schemas/OrganisationRegistrationType"
+          },
+          "status": {
+            "description": "Gets the status: the organisation's for its latest request, or rejected for an earlier\none, because an organisation only registers again after a rejection.",
+            "$ref": "#/components/schemas/UserOrgStatus"
+          },
+          "submittedAt": {
+            "type": "string",
+            "description": "Gets when the request was made.",
+            "format": "date-time"
+          },
+          "canManage": {
+            "type": "boolean",
+            "description": "Gets whether the body may do anything beyond viewing the request. Only an organisation's\nlatest request can be acted on."
+          }
+        },
+        "description": "A registration request, as an approval body sees it in its list."
+      },
+      "OrganisationRegistrationReviewDto": {
+        "required": [
+          "organisationName",
+          "scope",
+          "permittedActions",
+          "scopeChangeOptions"
+        ],
+        "type": "object",
+        "properties": {
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the organisation's name."
+          },
+          "scope": {
+            "description": "Gets the registration type, as in OrganisationRegistrationType OrganisationRegistrationListItemDto.Scope.",
+            "$ref": "#/components/schemas/OrganisationRegistrationType"
+          },
+          "permittedActions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganisationRegistrationAction"
+            },
+            "description": "Gets what the body may do with the request. Empty when it can only view it."
+          },
+          "scopeChangeOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganisationRegistrationType"
+            },
+            "description": "Gets the scopes the body may change the organisation to. Empty unless\nIReadOnlyCollection&lt;OrganisationRegistrationAction&gt; OrganisationRegistrationReviewDto.PermittedActions includes OrganisationRegistrationAction.ChangeScope."
+          }
+        },
+        "description": "A registration request, and what an approval body may do with it."
+      },
       "OrganisationRegistrationType": {
         "enum": [
           "TreatmentMedicines",
@@ -9030,6 +9436,40 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AllRecordsItemDto"
+            },
+            "description": "Gets the collection of items in the current page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "Gets the total number of items across all pages.",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Gets the current page number (1-based index).",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Gets the number of items per page.",
+            "format": "int32"
+          }
+        },
+        "description": "Represents a paginated response containing a collection of items and pagination metadata."
+      },
+      "PaginatedResponseDtoOfOrganisationRegistrationListItemDto": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganisationRegistrationListItemDto"
             },
             "description": "Gets the collection of items in the current page."
           },
@@ -11586,6 +12026,9 @@
     },
     {
       "name": "OrganisationRegistration"
+    },
+    {
+      "name": "OrganisationRegistrationReview"
     },
     {
       "name": "Password"

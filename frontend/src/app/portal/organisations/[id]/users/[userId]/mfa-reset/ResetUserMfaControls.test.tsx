@@ -1,6 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { redirect } from 'next/navigation'
+import { Component, PropsWithChildren } from 'react'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
@@ -17,6 +19,21 @@ const mockReset = (result: ResetUserMfaActionResult) =>
 const getResetButton = () => screen.getByRole('button', { name: 'Reset authenticator' })
 const getCancelLink = () => screen.getByRole('link', { name: 'Cancel' })
 const getActionError = () => screen.queryByTestId('action-error')
+const getUnknownOutcome = () => screen.queryByTestId('action-unknown-outcome')
+
+class ErrorBoundary extends Component<
+  PropsWithChildren<{ onError: (error: unknown) => void }>,
+  { hasError: boolean }
+> {
+  state = { hasError: false }
+  static getDerivedStateFromError = () => ({ hasError: true })
+  componentDidCatch(error: unknown) {
+    this.props.onError(error)
+  }
+  render() {
+    return this.state.hasError ? null : this.props.children
+  }
+}
 
 let user: ReturnType<typeof userEvent.setup>
 
@@ -61,6 +78,44 @@ describe('ResetUserMfaControls', () => {
 
     await waitFor(() => expect(getResetButton()).toBeEnabled())
     expect(getActionError()).toBeInTheDocument()
+  })
+
+  it('warns the reset may have happened when the action throws, until retried', async () => {
+    vi.mocked(resetUserMfaAction).mockRejectedValueOnce(new Error('network failure'))
+
+    await user.click(getResetButton())
+
+    await waitFor(() => expect(getUnknownOutcome()).toBeInTheDocument())
+    expect(getActionError()).toBeNull()
+    expect(getResetButton()).toBeEnabled()
+
+    await user.click(getResetButton())
+
+    await waitFor(() => expect(getActionError()).toBeInTheDocument())
+    expect(getUnknownOutcome()).toBeNull()
+  })
+
+  it('leaves redirects for Next.js to handle', async () => {
+    cleanup()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => consoleError.mockRestore())
+    const onError = vi.fn()
+    const href = buildViewUserDetailsHref({ organisationId: 12, userId: 34, mfaReset: 'emailSent' })
+    vi.mocked(resetUserMfaAction).mockImplementationOnce(async () => redirect(href))
+    render(
+      <ErrorBoundary onError={onError}>
+        <ResetUserMfaControls organisationId={12} userId={34} />
+      </ErrorBoundary>,
+    )
+
+    await user.click(getResetButton())
+
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ digest: expect.stringContaining(href) }),
+      ),
+    )
+    expect(getUnknownOutcome()).toBeNull()
   })
 
   it('links cancel to the user details', () => {

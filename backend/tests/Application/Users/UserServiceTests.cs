@@ -63,6 +63,9 @@ public class UserServiceTests : DatabaseTestBase
         Substitute.For<IEmailVerificationLinkCreator>();
     private readonly ISignInLinkCreator _mockSignInLinkCreator =
         Substitute.For<ISignInLinkCreator>();
+    private const string StepUpToken = "the-token";
+    private readonly IReauthenticationService _mockReauthenticationService =
+        Substitute.For<IReauthenticationService>();
 
     private readonly DateTime _currentDateTime = new DateTime(
         2003,
@@ -112,6 +115,16 @@ public class UserServiceTests : DatabaseTestBase
     {
         Randomizer.Seed = new Random(342);
 
+        _mockReauthenticationService
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
+            .Returns(
+                new ConsumedStepUpToken(
+                    userId: 1,
+                    tokenHash: "hash",
+                    expiresAt: _currentDateTime.AddMinutes(5),
+                    tokensValidAfter: null
+                )
+            );
         _harness = new ServiceTestHarness<IUserService>(Context)
             .UpdateCurrentTime(_currentDateTime)
             .ConfigureServices(services =>
@@ -124,7 +137,8 @@ public class UserServiceTests : DatabaseTestBase
                     );
                 return services
                     .AddSingleton(_mockEmailVerificationLinkCreator)
-                    .AddSingleton(_mockSignInLinkCreator);
+                    .AddSingleton(_mockSignInLinkCreator)
+                    .AddSingleton(_mockReauthenticationService);
             });
 
         var organisations = _organisationFaker.Generate(3);
@@ -4902,7 +4916,7 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
@@ -4917,7 +4931,7 @@ public class UserServiceTests : DatabaseTestBase
         AddCognitoAccount(target, mfaSetup: true);
         _harness.UpdateCurrentTime(_currentDateTime.AddMilliseconds(750));
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         User databaseUser = await Context
@@ -4938,7 +4952,7 @@ public class UserServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         (
@@ -4957,7 +4971,7 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         var command = _harness.Emails.SentCommands.ShouldHaveSingleItem();
@@ -4976,7 +4990,7 @@ public class UserServiceTests : DatabaseTestBase
             .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.RecoveryEmailNotSent>();
     }
@@ -4991,7 +5005,7 @@ public class UserServiceTests : DatabaseTestBase
             .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError();
         (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
@@ -5006,7 +5020,7 @@ public class UserServiceTests : DatabaseTestBase
         AddCognitoAccount(target, mfaSetup: false);
         _harness.Cognito.SetPhoneNumber(target.CognitoUsername, "+447700900123");
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         _harness.Cognito.HasPhoneNumber(target.CognitoUsername).ShouldBeFalse();
@@ -5021,7 +5035,7 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        _ = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        _ = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         User databaseUser = await Context
             .Users.AsNoTracking()
@@ -5034,22 +5048,24 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
 
-        var result = await Service.ResetUserMfa(999, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(999, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldNotHaveConsumedStepUpToken();
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnUserNotFound()
+    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnUserNotFoundAndKeepTheStepUpTokenUsed()
     {
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -5058,12 +5074,13 @@ public class UserServiceTests : DatabaseTestBase
         User caller = await AddCallerUser();
         AddCognitoAccount(caller, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(caller.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(caller.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.CannotResetSelf>();
         _harness.Cognito.GetUser(caller.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldNotHaveConsumedStepUpToken();
         User databaseUser = await Context
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == caller.Id, TestContext.Current.CancellationToken);
@@ -5082,16 +5099,75 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.NotAllowed>();
         _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldNotHaveConsumedStepUpToken();
         User databaseUser = await Context
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
         databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong-token")]
+    public async Task ResetUserMfa_WhenStepUpTokenIsNotAccepted_ShouldRequireReauthenticationAndChangeNothing(
+        string? stepUpToken
+    )
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(target.Id, stepUpToken, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.ReauthenticationRequired>();
+        _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
+        _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        _harness.Emails.Sent.ShouldBeEmpty();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, Ct);
+        databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCognitoFails_ShouldThrowAndKeepTheStepUpTokenUsed()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Cognito.Mock.AdminDeleteSoftwareTokenAsync(
+                Arg.Any<AdminDeleteSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("Slow down"));
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, Ct)
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    private async Task ShouldNotHaveConsumedStepUpToken() =>
+        await _mockReauthenticationService
+            .DidNotReceive()
+            .TryConsumeStepUpToken(Arg.Any<string?>(), Arg.Any<CancellationToken>());
+
+    private async Task ShouldHaveConsumedStepUpTokenWithoutRestoring()
+    {
+        await _mockReauthenticationService
+            .Received(1)
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>());
+        await _mockReauthenticationService
+            .DidNotReceive()
+            .RestoreStepUpToken(Arg.Any<ConsumedStepUpToken>());
     }
 
     private async Task<ChallengeNameType?> SignInChallenge(User user)

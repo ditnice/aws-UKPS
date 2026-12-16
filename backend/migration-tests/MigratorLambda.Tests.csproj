@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.0-rc.3.26522.148" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageReference Include="Amazon.Lambda.TestUtilities" Version="4.3.0" />
   </ItemGroup>

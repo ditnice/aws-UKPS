@@ -246,7 +246,7 @@ public class UserEndpointTests : DatabaseTestBase
     [Theory]
     [InlineData(UserRole.Standard)]
     [InlineData(UserRole.Champion)]
-    public async Task ResetUserMfa_NotAuthorised_ReturnsIndistinguishableNotFoundForExistingAndGuessedIds(
+    public async Task ResetUserMfa_NoStepUpToken_ReturnsIndistinguishableNotFoundForExistingAndGuessedIds(
         UserRole role
     )
     {
@@ -277,6 +277,7 @@ public class UserEndpointTests : DatabaseTestBase
         existingProblem.ShouldNotBeNull();
         guessedProblem.ShouldNotBeNull();
         existingProblem.Status.ShouldBe(guessedProblem.Status);
+        existingProblem.Type.ShouldBe(guessedProblem.Type);
         existingProblem.Title.ShouldBe(guessedProblem.Title);
         existingProblem.Detail.ShouldBe(guessedProblem.Detail);
     }

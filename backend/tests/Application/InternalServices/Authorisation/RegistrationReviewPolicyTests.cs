@@ -2,7 +2,7 @@ using Shouldly;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Persistence.Enums;
-using static UKPS.Api.Application.InternalServices.Authorisation.RegistrationReviewAction;
+using static UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationAction;
 
 namespace UKPS.Api.Tests.Application.InternalServices.Authorisation;
 
@@ -26,7 +26,12 @@ public class RegistrationReviewPolicyTests
     private const UserOrgStatus Active = UserOrgStatus.Active;
     private const UserOrgStatus Removed = UserOrgStatus.Removed;
 
-    private const RegistrationReviewAction Manage = View | Approve | Reject | ChangeScope;
+    private static readonly OrganisationRegistrationAction[] _manage =
+    [
+        Approve,
+        Reject,
+        ChangeScope,
+    ];
 
     private static readonly UserOrgStatus[] _organisationStatuses =
     [
@@ -51,32 +56,32 @@ public class RegistrationReviewPolicyTests
         (ApprovalBody.Nice, Strategic),
     ];
 
-    // Every visible combination not listed here permits View only.
+    // Every combination not listed here permits nothing, in enum order.
     private static readonly Dictionary<
         (ApprovalBody, OrganisationRegistrationType, UserOrgStatus),
-        RegistrationReviewAction
-    > _beyondView = new()
+        OrganisationRegistrationAction[]
+    > _permitted = new()
     {
-        [(ApprovalBody.Abpi, Medicines, Requested)] = Manage,
-        [(ApprovalBody.Abpi, Both, Requested)] = Manage,
-        [(ApprovalBody.Jcvi, Vaccines, Requested)] = Manage,
-        [(ApprovalBody.Nice, HorizonScanning, Requested)] = Manage,
-        [(ApprovalBody.Nice, Strategic, Requested)] = Manage,
-        [(ApprovalBody.Nice, Medicines, Rejected)] = View | OverturnRejection | ChangeScope,
-        [(ApprovalBody.Nice, Vaccines, Rejected)] = View | OverturnRejection | ChangeScope,
-        [(ApprovalBody.Nice, Both, Rejected)] = View | OverturnRejection | ChangeScope,
-        [(ApprovalBody.Nice, HorizonScanning, Rejected)] = View | OverturnRejection | ChangeScope,
-        [(ApprovalBody.Nice, Strategic, Rejected)] = View | OverturnRejection | ChangeScope,
-        [(ApprovalBody.Nice, Medicines, Active)] = View | RevokeAccess | ChangeScope,
-        [(ApprovalBody.Nice, Vaccines, Active)] = View | RevokeAccess | ChangeScope,
-        [(ApprovalBody.Nice, Both, Active)] = View | RevokeAccess,
-        [(ApprovalBody.Nice, HorizonScanning, Active)] = View | RevokeAccess,
-        [(ApprovalBody.Nice, Strategic, Active)] = View | RevokeAccess | ChangeScope,
-        [(ApprovalBody.Nice, Medicines, Removed)] = View | RestoreAccess,
-        [(ApprovalBody.Nice, Vaccines, Removed)] = View | RestoreAccess,
-        [(ApprovalBody.Nice, Both, Removed)] = View | RestoreAccess,
-        [(ApprovalBody.Nice, HorizonScanning, Removed)] = View | RestoreAccess,
-        [(ApprovalBody.Nice, Strategic, Removed)] = View | RestoreAccess,
+        [(ApprovalBody.Abpi, Medicines, Requested)] = _manage,
+        [(ApprovalBody.Abpi, Both, Requested)] = _manage,
+        [(ApprovalBody.Jcvi, Vaccines, Requested)] = _manage,
+        [(ApprovalBody.Nice, HorizonScanning, Requested)] = _manage,
+        [(ApprovalBody.Nice, Strategic, Requested)] = _manage,
+        [(ApprovalBody.Nice, Medicines, Rejected)] = [ChangeScope, OverturnRejection],
+        [(ApprovalBody.Nice, Vaccines, Rejected)] = [ChangeScope, OverturnRejection],
+        [(ApprovalBody.Nice, Both, Rejected)] = [ChangeScope, OverturnRejection],
+        [(ApprovalBody.Nice, HorizonScanning, Rejected)] = [ChangeScope, OverturnRejection],
+        [(ApprovalBody.Nice, Strategic, Rejected)] = [ChangeScope, OverturnRejection],
+        [(ApprovalBody.Nice, Medicines, Active)] = [ChangeScope, RevokeAccess],
+        [(ApprovalBody.Nice, Vaccines, Active)] = [ChangeScope, RevokeAccess],
+        [(ApprovalBody.Nice, Both, Active)] = [RevokeAccess],
+        [(ApprovalBody.Nice, HorizonScanning, Active)] = [RevokeAccess],
+        [(ApprovalBody.Nice, Strategic, Active)] = [ChangeScope, RevokeAccess],
+        [(ApprovalBody.Nice, Medicines, Removed)] = [RestoreAccess],
+        [(ApprovalBody.Nice, Vaccines, Removed)] = [RestoreAccess],
+        [(ApprovalBody.Nice, Both, Removed)] = [RestoreAccess],
+        [(ApprovalBody.Nice, HorizonScanning, Removed)] = [RestoreAccess],
+        [(ApprovalBody.Nice, Strategic, Removed)] = [RestoreAccess],
     };
 
     public static TheoryData<
@@ -110,13 +115,14 @@ public class RegistrationReviewPolicyTests
         UserOrgStatus status
     )
     {
-        RegistrationReviewAction expected = body switch
-        {
-            { } b when _beyondView.TryGetValue((b, type, status), out var actions) => actions,
-            { } b when _visible.Contains((b, type)) => View,
-            _ => None,
-        };
+        OrganisationRegistrationAction[] expected =
+            body is { } b && _permitted.TryGetValue((b, type, status), out var actions)
+                ? actions
+                : [];
 
+        RegistrationReviewPolicy
+            .CanView(body, type, null)
+            .ShouldBe(body is { } visibleTo && _visible.Contains((visibleTo, type)));
         RegistrationReviewPolicy.GetPermittedActions(body, type, status, null).ShouldBe(expected);
     }
 
@@ -269,7 +275,7 @@ public class RegistrationReviewPolicyTests
         RegistrationReviewPolicy.CanView(body, type, organisationBody).ShouldBeFalse();
         RegistrationReviewPolicy
             .GetPermittedActions(body, type, status, organisationBody)
-            .ShouldBe(None);
+            .ShouldBeEmpty();
         foreach (OrganisationRegistrationType to in Enum.GetValues<OrganisationRegistrationType>())
         {
             RegistrationReviewPolicy
