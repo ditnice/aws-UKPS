@@ -2,8 +2,8 @@
 
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
-**Built:** the data model, and the permission rules (`RegistrationReviewPolicy`).
-**Proposed:** the endpoints and screens that use them, and the status changes they make.
+**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), and the endpoints that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)).
+**Proposed:** the endpoints for each action, the screens, and the status changes they make.
 
 **Contents**
 
@@ -12,6 +12,7 @@ Who reviews organisation registrations, what each reviewer can see and do at eac
 - [Which body manages an organisation](#which-body-manages-an-organisation)
 - [Organisation statuses](#organisation-statuses)
 - [What each body can do](#what-each-body-can-do)
+- [Viewing registration requests](#viewing-registration-requests)
 - [Changing the scope](#changing-the-scope)
 - [Overturning a rejection](#overturning-a-rejection)
 - [Revoking and restoring access](#revoking-and-restoring-access)
@@ -117,6 +118,28 @@ Members can only select an organisation while it is `active` (`UserOrgMembership
 
 <br>
 
+## Viewing registration requests
+
+**Built.** `OrganisationRegistrationReviewService`, for any member acting for a body. Anyone else gets a 403.
+
+Approval bodies work from a list of registration requests, one row per request, and act on one request at a time:
+
+- `GET /organisations/registrations` lists the requests the body can see, whatever their organisation's status, a page at a time. It can be searched by organisation name or champion name, filtered by status, and sorted by when the request was made (the default, newest first); alphabetically by organisation name, champion name, champion email or status label; or by type, in the order horizon scanning, strategic reporting, preventative vaccines, treatment medicines, then both. Each row has the champion's name and email, the organisation's name, the type, the status, when the request was made, and whether the body can manage the request (`CanManage`), so the screen can show a Manage link or "Not applicable".
+- `GET /organisations/registrations/{id}` returns one request's organisation name and type, what the body may do with it (`PermittedActions`) and, when it can change the scope, the scopes `CanChangeScope` allows (`ScopeChangeOptions`). The Manage page builds its options from these. It returns 404 when the request doesn't exist, or when the body can't see it.
+
+Each request is shown as it stands for its organisation:
+
+| Request | Type | Status | Actions |
+| --- | --- | --- | --- |
+| The latest (pending, rejected or approved) | The organisation's current scope | The organisation's status | From `GetPermittedActions` |
+| Earlier, superseded | The scope it was rejected under | Rejected, because only a rejected organisation registers again | None: it's [frozen](#registering-again-after-a-rejection) |
+
+A body sees a request when it can see that type. So if JCVI rejected five vaccines requests and the organisation then asks for medicines and vaccines, JCVI sees all six, and can act on none: ABPI manages the new one. Had the organisation asked for treatment medicines instead, JCVI would see only its five.
+
+Organisations with no request, such as the seeded ones and the approval bodies themselves, aren't listed.
+
+<br>
+
 ## Changing the scope
 
 `RegistrationReviewPolicy.CanChangeScope` says which new scopes are allowed:
@@ -165,7 +188,7 @@ A rejected organisation can register again through the public journey (built: se
 
 The rejected request becomes `superseded`: it's **frozen**. Nobody can act on it, overturn included, but every body that could see it still can. NICE sees every earlier request, so it can tell a resubmission from a first request.
 
-To support this, each request stores its own scope (`organisation_type` and `allowed_pharmaceutical_entity`), because the organisation's scope changes when it registers again. A request's scope changes with the organisation's until the request is approved or superseded, then stays fixed. (A rejected request's scope can still change, because NICE changing it approves the request under the new scope.) So a vaccines request that JCVI rejected stays visible to JCVI after the organisation registers again for medicines. `RegistrationReviewPolicy.CanView` decides who can see a frozen request from its own scope.
+To support this, each request stores its own scope (`organisation_type` and `allowed_pharmaceutical_entity`), because the organisation's scope changes when it registers again. A request's scope changes with the organisation's until the request is approved or superseded, then stays fixed. (A rejected request's scope can still change, because NICE changing it approves the request under the new scope.) So a vaccines request that JCVI rejected stays visible to JCVI after the organisation registers again for medicines. `RegistrationReviewPolicy.CanView` decides who can see a frozen request from its own scope, so JCVI still lists it, view-only (see [Viewing registration requests](#viewing-registration-requests)).
 
 <br>
 
@@ -214,7 +237,7 @@ Four check constraints apply:
 
 ## Not built yet
 
-- The endpoints and screens for every action above, the status changes they make, and their audit rows.
+- The endpoints and screens for every action above, the status changes they make, and their audit rows. Only [viewing](#viewing-registration-requests) is built.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Seeded registration requests, and dev-auth users who act for a body.
 - Creating the three organisations in staging and production.
