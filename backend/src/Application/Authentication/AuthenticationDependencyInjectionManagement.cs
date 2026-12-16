@@ -1,5 +1,7 @@
+using System.Diagnostics.CodeAnalysis;
 using Amazon;
 using Amazon.CognitoIdentityProvider;
+using Amazon.Runtime;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.InternalServices.Identity;
@@ -23,6 +25,7 @@ internal static class AuthenticationDependencyInjectionManagement
                 config.MaxErrorRetry = 0;
                 // Stale connection retries are not limited by MaxErrorRetry.
                 config.MaxStaleConnectionRetries = 0;
+                config.HttpClientFactory = new UnpooledHttpClientFactory();
                 return new AmazonCognitoIdentityProviderClient(config);
             }
         );
@@ -37,5 +40,23 @@ internal static class AuthenticationDependencyInjectionManagement
             RegionEndpoint = RegionEndpoint.GetBySystemName(options.Region),
             ServiceURL = options.ServiceUrl.AbsoluteUri,
         };
+    }
+
+    // Without retries, reusing a connection that Cognito has closed would fail the request.
+    private sealed class UnpooledHttpClientFactory : HttpClientFactory
+    {
+        [SuppressMessage(
+            "Reliability",
+            "CA2000:Dispose objects before losing scope",
+            Justification = "The HttpClient disposes its handler."
+        )]
+        public override HttpClient CreateHttpClient(IClientConfig clientConfig) =>
+            new(
+                new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    PooledConnectionLifetime = TimeSpan.Zero,
+                }
+            );
     }
 }

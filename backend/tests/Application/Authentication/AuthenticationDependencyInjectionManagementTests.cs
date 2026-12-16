@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -137,6 +139,48 @@ public sealed class AuthenticationDependencyInjectionManagementTests
         );
 
         requests.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task NoRetryClient_ShouldNotReuseConnections()
+    {
+        var connectionIds = new ConcurrentQueue<string>();
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        server.Run(context =>
+        {
+            connectionIds.Enqueue(context.Connection.Id);
+            context.Response.ContentType = "application/x-amz-json-1.1";
+            return context.Response.WriteAsync("{}", context.RequestAborted);
+        });
+        await server.StartAsync(TestContext.Current.CancellationToken);
+        var services = CreateServices(x =>
+            x with
+            {
+                ServiceUrlOverride = new Uri(server.Urls.Single()),
+            }
+        );
+        using var provider = services.BuildServiceProvider();
+        var client = provider.GetRequiredKeyedService<IAmazonCognitoIdentityProvider>(
+            CognitoIdentityService.NoRetryClientKey
+        );
+
+        for (int i = 0; i < 2; i++)
+        {
+            await client.ChangePasswordAsync(
+                new ChangePasswordRequest
+                {
+                    AccessToken = "access-token",
+                    PreviousPassword = "current-password",
+                    ProposedPassword = "new-password",
+                },
+                TestContext.Current.CancellationToken
+            );
+        }
+
+        connectionIds.Count.ShouldBe(2);
+        connectionIds.ShouldBeUnique();
     }
 
     private static ServiceCollection CreateServices(
