@@ -3572,6 +3572,7 @@
           {
             "name": "X-Step-Up-Token",
             "in": "header",
+            "required": true,
             "schema": {
               "type": "string"
             }
@@ -7623,6 +7624,7 @@
           {
             "name": "X-Step-Up-Token",
             "in": "header",
+            "required": true,
             "schema": {
               "type": "string"
             }
