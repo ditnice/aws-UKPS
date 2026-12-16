@@ -373,9 +373,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (result.IsErr)
         {
-            // Let the user correct either password without re-authenticating. Rarely, an incorrect or
-            // reused password could be the answer to an AWS SDK retry after a first attempt changed
-            // the password. That is accepted: the token is still short-lived and single use.
+            // Let the user correct either password without re-authenticating.
             if (
                 result.Error
                 is ChangePasswordError.InvalidPassword
