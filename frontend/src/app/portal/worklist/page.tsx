@@ -2,8 +2,10 @@ import { getUsersMe, UserRole } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 
+import { LandingPageAlerts } from '../_components/LandingPageAlerts'
 import { TableAndFiltersGrid } from '../components/_components/TableAndFiltersGrid'
 import { NotPermitted } from '../organisations/[id]/_components/NotPermitted'
+import { parseRecordAction } from '../organisations/[id]/records/_lib/recordActionAlert'
 
 import { QaDecisionAlert } from './_components/QaDecisionAlert'
 import { WorklistFetch } from './_components/WorklistFetch'
@@ -21,6 +23,7 @@ const QaWorklistPage = async ({ searchParams }: QaWorklistPageProps) => {
   const params = await searchParams
   const query = parseQueryFromSearchParams(params)
   const action = parseQaDecidedAction(params.action)
+  const recordAction = parseRecordAction(params)
 
   const apiClient = await createServerApiClient()
   const { data: currentUser, error: currentUserError } = await getUsersMe({ client: apiClient })
@@ -40,6 +43,10 @@ const QaWorklistPage = async ({ searchParams }: QaWorklistPageProps) => {
 
   return (
     <>
+      {await LandingPageAlerts({
+        recordAction,
+        mfaInformation: currentUser.mfaInformation,
+      })}
       {action && <QaDecisionAlert action={action} />}
       <PageHeader heading="Quality assurance worklist" />
       <p className="lead">
