@@ -1,18 +1,21 @@
 'use client'
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
-import { unstable_rethrow } from 'next/navigation'
+import { unstable_rethrow, useRouter } from 'next/navigation'
 import { useTransition, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
 import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { buildSignInHref } from '@/lib/auth/routing'
+import { refreshSession } from '@/lib/auth/sessionRefresh'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { changePasswordAction, type ChangePasswordActionResult } from '../changePasswordAction'
+import { buildChangePasswordHref } from '../navigations'
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, errorMessages.currentPasswordRequired),
@@ -35,6 +38,7 @@ const getErrors = (result: ChangePasswordActionResult): FormErrors => {
 }
 
 export const ChangePasswordForm = () => {
+  const router = useRouter()
   const [isPending, startTransition] = useTransition()
 
   const form = useForm({
@@ -52,6 +56,19 @@ export const ChangePasswordForm = () => {
     onSubmit: async ({ value, formApi }) => {
       const setErrors = ({ form, ...fields }: FormErrors) =>
         formApi.setErrorMap({ onSubmit: { form, fields } })
+
+      // The proxy cannot renew the session for an action's POST, so an expired access token would
+      // redirect it to sign-in.
+      const outcome = await refreshSession()
+      if (outcome === 'expired') {
+        const returnTo = buildChangePasswordHref()
+        router.replace(buildSignInHref(returnTo))
+        return
+      }
+      if (outcome !== 'renewed') {
+        setErrors({ form: errorMessages.changePasswordFailed })
+        return
+      }
 
       try {
         const args = changePasswordSchema.parse(value)
