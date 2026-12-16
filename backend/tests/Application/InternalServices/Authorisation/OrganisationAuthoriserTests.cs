@@ -176,6 +176,39 @@ public class OrganisationAuthoriserTests
             .ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData(UserRole.Standard)]
+    [InlineData(UserRole.Champion)]
+    [InlineData(UserRole.Super)]
+    public void ManageWatchlist_IsAllowedForHorizonScanners(UserRole role)
+    {
+        CanPerform(
+                role,
+                Operation.ManageWatchlist,
+                OwnOrganisationId,
+                OrganisationType.HorizonScanning
+            )
+            .ShouldBeTrue();
+    }
+
+    // Champion and Super users get the widest access to their own or every organisation, so
+    // these are the roles that could reach ManageWatchlist by mistake.
+    [Theory]
+    [InlineData(OrganisationType.PharmaCompany, UserRole.Champion)]
+    [InlineData(OrganisationType.PharmaCompany, UserRole.Super)]
+    [InlineData(OrganisationType.Strategic, UserRole.Champion)]
+    [InlineData(OrganisationType.Strategic, UserRole.Super)]
+    [InlineData(OrganisationType.Internal, UserRole.Champion)]
+    [InlineData(OrganisationType.Internal, UserRole.Super)]
+    public void ManageWatchlist_IsDeniedOutsideHorizonScanningOrganisations(
+        OrganisationType organisationType,
+        UserRole role
+    )
+    {
+        CanPerform(role, Operation.ManageWatchlist, OwnOrganisationId, organisationType)
+            .ShouldBeFalse();
+    }
+
     private static bool CanPerform(
         UserRole role,
         Operation operation,

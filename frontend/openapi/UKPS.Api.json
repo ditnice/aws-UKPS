@@ -5,6 +5,535 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/records": {
+      "get": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Retrieves a paginated list of published, on hold and archived medicine records.",
+        "operationId": "GetAllRecords",
+        "parameters": [
+          {
+            "name": "Search",
+            "in": "query",
+            "description": "Gets or initialises the multi-field search term, matched against the record ID, organisation\nname, indication and generic names.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "DisplayStatus",
+            "in": "query",
+            "description": "Gets or initialises the display statuses to include. Only published, on hold and archived\nrecords are ever returned. When empty, all three are returned.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/RecordDisplayStatus"
+              }
+            }
+          },
+          {
+            "name": "LastUpdated",
+            "in": "query",
+            "description": "Gets or initialises how recently the records were last updated within the last month, six months or year; null for no limit.",
+            "schema": {
+              "$ref": "#/components/schemas/LastUpdatedPeriod"
+            }
+          },
+          {
+            "name": "Watchlist",
+            "in": "query",
+            "description": "Gets or initialises whether to include records that are on the current user's watchlist,\nrecords that are not, or both. When empty, no restriction applies.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/WatchlistFilter"
+              }
+            }
+          },
+          {
+            "name": "Page",
+            "in": "query",
+            "description": "Gets or initialises the 1-based page number.",
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "PageSize",
+            "in": "query",
+            "description": "Gets or initialises the number of records per page.",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "SortBy",
+            "in": "query",
+            "description": "Gets or initialises the field by which records are sorted. Defaults to the time of the last\nupdate, which with the default direction lists the newest records first.",
+            "schema": {
+              "$ref": "#/components/schemas/GetAllRecordsSortValue"
+            }
+          },
+          {
+            "name": "SortDirection",
+            "in": "query",
+            "description": "Gets or initialises the sort direction. Defaults to descending, so the newest records are\nfirst.",
+            "schema": {
+              "$ref": "#/components/schemas/SortDirection"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfAllRecordsItemDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfAllRecordsItemDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponseDtoOfAllRecordsItemDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Record"
+        ],
+        "summary": "Creates a new record.",
+        "operationId": "CreateRecord",
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecordCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecordCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRecordCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Returns the created record.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRecordDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRecordDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateRecordDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body is invalid, or the specified organisation does not exist.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is not authorised to create the requested record.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/records/{recordId}/watchlist": {
+      "put": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Adds a record to the current user's watchlist. Adding a record already on it succeeds.",
+        "operationId": "AddToWatchlist",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to add.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record is on the watchlist."
+          },
+          "403": {
+            "description": "The caller is not a horizon scanner.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not visible to horizon scanners.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "AllRecords"
+        ],
+        "summary": "Removes a record from the current user's watchlist. Removing a record not on it succeeds.",
+        "operationId": "RemoveFromWatchlist",
+        "parameters": [
+          {
+            "name": "recordId",
+            "in": "path",
+            "description": "The identifier of the record to remove.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The record is not on the watchlist."
+          },
+          "403": {
+            "description": "The caller is not a horizon scanner.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The record was not found or is not visible to horizon scanners.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/login": {
       "post": {
         "tags": [
@@ -3254,6 +3783,288 @@
         }
       }
     },
+    "/reauthenticate": {
+      "post": {
+        "tags": [
+          "Reauthentication"
+        ],
+        "summary": "Checks the signed-in user's password and starts a challenge against their current MFA\nmethod. For SMS users, this sends the code.",
+        "operationId": "StartReauthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReauthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReauthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartReauthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The password was correct. The body names the MFA challenge and the session to answer it with.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationChallengeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationChallengeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReauthenticationChallengeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The password is incorrect.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The user has no MFA method, so cannot re-authenticate.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reauthenticate/verify": {
+      "post": {
+        "tags": [
+          "Reauthentication"
+        ],
+        "summary": "Answers the MFA challenge started by Task&lt;ActionResult&gt; ReauthenticationController.StartReauthentication(StartReauthenticationCommand command, CancellationToken cancellationToken).",
+        "operationId": "CompleteReauthentication",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReauthenticationCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReauthenticationCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteReauthenticationCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The code was right. The body holds the step-up token.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpTokenDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpTokenDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpTokenDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The code is wrong, or the session has expired or run out of attempts. After repeated\nfailures, start again from the password.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/records/organisations/{organisationId}": {
       "get": {
         "tags": [
@@ -3862,138 +4673,6 @@
           },
           "404": {
             "description": "The requested record was not found in the organisation or is not accessible to the caller.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/records": {
-      "post": {
-        "tags": [
-          "Record"
-        ],
-        "summary": "Creates a new record.",
-        "operationId": "CreateRecord",
-        "requestBody": {
-          "description": "A token to monitor for cancellation requests.",
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateRecordCommand"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateRecordCommand"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateRecordCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Returns the created record.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateRecordDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateRecordDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CreateRecordDto"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "The request body is invalid, or the specified organisation does not exist.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ValidationProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is not authorised to create the requested record.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -7249,6 +7928,73 @@
   },
   "components": {
     "schemas": {
+      "AllRecordsItemDto": {
+        "required": [
+          "id",
+          "organisationName",
+          "indication",
+          "genericNames",
+          "ukLicenceDate",
+          "lastUpdatedAt",
+          "displayStatus",
+          "isOnWatchlist",
+          "contactEmail"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Gets the record identifier.",
+            "format": "int32"
+          },
+          "organisationName": {
+            "type": "string",
+            "description": "Gets the name of the organisation that owns the record."
+          },
+          "indication": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the indication the medicine is seeking a licence for, if one has been entered."
+          },
+          "genericNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Gets the generic names of the medicine."
+          },
+          "ukLicenceDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the UK licence date as the record form answer format: `yyyy-Qn` for an estimated\nquarter, `yyyy-MM` for a month and `yyyy-MM-dd` for an exact day. Null when no\nlicence date has been entered."
+          },
+          "lastUpdatedAt": {
+            "type": "string",
+            "description": "Gets when the record was last updated.",
+            "format": "date-time"
+          },
+          "displayStatus": {
+            "description": "Gets the status of the record: published, on hold or archived.",
+            "$ref": "#/components/schemas/RecordDisplayStatus"
+          },
+          "isOnWatchlist": {
+            "type": "boolean",
+            "description": "Gets a value indicating whether the record is on the current user's watchlist."
+          },
+          "contactEmail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the email address to contact about the record: the user who last updated it for the\norganisation, or the organisation's most recently active champion when that user is no\nlonger enabled. Null when neither exists."
+          }
+        },
+        "description": "A record as shown in a row of the all records list."
+      },
       "AuthenticationFailCode": {
         "enum": [
           "NoDbUserExistsWithUsername",
@@ -7422,6 +8168,29 @@
         },
         "description": "The company codes already used on an organisation's records, offered as suggestions while a\nuser types a company code."
       },
+      "CompleteReauthenticationCommand": {
+        "required": [
+          "authenticationSession",
+          "code",
+          "challengeType"
+        ],
+        "type": "object",
+        "properties": {
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the authentication session returned by the start of re-authentication."
+          },
+          "code": {
+            "type": "string",
+            "description": "Gets the code from the user's current authenticator app or text message."
+          },
+          "challengeType": {
+            "description": "Gets the challenge type returned by the start of re-authentication.",
+            "$ref": "#/components/schemas/UkpsChallengeType"
+          }
+        },
+        "description": "Completes re-authentication by answering the MFA challenge returned when it was started."
+      },
       "ConditionKind": {
         "enum": [
           "AnswerIn",
@@ -7564,9 +8333,7 @@
       },
       "CurrentUserInformationDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -7583,31 +8350,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
@@ -7727,6 +8472,19 @@
         ],
         "type": "string"
       },
+      "GetAllRecordsSortValue": {
+        "enum": [
+          "LastUpdated",
+          "Id",
+          "Company",
+          "Indication",
+          "GenericNames",
+          "UkLicenceDate",
+          "Status"
+        ],
+        "type": "string",
+        "description": "Specifies the fields by which the all records list can be sorted."
+      },
       "GetQaWorklistSortValue": {
         "enum": [
           "Id",
@@ -7758,6 +8516,76 @@
         ],
         "type": "string",
         "description": "Specifies the fields by which users can be sorted when querying users."
+      },
+      "IAuthAppMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of authenticator app MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationSet",
+            "unknown": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/IAuthAppMfaInformationAuthAppMfaInformationNotEnabled"
+          }
+        }
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA is not set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationSet": {
+        "required": [
+          "updatedAt"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          }
+        },
+        "description": "Authenticator app MFA is set up."
+      },
+      "IAuthAppMfaInformationAuthAppMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Authenticator app MFA state could not be retrieved."
       },
       "InitiateForgottenPasswordProcedureCommand": {
         "required": [
@@ -7834,6 +8662,93 @@
         },
         "description": "The problems that stop a record being submitted. `errors` is keyed by question ID;\n`fields` adds each problem's page and task."
       },
+      "ISmsMfaInformation": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown"
+          },
+          {
+            "$ref": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        ],
+        "description": "The state of SMS MFA.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "set": "#/components/schemas/ISmsMfaInformationSmsMfaInformationSet",
+            "unknown": "#/components/schemas/ISmsMfaInformationSmsMfaInformationUnknown",
+            "notEnabled": "#/components/schemas/ISmsMfaInformationSmsMfaInformationNotEnabled"
+          }
+        }
+      },
+      "ISmsMfaInformationSmsMfaInformationNotEnabled": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "notEnabled"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA is not set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationSet": {
+        "required": [
+          "updatedAt",
+          "phoneNumber"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "set"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the method was last updated, or `null` if not recorded.",
+            "format": "date-time"
+          },
+          "phoneNumber": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The obfuscated phone number that codes are sent to. If the phone number is `null` it could not be found."
+          }
+        },
+        "description": "SMS MFA is set up."
+      },
+      "ISmsMfaInformationSmsMfaInformationUnknown": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "SMS MFA state could not be retrieved."
+      },
+      "LastUpdatedPeriod": {
+        "enum": [
+          "LastMonth",
+          "LastSixMonths",
+          "LastYear",
+          null
+        ],
+        "type": "string"
+      },
       "LoginRequest": {
         "required": [
           "username",
@@ -7864,6 +8779,24 @@
           }
         },
         "description": "Represents the credentials provided by a user when attempting to authenticate."
+      },
+      "MfaInformationDto": {
+        "required": [
+          "authApp",
+          "sms"
+        ],
+        "type": "object",
+        "properties": {
+          "authApp": {
+            "description": "The state of authenticator app MFA.",
+            "$ref": "#/components/schemas/IAuthAppMfaInformation"
+          },
+          "sms": {
+            "description": "The state of SMS MFA.",
+            "$ref": "#/components/schemas/ISmsMfaInformation"
+          }
+        },
+        "description": "The state of each of a user's MFA methods."
       },
       "MfaMethod": {
         "enum": [
@@ -8083,6 +9016,40 @@
         ],
         "type": "string",
         "description": "Represents the different types of organisations within the system."
+      },
+      "PaginatedResponseDtoOfAllRecordsItemDto": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AllRecordsItemDto"
+            },
+            "description": "Gets the collection of items in the current page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "Gets the total number of items across all pages.",
+            "format": "int32"
+          },
+          "page": {
+            "type": "integer",
+            "description": "Gets the current page number (1-based index).",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "Gets the number of items per page.",
+            "format": "int32"
+          }
+        },
+        "description": "Represents a paginated response containing a collection of items and pagination metadata."
       },
       "PaginatedResponseDtoOfQaWorklistItemDto": {
         "required": [
@@ -8420,6 +9387,32 @@
           }
         },
         "description": "A record waiting for QA review, as shown in a row of the QA worklist."
+      },
+      "ReauthenticationChallengeDto": {
+        "required": [
+          "challengeType",
+          "authenticationSession",
+          "alternativeMfaMethods"
+        ],
+        "type": "object",
+        "properties": {
+          "challengeType": {
+            "description": "Gets which MFA method the code must come from: the authenticator app or a text message.",
+            "$ref": "#/components/schemas/UkpsChallengeType"
+          },
+          "authenticationSession": {
+            "type": "string",
+            "description": "Gets the session to send back with the code."
+          },
+          "alternativeMfaMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MfaMethod"
+            },
+            "description": "Gets the user's other MFA methods, to restart with as `Preference` if this one is unavailable."
+          }
+        },
+        "description": "The MFA challenge the user must answer to finish re-authenticating."
       },
       "RecordAction": {
         "enum": [
@@ -9843,6 +10836,49 @@
         "type": "string",
         "description": "Specifies the direction in which query results are sorted."
       },
+      "StartReauthenticationCommand": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "Gets the signed-in user's current password."
+          },
+          "preference": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the MFA method the user would prefer to be challenged with, when more than one is enabled.",
+                "$ref": "#/components/schemas/MfaMethod"
+              }
+            ]
+          }
+        },
+        "description": "Starts re-authentication of the signed-in user before a sensitive change."
+      },
+      "StepUpTokenDto": {
+        "required": [
+          "stepUpToken",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "stepUpToken": {
+            "type": "string",
+            "description": "Gets the step-up token."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Gets when the token stops being accepted.",
+            "format": "date-time"
+          }
+        },
+        "description": "A short-lived, single-use token proving the user has just re-authenticated.\nSend it in the `X-Step-Up-Token` header of the protected request."
+      },
       "SubmissionConflictProblemDetails": {
         "required": [
           "code"
@@ -10107,9 +11143,7 @@
       },
       "UserInformationAdminViewDto": {
         "required": [
-          "mfaMethod",
-          "backupMfaMethod",
-          "mfaPhoneNumber",
+          "mfaInformation",
           "userId",
           "fullName",
           "workTelephone",
@@ -10126,31 +11160,9 @@
         ],
         "type": "object",
         "properties": {
-          "mfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the MFA method in use for the current user, or `null` when no method is known.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "backupMfaMethod": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "Gets the backup MFA method configured for the user.",
-                "$ref": "#/components/schemas/MfaMethod"
-              }
-            ]
-          },
-          "mfaPhoneNumber": {
-            "type": "string",
-            "description": "Gets the obfuscated phone number used for SMS MFA, if applicable."
+          "mfaInformation": {
+            "description": "Gets the user's MFA information.",
+            "$ref": "#/components/schemas/MfaInformationDto"
           },
           "hasMultipleOrganisations": {
             "type": "boolean",
@@ -10536,10 +11548,24 @@
           }
         },
         "description": "Represents a command to verify an SMS multi-factor authentication phone number update."
+      },
+      "WatchlistFilter": {
+        "enum": [
+          "NotOnWatchlist",
+          "OnWatchlist"
+        ],
+        "type": "string",
+        "description": "Whether a record is on the current user's watchlist, used to filter the all records list."
       }
     }
   },
   "tags": [
+    {
+      "name": "AllRecords"
+    },
+    {
+      "name": "Record"
+    },
     {
       "name": "Authentication"
     },
@@ -10571,7 +11597,7 @@
       "name": "QaWorklist"
     },
     {
-      "name": "Record"
+      "name": "Reauthentication"
     },
     {
       "name": "RecordForm"

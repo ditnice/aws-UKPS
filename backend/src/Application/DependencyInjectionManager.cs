@@ -28,6 +28,7 @@ internal static class DependencyInjectionManager
 
         services.TryAddScoped<UserOnboardingService>();
         services.TryAddScoped<CurrentDbUserEntityService>();
+        services.TryAddScoped<MfaAuditWriter>();
         services.TryAddScoped<ILoginService, LoginService>();
         services.TryAddScoped<IDateTimeProvider, SystemDateTimeProvider>();
         services.TryAddScoped<IOrganisationAuthoriser, OrganisationAuthoriser>();
@@ -35,6 +36,7 @@ internal static class DependencyInjectionManager
         services.TryAddScoped<IOrganisationRegistrationService, OrganisationRegistrationService>();
         services.TryAddScoped<IRecordService, RecordService>();
         services.TryAddScoped<IQaWorklistService, QaWorklistService>();
+        services.TryAddScoped<IAllRecordsService, AllRecordsService>();
         services.TryAddScoped<RecordNotificationSender>();
         services.TryAddScoped<IQaReviewService, QaReviewService>();
         services.TryAddScoped<IUserRegistrationService, UserRegistrationService>();

@@ -97,6 +97,48 @@ describe('PortalDashboard', () => {
     })
 
     it.each(['Champion', 'Standard'])(
+      'redirects a %s user in a horizon scanning organisation to all records',
+      async (userRole) => {
+        mockGetUsersMe.mockResolvedValue({
+          data: { organisationId: 123, userRole, organisationType: 'HorizonScanning' },
+          error: undefined,
+        })
+
+        await render()
+
+        expect(mockRedirect).toHaveBeenCalledTimes(1)
+        expect(mockRedirect).toHaveBeenCalledWith('/portal/all-records')
+      },
+    )
+
+    it('keeps a records banner action for a horizon scanner instead of going to all records', async () => {
+      mockGetUsersMe.mockResolvedValue({
+        data: { organisationId: 123, userRole: 'Standard', organisationType: 'HorizonScanning' },
+        error: undefined,
+      })
+
+      await render({ action: 'mfa-setup-complete' })
+
+      expect(mockRedirect).toHaveBeenCalledWith(
+        '/portal/organisations/123/records?action=mfa-setup-complete',
+      )
+    })
+
+    it.each(['PharmaCompany', 'Strategic', 'Internal'])(
+      'redirects a user in a %s organisation to the records page of their organisation',
+      async (organisationType) => {
+        mockGetUsersMe.mockResolvedValue({
+          data: { organisationId: 123, userRole: 'Champion', organisationType },
+          error: undefined,
+        })
+
+        await render()
+
+        expect(mockRedirect).toHaveBeenCalledWith('/portal/organisations/123/records')
+      },
+    )
+
+    it.each(['Champion', 'Standard'])(
       'redirects a %s user to the records page of their organisation',
       async (userRole) => {
         mockGetUsersMe.mockResolvedValue({

@@ -209,7 +209,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
-        return details?.MfaMethod == MfaMethod.Sms ? MfaMethod.Sms : MfaMethod.AuthenticatorApp;
+        return details?.EnabledMethods is [MfaMethod.Sms]
+            ? MfaMethod.Sms
+            : MfaMethod.AuthenticatorApp;
     }
 
     private static MfaMethod[] ParseMfasCanChoose(Dictionary<string, string>? challengeParameters)
@@ -937,20 +939,32 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             }
         }
 
-        // An authenticator app is always treated as the primary method when it is enabled
-        MfaMethod method = authenticatorAppEnabled ? MfaMethod.AuthenticatorApp : MfaMethod.Sms;
-        MfaMethod? secondaryMethod = smsEnabled && authenticatorAppEnabled ? MfaMethod.Sms : null;
-
         string phoneNumber = smsEnabled
             ? await GetObfuscatedPhoneNumber(cognitoUsername, cancellationToken)
             : string.Empty;
 
         return new UserMfaDetails
         {
-            MfaMethod = method,
-            BackupMfaMethod = secondaryMethod,
+            EnabledMethods = BuildEnabledMfaMethods(authenticatorAppEnabled, smsEnabled),
             MfaPhoneNumber = phoneNumber,
         };
+    }
+
+    private static List<MfaMethod> BuildEnabledMfaMethods(
+        bool authenticatorAppEnabled,
+        bool smsEnabled
+    )
+    {
+        List<MfaMethod> enabledMethods = [];
+        if (authenticatorAppEnabled)
+        {
+            enabledMethods.Add(MfaMethod.AuthenticatorApp);
+        }
+        if (smsEnabled)
+        {
+            enabledMethods.Add(MfaMethod.Sms);
+        }
+        return enabledMethods;
     }
 
     public async Task<bool> IsPhoneNumberVerified(

@@ -29,7 +29,8 @@ const fullDateFormat = new Intl.DateTimeFormat('en-GB', {
 
 const quarterPattern = /^(\d{4})-Q([1-4])$/
 
-const formatDateAnswer = (answer: string, control: DateControl): string => {
+/** The text a date answer (`yyyy-Qn`, `yyyy-MM` or `yyyy-MM-dd`) is shown as. */
+export const formatDateAnswer = (answer: string, control: DateControl): string => {
   const quarter = quarterPattern.exec(answer)
   if (quarter) {
     return `Q${quarter[2]} ${quarter[1]} (estimated)`
