@@ -1835,7 +1835,14 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeError().ShouldBeOfType(expectedError);
-        await ShouldHaveRestoredStepUpToken();
+        if (expectedError == typeof(ChangePasswordError.TooManyRequests))
+        {
+            await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+        }
+        else
+        {
+            await ShouldHaveRestoredStepUpToken();
+        }
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
     }
 

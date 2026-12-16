@@ -72,7 +72,8 @@ export const changePasswordAction = async (
     )
   }
 
-  // The token is kept for the errors below: the backend restores it when the change is refused.
+  // Keep the cookie for the errors below: clearing it re-renders the page, which would redirect
+  // before the error is seen. If the backend used the token, the next submit asks for a new one.
   if (response.status === 400) {
     const errors = validationProblemSchema.safeParse(error).data?.errors
     const currentPassword = errors?.CurrentPassword?.[0]

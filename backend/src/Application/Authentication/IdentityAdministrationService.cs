@@ -373,9 +373,19 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (result.IsErr)
         {
-            // Cognito checks both passwords as part of the change, so a refusal changed nothing.
-            // An exception is different: the change may have been made, so the token stays used.
-            await _reauthenticationService.RestoreStepUpToken(consumed);
+            // Let the user correct either password without re-authenticating. Rarely, an incorrect or
+            // reused password could be the answer to an AWS SDK retry after a first attempt changed
+            // the password. That is accepted: the token is still short-lived and single use.
+            if (
+                result.Error
+                is ChangePasswordError.InvalidPassword
+                    or ChangePasswordError.IncorrectCurrentPassword
+                    or ChangePasswordError.HistoryPolicyViolation
+            )
+            {
+                await _reauthenticationService.RestoreStepUpToken(consumed);
+            }
+
             return result;
         }
 

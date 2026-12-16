@@ -140,8 +140,11 @@ public async Task<ActionResult> ChangeEmail(
 5. **Do not restore the token once anything may have changed.** It could then be used for a second
    action. With the order in rule 2 there is normally nothing to restore. `RestoreStepUpToken` is
    only for an action that fails after consuming the token and is certain to have changed nothing.
-   `IdentityAdministrationService.ChangePassword` is an example: Cognito checks both passwords as
-   part of the change, so an error it returns proves nothing changed, but an exception does not.
+   `IdentityAdministrationService.ChangePassword` is an example: it restores the token only when the
+   user can correct the form: the new password is invalid or was used before, or the current password
+   is incorrect. The last two are a deliberate exception: the AWS SDK retries failed calls, so they
+   could, rarely, follow a first attempt that changed the password, but re-authenticating after
+   every mistake would be worse.
    Restoring keeps the token's original expiry, and does nothing if the user has re-authenticated
    or had their sessions revoked since.
 6. **Document the header** in the action's XML comments and declare the `403` with
