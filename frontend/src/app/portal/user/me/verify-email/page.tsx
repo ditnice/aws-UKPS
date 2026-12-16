@@ -33,8 +33,10 @@ const Page = async ({ searchParams }: PageProps) => {
   if (error) {
     return (
       <>
-        <PageHeader heading={error.title} />
-        <ErrorState>{error.detail}</ErrorState>
+        <PageHeader heading={error.title ?? 'Unable to verify email address'} />
+        <ErrorState>
+          {error.detail ?? 'We could not verify your email address. Try again later.'}
+        </ErrorState>
       </>
     )
   }

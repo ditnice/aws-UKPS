@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { redirect } from '@/test-utils/nextNavigation'
 
+import { backendFetch } from './backendFetch'
 import { createPublicServerApiClient, createServerApiClient } from './server-api'
 
 const mocks = vi.hoisted(() => ({
@@ -18,6 +19,7 @@ vi.mock('@/env/server', () => ({
   getServerEnv: () => ({
     AUTHENTICATION_MODE: authenticationMode,
     BACKEND_API_BASE_URL: 'https://api.example.test',
+    BACKEND_API_TIMEOUT_MS: 15_000,
   }),
 }))
 vi.mock('./generated/client', () => ({ createClient: mocks.createClient }))
@@ -48,6 +50,7 @@ describe('createPublicServerApiClient', () => {
     expect(mocks.createClient).toHaveBeenCalledWith({
       baseUrl: 'https://api.example.test',
       cache: 'no-store',
+      fetch: backendFetch,
     })
     expect(mocks.cookies).not.toHaveBeenCalled()
     expect(mocks.headers).not.toHaveBeenCalled()
@@ -189,7 +192,9 @@ describe('createServerApiClient', () => {
 
     const client = await createTestClient()
 
-    await expect(client.fetch('https://api.example.test/organisations')).resolves.toBe(response)
+    const result = await client.fetch('https://api.example.test/organisations')
+    expect(result.status).toBe(409)
+    await expect(result.json()).resolves.toEqual({ title: 'Conflict' })
     expect(redirect).not.toHaveBeenCalled()
   })
 
@@ -250,7 +255,9 @@ describe('createServerApiClient', () => {
 
     const client = await createTestClient()
 
-    await expect(client.fetch('https://api.example.test/users')).resolves.toBe(successResponse)
+    const result = await client.fetch('https://api.example.test/users')
+    expect(result.status).toBe(200)
+    await expect(result.text()).resolves.toBe('{}')
     expect(redirect).not.toHaveBeenCalled()
   })
 })

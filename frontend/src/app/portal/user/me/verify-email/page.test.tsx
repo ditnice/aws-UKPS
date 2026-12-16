@@ -109,6 +109,21 @@ describe('Email verification page', () => {
     expect(redirectMock).not.toHaveBeenCalled()
   })
 
+  it('should render a fallback error when the request times out', async () => {
+    verifyPendingEmailAddressMock.mockResolvedValue({
+      error: new DOMException('Timed out', 'TimeoutError'),
+    })
+
+    render(await Page({ searchParams: Promise.resolve({ verificationToken }) }))
+
+    expect(
+      screen.getByRole('heading', { name: 'Unable to verify email address' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('We could not verify your email address. Try again later.'),
+    ).toBeInTheDocument()
+  })
+
   it('should redirect to sign-in when email verification succeeds', async () => {
     await expect(Page({ searchParams: Promise.resolve({ verificationToken }) })).rejects.toThrow(
       'NEXT_REDIRECT:/sign-in?emailVerified=true',
