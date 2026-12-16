@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { CurrentUserInformationDto } from '@/client/generated'
 import { fakeCurrentUserInformationDto } from '@/client/generated/@faker-js/faker.gen'
 import { getUsersMe } from '@/client/generated/sdk.gen'
@@ -92,11 +93,13 @@ describe('Me (direct invocation)', () => {
 
     await renderPage()
 
+    const changePasswordHref = buildChangePasswordHref()
+    const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
     expect(vi.mocked(UserAuthenticationDetails)).toHaveBeenCalledWith(
       {
         currentUser: exampleUser,
         actions: {
-          changePassword: buildChangePasswordHref(),
+          changePassword: confirmIdentityHref,
           changeMfa: {
             primary: buildUpdateUserMfaLink(),
             secondary: buildUpdateUserSmsMfaLink(),

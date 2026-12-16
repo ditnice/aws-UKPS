@@ -3565,9 +3565,19 @@
         "tags": [
           "Password"
         ],
-        "summary": "Changes the authenticated user's password.",
+        "summary": "Changes the authenticated user's password. The caller must have just re-authenticated: send\nthe step-up token from `POST /reauthenticate/verify` in the `X-Step-Up-Token`\nheader.",
         "description": "A successful change signs the user out everywhere, including this browser: the\nauthentication cookies are cleared and the user must sign in with the new password.",
         "operationId": "ChangePassword",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "description": "A token to monitor for cancellation requests.",
           "content": {
@@ -3609,6 +3619,26 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -7594,6 +7624,7 @@
           {
             "name": "X-Step-Up-Token",
             "in": "header",
+            "required": true,
             "schema": {
               "type": "string"
             }
