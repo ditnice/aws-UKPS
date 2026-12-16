@@ -684,9 +684,30 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await AssertSetupTokenIsUnused(entity.SetupToken);
     }
 
-    [Fact]
-    public async Task SetupUser_WhenUpdatingPasswordThrows_ShouldReleaseSetupTokenClaimAndRethrow()
+    public static TheoryData<Exception> DefinitePasswordUpdateFailures =>
+        [
+            new InvalidParameterException("Invalid parameter"),
+            new NotAuthorizedException("Not authorised"),
+            new ResourceNotFoundException("User pool not found"),
+            new TooManyRequestsException("Throttled"),
+            new UserNotFoundException("User not found"),
+        ];
+
+    public static TheoryData<Exception> AmbiguousPasswordUpdateFailures =>
+        [
+            new InternalErrorException("Cognito unavailable"),
+            new PasswordHistoryPolicyViolationException("Password already used"),
+            new HttpRequestException("Connection lost"),
+            new TaskCanceledException("Timed out"),
+        ];
+
+    [Theory]
+    [MemberData(nameof(DefinitePasswordUpdateFailures))]
+    public async Task SetupUser_WhenPasswordUpdateDefinitelyFailed_ShouldReleaseSetupTokenClaimAndRethrow(
+        Exception exception
+    )
     {
+        ArgumentNullException.ThrowIfNull(exception);
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
 
         _harness
@@ -694,7 +715,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Arg.Any<AdminSetUserPasswordRequest>(),
                 Arg.Any<CancellationToken>()
             )
-            .Throws(new InternalErrorException("Cognito unavailable"));
+            .ThrowsAsync(exception);
 
         Func<Task<UserSetupResult>> act = () =>
             _harness.Service.SetupUser(
@@ -705,12 +726,41 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Ct
             );
 
-        await act.ShouldThrowAsync<InternalErrorException>();
+        (await act.ShouldThrowAsync<Exception>()).ShouldBeOfType(exception.GetType());
         await AssertSetupTokenIsUnused(entity.SetupToken);
     }
 
+    [Theory]
+    [MemberData(nameof(AmbiguousPasswordUpdateFailures))]
+    public async Task SetupUser_WhenPasswordUpdateMayHaveSucceeded_ShouldKeepSetupTokenClaimAndRethrow(
+        Exception exception
+    )
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        _harness
+            .Cognito.Mock.AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(exception);
+
+        Func<Task<UserSetupResult>> act = () =>
+            _harness.Service.SetupUser(
+                _validSetupUserCommand with
+                {
+                    SetupToken = entity.SetupToken,
+                },
+                Ct
+            );
+
+        (await act.ShouldThrowAsync<Exception>()).ShouldBeOfType(exception.GetType());
+        await AssertSetupTokenIsInProgress(entity.SetupToken);
+    }
+
     [Fact]
-    public async Task SetupUser_WhenMarkingEmailAsVerifiedThrows_ShouldReleaseSetupTokenClaimAndRethrow()
+    public async Task SetupUser_WhenMarkingEmailAsVerifiedThrows_ShouldKeepSetupTokenClaimAndRethrow()
     {
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
 
@@ -731,7 +781,47 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             );
 
         await act.ShouldThrowAsync<InternalErrorException>();
-        await AssertSetupTokenIsUnused(entity.SetupToken);
+        await AssertSetupTokenIsInProgress(entity.SetupToken);
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldNotPassRequestCancellationToCognito()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                CancellationToken.None
+            );
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                CancellationToken.None
+            );
+    }
+
+    private async Task AssertSetupTokenIsInProgress(Guid setupToken)
+    {
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == setupToken, Ct);
+
+        record.ConsumptionState.ShouldBe(
+            UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+        );
+        record.ConsumedAt.ShouldBeNull();
     }
 
     private async Task AssertSetupTokenIsUnused(Guid setupToken)

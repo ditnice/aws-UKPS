@@ -123,8 +123,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             command.SetupToken,
             userRecord.ResultingUserId,
             userRecord.ResultingUser!.CognitoUsername,
-            command.NewPassword,
-            cancellationToken
+            command.NewPassword
         );
 
         if (passwordError is not null)
@@ -139,13 +138,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         );
     }
 
-    // Releases the token claim if either step fails, so the user can retry.
+    // Only releases the token claim when the password is known not to have been set. Otherwise the
+    // setup link could be used again to replace a password that was set. Ignores client cancel, which
+    // would leave that unknown and the user stuck with a claimed token.
     private async Task<UserSetupError?> SetPasswordAndVerifyEmailAsync(
         Guid setupToken,
         int resultingUserId,
         CognitoUsername cognitoUsername,
-        string newPassword,
-        CancellationToken cancellationToken
+        string newPassword
     )
     {
         Result<UpdatePasswordError> updatePasswordResult;
@@ -154,27 +154,37 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             updatePasswordResult = await _identityService.UpdatePassword(
                 cognitoUsername,
                 newPassword,
-                cancellationToken
+                CancellationToken.None
             );
-
-            if (!updatePasswordResult.IsErr)
-            {
-                // Redeeming the setup link proves ownership of the email address.
-                await _identityService.MarkEmailAsVerified(cognitoUsername, cancellationToken);
-                return null;
-            }
         }
+        // InternalErrorException and timeouts are excluded: Cognito may have applied the change. So
+        // is PasswordHistoryPolicyViolationException: an SDK retry can trigger it after an earlier
+        // attempt succeeded.
         catch (Exception ex)
+            when (ex
+                    is InvalidParameterException
+                        or NotAuthorizedException
+                        or ResourceNotFoundException
+                        or TooManyRequestsException
+                        or UserNotFoundException
+            )
         {
             LogPasswordSetupFailed(ex, resultingUserId);
             await ReleaseSetupTokenClaimAsync(setupToken);
             throw;
         }
 
-        await ReleaseSetupTokenClaimAsync(setupToken);
-        return updatePasswordResult.Error.Match(
-            invalidPassword: _ => new UserSetupError.InvalidPassword()
-        );
+        if (updatePasswordResult.IsErr)
+        {
+            await ReleaseSetupTokenClaimAsync(setupToken);
+            return updatePasswordResult.Error.Match(
+                invalidPassword: _ => new UserSetupError.InvalidPassword()
+            );
+        }
+
+        // Redeeming the setup link proves ownership of the email address.
+        await _identityService.MarkEmailAsVerified(cognitoUsername, CancellationToken.None);
+        return null;
     }
 
     private async Task<bool> TryClaimSetupTokenAsync(
