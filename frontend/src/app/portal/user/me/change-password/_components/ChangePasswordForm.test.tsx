@@ -100,6 +100,7 @@ describe('ChangePasswordForm', () => {
     [{ status: 'invalid', currentPassword: 'Wrong password' }, 'Wrong password'],
     [{ status: 'invalid', newPassword: 'Weak password' }, 'Weak password'],
     [{ status: 'tooManyRequests' }, errorMessages.tooManyChangePasswordAttempts],
+    [{ status: 'outcomeUnknown' }, errorMessages.changePasswordOutcomeUnknown],
     [{ status: 'error' }, errorMessages.changePasswordFailed],
   ] as const)('displays the error for %o', async (result, message) => {
     vi.mocked(changePasswordAction).mockResolvedValue(result)

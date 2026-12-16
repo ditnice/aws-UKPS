@@ -31,7 +31,7 @@ export type ChangePasswordActionArgs = z.infer<typeof argsSchema>
 
 export type ChangePasswordActionResult =
   | { status: 'invalid'; currentPassword?: string; newPassword?: string }
-  | { status: 'tooManyRequests' | 'error' }
+  | { status: 'tooManyRequests' | 'outcomeUnknown' | 'error' }
 
 export const changePasswordAction = async (
   args: ChangePasswordActionArgs,
@@ -60,17 +60,12 @@ export const changePasswordAction = async (
     redirect(expiredHref, RedirectType.replace)
   }
 
-  if (!response || response.status >= 500) {
-    await clearStepUpToken({ path })
-    const unknownOutcomeHref = getConfirmIdentityPageHref({
-      returnTo: path,
-      reason: 'unknownOutcome',
-    })
-    redirect(unknownOutcomeHref, RedirectType.replace)
-  }
-
   // Keep the cookie for the errors below: clearing it re-renders the page, which would redirect
   // before the error is seen. If the backend used the token, the next submit asks for a new one.
+  if (!response || response.status >= 500) {
+    return { status: 'outcomeUnknown' }
+  }
+
   if (response.status === 400) {
     const errors = validationProblemSchema.safeParse(error).data?.errors
     const currentPassword = errors?.CurrentPassword?.[0]

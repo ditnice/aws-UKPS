@@ -29,7 +29,6 @@ const client = {} as ServerApiClient
 const args = { currentPassword: 'CurrentPassword123!', newPassword: 'NewPassword123!' }
 const path = buildChangePasswordHref()
 const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' })
-const unknownOutcomeHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' })
 const myDetailsHref = buildMyDetailsHref()
 const signInHref = buildSignInHref(myDetailsHref)
 
@@ -95,14 +94,11 @@ describe('changePasswordAction', () => {
   it.each([
     ['a 500', new Response(null, { status: 500 })],
     ['no response', undefined],
-  ])('drops the used token and says the outcome is unknown on %s', async (_, response) => {
+  ])('says the outcome is unknown and keeps the token on %s', async (_, response) => {
     mockChange({ error: {}, response })
 
-    await expect(changePasswordAction(args)).rejects.toThrow()
-
-    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
-    expect(clearAuthCookies).not.toHaveBeenCalled()
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(unknownOutcomeHref, RedirectType.replace)
+    expect(await changePasswordAction(args)).toEqual({ status: 'outcomeUnknown' })
+    expectTokenAndSessionKept()
   })
 
   it.each([

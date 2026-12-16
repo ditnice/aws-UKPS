@@ -213,9 +213,12 @@ for an example):
    `isReauthenticationRequired(error)` is true, redirect to
    `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no
    response the token may be used and the change partly made, so use `reason: 'unknownOutcome'`.
+   If the change may have ended the user's session, as `change-password` does, show an error on the
+   page instead and keep the cookie: clearing it re-renders the page, which would redirect.
    If the token may be used but retrying cannot help, such as a `404`, clear it and redirect away
    from the protected page. Staying there would ask the user to confirm their identity again.
-4. Call `clearStepUpToken({ path })` when the token is used or rejected, or the outcome is unknown. `path` must be the
+4. Call `clearStepUpToken({ path })` when the token is used or rejected, or the outcome is unknown
+   (except as above). `path` must be the
    page's own path.
 
 Both re-authentication endpoints have the same cross-site protection as any other endpoint

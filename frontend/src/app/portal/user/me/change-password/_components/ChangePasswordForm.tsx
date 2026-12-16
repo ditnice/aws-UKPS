@@ -32,6 +32,8 @@ const getErrors = (result: ChangePasswordActionResult): FormErrors => {
       return { currentPassword: result.currentPassword, newPassword: result.newPassword }
     case 'tooManyRequests':
       return { form: errorMessages.tooManyChangePasswordAttempts }
+    case 'outcomeUnknown':
+      return { form: errorMessages.changePasswordOutcomeUnknown }
     case 'error':
       return { form: errorMessages.changePasswordFailed }
   }
