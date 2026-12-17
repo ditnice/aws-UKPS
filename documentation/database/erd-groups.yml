@@ -21,6 +21,7 @@ groups:
       - user_audits
       - user_onboarding_records
       - user_org_memberships
+      - user_password_sign_in
       - user_registration_requests
       - user_step_up_token
 

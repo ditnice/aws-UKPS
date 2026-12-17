@@ -226,6 +226,7 @@ internal partial class LoginService : ILoginService
     {
         var user = await _appDbContext.Users.GetByEmailOrDefault(command.Email, cancellationToken);
         var username = user is not null ? user.CognitoUsername : CreateDummyUsername(command.Email);
+        DateTime passwordSetAt = _dateTimeProvider.GetUtcNow();
         var result = await _identityService.ConfirmNewPassword(
             username,
             command.ConfirmationCode,
@@ -236,6 +237,7 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
+        await TryRecordPasswordSetAsync(user.Id, passwordSetAt);
         await _emailService.SendEmail(
             new SendEmailCommand()
             {
@@ -294,6 +296,7 @@ internal partial class LoginService : ILoginService
 
         // A user who left sign-up before setting up MFA still has memberships awaiting setup.
         DateTime now = _dateTimeProvider.GetUtcNow();
+        await TryRecordPasswordSignInAsync(userLookupResult.User.Id, now);
         if (userLookupResult.User.FinaliseOutstandingSetup(now))
         {
             await _identityService.MarkEmailAsVerified(
@@ -431,4 +434,44 @@ internal partial class LoginService : ILoginService
         Message = "An error occurred whilst updating the user's MFA preference."
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception exception);
+
+    // Runs once Cognito has accepted the password or issued credentials, so failure is logged
+    // rather than thrown, and cancellation is ignored.
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task TryRecordPasswordSetAsync(int userId, DateTime passwordSetAt)
+    {
+        try
+        {
+            await _appDbContext.RecordPasswordSet(userId, passwordSetAt, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogRecordPasswordSetFailed(ex, userId);
+        }
+    }
+
+    private async Task TryRecordPasswordSignInAsync(int userId, DateTime signedInAt)
+    {
+        try
+        {
+            await _appDbContext.RecordPasswordSignIn(userId, signedInAt, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogRecordPasswordSignInFailed(ex, userId);
+        }
+    }
+#pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to record password set for user {UserId}."
+    )]
+    private partial void LogRecordPasswordSetFailed(Exception exception, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to record password sign-in for user {UserId}."
+    )]
+    private partial void LogRecordPasswordSignInFailed(Exception exception, int userId);
 }

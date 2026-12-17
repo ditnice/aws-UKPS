@@ -635,6 +635,44 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldRecordPasswordSetWithoutSignIn()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        UserPasswordSignIn signIn = (
+            await GetPasswordSignIn(entity.ResultingUserId)
+        ).ShouldNotBeNull();
+        signIn.PasswordSetAt.ShouldBe(_testTime);
+        signIn.FirstSignInAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenProvidingInvalidPassword_ShouldNotRecordPasswordSet()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+                NewPassword = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        (await GetPasswordSignIn(entity.ResultingUserId)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task SetupUser_WhenProvidingInvalidPassword_ShouldNotConsumeSetupToken()
     {
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
@@ -1896,6 +1934,32 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldResetPasswordSignIn()
+    {
+        DateTime firstSignIn = _testTime.AddDays(-1);
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_password_sign_in (user_id, password_set_at, first_sign_in_at, last_sign_in_at) VALUES ({_creator.Id}, {_testTime.AddDays(-2)}, {firstSignIn}, {firstSignIn})",
+            Ct
+        );
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            StepUpToken,
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        UserPasswordSignIn signIn = (await GetPasswordSignIn(_creator.Id)).ShouldNotBeNull();
+        signIn.PasswordSetAt.ShouldBe(_testTime);
+        signIn.FirstSignInAt.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task ChangePassword_WhenSuccessful_ShouldDeleteTheStepUpToken()
     {
         await Context.Database.ExecuteSqlInterpolatedAsync(
@@ -2161,6 +2225,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         user.LastActive.ShouldBe(_testTime);
         user.UserOrgMemberships.ShouldNotBeEmpty();
         user.UserOrgMemberships.ShouldAllBe(x => x.Organisation!.LastActive == _testTime);
+        (await GetPasswordSignIn(user.Id)).ShouldNotBeNull().FirstSignInAt.ShouldBe(_testTime);
     }
 
     private async Task ShouldNotHaveRecordedSignIn(
@@ -2172,6 +2237,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         after.User.ShouldBe(before.User);
         after.Organisations.ShouldNotBeEmpty();
         after.Organisations.ShouldBe(before.Organisations);
+        User user = await GetUserWithOrganisations(userIdentityId);
+        (await GetPasswordSignIn(user.Id))?.FirstSignInAt.ShouldBeNull();
     }
 
     private async Task<LastActiveSnapshot> GetLastActiveSnapshot(CognitoUsername userIdentityId)
@@ -2404,4 +2471,9 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             .Select(c => c.GetArguments()[0])
             .OfType<AdminSetUserMFAPreferenceRequest>()
             .ToArray();
+
+    private Task<UserPasswordSignIn?> GetPasswordSignIn(int userId) =>
+        _harness
+            .GetClearedContext()
+            .UserPasswordSignIns.SingleOrDefaultAsync(x => x.UserId == userId, Ct);
 }

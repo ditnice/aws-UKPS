@@ -11,6 +11,7 @@ using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Errors;
@@ -1118,6 +1119,70 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldRecordPasswordSignIn()
+    {
+        await CompleteFullLogin();
+
+        UserPasswordSignIn signIn = (await GetPasswordSignIn()).ShouldNotBeNull();
+        signIn.FirstSignInAt.ShouldBe(_testTime);
+        signIn.LastSignInAt.ShouldBe(_testTime);
+        signIn.HasSignedInWithCurrentPassword.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenAlreadySignedInWithCurrentPassword_ShouldKeepFirstSignIn()
+    {
+        DateTime firstSignIn = _testTime.AddDays(-1);
+        await SeedPasswordSignIn(passwordSetAt: _testTime.AddDays(-2), firstSignInAt: firstSignIn);
+
+        await CompleteFullLogin();
+
+        UserPasswordSignIn signIn = (await GetPasswordSignIn()).ShouldNotBeNull();
+        signIn.FirstSignInAt.ShouldBe(firstSignIn);
+        signIn.LastSignInAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPasswordSetAfterSignIn_ShouldNotRecordFirstSignIn()
+    {
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_password_sign_in (user_id, password_set_at) VALUES ({_user.Id}, {_testTime.AddMinutes(1)})",
+            Ct
+        );
+
+        await CompleteFullLogin();
+
+        UserPasswordSignIn signIn = (await GetPasswordSignIn()).ShouldNotBeNull();
+        signIn.FirstSignInAt.ShouldBeNull();
+        signIn.LastSignInAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task Login_WhenAChallengeIsReturned_ShouldNotRecordPasswordSignIn()
+    {
+        await AttemptLoginAndGetChallenge();
+
+        (await GetPasswordSignIn()).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotRecordPasswordSignIn()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await GetPasswordSignIn()).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task RefreshAuthenticationToken_ShouldNotRecordLastActive()
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
@@ -1363,6 +1428,90 @@ public class LoginServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeError().ShouldBeOfType<ConfirmNewPasswordError.InvalidPassword>();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenSuccessful_ShouldResetPasswordSignIn()
+    {
+        DateTime lastSignIn = _testTime.AddDays(-1);
+        await SeedPasswordSignIn(passwordSetAt: _testTime.AddDays(-2), firstSignInAt: lastSignIn);
+        (
+            await _harness.Service.InitiateForgottenPasswordProcedure(
+                new() { Email = _user.WorkEmail },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        UserPasswordSignIn signIn = (await GetPasswordSignIn()).ShouldNotBeNull();
+        signIn.PasswordSetAt.ShouldBe(_testTime);
+        signIn.FirstSignInAt.ShouldBeNull();
+        signIn.LastSignInAt.ShouldBe(lastSignIn);
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenEmailFails_ShouldStillResetPasswordSignIn()
+    {
+        await SeedPasswordSignIn(
+            passwordSetAt: _testTime.AddDays(-2),
+            firstSignInAt: _testTime.AddDays(-1)
+        );
+        (
+            await _harness.Service.InitiateForgottenPasswordProcedure(
+                new() { Email = _user.WorkEmail },
+                Ct
+            )
+        ).ShouldBeSuccess();
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException());
+
+        await Should.ThrowAsync<InvalidOperationException>(() => MakeValidConfirmPasswordRequest());
+
+        (await GetPasswordSignIn()).ShouldNotBeNull().FirstSignInAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenSignedInAfterPasswordSet_ShouldKeepPasswordSignIn()
+    {
+        DateTime signInWithNewPassword = _testTime.AddSeconds(1);
+        await SeedPasswordSignIn(
+            passwordSetAt: _testTime.AddDays(-2),
+            firstSignInAt: signInWithNewPassword
+        );
+        (
+            await _harness.Service.InitiateForgottenPasswordProcedure(
+                new() { Email = _user.WorkEmail },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        (await GetPasswordSignIn()).ShouldNotBeNull().FirstSignInAt.ShouldBe(signInWithNewPassword);
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldNotResetPasswordSignIn()
+    {
+        DateTime firstSignIn = _testTime.AddDays(-1);
+        await SeedPasswordSignIn(passwordSetAt: _testTime.AddDays(-2), firstSignInAt: firstSignIn);
+        (
+            await _harness.Service.InitiateForgottenPasswordProcedure(
+                new() { Email = _user.WorkEmail },
+                Ct
+            )
+        ).ShouldBeSuccess();
+
+        await MakeValidConfirmPasswordRequest(x =>
+            x with
+            {
+                NewPassword = _harness.Cognito.InvalidPassword,
+            }
+        );
+
+        (await GetPasswordSignIn()).ShouldNotBeNull().FirstSignInAt.ShouldBe(firstSignIn);
     }
 
     [Fact]
@@ -1650,4 +1799,17 @@ public class LoginServiceTests : DatabaseTestBase
                 .GetClearedContext()
                 .UserAudits.AnyAsync(x => x.EventType == IamEventType.MfaUpdated, Ct)
         ).ShouldBeFalse();
+
+    private Task<UserPasswordSignIn?> GetPasswordSignIn() =>
+        _harness
+            .GetClearedContext()
+            .UserPasswordSignIns.SingleOrDefaultAsync(x => x.UserId == _user.Id, Ct);
+
+    private async Task SeedPasswordSignIn(DateTime passwordSetAt, DateTime firstSignInAt)
+    {
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_password_sign_in (user_id, password_set_at, first_sign_in_at, last_sign_in_at) VALUES ({_user.Id}, {passwordSetAt}, {firstSignInAt}, {firstSignInAt})",
+            Ct
+        );
+    }
 }

@@ -22,6 +22,7 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     public DbSet<User> Users => Set<User>();
     public DbSet<UserOnboardingRecord> UserOnboardingRecords => Set<UserOnboardingRecord>();
     public DbSet<UserStepUpToken> UserStepUpTokens => Set<UserStepUpToken>();
+    public DbSet<UserPasswordSignIn> UserPasswordSignIns => Set<UserPasswordSignIn>();
     public DbSet<UserOrgMembership> UserOrgMemberships => Set<UserOrgMembership>();
     public DbSet<UserAudit> UserAudits => Set<UserAudit>();
     public DbSet<UserRegistrationRequest> UserRegistrationRequests =>
@@ -178,4 +179,48 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
         await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    // Upserts in SQL so concurrent sign-ins and password changes cannot conflict.
+    internal Task RecordPasswordSignIn(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    ) =>
+        Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO ukps.user_password_sign_in (user_id, first_sign_in_at, last_sign_in_at)
+            VALUES ({userId}, {dateTime}, {dateTime})
+            ON CONFLICT (user_id) DO UPDATE SET
+                -- A sign-in timed before the current password was set used the old one.
+                first_sign_in_at = CASE
+                    WHEN user_password_sign_in.first_sign_in_at IS NOT NULL
+                        THEN user_password_sign_in.first_sign_in_at
+                    WHEN user_password_sign_in.password_set_at IS NULL
+                        OR EXCLUDED.first_sign_in_at >= user_password_sign_in.password_set_at
+                        THEN EXCLUDED.first_sign_in_at
+                END,
+                last_sign_in_at = EXCLUDED.last_sign_in_at
+            """,
+            cancellationToken
+        );
+
+    internal Task RecordPasswordSet(
+        int userId,
+        DateTime dateTime,
+        CancellationToken cancellationToken
+    ) =>
+        Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO ukps.user_password_sign_in (user_id, password_set_at)
+            VALUES ({userId}, {dateTime})
+            ON CONFLICT (user_id) DO UPDATE SET
+                password_set_at = EXCLUDED.password_set_at,
+                -- Keeps a sign-in with the new password recorded before this ran.
+                first_sign_in_at = CASE
+                    WHEN user_password_sign_in.first_sign_in_at >= EXCLUDED.password_set_at
+                        THEN user_password_sign_in.first_sign_in_at
+                END
+            """,
+            cancellationToken
+        );
 }

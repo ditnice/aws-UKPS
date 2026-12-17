@@ -737,6 +737,30 @@ namespace UKPS.Api.Persistence.Migrations
                     b.ToTable("user_org_memberships", "ukps");
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserPasswordSignIn", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime?>("FirstSignInAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("first_sign_in_at");
+
+                    b.Property<DateTime?>("LastSignInAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_sign_in_at");
+
+                    b.Property<DateTime?>("PasswordSetAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("password_set_at");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_user_password_sign_in");
+
+                    b.ToTable("user_password_sign_in", "ukps");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserRegistrationRequest", b =>
                 {
                     b.Property<int>("Id")
@@ -3087,6 +3111,16 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserPasswordSignIn", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                        .WithOne("PasswordSignIn")
+                        .HasForeignKey("UKPS.Api.Persistence.Entities.Identity.UserPasswordSignIn", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_password_sign_in_app_user_user_id");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserRegistrationRequest", b =>
                 {
                     b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "ApprovedByUser")
@@ -3930,6 +3964,8 @@ namespace UKPS.Api.Persistence.Migrations
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.User", b =>
                 {
                     b.Navigation("OnboardingRecord");
+
+                    b.Navigation("PasswordSignIn");
 
                     b.Navigation("StepUpToken");
 

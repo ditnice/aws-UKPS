@@ -57,6 +57,7 @@ internal sealed partial class User
     public DateTime? TokensValidAfter { get; }
 
     public UserStepUpToken? StepUpToken { get; }
+    public UserPasswordSignIn? PasswordSignIn { get; }
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =

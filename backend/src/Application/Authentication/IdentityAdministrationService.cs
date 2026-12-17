@@ -134,6 +134,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupUserResult.Err(passwordError);
         }
 
+        await TryRecordPasswordSetAsync(userRecord.ResultingUserId, now);
         await MarkSetupTokenConsumedAsync(command.SetupToken, userRecord.ResultingUserId, now);
         await TryMarkEmailAsVerifiedAsync(
             userRecord.ResultingUserId,
@@ -554,6 +555,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return ChangePasswordResult.Err(new ChangePasswordError.ReauthenticationRequired());
         }
 
+        DateTime passwordSetAt = _dateTimeProvider.GetUtcNow();
         ChangePasswordResult result = await _identityService.ChangePassword(
             accessToken,
             command.CurrentPassword,
@@ -588,6 +590,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
             .Select(x => x.Id)
             .SingleAsync(CancellationToken.None);
+        await TryRecordPasswordSetAsync(userId, passwordSetAt);
         await _appDbContext.RevokeIssuedTokens(
             userId,
             _dateTimeProvider.GetUtcNow(),
@@ -640,6 +643,46 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         Exception exception,
         ChangedUserData changedValue
     );
+
+    // Runs once the password has changed, so failure is logged rather than thrown.
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task TryRecordPasswordSetAsync(int userId, DateTime passwordSetAt)
+    {
+        try
+        {
+            await _appDbContext.RecordPasswordSet(userId, passwordSetAt, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogRecordPasswordSetFailed(ex, userId);
+        }
+    }
+
+    // Runs once Cognito has issued credentials, so failure is logged rather than thrown.
+    private async Task TryRecordPasswordSignInAsync(int userId, DateTime signedInAt)
+    {
+        try
+        {
+            await _appDbContext.RecordPasswordSignIn(userId, signedInAt, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogRecordPasswordSignInFailed(ex, userId);
+        }
+    }
+#pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to record password set for user {UserId}."
+    )]
+    private partial void LogRecordPasswordSetFailed(Exception exception, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to record password sign-in for user {UserId}."
+    )]
+    private partial void LogRecordPasswordSignInFailed(Exception exception, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
@@ -1097,6 +1140,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         DateTime now = _dateTimeProvider.GetUtcNow();
+        await TryRecordPasswordSignInAsync(userRecord.ResultingUserId, now);
         userRecord.ResultingUser!.FinaliseSetup(now);
         userRecord.ResultingUser.RecordSignIn(now);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.

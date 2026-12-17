@@ -137,6 +137,12 @@ erDiagram
             integer user_id FK
             integer user_role
         }
+        user_password_sign_in:::identity {
+            integer user_id PK, FK
+            timestamptz first_sign_in_at "nullable"
+            timestamptz last_sign_in_at "nullable"
+            timestamptz password_set_at "nullable"
+        }
         user_registration_requests:::identity {
             integer id PK
             timestamptz approved_at "nullable"
@@ -618,6 +624,7 @@ erDiagram
     app_user ||..o{ user_onboarding_records : "created_by_user_id"
     app_user ||..o| user_onboarding_records : "resulting_user_id"
     app_user ||..o{ user_org_memberships : "user_id"
+    app_user ||--o| user_password_sign_in : "user_id"
     app_user |o..o{ user_registration_requests : "approved_by_user_id"
     app_user |o..o{ user_registration_requests : "rejected_by_user_id"
     app_user |o..o{ user_registration_requests : "resulting_user_id"
