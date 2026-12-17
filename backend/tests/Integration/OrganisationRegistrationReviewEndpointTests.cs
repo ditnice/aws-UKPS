@@ -28,6 +28,7 @@ public class OrganisationRegistrationReviewEndpointTests : DatabaseTestBase
     [Theory]
     [InlineData("/organisations/registrations")]
     [InlineData("/organisations/registrations/1")]
+    [InlineData("/organisations/registrations/scopes")]
     public async Task Get_WhenCallerIsNotAnApprovalBody_ReturnsForbidden(string path)
     {
         HttpResponseMessage response = await _httpClient.GetAsync(
@@ -80,6 +81,29 @@ public class OrganisationRegistrationReviewEndpointTests : DatabaseTestBase
         item.Id.ShouldBe(request.Id);
         item.OrganisationName.ShouldBe(organisation.OrganisationName);
         item.CanManage.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task GetOrganisationRegistrationScopes_WhenCallerActsForAnApprovalBody_ReturnsTheScopes()
+    {
+        Fixture.Factory.AuthOptions.Claims.Add(
+            new Claim(UkpsClaimTypes.ApprovalBody, nameof(ApprovalBody.Abpi))
+        );
+
+        HttpResponseMessage response = await _httpClient.GetAsync(
+            new Uri("/organisations/registrations/scopes", UriKind.Relative),
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var scopes = await response.Content.ReadFromJsonAsync<OrganisationRegistrationType[]>(
+            TestJsonOptions.Default,
+            TestContext.Current.CancellationToken
+        );
+        scopes.ShouldBe([
+            OrganisationRegistrationType.TreatmentMedicines,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines,
+        ]);
     }
 
     [Theory]

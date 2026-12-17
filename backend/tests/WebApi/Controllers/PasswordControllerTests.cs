@@ -10,6 +10,7 @@ using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.WebApi.Controllers;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
 
@@ -19,6 +20,7 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
 {
     private const string ChangePasswordPath = "/password/change";
     private const string AccessToken = "access-token";
+    private const string StepUpToken = "the-token";
 
     private readonly WebApplicationFactory<Program> _factory;
     private readonly IIdentityAdministrationService _mockedIdentityAdministrationService =
@@ -48,7 +50,7 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         await _mockedIdentityAdministrationService
             .Received(1)
-            .ChangePassword(AccessToken, _validCommand, Arg.Any<CancellationToken>());
+            .ChangePassword(AccessToken, _validCommand, StepUpToken, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -127,6 +129,39 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
         response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(StepUpToken)]
+    public async Task ChangePassword_ShouldPassTheStepUpTokenHeaderToTheService(string? stepUpToken)
+    {
+        MockChangePassword(ChangePasswordResult.Ok());
+
+        _ = await SendChangePasswordRequest(_validCommand, stepUpToken);
+
+        await _mockedIdentityAdministrationService
+            .Received(1)
+            .ChangePassword(AccessToken, _validCommand, stepUpToken, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenReauthenticationRequired_ShouldReturn403AndKeepAuthenticationCookies()
+    {
+        MockChangePassword(
+            ChangePasswordResult.Err(new ChangePasswordError.ReauthenticationRequired())
+        );
+
+        var response = await SendChangePasswordRequest(_validCommand);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        response.Headers.Contains("Set-Cookie").ShouldBeFalse();
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem
+            .ShouldNotBeNull()
+            .Type.ShouldBe(ReauthenticationController.ReauthenticationRequiredProblemType);
+    }
+
     [Fact]
     public async Task ChangePassword_WhenNewPasswordTooShort_ShouldReturn400AndNotCallService()
     {
@@ -143,6 +178,7 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
             .ChangePassword(
                 Arg.Any<string>(),
                 Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<string?>(),
                 Arg.Any<CancellationToken>()
             );
     }
@@ -168,6 +204,7 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
             .ChangePassword(
                 Arg.Any<string>(),
                 Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<string?>(),
                 Arg.Any<CancellationToken>()
             );
     }
@@ -189,6 +226,7 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
             .ChangePassword(
                 Arg.Any<string>(),
                 Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<string?>(),
                 Arg.Any<CancellationToken>()
             );
     }
@@ -223,17 +261,29 @@ public class PasswordControllerTests : IClassFixture<WebApplicationFactory<Progr
             .ChangePassword(
                 Arg.Any<string>(),
                 Arg.Any<ChangePasswordCommand>(),
+                Arg.Any<string?>(),
                 Arg.Any<CancellationToken>()
             )
             .Returns(result);
     }
 
-    private Task<HttpResponseMessage> SendChangePasswordRequest(ChangePasswordCommand command)
+    private async Task<HttpResponseMessage> SendChangePasswordRequest(
+        ChangePasswordCommand command,
+        string? stepUpToken = StepUpToken
+    )
     {
-        return _client.PostAsJsonAsync(
-            new Uri(ChangePasswordPath, UriKind.Relative),
-            command,
-            TestContext.Current.CancellationToken
-        );
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            new Uri(ChangePasswordPath, UriKind.Relative)
+        )
+        {
+            Content = JsonContent.Create(command),
+        };
+        if (stepUpToken is not null)
+        {
+            request.Headers.Add(ReauthenticationController.StepUpTokenHeader, stepUpToken);
+        }
+
+        return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 }

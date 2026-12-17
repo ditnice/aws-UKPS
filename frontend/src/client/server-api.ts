@@ -3,7 +3,7 @@ import { redirect, unstable_rethrow } from 'next/navigation'
 import 'server-only'
 
 import { getServerEnv } from '@/env/server'
-import { devRoleCookieName } from '@/lib/auth/cookies'
+import { accessTokenCookieName, devRoleCookieName } from '@/lib/auth/cookies'
 import { buildSignInHref, getOrganisationSelectionHref } from '@/lib/auth/routing'
 
 import { AuthenticationFailCode } from './generated'
@@ -34,11 +34,11 @@ export async function createServerApiClient(): Promise<Client> {
   const env = getServerEnv()
 
   const cookieStore = await cookies()
-  const accessToken = cookieStore.get('access_token')?.value
+  const accessToken = cookieStore.get(accessTokenCookieName)?.value
   const devRole =
     env.AUTHENTICATION_MODE === 'DEV' ? cookieStore.get(devRoleCookieName)?.value : undefined
   const forwardedCookies = [
-    accessToken && `access_token=${accessToken}`,
+    accessToken && `${accessTokenCookieName}=${accessToken}`,
     devRole && `${devRoleCookieName}=${devRole}`,
   ].filter(Boolean)
   const returnTo = (await headers()).get('x-ukps-return-to') ?? undefined
