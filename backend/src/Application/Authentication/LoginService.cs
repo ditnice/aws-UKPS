@@ -29,6 +29,7 @@ internal partial class LoginService : ILoginService
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly SessionTracker _sessionTracker;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -39,6 +40,7 @@ internal partial class LoginService : ILoginService
         IIdentityService identityService,
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
+        SessionTracker sessionTracker,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -49,6 +51,7 @@ internal partial class LoginService : ILoginService
         _identityService = identityService;
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
+        _sessionTracker = sessionTracker;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -87,9 +90,18 @@ internal partial class LoginService : ILoginService
                 } setupChallenge
         )
         {
-            return await StartMultiFactorAuthenticationSetup(
+            result = await StartMultiFactorAuthenticationSetup(
                 lookupResult.User,
                 setupChallenge,
+                cancellationToken
+            );
+        }
+
+        if (result.IsErr && result.Error is InitiateAuthenticationError.Challenge challenge)
+        {
+            await _sessionTracker.TrackPasswordChecked(
+                lookupResult.User.Id,
+                challenge.AuthenticationSession,
                 cancellationToken
             );
         }
