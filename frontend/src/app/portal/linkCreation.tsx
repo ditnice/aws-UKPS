@@ -12,6 +12,14 @@ export const createLinks = (me: UserOrganisationContext | undefined) => {
         }
 
   return [
+    ...(me.approvalBody
+      ? [
+          {
+            href: '/portal/organisation-registrations',
+            label: 'View and manage registration requests',
+          },
+        ]
+      : []),
     ...(me.userRole === 'Super' ? [{ href: '/portal/worklist', label: 'Worklist' }] : []),
     recordsLink,
     ...(me.userRole === 'Standard'

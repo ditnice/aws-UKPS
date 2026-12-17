@@ -7,6 +7,7 @@ import type {
   UserListItemDto,
   UserMembershipAction,
 } from '@/client/generated/types.gen'
+import { BreakableEmail } from '@/components/BreakableEmail/BreakableEmail'
 import { Button } from '@/components/Button/Button'
 import { Tag } from '@/components/Tag/Tag'
 
@@ -162,7 +163,7 @@ export async function OrganisationUsersTable({
               case 'actions':
                 return <>{renderActions(data, organisationId, currentUser)}</>
               case 'email':
-                return <>{data.emailAddress ?? 'N/A'}</>
+                return data.emailAddress ? <BreakableEmail email={data.emailAddress} /> : <>N/A</>
               case 'lastActive':
                 return <>{formatDate(data.lastActive)}</>
               case 'role':
