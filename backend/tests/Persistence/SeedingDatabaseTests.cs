@@ -3,6 +3,9 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.Organisations;
+using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Records;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
@@ -36,9 +39,29 @@ public sealed class SeedingDatabaseTests : DatabaseTestBase
             await Context
                 .Records.IgnoreQueryFilters([RecordConfiguration.DiscardedFilter])
                 .CountAsync(ct)
-        ).ShouldBe(566);
+        ).ShouldBe(586);
         Organisation first = await Context.Organisations.SingleAsync(o => o.Id == 1, ct);
         first.OrganisationType.ShouldBe(OrganisationType.Internal);
+        Organisation[] approvalBodies = await Context
+            .Organisations.Where(o => o.ApprovalBody != null)
+            .OrderBy(o => o.ApprovalBody)
+            .ToArrayAsync(ct);
+        approvalBodies
+            .Select(o => (o.ApprovalBody, o.OrganisationType, o.AllowedPharmaceuticalEntity))
+            .ShouldBe([
+                (
+                    ApprovalBody.Nice,
+                    OrganisationType.HorizonScanning,
+                    PharmaceuticalEntity.Medicines
+                ),
+                (
+                    ApprovalBody.Jcvi,
+                    OrganisationType.HorizonScanning,
+                    PharmaceuticalEntity.Vaccines
+                ),
+                (ApprovalBody.Abpi, OrganisationType.Strategic, PharmaceuticalEntity.Medicines),
+            ]);
+        approvalBodies.ShouldAllBe(o => o.Status == UserOrgStatus.Active);
         (await Context.UserRegistrationRequests.SingleAsync(ct)).WorkEmail.ShouldBe(
             E2eSubjectUsers.RegistrationRequestEmail
         );
@@ -71,6 +94,55 @@ public sealed class SeedingDatabaseTests : DatabaseTestBase
         }
 
         await ShouldAuditReferenceAnswersAsTheStoredIds(ct);
+        await ShouldListOnboardingForEachApprovalBody(payload, ct);
+    }
+
+    /// <summary>
+    /// The onboarding history saves whole, and each approval body sees the requests it can view.
+    /// </summary>
+    private async Task ShouldListOnboardingForEachApprovalBody(
+        SeedingDataPayload payload,
+        CancellationToken ct
+    )
+    {
+        (await Context.OrganisationRegistrationRequests.CountAsync(ct)).ShouldBe(
+            payload.Onboarding.Requests.Count
+        );
+        (await Context.TermsAcceptances.CountAsync(ct)).ShouldBe(
+            payload.Onboarding.Agreements.Count
+        );
+        (await Context.OrganisationAudits.CountAsync(ct)).ShouldBe(payload.Onboarding.Audits.Count);
+
+        foreach (ApprovalBody body in Enum.GetValues<ApprovalBody>())
+        {
+            ServiceTestHarness<IOrganisationRegistrationReviewService> harness = new(Context);
+            harness.UpdateCurrentUser(x => x with { ApprovalBody = body });
+            PaginatedResponseDto<OrganisationRegistrationListItemDto> page = (
+                await harness.Service.GetOrganisationRegistrations(
+                    new GetOrganisationRegistrationsQueryDto { PageSize = 100 },
+                    ct
+                )
+            ).ShouldBeSuccess();
+
+            int visible = payload.Onboarding.Requests.Count(r =>
+                RegistrationReviewPolicy.CanView(
+                    body,
+                    OrganisationRegistrationTypeMapping
+                        .FromOrganisation(
+                            r.Status == RegistrationRequestStatus.Superseded
+                                ? r.OrganisationType
+                                : r.Organisation!.OrganisationType,
+                            r.Status == RegistrationRequestStatus.Superseded
+                                ? r.AllowedPharmaceuticalEntity
+                                : r.Organisation!.AllowedPharmaceuticalEntity
+                        )!
+                        .Value,
+                    organisationApprovalBody: null
+                )
+            );
+            page.TotalCount.ShouldBe(visible);
+            page.Items.ShouldContain(i => i.CanManage);
+        }
     }
 
     /// <summary>

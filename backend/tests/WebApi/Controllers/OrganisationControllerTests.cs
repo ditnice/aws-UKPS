@@ -815,8 +815,6 @@ public class OrganisationControllerTests : IClassFixture<WebApplicationFactory<P
 
             RuleFor(x => x.Status, f => f.PickRandom<UserOrgStatus>());
 
-            RuleFor(x => x.AllowedPharmaceuticalEntity, f => f.PickRandom<PharmaceuticalEntity>());
-
             RuleFor(x => x.CreatedAt, f => f.Date.Recent());
         }
     }

@@ -25,7 +25,6 @@ using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
-using UKPS.Api.Tests.Application.Common;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Data;
 using UKPS.Api.Tests.Utilities.Fixtures;
@@ -38,11 +37,6 @@ using GetUserInformationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Users.Dtos.UserInformationDto,
     UKPS.Api.Application.Users.Errors.GetUsersError
 >;
-using GetUsersResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Common.PaginatedResponseDto<UKPS.Api.Application.Users.Dtos.UserListItemDto>,
-    UKPS.Api.Application.Users.Errors.GetUsersError
->;
-using SortDirection = UKPS.Api.Application.Common.SortDirection;
 
 namespace UKPS.Api.Tests.Application.Users;
 
@@ -63,6 +57,9 @@ public class UserServiceTests : DatabaseTestBase
         Substitute.For<IEmailVerificationLinkCreator>();
     private readonly ISignInLinkCreator _mockSignInLinkCreator =
         Substitute.For<ISignInLinkCreator>();
+    private const string StepUpToken = "the-token";
+    private readonly IReauthenticationService _mockReauthenticationService =
+        Substitute.For<IReauthenticationService>();
 
     private readonly DateTime _currentDateTime = new DateTime(
         2003,
@@ -76,42 +73,23 @@ public class UserServiceTests : DatabaseTestBase
 
     private static readonly TimeSpan _pendingEmailTimeout = TimeSpan.FromMinutes(30);
 
-    // Mirrors the labels shown by the frontend (userLabels.ts), which Role and Status sort by.
-    private static readonly Dictionary<UserRole, string> _roleLabels = new()
-    {
-        [UserRole.Champion] = "Champion user",
-        [UserRole.Standard] = "Standard user",
-        [UserRole.Super] = "Super user",
-    };
-
-    private static readonly Dictionary<UserOrgStatus, string> _statusLabels = new()
-    {
-        [UserOrgStatus.Active] = "Active",
-        [UserOrgStatus.AwaitingSetup] = "Pending",
-        [UserOrgStatus.Deactivated] = "Deactivated",
-        [UserOrgStatus.Inactive] = "Inactive",
-        [UserOrgStatus.Rejected] = "Rejected",
-        [UserOrgStatus.RequestedAccess] = "Requested",
-        [UserOrgStatus.Removed] = "Removed",
-    };
-
-    private readonly GetUsersQueryDto _getAllUserQuery = new GetUsersQueryDto() { PageSize = 1000 };
     private readonly Faker _faker = new Faker();
-    private readonly IReadOnlyCollection<UserRegistrationRequest> _userRegistrationRequests;
-    private readonly IReadOnlyCollection<User> _seededUsers;
-
-    private IEnumerable<User> ViewableUsers => _seededUsers;
-    private IEnumerable<UserOrgMembership> SeededMemberships =>
-        _seededUsers.SelectMany(x => x.UserOrgMemberships!);
-    private IEnumerable<UserOrgMembership> ViewableMemberships => SeededMemberships;
-    private int TotalExpectedValues =>
-        ViewableMemberships.Count() + _userRegistrationRequests.Count(x => x.RejectedAt is null);
 
     public UserServiceTests(PostgresFixture fixture)
         : base(fixture)
     {
         Randomizer.Seed = new Random(342);
 
+        _mockReauthenticationService
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
+            .Returns(
+                new ConsumedStepUpToken(
+                    userId: 1,
+                    tokenHash: "hash",
+                    expiresAt: _currentDateTime.AddMinutes(5),
+                    tokensValidAfter: null
+                )
+            );
         _harness = new ServiceTestHarness<IUserService>(Context)
             .UpdateCurrentTime(_currentDateTime)
             .ConfigureServices(services =>
@@ -124,46 +102,17 @@ public class UserServiceTests : DatabaseTestBase
                     );
                 return services
                     .AddSingleton(_mockEmailVerificationLinkCreator)
-                    .AddSingleton(_mockSignInLinkCreator);
+                    .AddSingleton(_mockSignInLinkCreator)
+                    .AddSingleton(_mockReauthenticationService);
             });
-
-        var organisations = _organisationFaker.Generate(3);
-        var userFaker = new UserFaker().RuleFor(
-            x => x.UserOrgMemberships,
-            (f, u) =>
-            {
-                return f.PickRandom(
-                        organisations,
-                        f.Random.Int(min: 1, max: Math.Min(3, organisations.Count))
-                    )
-                    .Select(o =>
-                        _userOrgMembershipFaker.RuleFor(x => x.Organisation, _ => o).Generate()
-                    )
-                    .ToArray();
-            }
-        );
-        _userRegistrationRequests = new UserRegistrationRequestFaker()
-            .RuleFor(x => x.Organisation, f => f.PickRandom(organisations))
-            .Generate(20);
-        _seededUsers = userFaker.Generate(50);
-    }
-
-    public override async ValueTask InitializeAsync()
-    {
-        await base.InitializeAsync();
-        await AddEntities(_seededUsers, TestContext.Current.CancellationToken);
-        await AddEntities(_userRegistrationRequests, TestContext.Current.CancellationToken);
     }
 
     [Fact]
     public async Task GetCurrentUser_ShouldReturnTheDetailsForTheCurrentUser()
     {
-        foreach (var _ in Enumerable.Range(0, 10))
+        (User currentUser, UserOrgMembership[] memberships) = await AddUserWithManyMemberships(2);
+        foreach (UserOrgMembership currentUserMembership in memberships)
         {
-            User currentUser = _faker.PickRandom(ViewableUsers);
-            UserOrgMembership currentUserMembership = _faker.PickRandom(
-                currentUser.UserOrgMemberships
-            );
             _harness.UpdateCurrentUser(x =>
                 x with
                 {
@@ -186,13 +135,14 @@ public class UserServiceTests : DatabaseTestBase
                     OrganisationMembershipId = currentUserMembership.Id,
                     OrganisationId = currentUserMembership.OrganisationId,
                     OrganisationName = currentUserMembership.Organisation!.OrganisationName,
+                    OrganisationType = currentUserMembership.Organisation.OrganisationType,
                     UserRole = currentUserMembership.UserRole,
                     Status = currentUserMembership.Status.ConvertToUserOrgStatus(),
                     HasMultipleOrganisations = currentUser.HasMultipleSelectableOrganisations(),
-                    MfaMethod = null,
-                    BackupMfaMethod = null,
-                    MfaPhoneNumber = string.Empty,
-                    AllowedPharmaceuticalEntity = currentUserMembership.AllowedPharmaceuticalEntity,
+                    MfaInformation = MfaInformationDto.UnknownInformation(),
+                    AllowedPharmaceuticalEntity = currentUserMembership
+                        .Organisation
+                        .AllowedPharmaceuticalEntity,
                     Actions = result.Actions, // Actions are ignored for this test
                 }
             );
@@ -228,15 +178,24 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
-    [InlineData("SMS_MFA", MfaMethod.Sms)]
-    [InlineData("SOFTWARE_TOKEN_MFA", MfaMethod.AuthenticatorApp)]
+    [InlineData(
+        "SMS_MFA",
+        typeof(MfaInformationDto.AuthAppMfaInformationNotEnabled),
+        typeof(MfaInformationDto.SmsMfaInformationSet)
+    )]
+    [InlineData(
+        "SOFTWARE_TOKEN_MFA",
+        typeof(MfaInformationDto.AuthAppMfaInformationSet),
+        typeof(MfaInformationDto.SmsMfaInformationNotEnabled)
+    )]
     public async Task GetCurrentUser_ShouldFallbackToPreferredMfaSetting_WhenUserMfaSettingListIsEmpty(
         string preferredMfaSetting,
-        MfaMethod expectedMfaMethod
+        Type expectedAuthApp,
+        Type expectedSms
     )
     {
-        User currentUser = _faker.PickRandom(ViewableUsers);
-        UserOrgMembership currentUserMembership = _faker.PickRandom(currentUser.UserOrgMemberships);
+        (User currentUser, UserOrgMembership[] memberships) = await AddUserWithManyMemberships(1);
+        UserOrgMembership currentUserMembership = memberships[0];
         _harness.UpdateCurrentUser(x =>
             x with
             {
@@ -266,8 +225,8 @@ public class UserServiceTests : DatabaseTestBase
 
         CurrentUserInformationDto result = await Service.GetCurrentUser(Ct);
 
-        result.MfaMethod.ShouldBe(expectedMfaMethod);
-        result.BackupMfaMethod.ShouldBeNull();
+        result.MfaInformation.AuthApp.ShouldBeOfType(expectedAuthApp);
+        result.MfaInformation.Sms.ShouldBeOfType(expectedSms);
     }
 
     [Theory]
@@ -365,835 +324,6 @@ public class UserServiceTests : DatabaseTestBase
         result.Actions.ShouldBe([UserMembershipAction.ManageUserDetails]);
     }
 
-    [Fact]
-    public async Task GetUsers_WhenThereAreMultipleMembershipRequests_ShouldGetTheLatestOne()
-    {
-        var userEmail = "example563@email.com";
-        var organisation = await AddEntity(
-            _organisationFaker.Generate(),
-            TestContext.Current.CancellationToken
-        );
-        var faker = new UserRegistrationRequestFaker()
-            .RuleFor(x => x.Organisation, _ => organisation)
-            .RuleFor(x => x.WorkEmail, _ => userEmail)
-            .RuleFor(x => x.RejectedAt, _ => null)
-            .RuleFor(x => x.RejectedByUserId, _ => null);
-        var registrationRequests = await AddEntities(
-            faker.Generate(5),
-            TestContext.Current.CancellationToken
-        );
-        var latestRequest = registrationRequests.OrderBy(x => x.CreatedAt).Last();
-        GetUsersResult result = await Service.GetUsers(
-            new GetUsersQueryDto() { OrganisationId = organisation.Id },
-            TestContext.Current.CancellationToken
-        );
-        var data = result.ShouldBeSuccess();
-        data.Items.ShouldHaveSingleItem().RegistrationRequestId.ShouldBe(latestRequest.Id);
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenThereIsARejectedMembershipRequest_ShouldNotShowThatRequestAsAUser()
-    {
-        var organisation = await AddEntity(
-            _organisationFaker.Generate(),
-            TestContext.Current.CancellationToken
-        );
-        var faker = new UserRegistrationRequestFaker()
-            .RuleFor(x => x.Organisation, _ => organisation)
-            .FinishWith(
-                (f, x) =>
-                    x.Reject(
-                        _userFaker.Generate(),
-                        DateTime.SpecifyKind(f.Date.Past(), DateTimeKind.Utc)
-                    )
-            );
-        await AddEntity(faker.Generate(), TestContext.Current.CancellationToken);
-
-        GetUsersResult result = await Service.GetUsers(
-            new GetUsersQueryDto() { OrganisationId = organisation.Id },
-            TestContext.Current.CancellationToken
-        );
-        var data = result.ShouldBeSuccess();
-        data.Items.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenThereIsAnApprovedMembershipRequest_ShouldNotShowThatRequestAsAUser()
-    {
-        var organisation = await AddEntity(
-            _organisationFaker.Generate(),
-            TestContext.Current.CancellationToken
-        );
-        var faker = new UserRegistrationRequestFaker()
-            .RuleFor(x => x.Organisation, _ => organisation)
-            .FinishWith(
-                (f, x) =>
-                    x.Approve(
-                        _userFaker.Generate(),
-                        DateTime.SpecifyKind(f.Date.Past(), DateTimeKind.Utc)
-                    )
-            );
-        await AddEntity(faker.Generate(), TestContext.Current.CancellationToken);
-
-        GetUsersResult result = await Service.GetUsers(
-            new GetUsersQueryDto() { OrganisationId = organisation.Id },
-            TestContext.Current.CancellationToken
-        );
-        var data = result.ShouldBeSuccess();
-        data.Items.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task GetUsers_ReturnsUserWaitingForAccessToBeGranted()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-
-        var data = result.ShouldBeSuccess();
-        data.Items.ShouldContain(x => x.Status == UserOrgStatus.RequestedAccess);
-    }
-
-    [Fact]
-    public async Task GetUsers_ReturnsOrganisationNotFoundError_WhenOrganisationDoesNotExist()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            CreateGetUsersQuery(organisationId: 99),
-            TestContext.Current.CancellationToken
-        );
-
-        result.IsErr.ShouldBeTrue();
-        GetUsersError.OrganisationNotFound notFound =
-            result.Error.ShouldBeOfType<GetUsersError.OrganisationNotFound>();
-        notFound.OrganisationId.ShouldBe(99);
-    }
-
-    [Fact]
-    public async Task GetUsers_ReturnsEmptyPage_WhenOrganisationHasNoUsers()
-    {
-        var emptyOrg = await AddEntity(
-            _organisationFaker.Generate(),
-            TestContext.Current.CancellationToken
-        );
-
-        GetUsersResult result = await Service.GetUsers(
-            CreateGetUsersQuery() with
-            {
-                OrganisationId = emptyOrg.Id,
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-
-        dto.Items.ShouldBeEmpty();
-        dto.TotalCount.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenSortParametersNotSet_ShouldDefaultToSortingByLastActiveDescending()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            new GetUsersQueryDto(),
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-        var lastActiveValues = dto.Items.Select(x => x.LastActive).ToArray();
-        lastActiveValues.ShouldBeInOrder(Shouldly.SortDirection.Descending);
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenSortingByLastActive_NoValueSetIsTreatedAsALowValue()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                SortBy = GetUsersQuerySortValue.LastActive,
-                SortDirection = SortDirection.Ascending,
-                PageSize = 1000,
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-        int greatestIndexOfTheUsersWhereLastActiveIsNull = dto
-            .Items.Enumerate()
-            .Where(x => !x.Value.LastActive.HasValue)
-            .Max(x => x.Index);
-        int minIndexOfTheUsersWhereLastActiveIsSet = dto
-            .Items.Enumerate()
-            .Where(x => x.Value.LastActive.HasValue)
-            .Min(x => x.Index);
-        greatestIndexOfTheUsersWhereLastActiveIsNull.ShouldBeLessThan(
-            minIndexOfTheUsersWhereLastActiveIsSet
-        );
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenThereAreTwoMembershipRequestsForTwoDifferenceOrganisations_ShouldShowBothMembershipRequests()
-    {
-        var email = "example@email.com";
-        var userMembershipRequests = new UserRegistrationRequestFaker()
-            .RuleFor(x => x.Organisation, _ => _organisationFaker.Generate())
-            .RuleFor(x => x.WorkEmail, _ => email)
-            .Generate(2);
-        await AddEntities(userMembershipRequests, TestContext.Current.CancellationToken);
-
-        foreach (var item in userMembershipRequests)
-        {
-            GetUsersResult result = await Service.GetUsers(
-                new GetUsersQueryDto() { OrganisationId = item.OrganisationId },
-                TestContext.Current.CancellationToken
-            );
-            PaginatedResponseDto<UserListItemDto> data = result.ShouldBeSuccess();
-            data.Items.ShouldHaveSingleItem().RegistrationRequestId.ShouldBe(item.Id);
-        }
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenLatestMembershipRequestIsRejected_ShouldReturnNoUsersRelatedToThatMembershipRequest()
-    {
-        var email = "example@email.com";
-        var referenceDateTime = new DateTime(2023, 4, 4, 12, 45, 0, DateTimeKind.Utc);
-        var organisation = _organisationFaker.Generate();
-        var userMembershipRequestsFaker = new UserRegistrationRequestFaker()
-            .RuleFor(x => x.WorkEmail, _ => email)
-            .RuleFor(x => x.Organisation, _ => organisation);
-        var membershipRequestA = userMembershipRequestsFaker
-            .RuleFor(x => x.CreatedAt, referenceDateTime.AddHours(-2))
-            .Generate();
-        var membershipRequestB = userMembershipRequestsFaker
-            .RuleFor(x => x.CreatedAt, referenceDateTime.AddHours(-1))
-            .RuleFor(x => x.RejectedAt, _ => referenceDateTime.AddHours(-0.5))
-            .RuleFor(x => x.RejectedByUser, _ => _userFaker.Generate())
-            .Generate();
-        await AddEntities(
-            [membershipRequestA, membershipRequestB],
-            TestContext.Current.CancellationToken
-        );
-        GetUsersResult result = await Service.GetUsers(
-            new GetUsersQueryDto() { OrganisationId = organisation.Id },
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeSuccess().Items.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenSortParametersSet_ShouldSortBySpecifiedField()
-    {
-        var getterLookup = new Dictionary<GetUsersQuerySortValue, Func<UserListItemDto, object?>>()
-        {
-            { GetUsersQuerySortValue.LastActive, x => x.LastActive },
-            { GetUsersQuerySortValue.Email, x => x.EmailAddress },
-            { GetUsersQuerySortValue.Role, x => _roleLabels[x.Role] },
-            { GetUsersQuerySortValue.Status, x => _statusLabels[x.Status] },
-        };
-
-        foreach (var sortableValue in Enum.GetValues<GetUsersQuerySortValue>())
-        {
-            var getter = getterLookup.TryGetValue(sortableValue, out var g)
-                ? g
-                : throw new InvalidOperationException($"No getter defined for {sortableValue}");
-
-            var baseQuery = _getAllUserQuery with { SortBy = sortableValue };
-
-            GetUsersResult resultAsc = await Service.GetUsers(
-                baseQuery with
-                {
-                    SortDirection = SortDirection.Ascending,
-                },
-                TestContext.Current.CancellationToken
-            );
-            var dataAsc = resultAsc.ShouldBeSuccess();
-            dataAsc.Items.Select(getter).ShouldBeInOrder(Shouldly.SortDirection.Ascending);
-
-            GetUsersResult resultDesc = await Service.GetUsers(
-                baseQuery with
-                {
-                    SortDirection = SortDirection.Descending,
-                },
-                TestContext.Current.CancellationToken
-            );
-            var dataDesc = resultDesc.ShouldBeSuccess();
-            dataDesc.Items.Select(getter).ShouldBeInOrder(Shouldly.SortDirection.Descending);
-        }
-    }
-
-    [Fact]
-    public async Task GetUsers_MapsUserMembershipFields_WhenUsersExist()
-    {
-        var userFaker = new UserFaker().RuleFor(
-            x => x.UserOrgMemberships,
-            (f, u) =>
-            {
-                return _userOrgMembershipFaker
-                    .RuleFor(x => x.Organisation, _ => _organisationFaker.Generate())
-                    .Generate(1)
-                    .ToArray();
-            }
-        );
-        var user = await AddEntity(userFaker.Generate(), TestContext.Current.CancellationToken);
-        var userMembership = user.UserOrgMemberships!.Single();
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-
-        dto.ShouldNotBeNull();
-        UserListItemDto item = dto.Items.Single(x => x.UserId == userMembership.UserId);
-        item.UserId.ShouldBe(userMembership.UserId);
-        item.EmailAddress.ShouldBe(userMembership.User!.WorkEmail);
-        item.Role.ShouldBe(userMembership.UserRole);
-        item.Status.ShouldBe(userMembership.Status.ConvertToUserOrgStatus());
-
-        if (userMembership.User.LastActive.HasValue)
-        {
-            item.LastActive.HasValue.ShouldBeTrue();
-            item.LastActive.Value.ShouldBe(
-                userMembership.User.LastActive.Value,
-                TimeSpan.FromMicroseconds(1)
-            );
-        }
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByMultipleStatuses_WhenStatusesProvided()
-    {
-        UserOrgStatus[] filterStatuses = [UserOrgStatus.Active, UserOrgStatus.Inactive];
-        GetUsersResult result = await Service.GetUsers(
-            CreateGetUsersQuery(status: [UserOrgStatus.Active, UserOrgStatus.Inactive]),
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        var statuses = dto.Items.Select(i => i.Status);
-        statuses.ShouldOnlyContain(filterStatuses);
-        statuses.ShouldContainSet(filterStatuses);
-    }
-
-    [Fact]
-    public async Task GetUsers_ExcludesRejectedUsers_ByDefault()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        dto.Items.ShouldAllBe(i => i.Status != UserOrgStatus.Rejected);
-    }
-
-    [Fact]
-    public async Task GetUsers_ExcludesRejectedUsers_EvenWhenExplicitlyRequested()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                Status = [UserOrgStatus.Rejected],
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        dto.Items.ShouldBeEmpty();
-        dto.TotalCount.ShouldBe(0);
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByMultipleRoles_WhenRolesProvided()
-    {
-        UserRole[] roleFilter = [UserRole.Champion, UserRole.Super];
-        GetUsersResult result = await Service.GetUsers(
-            CreateGetUsersQuery(role: roleFilter),
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        var roles = dto.Items.Select(x => x.Role);
-        roles.ShouldOnlyContain(roleFilter);
-        roles.ShouldContainSet(roleFilter);
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByPartialEmail_WhenEmailProvided()
-    {
-        var sampleMembership = _faker.PickRandom(ViewableMemberships);
-        var email = sampleMembership.User!.WorkEmail;
-        var randomSubString = _faker.GetRandomSubString(email, minLength: 2);
-        var randomlyCapitalised = _faker.GetRandomlyCapitalisedString(randomSubString);
-
-        GetUsersResult result = await Service.GetUsers(
-            new() { Email = randomlyCapitalised, PageSize = 1000 },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        dto.Items.ShouldContain(x => x.UserId == sampleMembership.User.Id);
-        dto.Items.ShouldAllBe(x =>
-            x.EmailAddress.Contains(randomlyCapitalised, StringComparison.OrdinalIgnoreCase)
-        );
-    }
-
-    [Fact]
-    public async Task GetUsers_TreatsLikeWildcardsLiterally_WhenEmailContainsPercentOrUnderscore()
-    {
-        Organisation organisation = _organisationFaker.Generate();
-        string[] emails = ["100%off@example.com", "jane_doe@example.com", "john.smith@example.com"];
-        var data = emails.Select(e =>
-        {
-            var user = new UserFaker().RuleFor(x => x.WorkEmail, _ => e).Generate();
-            var membership = _userOrgMembershipFaker.Generate();
-            membership.User = user;
-            membership.Organisation = organisation;
-            return membership;
-        });
-        Context.UserOrgMemberships.AddRange(data);
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        GetUsersResult result = await Service.GetUsers(
-            CreateGetUsersQuery(organisationId: organisation.Id, email: "100%off"),
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        UserListItemDto item = dto.Items.ShouldHaveSingleItem();
-        item.EmailAddress.ShouldBe("100%off@example.com");
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByLastActiveRange_WhenBothBoundsProvided()
-    {
-        var sampleUsers = _faker
-            .PickRandom(ViewableUsers.Where(x => x.LastActive.HasValue), 3)
-            .OrderBy(x => x.LastActive)
-            .ToArray();
-        var (beforeUser, inRangeUser, afterUser) = (sampleUsers[0], sampleUsers[1], sampleUsers[2]);
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                LastActiveFrom = new DateTimeOffset(
-                    beforeUser.LastActive!.Value.AddSeconds(1),
-                    TimeSpan.Zero
-                ),
-                LastActiveTo = new DateTimeOffset(
-                    afterUser.LastActive!.Value.AddSeconds(-1),
-                    TimeSpan.Zero
-                ),
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        var ids = dto.Items.Select(x => x.UserId).ToHashSet();
-        ids.ShouldNotContain(beforeUser.Id);
-        ids.ShouldContain(inRangeUser.Id);
-        ids.ShouldNotContain(afterUser.Id);
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByLastActiveFrom_WhenOnlyFromProvided()
-    {
-        var sampleUsers = _faker
-            .PickRandom(ViewableUsers.Where(x => x.LastActive.HasValue), 2)
-            .OrderBy(x => x.LastActive)
-            .ToArray();
-        var (beforeUser, inRangeUser) = (sampleUsers[0], sampleUsers[1]);
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                LastActiveFrom = new DateTimeOffset(
-                    beforeUser.LastActive!.Value.AddSeconds(1),
-                    TimeSpan.Zero
-                ),
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        var ids = dto.Items.Select(x => x.UserId).ToHashSet();
-        ids.ShouldNotContain(beforeUser.Id);
-        ids.ShouldContain(inRangeUser.Id);
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByLastActiveTo_WhenOnlyToProvided()
-    {
-        var sampleUsers = _faker
-            .PickRandom(ViewableUsers.Where(x => x.LastActive.HasValue), 2)
-            .OrderBy(x => x.LastActive)
-            .ToArray();
-        var (inRangeUser, afterUser) = (sampleUsers[0], sampleUsers[1]);
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                LastActiveTo = new DateTimeOffset(
-                    afterUser.LastActive!.Value.AddSeconds(-1),
-                    TimeSpan.Zero
-                ),
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        var ids = dto.Items.Select(x => x.UserId).ToHashSet();
-        ids.ShouldContain(inRangeUser.Id);
-        ids.ShouldNotContain(afterUser.Id);
-    }
-
-    [Fact]
-    public async Task GetUsers_ExcludesNeverActiveUsers_WhenLastActiveFilterProvided()
-    {
-        _seededUsers.ShouldContain(
-            x => x.LastActive.HasValue,
-            "Data set should contain at least one user with LastActive value"
-        );
-
-        var sampleUser = _faker.PickRandom(ViewableUsers.Where(x => x.LastActive.HasValue));
-        GetUsersResult result = await Service.GetUsers(
-            CreateGetUsersQuery(
-                lastActiveFrom: new DateTimeOffset(sampleUser.LastActive!.Value, TimeSpan.Zero)
-            ),
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        dto.Items.ShouldAllBe(x => x.LastActive.HasValue);
-    }
-
-    [Fact]
-    public async Task GetUsers_Paginates_WhenUsersExist()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            new() { Page = 2, PageSize = 1 },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-        dto.TotalCount.ShouldBe(TotalExpectedValues);
-        dto.Page.ShouldBe(2);
-        dto.PageSize.ShouldBe(1);
-    }
-
-    [Fact]
-    public async Task GetUsers_ReturnsUsersAcrossOrganisations_WhenOrganisationIdIsMissing()
-    {
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                OrganisationId = null,
-            },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-        dto.Items.SelectMany(i => GetOrganisationIdsFromUserEmails(i.EmailAddress))
-            .Distinct()
-            .Count()
-            .ShouldBeGreaterThan(1);
-    }
-
-    [Fact]
-    public async Task GetUsers_FiltersByStatus_WhenOrganisationIdIsMissing()
-    {
-        GetUsersResult withNoFilter = await Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-        withNoFilter
-            .ShouldBeSuccess()
-            .Items.Select(x => x.Status)
-            .ShouldContainSet([UserOrgStatus.Inactive, UserOrgStatus.Active]);
-
-        GetUsersResult resultWithFilter = await Service.GetUsers(
-            _getAllUserQuery with
-            {
-                Status = [UserOrgStatus.Inactive],
-            },
-            TestContext.Current.CancellationToken
-        );
-        resultWithFilter
-            .ShouldBeSuccess()
-            .Items.Select(x => x.Status)
-            .ShouldOnlyContain([UserOrgStatus.Inactive]);
-    }
-
-    [Fact]
-    public async Task GetUsers_PageBeyondLastPage_ReturnsEmptyItemsWithCorrectTotalCount()
-    {
-        var pageSize = 5;
-        var lastPage = (int)Math.Ceiling((double)TotalExpectedValues / pageSize) + 1;
-        GetUsersResult result = await Service.GetUsers(
-            new() { Page = lastPage, PageSize = pageSize },
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto>? dto = result.ShouldBeSuccess();
-        dto.Items.ShouldBeEmpty();
-        dto.TotalCount.ShouldBe(TotalExpectedValues);
-        dto.Page.ShouldBe(lastPage);
-    }
-
-    [Fact]
-    public async Task GetUsers_UserHasMembershipsInMultipleOrganisations_ReturnsOneRowPerMembership()
-    {
-        var usersWithMultipleMemberships = ViewableUsers.Where(x =>
-            x.UserOrgMemberships!.Count > 1
-        );
-        var sampleUser = _faker.PickRandom(usersWithMultipleMemberships);
-
-        GetUsersResult result = await Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-
-        PaginatedResponseDto<UserListItemDto> dto = result.ShouldBeSuccess();
-        var relevantEntries = dto.Items.Where(x => x.UserId == sampleUser.Id);
-        relevantEntries.Count().ShouldBe(sampleUser.UserOrgMemberships!.Count);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, false)]
-    [InlineData(UserRole.Champion, true)]
-    public async Task GetUsers_WhenChampionOrSuperUser_ReturnsUsersForTheirPermittedOrganisations(
-        UserRole userRole,
-        bool filtersByOrganisation
-    )
-    {
-        var organisations = _organisationFaker.Generate(2);
-        var users = _userFaker.Generate(3);
-        var memberships = new List<UserOrgMembership>
-        {
-            _userOrgMembershipFaker
-                .Generate()
-                .Update(x =>
-                {
-                    x.User = users[0];
-                    x.Organisation = organisations[0];
-                }),
-            _userOrgMembershipFaker
-                .Generate()
-                .Update(x =>
-                {
-                    x.User = users[1];
-                    x.Organisation = organisations[1];
-                }),
-            _userOrgMembershipFaker
-                .Generate()
-                .Update(x =>
-                {
-                    x.User = users[2];
-                    x.Organisation = organisations[0];
-                }),
-            // users[2] belongs to both organisations, so a row for organisations[1] must not
-            // be returned to a champion of organisations[0].
-            _userOrgMembershipFaker
-                .Generate()
-                .Update(x =>
-                {
-                    x.User = users[2];
-                    x.Organisation = organisations[1];
-                }),
-        };
-        await AddEntities(memberships, TestContext.Current.CancellationToken);
-        var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
-            x with
-            {
-                OrganisationId = organisations[0].Id,
-                UserRole = userRole,
-            }
-        );
-
-        var results = await harness.Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-
-        var dto = results.ShouldBeSuccess();
-        if (filtersByOrganisation)
-        {
-            dto.TotalCount.ShouldBe(2);
-            dto.Items.Select(i => i.UserId)
-                .Order()
-                .ToArray()
-                .ShouldBe(
-                    new int?[] { users[0].Id, users[2].Id }
-                        .Order()
-                        .ToArray()
-                );
-        }
-        else
-        {
-            dto.TotalCount.ShouldBe(TotalExpectedValues + memberships.Count);
-        }
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, false, true)]
-    [InlineData(UserRole.Champion, false, false)]
-    [InlineData(UserRole.Champion, true, true)]
-    [InlineData(UserRole.Standard, false, false)]
-    [InlineData(UserRole.Standard, true, false)]
-    public async Task GetUsers_ReturnsNotAllowed_WhenExplicitlyRequestingUsersForAnOrganisationIsNotAllowedToAccess(
-        UserRole userRole,
-        bool requestsOwnOrganisation,
-        bool isAllowedToAccess
-    )
-    {
-        int userOrganisation = 1;
-        int otherOrganisation = 2;
-        var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = userRole,
-                OrganisationId = userOrganisation,
-            }
-        );
-        IUserService service = harness.Service;
-        GetUsersResult result = await service.GetUsers(
-            CreateGetUsersQuery(
-                organisationId: requestsOwnOrganisation ? userOrganisation : otherOrganisation
-            ),
-            TestContext.Current.CancellationToken
-        );
-
-        if (isAllowedToAccess)
-        {
-            result.Error.ShouldNotBeOfType<GetUsersError.NotAllowed>();
-        }
-        else
-        {
-            result.Error.ShouldBeOfType<GetUsersError.NotAllowed>();
-        }
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenStandardUser_ReturnsNotAllowed()
-    {
-        var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = UserRole.Standard,
-                OrganisationId = 1,
-            }
-        );
-        var result = await harness.Service.GetUsers(
-            new GetUsersQueryDto(),
-            TestContext.Current.CancellationToken
-        );
-        result.ShouldBeError().ShouldBeOfType<GetUsersError.NotAllowed>();
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenSuperUser_ShouldReturnAllRolePermittedActions()
-    {
-        var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = UserRole.Super,
-                OrganisationId = 1,
-            }
-        );
-        var allActions = Enum.GetValues<UserMembershipAction>().ToArray();
-        var result = await harness.Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-        var users = result.ShouldBeSuccess().Items;
-        var actions = users.SelectMany(x => x.Actions).Distinct();
-        var intersection = allActions.Intersect(actions);
-        intersection.Count().ShouldBe(allActions.Length);
-    }
-
-    [Fact]
-    public async Task GetUsers_WhenChampionUser_ShouldReturnAllRolePermittedActionsExceptRemoveUserAndModifyDetails()
-    {
-        var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = UserRole.Champion,
-                OrganisationId = 1,
-            }
-        );
-        var allActions = Enum.GetValues<UserMembershipAction>()
-            .Except([UserMembershipAction.RemoveUser, UserMembershipAction.ManageUserDetails])
-            .ToArray();
-        var result = await harness.Service.GetUsers(
-            _getAllUserQuery,
-            TestContext.Current.CancellationToken
-        );
-        var users = result.ShouldBeSuccess().Items;
-        var actions = users.SelectMany(x => x.Actions).Distinct();
-        var intersection = allActions.Intersect(actions);
-        intersection.Count().ShouldBe(allActions.Length);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, true)]
-    [InlineData(UserRole.Champion, false)]
-    public async Task GetUsers_OnlyAllowSuperUsersToManageDetails(
-        UserRole callerRole,
-        bool shouldOfferManageDetails
-    )
-    {
-        (User target, UserOrgMembership membership) = await AddUserWithMembership(
-            status: UserOrgMembershipStatus.Active
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        var result = await Service.GetUsers(
-            CreateGetUsersQuery(organisationId: membership.OrganisationId, email: target.WorkEmail),
-            TestContext.Current.CancellationToken
-        );
-
-        UserListItemDto user = result.ShouldBeSuccess().Items.Single();
-        user.Actions.Contains(UserMembershipAction.ManageUserDetails)
-            .ShouldBe(shouldOfferManageDetails);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, UserRole.Super, false)]
-    [InlineData(UserRole.Super, UserRole.Champion, true)]
-    [InlineData(UserRole.Super, UserRole.Standard, true)]
-    [InlineData(UserRole.Champion, UserRole.Super, false)]
-    [InlineData(UserRole.Champion, UserRole.Champion, true)]
-    [InlineData(UserRole.Champion, UserRole.Standard, true)]
-    public async Task GetUsers_ShouldNotOfferEditingSuperUserRoles(
-        UserRole callerRole,
-        UserRole targetRole,
-        bool shouldOfferEditRole
-    )
-    {
-        (User target, UserOrgMembership membership) = await AddUserWithMembership(
-            status: UserOrgMembershipStatus.Active,
-            role: targetRole
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        var result = await Service.GetUsers(
-            CreateGetUsersQuery(organisationId: membership.OrganisationId, email: target.WorkEmail),
-            TestContext.Current.CancellationToken
-        );
-
-        UserListItemDto user = result.ShouldBeSuccess().Items.Single();
-        user.Actions.Contains(UserMembershipAction.EditUserRole).ShouldBe(shouldOfferEditRole);
-    }
-
     [Theory]
     [InlineData(UserRole.Super, UserRole.Super, false)]
     [InlineData(UserRole.Super, UserRole.Champion, true)]
@@ -1229,98 +359,6 @@ public class UserServiceTests : DatabaseTestBase
             .ShouldBeSuccess()
             .Actions.Contains(UserMembershipAction.EditUserRole)
             .ShouldBe(shouldOfferEditRole);
-    }
-
-    [Theory]
-    [InlineData(UserRole.Super, UserOrgStatus.AwaitingSetup, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Active, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Inactive, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Deactivated, true)]
-    [InlineData(UserRole.Super, UserOrgStatus.Removed, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.AwaitingSetup, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Active, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Inactive, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Deactivated, false)]
-    [InlineData(UserRole.Champion, UserOrgStatus.Removed, false)]
-    public async Task GetUsers_ShouldOfferRemovalOnlyToSuperUsersInRemovableStates(
-        UserRole callerRole,
-        UserOrgStatus status,
-        bool shouldOfferRemoval
-    )
-    {
-        (User target, UserOrgMembership membership) = await AddUserWithMembership(
-            status: (UserOrgMembershipStatus)status
-        );
-        _harness.UpdateCurrentUser(x =>
-            x with
-            {
-                UserRole = callerRole,
-                OrganisationId = membership.OrganisationId,
-            }
-        );
-
-        var result = await Service.GetUsers(
-            CreateGetUsersQuery(organisationId: membership.OrganisationId, email: target.WorkEmail),
-            TestContext.Current.CancellationToken
-        );
-
-        UserListItemDto user = result.ShouldBeSuccess().Items.Single();
-        user.Actions.Contains(UserMembershipAction.RemoveUser).ShouldBe(shouldOfferRemoval);
-    }
-
-    [Fact]
-    public async Task GetUsers_OnlyManagingOwnDetailsIsPermittedForTheCurrentUser()
-    {
-        var membership = _faker.PickRandom(ViewableMemberships);
-        var harness = new ServiceTestHarness<IUserService>(Context).UpdateCurrentUser(x =>
-            x with
-            {
-                CognitoUsername = membership.User!.CognitoUsername,
-            }
-        );
-        var result = await harness.Service.GetUsers(
-            new GetUsersQueryDto() { Email = membership.User!.WorkEmail },
-            TestContext.Current.CancellationToken
-        );
-        var users = result.ShouldBeSuccess().Items;
-        var foundRows = users.Where(x => x.UserId == membership.UserId).ToArray();
-        foundRows.ShouldNotBeEmpty();
-        foundRows.ShouldAllBe(row =>
-            row.Actions.SequenceEqual(
-                row.Status == UserOrgStatus.Active || row.Status == UserOrgStatus.Inactive
-                    ? new[] { UserMembershipAction.ManageUserDetails }
-                    : Array.Empty<UserMembershipAction>()
-            )
-        );
-    }
-
-    [Theory]
-    [InlineData(UserOrgStatus.Active, UserMembershipAction.EditUserRole, true)]
-    [InlineData(UserOrgStatus.Inactive, UserMembershipAction.EditUserRole, true)]
-    [InlineData(UserOrgStatus.Active, UserMembershipAction.DeactivateMembership, true)]
-    [InlineData(UserOrgStatus.Active, UserMembershipAction.ReactivateMembership, false)]
-    [InlineData(UserOrgStatus.Deactivated, UserMembershipAction.DeactivateMembership, false)]
-    [InlineData(UserOrgStatus.RequestedAccess, UserMembershipAction.ApproveMembership, true)]
-    [InlineData(UserOrgStatus.RequestedAccess, UserMembershipAction.RejectMembership, true)]
-    [InlineData(UserOrgStatus.Deactivated, UserMembershipAction.ReactivateMembership, true)]
-    [InlineData(UserOrgStatus.Active, UserMembershipAction.ManageUserDetails, true)]
-    [InlineData(UserOrgStatus.Inactive, UserMembershipAction.ManageUserDetails, true)]
-    public async Task GetUsers_UsersOfGivenState_MayHaveTheGivenAction(
-        UserOrgStatus status,
-        UserMembershipAction action,
-        bool shouldContainAction
-    )
-    {
-        var result = await _harness.Service.GetUsers(
-            new() { Status = [status] },
-            TestContext.Current.CancellationToken
-        );
-        var users = result
-            .ShouldBeSuccess()
-            .Items.Where(x =>
-                !(action == UserMembershipAction.EditUserRole && x.Role == UserRole.Super)
-            );
-        users.ShouldAllBe(x => x.Actions.Contains(action) == shouldContainAction);
     }
 
     [Fact]
@@ -2155,7 +1193,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         User currentUser = await CreateExistingCurrentUser();
         _harness.UpdateCurrentUser(x => x with { UserRole = currentUserRole });
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, currentUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             currentUser.Id,
@@ -2166,6 +1204,9 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
         GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+        UserAudit audit = (await GetFieldUpdatedAudits(currentUser.Id)).ShouldHaveSingleItem();
+        audit.NewValue.ShouldBe(command.Value);
+        audit.UpdatedBy.ShouldBe(currentUser.Id);
     }
 
     [Theory]
@@ -2182,25 +1223,32 @@ public class UserServiceTests : DatabaseTestBase
     )
     {
         User targetUser = await CreateExistingCurrentUser();
+        User caller = await AddEntity(_userFaker.Generate(), Ct);
         // The main harness acts as the target user, so it can read back their details.
         string originalValue = GetEditableUserDetail(await Service.GetCurrentUser(Ct), property);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, targetUser);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await ServiceAsAnotherUser(
-                currentUserRole
+                currentUserRole,
+                caller.CognitoUsername
             )
             .UpdateUserDetails(targetUser.Id, command, Ct);
 
         UserInformationDto updatedUser = await Service.GetCurrentUser(Ct);
+        List<UserAudit> audits = await GetFieldUpdatedAudits(targetUser.Id);
         if (isAllowed)
         {
             result.ShouldBeSuccess();
             GetEditableUserDetail(updatedUser, property).ShouldBe(command.Value);
+            UserAudit audit = audits.ShouldHaveSingleItem();
+            audit.NewValue.ShouldBe(command.Value);
+            audit.UpdatedBy.ShouldBe(caller.Id);
         }
         else
         {
             result.ShouldBeError().ShouldBeOfType<UpdateUserDetailsError.Unauthorised>();
             GetEditableUserDetail(updatedUser, property).ShouldBe(originalValue);
+            audits.ShouldBeEmpty();
         }
     }
 
@@ -2277,7 +1325,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2291,7 +1339,7 @@ public class UserServiceTests : DatabaseTestBase
         ).ShouldNotBeNull();
         databaseUser.FullName.ShouldBe(target.FullName);
         databaseUser.WorkTelephone.ShouldBe(target.WorkTelephone);
-        databaseUser.UpdatedAt.ShouldBe(target.UpdatedAt);
+        databaseUser.UpdatedAt.ShouldBe(ToStoredPrecision(target.UpdatedAt));
     }
 
     [Theory]
@@ -2306,7 +1354,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
         (User target, _) = await AddUserWithMembership(status: (UserOrgMembershipStatus)status);
-        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property);
+        UpdateUserDetailsCommand command = GenerateUpdateUserDetailsCommand(property, target);
 
         Result<UserDetailsDto, UpdateUserDetailsError> result = await Service.UpdateUserDetails(
             target.Id,
@@ -2342,7 +1390,7 @@ public class UserServiceTests : DatabaseTestBase
             .PendingEmail.TryGetData(_currentDateTime, _pendingEmailTimeout)
             .TryGetSuccessValue(out _)
             .ShouldBeFalse();
-        databaseUser.UpdatedAt.ShouldBe(target.UpdatedAt);
+        databaseUser.UpdatedAt.ShouldBe(ToStoredPrecision(target.UpdatedAt));
         _harness.Emails.Sent.OfType<EmailChangeVerificationRequestEmail>().ShouldBeEmpty();
     }
 
@@ -2366,10 +1414,20 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
     }
 
+    private Task<List<UserAudit>> GetFieldUpdatedAudits(int userId) =>
+        _harness
+            .GetClearedContext()
+            .UserAudits.Where(a => a.UserId == userId && a.EventType == IamEventType.FieldUpdated)
+            .ToListAsync(Ct);
+
     /// <summary>
-    /// Creates a service acting as a different user (not any existing user) with the given role.
+    /// Creates a service acting as a different user with the given role. The user does not exist
+    /// in the database unless the username of one that does is given.
     /// </summary>
-    private IUserService ServiceAsAnotherUser(UserRole role)
+    private IUserService ServiceAsAnotherUser(
+        UserRole role,
+        CognitoUsername? cognitoUsername = null
+    )
     {
         return new ServiceTestHarness<IUserService>(_harness)
             .UpdateCurrentTime(_currentDateTime)
@@ -2377,7 +1435,7 @@ public class UserServiceTests : DatabaseTestBase
             .UpdateCurrentUser(x =>
                 x with
                 {
-                    CognitoUsername = CognitoUsername.GenerateNew(),
+                    CognitoUsername = cognitoUsername ?? CognitoUsername.GenerateNew(),
                     Email = "otheruser@email.com",
                     UserRole = role,
                 }
@@ -2385,17 +1443,34 @@ public class UserServiceTests : DatabaseTestBase
             .Service;
     }
 
-    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(EditableUserDetail property)
+    private UpdateUserDetailsCommand GenerateUpdateUserDetailsCommand(
+        EditableUserDetail property,
+        User user
+    )
     {
-        return _updateUserDetailsCommandFaker.Generate() with
+        string? currentValue = property switch
         {
-            Property = property,
-            Value = property switch
+            EditableUserDetail.FullName => user.FullName,
+            EditableUserDetail.WorkPhone => user.WorkTelephone,
+            _ => throw new UnreachableException(),
+        };
+
+        // The phone faker picks from a short list, so make sure the value actually changes.
+        string value;
+        do
+        {
+            value = property switch
             {
                 EditableUserDetail.FullName => _faker.Name.FullName(),
                 EditableUserDetail.WorkPhone => new TelephoneNumberFaker().Generate(),
                 _ => throw new UnreachableException(),
-            },
+            };
+        } while (string.Equals(value, currentValue, StringComparison.Ordinal));
+
+        return _updateUserDetailsCommandFaker.Generate() with
+        {
+            Property = property,
+            Value = value,
         };
     }
 
@@ -2412,40 +1487,19 @@ public class UserServiceTests : DatabaseTestBase
         };
     }
 
-    private IEnumerable<int> GetOrganisationIdsFromUserEmails(string emailAddress)
-    {
-        return (
-            _seededUsers
-                .FirstOrDefault(x =>
-                    string.Equals(x.WorkEmail, emailAddress, StringComparison.OrdinalIgnoreCase)
-                )
-                ?.UserOrgMemberships!.Select(x => x.OrganisationId)
-            ?? Enumerable.Empty<int>()
-        )
-            .Concat(
-                _userRegistrationRequests
-                    .Where(x =>
-                        string.Equals(x.WorkEmail, emailAddress, StringComparison.OrdinalIgnoreCase)
-                    )
-                    .Select(x => x.OrganisationId)
-            )
-            .Distinct();
-    }
-
     private async Task<User> CreateExistingCurrentUser()
     {
         Organisation org = await AddEntity(
             _organisationFaker.Generate(),
             TestContext.Current.CancellationToken
         );
+        User onboarder = await AddEntity(
+            new UserFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
         IUserAdministrationService userAdministrationService =
             new ServiceTestHarness<IUserAdministrationService>(_harness)
-                .UpdateCurrentUser(x =>
-                    x with
-                    {
-                        CognitoUsername = _seededUsers.First().CognitoUsername,
-                    }
-                )
+                .UpdateCurrentUser(x => x with { CognitoUsername = onboarder.CognitoUsername })
                 .Service;
         Faker<OnboardUserCommandDto> onboardingUserFaker = new OnboardUserCommandDtoFaker().RuleFor(
             x => x.OrganisationId,
@@ -2464,7 +1518,7 @@ public class UserServiceTests : DatabaseTestBase
                 .Users.Include(x => x.UserOrgMemberships)
                 .FirstOrDefaultAsync(x => x.Id == userId, TestContext.Current.CancellationToken)
             ?? throw new InvalidOperationException("Could not find created user.");
-        user.FinaliseSetup();
+        user.FinaliseSetup(_currentDateTime);
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
         _harness = _harness.UpdateCurrentUser(user);
 
@@ -2502,9 +1556,10 @@ public class UserServiceTests : DatabaseTestBase
                 OrganisationMembershipId = membership.Id,
                 OrganisationId = membership.OrganisationId,
                 OrganisationName = membership.Organisation!.OrganisationName,
+                OrganisationType = membership.Organisation.OrganisationType,
                 UserRole = membership.UserRole,
                 Status = (UserOrgStatus)membership.Status,
-                AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+                AllowedPharmaceuticalEntity = membership.Organisation.AllowedPharmaceuticalEntity,
                 Actions = dto.Actions, // ignored for this
             }
         );
@@ -2888,9 +1943,7 @@ public class UserServiceTests : DatabaseTestBase
         UserInformationAdminViewDto dto = result.ShouldBeSuccess();
         dto.ShouldBe(
             new UserInformationAdminViewDto(
-                mfaMethod: null,
-                backupMfaMethod: null,
-                mfaPhoneNumber: string.Empty,
+                mfaInformation: MfaInformationDto.UnknownInformation(),
                 hasMultipleOrganisations: false,
                 new UserInformationDto()
                 {
@@ -2901,9 +1954,12 @@ public class UserServiceTests : DatabaseTestBase
                     OrganisationMembershipId = membership.Id,
                     OrganisationId = membership.OrganisationId,
                     OrganisationName = membership.Organisation!.OrganisationName,
+                    OrganisationType = membership.Organisation.OrganisationType,
                     UserRole = membership.UserRole,
                     Status = (UserOrgStatus)membership.Status,
-                    AllowedPharmaceuticalEntity = membership.AllowedPharmaceuticalEntity,
+                    AllowedPharmaceuticalEntity = membership
+                        .Organisation
+                        .AllowedPharmaceuticalEntity,
                     Actions = dto.Actions, // covered by the dedicated actions tests
                 }
             )
@@ -2940,9 +1996,7 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBeNull();
-        dto.MfaPhoneNumber.ShouldBeEmpty();
+        result.ShouldBeSuccess().MfaInformation.ShouldBe(MfaInformationDto.UnknownInformation());
     }
 
     [Fact]
@@ -2964,9 +2018,9 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe(MfaMethod.AuthenticatorApp);
-        dto.MfaPhoneNumber.ShouldBeEmpty();
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationSet>();
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationNotEnabled>();
     }
 
     [Fact]
@@ -2990,9 +2044,10 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe(MfaMethod.Sms);
-        dto.MfaPhoneNumber.ShouldBe("+44******0123");
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationNotEnabled>();
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .PhoneNumber.ShouldBe("+44******0123");
     }
 
     [Fact]
@@ -3016,10 +2071,118 @@ public class UserServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             );
 
-        UserInformationAdminViewDto dto = result.ShouldBeSuccess();
-        dto.MfaMethod.ShouldBe(MfaMethod.Sms);
-        dto.MfaPhoneNumber.ShouldBe("+1******0123");
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationNotEnabled>();
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .PhoneNumber.ShouldBe("+1******0123");
     }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsNullPhoneNumber_WhenSmsIsEnabledWithoutAPhoneNumber()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        _harness
+            .Cognito.Mock.AdminGetUserAsync(
+                Arg.Is<AdminGetUserRequest>(r => r.Username == user.CognitoUsername.Value),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                Task.FromResult(
+                    new AdminGetUserResponse
+                    {
+                        Username = user.CognitoUsername.Value,
+                        UserAttributes = [],
+                        UserMFASettingList = ["SMS_MFA"],
+                    }
+                )
+            );
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                Ct
+            );
+
+        result
+            .ShouldBeSuccess()
+            .MfaInformation.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .PhoneNumber.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsNullUpdatedAt_WhenNoMfaUpdatedAuditExists()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        AddCognitoAccount(user, mfaSetup: true);
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                Ct
+            );
+
+        result
+            .ShouldBeSuccess()
+            .MfaInformation.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationSet>()
+            .UpdatedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetUserDetailsWithinOrganisationAdminView_ReturnsLatestMfaUpdatedAuditPerMethod()
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership();
+        User otherUser = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(user, mfaSetup: true);
+        await _harness.Cognito.Mock.AdminUpdateUserAttributesAsync(
+            new AdminUpdateUserAttributesRequest
+            {
+                Username = user.CognitoUsername.Value,
+                UserAttributes = [new() { Name = "phone_number", Value = "+447700900123" }],
+            },
+            Ct
+        );
+        DateTime latestAuthApp = new(2026, 3, 1, 9, 0, 0, DateTimeKind.Utc);
+        DateTime latestSms = new(2026, 2, 1, 9, 0, 0, DateTimeKind.Utc);
+        Context.UserAudits.AddRange(
+            MfaAudit(user.Id, MfaMethod.AuthenticatorApp, latestAuthApp.AddDays(-10)),
+            MfaAudit(user.Id, MfaMethod.AuthenticatorApp, latestAuthApp),
+            MfaAudit(user.Id, MfaMethod.Sms, latestSms),
+            MfaAudit(otherUser.Id, MfaMethod.Sms, latestSms.AddDays(5)),
+            new UserAudit
+            {
+                UserId = user.Id,
+                EventType = IamEventType.FieldUpdated,
+                UpdatedAt = latestAuthApp.AddDays(5),
+                NewValue = nameof(MfaMethod.AuthenticatorApp),
+            }
+        );
+        await Context.SaveChangesAsync(Ct);
+
+        GetUserInformationAdminViewResult result =
+            await Service.GetUserDetailsWithinOrganisationAdminView(
+                user.Id,
+                membership.OrganisationId,
+                Ct
+            );
+
+        MfaInformationDto mfa = result.ShouldBeSuccess().MfaInformation;
+        mfa.AuthApp.ShouldBeOfType<MfaInformationDto.AuthAppMfaInformationSet>()
+            .UpdatedAt.ShouldBe(latestAuthApp);
+        mfa.Sms.ShouldBeOfType<MfaInformationDto.SmsMfaInformationSet>()
+            .UpdatedAt.ShouldBe(latestSms);
+    }
+
+    private static UserAudit MfaAudit(int userId, MfaMethod method, DateTime updatedAt) =>
+        new()
+        {
+            UserId = userId,
+            EventType = IamEventType.MfaUpdated,
+            UpdatedBy = userId,
+            UpdatedAt = updatedAt,
+            NewValue = method.ToString(),
+        };
 
     [Theory]
     [InlineData(1, false)]
@@ -3594,41 +2757,6 @@ public class UserServiceTests : DatabaseTestBase
             ]);
     }
 
-    [Fact]
-    public async Task GetCurrentOrganisationChampionEmails_WhenChampionHasMultipleMemberships_ShouldReturnTheEmailOnce()
-    {
-        // Arrange
-        (User caller, UserOrgMembership callerMembership) = await AddUserWithMembership();
-        Organisation organisation = callerMembership.Organisation!;
-        UserOrgMembership champion = await AddChampionContactTestMembership(
-            organisation,
-            "champion@example.com"
-        );
-        // Same user, same organisation, different pharmaceutical entity
-        await AddEntity(
-            new UserOrgMembershipFaker()
-                .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Active)
-                .RuleFor(x => x.UserRole, _ => UserRole.Champion)
-                .RuleFor(x => x.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Vaccines)
-                .Generate()
-                .Update(x =>
-                {
-                    x.UserId = champion.UserId;
-                    x.OrganisationId = organisation.Id;
-                }),
-            TestContext.Current.CancellationToken
-        );
-        _harness.UpdateCurrentUser(caller);
-
-        // Act
-        var result = await Service.GetCurrentOrganisationChampionEmails(
-            TestContext.Current.CancellationToken
-        );
-
-        // Assert
-        result.ShouldBeSuccess().ShouldBe(["champion@example.com"]);
-    }
-
     [Theory]
     [InlineData(UserOrgStatus.Deactivated, UserRole.Champion)]
     [InlineData(UserOrgStatus.Active, UserRole.Standard)]
@@ -3806,7 +2934,6 @@ public class UserServiceTests : DatabaseTestBase
         UserOrgMembership membership = new UserOrgMembershipFaker()
             .RuleFor(x => x.Status, _ => status)
             .RuleFor(x => x.UserRole, _ => role)
-            .RuleFor(x => x.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Medicines)
             .Generate()
             .Update(x =>
             {
@@ -3863,27 +2990,9 @@ public class UserServiceTests : DatabaseTestBase
         return (user, memberships);
     }
 
-    private static GetUsersQueryDto CreateGetUsersQuery(
-        int? organisationId = 1,
-        int page = 1,
-        int pageSize = 100,
-        ICollection<UserOrgStatus>? status = null,
-        ICollection<UserRole>? role = null,
-        string? email = null,
-        DateTimeOffset? lastActiveFrom = null,
-        DateTimeOffset? lastActiveTo = null
-    ) =>
-        new()
-        {
-            OrganisationId = organisationId,
-            Page = page,
-            PageSize = pageSize,
-            Status = status ?? [],
-            Role = role ?? [],
-            Email = email,
-            LastActiveFrom = lastActiveFrom,
-            LastActiveTo = lastActiveTo,
-        };
+    /// <summary>Postgres stores timestamps to the microsecond.</summary>
+    private static DateTime? ToStoredPrecision(DateTime? value) =>
+        value?.AddTicks(-(value.Value.Ticks % TimeSpan.TicksPerMicrosecond));
 
     private async Task<User> AddCallerUser()
     {
@@ -4464,55 +3573,6 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RemoveUser_WhenOtherChampionMembershipsBelongToTarget_ShouldRejectRemoval()
-    {
-        // Arrange
-        await AddCallerUser();
-        (User target, UserOrgMembership membership) = await AddUserWithMembership();
-        membership.UserRole = UserRole.Champion;
-        membership.AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines;
-        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
-
-        // Same user, same org, different pharmaceutical entity, must not count as another
-        // champion for removal purposes
-        var targetVaccinesMembership = new UserOrgMembershipFaker()
-            .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Inactive)
-            .RuleFor(x => x.UserRole, _ => UserRole.Champion)
-            .RuleFor(x => x.AllowedPharmaceuticalEntity, _ => PharmaceuticalEntity.Vaccines)
-            .Generate()
-            .Update(x =>
-            {
-                x.UserId = target.Id;
-                x.OrganisationId = membership.OrganisationId;
-            });
-        await AddEntity(targetVaccinesMembership, TestContext.Current.CancellationToken);
-
-        // Act
-        var result = await Service.RemoveUser(target.Id, TestContext.Current.CancellationToken);
-
-        // Assert
-        result
-            .ShouldBeError()
-            .ShouldBeOfType<RemoveUserError.LastRemainingChampion>()
-            .UserId.ShouldBe(target.Id);
-
-        await using AppDbContext verifyContext = Fixture.CreateContext();
-        var savedMembership = await verifyContext.UserOrgMemberships.SingleAsync(
-            x => x.Id == membership.Id,
-            TestContext.Current.CancellationToken
-        );
-        var savedVaccinesMembership = await verifyContext.UserOrgMemberships.SingleAsync(
-            x => x.Id == targetVaccinesMembership.Id,
-            TestContext.Current.CancellationToken
-        );
-
-        savedMembership.Status.ShouldBe(UserOrgMembershipStatus.Active);
-        savedMembership.UserRole.ShouldBe(UserRole.Champion);
-        savedVaccinesMembership.Status.ShouldBe(UserOrgMembershipStatus.Inactive);
-        savedVaccinesMembership.UserRole.ShouldBe(UserRole.Champion);
-    }
-
-    [Fact]
     public async Task RemoveUser_WhenEveryAffectedOrganisationHasAnotherChampion_ShouldSucceed()
     {
         // Arrange
@@ -4816,7 +3876,7 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
@@ -4831,7 +3891,7 @@ public class UserServiceTests : DatabaseTestBase
         AddCognitoAccount(target, mfaSetup: true);
         _harness.UpdateCurrentTime(_currentDateTime.AddMilliseconds(750));
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         User databaseUser = await Context
@@ -4839,6 +3899,27 @@ public class UserServiceTests : DatabaseTestBase
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
         // Truncated to whole seconds to match the precision of a JWT's iat claim.
         databaseUser.TokensValidAfter.ShouldBe(_currentDateTime);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldDeleteTheUsersStepUpToken()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
+        AddCognitoAccount(target, mfaSetup: true);
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at) VALUES ({target.Id}, 'hash', {_currentDateTime.AddMinutes(5)}, {_currentDateTime})",
+            TestContext.Current.CancellationToken
+        );
+
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
+
+        result.ShouldBeSuccess();
+        (
+            await Context
+                .UserStepUpTokens.AsNoTracking()
+                .AnyAsync(x => x.UserId == target.Id, TestContext.Current.CancellationToken)
+        ).ShouldBeFalse();
     }
 
     [Fact]
@@ -4850,7 +3931,7 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         var command = _harness.Emails.SentCommands.ShouldHaveSingleItem();
@@ -4869,7 +3950,7 @@ public class UserServiceTests : DatabaseTestBase
             .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.RecoveryEmailNotSent>();
     }
@@ -4884,7 +3965,7 @@ public class UserServiceTests : DatabaseTestBase
             .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError();
         (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
@@ -4899,7 +3980,7 @@ public class UserServiceTests : DatabaseTestBase
         AddCognitoAccount(target, mfaSetup: false);
         _harness.Cognito.SetPhoneNumber(target.CognitoUsername, "+447700900123");
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
         _harness.Cognito.HasPhoneNumber(target.CognitoUsername).ShouldBeFalse();
@@ -4914,7 +3995,7 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        _ = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        _ = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         User databaseUser = await Context
             .Users.AsNoTracking()
@@ -4927,22 +4008,24 @@ public class UserServiceTests : DatabaseTestBase
     {
         await AddCallerUser();
 
-        var result = await Service.ResetUserMfa(999, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(999, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldNotHaveConsumedStepUpToken();
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnUserNotFound()
+    public async Task ResetUserMfa_WhenUserHasNoCognitoAccount_ShouldReturnUserNotFoundAndKeepTheStepUpTokenUsed()
     {
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -4951,12 +4034,13 @@ public class UserServiceTests : DatabaseTestBase
         User caller = await AddCallerUser();
         AddCognitoAccount(caller, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(caller.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(caller.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.CannotResetSelf>();
         _harness.Cognito.GetUser(caller.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldNotHaveConsumedStepUpToken();
         User databaseUser = await Context
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == caller.Id, TestContext.Current.CancellationToken);
@@ -4975,16 +4059,75 @@ public class UserServiceTests : DatabaseTestBase
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
         AddCognitoAccount(target, mfaSetup: true);
 
-        var result = await Service.ResetUserMfa(target.Id, TestContext.Current.CancellationToken);
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.NotAllowed>();
         _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
         _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
         _harness.Emails.Sent.ShouldBeEmpty();
+        await ShouldNotHaveConsumedStepUpToken();
         User databaseUser = await Context
             .Users.AsNoTracking()
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
         databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("wrong-token")]
+    public async Task ResetUserMfa_WhenStepUpTokenIsNotAccepted_ShouldRequireReauthenticationAndChangeNothing(
+        string? stepUpToken
+    )
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(target.Id, stepUpToken, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.ReauthenticationRequired>();
+        _harness.Cognito.GetUser(target.CognitoUsername).ShouldNotBeNull().MfaSetup.ShouldBeTrue();
+        _harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        _harness.Emails.Sent.ShouldBeEmpty();
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, Ct);
+        databaseUser.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCognitoFails_ShouldThrowAndKeepTheStepUpTokenUsed()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Cognito.Mock.AdminDeleteSoftwareTokenAsync(
+                Arg.Any<AdminDeleteSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("Slow down"));
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, Ct)
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    private async Task ShouldNotHaveConsumedStepUpToken() =>
+        await _mockReauthenticationService
+            .DidNotReceive()
+            .TryConsumeStepUpToken(Arg.Any<string?>(), Arg.Any<CancellationToken>());
+
+    private async Task ShouldHaveConsumedStepUpTokenWithoutRestoring()
+    {
+        await _mockReauthenticationService
+            .Received(1)
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>());
+        await _mockReauthenticationService
+            .DidNotReceive()
+            .RestoreStepUpToken(Arg.Any<ConsumedStepUpToken>());
     }
 
     private async Task<ChallengeNameType?> SignInChallenge(User user)

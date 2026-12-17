@@ -17,7 +17,7 @@ erDiagram
     subgraph identity["Identity and Access"]
         app_user:::identity {
             integer id PK
-            varchar(39) cognito_username
+            varchar(39) cognito_username UK
             timestamptz created_at
             text full_name
             text job_title "nullable"
@@ -52,24 +52,30 @@ erDiagram
         }
         organisation_registration_requests:::identity {
             integer id PK
+            integer allowed_pharmaceutical_entity
             timestamptz approved_at "nullable"
+            integer approved_by_approval_body "nullable"
             integer approved_by_user_id FK "nullable"
             text champion_email
             text champion_full_name
             text champion_telephone
             timestamptz created_at
             integer organisation_id FK
+            integer organisation_type
             timestamptz rejected_at "nullable"
+            integer rejected_by_approval_body "nullable"
             integer rejected_by_user_id FK "nullable"
             text rejection_reason "nullable"
             integer resulting_champion_user_id FK "nullable"
             text signatory_email
             text signatory_job_title
             text signatory_name
+            integer status
         }
         organisations:::identity {
             integer id PK
             integer allowed_pharmaceutical_entity
+            integer approval_body "nullable"
             text country_or_region "nullable"
             timestamptz created_at
             text head_office_address
@@ -112,6 +118,7 @@ erDiagram
         user_onboarding_records:::identity {
             uuid setup_token PK
             timestamptz consumed_at "nullable"
+            integer consumption_state
             uuid correlation_id UK "nullable"
             timestamptz created_at
             integer created_by_user_id FK
@@ -123,7 +130,6 @@ erDiagram
         }
         user_org_memberships:::identity {
             integer id PK
-            integer allowed_pharmaceutical_entity
             timestamptz created_at
             boolean is_selected_as_current_organisation
             integer organisation_id FK
@@ -144,6 +150,13 @@ erDiagram
             integer resulting_user_id FK "nullable"
             text work_email
             xid xmin
+        }
+        user_step_up_token:::identity {
+            integer user_id PK, FK
+            timestamptz expires_at "nullable"
+            timestamptz issued_at
+            timestamptz session_authenticated_at "nullable"
+            varchar(64) token_hash
         }
     end
 
@@ -606,6 +619,7 @@ erDiagram
     app_user |o..o{ user_registration_requests : "approved_by_user_id"
     app_user |o..o{ user_registration_requests : "rejected_by_user_id"
     app_user |o..o{ user_registration_requests : "resulting_user_id"
+    app_user ||--o| user_step_up_token : "user_id"
     atmp_classification |o..o{ medicines_eu_statuses : "atmp_classification_id"
     bnf_chapters |o..o{ bnf_chapters : "parent_id"
     bnf_chapters |o..o{ medicines_indication_details : "bnf_chapter_id"

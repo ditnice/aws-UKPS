@@ -16,6 +16,11 @@ internal static class UkpsClaimTypes
     public const string UserRole = "user_role";
 
     /// <summary>
+    /// The claim type representing the type of the user's acting organisation.
+    /// </summary>
+    public const string OrganisationType = "organisation_type";
+
+    /// <summary>
     /// The claim type representing the email of the user.
     /// </summary>
     public const string Email = "email";
@@ -36,4 +41,10 @@ internal static class UkpsClaimTypes
     /// organisation. The value is the organisation identifier.
     /// </summary>
     public const string SelectableOrganisationId = "selectable_organisation_id";
+
+    /// <summary>
+    /// The claim type representing the approval body the user acts for. Only present when their
+    /// selected organisation is an approval body.
+    /// </summary>
+    public const string ApprovalBody = "approval_body";
 }

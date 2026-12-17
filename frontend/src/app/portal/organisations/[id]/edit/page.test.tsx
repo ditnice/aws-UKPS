@@ -7,6 +7,7 @@ import {
   type CurrentUserInformationDto,
   type UserRole,
 } from '@/client/generated/types.gen'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 
 import EditOrganisationPage from './page'
 
@@ -35,13 +36,12 @@ const currentUser: CurrentUserInformationDto = {
   organisationMembershipId: 9,
   organisationId: 2,
   organisationName: 'Example Pharma',
+  organisationType: 'PharmaCompany',
   userRole: 'Champion',
   status: 'Active',
   hasMultipleOrganisations: false,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
-  mfaMethod: null,
-  mfaPhoneNumber: '',
-  backupMfaMethod: null,
+  mfaInformation: unknownMfaInformation,
   actions: [],
 }
 

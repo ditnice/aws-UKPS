@@ -15,7 +15,7 @@ export const navigateOnSuccessfulAuth = async ({
   returnTo: string | undefined
   mfaMethodUsed: MfaMethod | undefined
 }): Promise<void> => {
-  // The user is already authenticated, so a failure to set the flags must not surface to callers as
+  // The user is already authenticated, so a failure to set the cookies must not surface to callers as
   // a sign-in error.
   try {
     await setNoPrimaryMfaFlagCookieAction()

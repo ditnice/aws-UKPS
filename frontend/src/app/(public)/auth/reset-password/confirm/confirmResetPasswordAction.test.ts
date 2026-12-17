@@ -7,6 +7,7 @@ import { createServerApiClient } from '@/client/server-api'
 import { getFormStateServerErrors } from '@/lib/form/formErrorHandling'
 import { isValidationProblemDetails } from '@/lib/responses/typeGuards'
 
+import { createAccountRecoveryHref } from '../../account-recovery/navigation'
 import { createPasswordUpdateSuccessHref } from '../success/navigation'
 
 import { confirmResetPasswordAction } from './confirmResetPasswordAction'
@@ -160,7 +161,7 @@ describe('confirmResetPasswordAction', () => {
 
       await expect(run()).rejects.toThrow(RedirectSignal)
 
-      expect(mocked.redirect).toHaveBeenCalledExactlyOnceWith('/auth/account-recovery')
+      expect(mocked.redirect).toHaveBeenCalledExactlyOnceWith(createAccountRecoveryHref())
     })
 
     it('uses the same generic message regardless of status or missing response', async () => {

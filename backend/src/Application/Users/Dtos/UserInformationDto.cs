@@ -54,9 +54,15 @@ public record UserInformationDto
     public required UserOrgStatus Status { get; init; }
 
     /// <summary>
-    /// Gets the permissions of the user. Whether they can interact with medicines, vaccines or both.
+    /// Gets whether the user can interact with medicines, vaccines or both: the organisation's
+    /// allowed pharmaceutical entity.
     /// </summary>
     public required PharmaceuticalEntity AllowedPharmaceuticalEntity { get; init; }
+
+    /// <summary>
+    /// Gets the type of the user's organisation, e.g. horizon scanning.
+    /// </summary>
+    public required OrganisationType OrganisationType { get; init; }
 
     /// <summary>
     /// Gets the details of a requested change to the user's work email address that has not yet been
@@ -94,6 +100,7 @@ public record UserInformationDto
         OrganisationMembershipId = userInformation.OrganisationMembershipId;
         OrganisationId = userInformation.OrganisationId;
         OrganisationName = userInformation.OrganisationName;
+        OrganisationType = userInformation.OrganisationType;
         UserRole = userInformation.UserRole;
         Status = userInformation.Status;
         AllowedPharmaceuticalEntity = userInformation.AllowedPharmaceuticalEntity;

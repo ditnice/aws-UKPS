@@ -1,6 +1,7 @@
 using System.Globalization;
 using Bogus;
 using UKPS.Api.Persistence.Data.Fakers;
+using UKPS.Api.Persistence.Data.Seeding.Onboarding;
 using UKPS.Api.Persistence.Data.Seeding.SyntheticData;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Entities.MedicinesRevisionContent;
@@ -45,6 +46,9 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
     private readonly SyntheticDataSet _dataSet;
     private readonly SeedReferenceData _referenceData;
 
+    // Registered but not active yet, so they have no generated members or records.
+    private readonly Organisation[] _newRegistrations = OnboardingSeeder.CreateNewRegistrations();
+
     public SeedingDataPayloadFaker()
         : this(SyntheticDataLoader.DataSet) { }
 
@@ -55,7 +59,7 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
 
         RuleFor(x => x.ReferenceData, _ => _referenceData);
         RuleFor(x => x.Organisations, _ => CreateOrganisations());
-        RuleFor(x => x.Users, (f, o) => FakeUsers(f, o));
+        RuleFor(x => x.Users, (f, o) => FakeUsers(f, MemberOrganisations(o)));
         RuleFor(x => x.Memberships, (f, o) => FakeMemberships(f, o));
         RuleFor(
             x => x.RegistrationRequests,
@@ -78,6 +82,7 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                 ];
             }
         );
+        RuleFor(x => x.Onboarding, (_, o) => CreateOnboarding(o));
         RuleFor(x => x.SeededRecords, (f, o) => CreateRecords(f, o));
     }
 
@@ -98,17 +103,74 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                     CreatedAt = ToUtc(o.CreatedAt),
                     LastActive = o.LastActive is { } lastActive ? ToUtc(lastActive) : null,
                 }),
+            // Added last so the synthetic organisations keep their ids.
+            ApprovalBodyOrganisation(
+                "National Institute for Health and Care Excellence",
+                OrganisationType.HorizonScanning,
+                PharmaceuticalEntity.Medicines,
+                ApprovalBody.Nice,
+                "nice.example"
+            ),
+            ApprovalBodyOrganisation(
+                "Joint Committee on Vaccination and Immunisation",
+                OrganisationType.HorizonScanning,
+                PharmaceuticalEntity.Vaccines,
+                ApprovalBody.Jcvi,
+                "jcvi.example"
+            ),
+            ApprovalBodyOrganisation(
+                "Association of the British Pharmaceutical Industry",
+                OrganisationType.Strategic,
+                PharmaceuticalEntity.Medicines,
+                ApprovalBody.Abpi,
+                "abpi.example"
+            ),
+            .. _newRegistrations,
         ];
 
+    private Organisation ApprovalBodyOrganisation(
+        string name,
+        OrganisationType organisationType,
+        PharmaceuticalEntity pharmaceuticalEntity,
+        ApprovalBody approvalBody,
+        string domain
+    ) =>
+        new()
+        {
+            OrganisationName = name,
+            OrganisationType = organisationType,
+            AllowedPharmaceuticalEntity = pharmaceuticalEntity,
+            ApprovalBody = approvalBody,
+            HeadOfficeAddress = "1 Example Street\nLondon\nSW1A 1AA",
+            HeadOfficeTelephone = "020 7946 0000",
+            HeadOfficeEmail = $"office@{domain}",
+            Status = UserOrgStatus.Active,
+            // Before any synthetic organisation registered, so its members can review them.
+            CreatedAt = ToUtc(_dataSet.AsOf).AddYears(-4),
+        };
+
+    private Organisation[] MemberOrganisations(SeedingDataPayload payload) =>
+        [.. payload.Organisations.Except(_newRegistrations)];
+
+    // Synthetic organisations are neither internal nor approval bodies.
+    private static bool IsSynthetic(Organisation organisation) =>
+        organisation.OrganisationType != OrganisationType.Internal
+        && organisation.ApprovalBody is null;
+
     /// <summary>Creates users of each organisation's type, with email addresses at its domain.</summary>
-    private static User[] FakeUsers(Faker faker, SeedingDataPayload payload)
+    /// <remarks>
+    /// A synthetic organisation's first user is its champion, created as its agreement was signed:
+    /// before the organisation's creation date, which the other users join after.
+    /// </remarks>
+    private static User[] FakeUsers(Faker faker, Organisation[] organisations)
     {
         HashSet<string> emails = new(StringComparer.OrdinalIgnoreCase);
         return
         [
-            .. payload.Organisations.SelectMany(organisation =>
+            .. organisations.SelectMany(organisation =>
             {
                 string domain = organisation.HeadOfficeEmail.Split('@')[1];
+                int userIndex = 0;
                 return new UserFaker()
                     .RuleFor(x => x.UserType, _ => _userTypes[organisation.OrganisationType])
                     .RuleFor(
@@ -118,7 +180,17 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                     // Users join soon after their organisation, before they edit any records.
                     .RuleFor(
                         x => x.CreatedAt,
-                        _ => organisation.CreatedAt.AddDays(faker.Random.Int(0, 3))
+                        _ =>
+                        {
+                            // Drawn for the champion too, so the other users' dates don't shift.
+                            DateTime joined = organisation.CreatedAt.AddDays(
+                                faker.Random.Int(0, 3)
+                            );
+                            return userIndex++ == 0 && IsSynthetic(organisation)
+                                ? organisation.CreatedAt
+                                    - OnboardingSeeder.ChampionSignedBeforeCreation
+                                : joined;
+                        }
                     )
                     .RuleFor(
                         x => x.UpdatedAt,
@@ -164,7 +236,7 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
 
     private UserOrgMembership[] FakeMemberships(Faker faker, SeedingDataPayload payload)
     {
-        Organisation[] organisations = [.. payload.Organisations];
+        Organisation[] organisations = MemberOrganisations(payload);
         User[] users = [.. payload.Users];
         List<UserOrgMembership> memberships = [];
         for (int orgIndex = 0; orgIndex < organisations.Length; orgIndex++)
@@ -181,7 +253,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
                         // Cycle through every non-Removed status per organisation for variety.
                         Status = _statuses[userIndex % _statuses.Length],
                         UserRole = RoleFor(faker, organisation, userIndex),
-                        AllowedPharmaceuticalEntity = organisation.AllowedPharmaceuticalEntity,
                         CreatedAt = user.CreatedAt,
                     }
                 );
@@ -251,6 +322,37 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
         );
     }
 
+    /// <summary>
+    /// Plays each synthetic organisation's onboarding forward, with its first champion as the one
+    /// who registered it, and the new registrations'.
+    /// </summary>
+    private OnboardingSeed CreateOnboarding(SeedingDataPayload payload)
+    {
+        ILookup<ApprovalBody, User> approvalBodyMembers = payload
+            .Memberships.Where(m =>
+                m.Organisation!.ApprovalBody is not null
+                && m.Status == UserOrgMembershipStatus.Active
+            )
+            .ToLookup(m => m.Organisation!.ApprovalBody!.Value, m => m.User!);
+        return OnboardingSeeder.Build(
+            [
+                .. MemberOrganisations(payload)
+                    .Where(IsSynthetic)
+                    .Select(o =>
+                        (
+                            o,
+                            payload.Memberships.First(m =>
+                                m.Organisation == o && m.UserRole == UserRole.Champion
+                            )
+                        )
+                    ),
+            ],
+            _newRegistrations,
+            approvalBodyMembers,
+            ToUtc(_dataSet.AsOf)
+        );
+    }
+
     /// <summary>Seeded organisation ids follow the seeding order, starting at 1.</summary>
     private static Organisation SeededOrganisation(Organisation[] organisations, int id) =>
         organisations[id - 1];
@@ -267,11 +369,6 @@ internal sealed class SeedingDataPayloadFaker : Faker<SeedingDataPayload>
             Organisation = organisation,
             UserRole = role,
             Status = status,
-            // The Super user works across every organisation, so it isn't limited to the organisation's.
-            AllowedPharmaceuticalEntity =
-                role == UserRole.Super
-                    ? PharmaceuticalEntity.Both
-                    : organisation.AllowedPharmaceuticalEntity,
             CreatedAt = organisation.CreatedAt,
         };
 

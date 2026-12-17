@@ -696,6 +696,9 @@ The UK submission has now happened, so user 9 updates the record. Their first sa
 > - **Superseded revisions stay published.** Revision 2 keeps `workflow_status` `published`, because there is no superseded status. The "current published revision" is the latest `published` revision by `id`, not the latest revision. While revision 3 is in `draft` or `qa_review`, horizon scanners still see revision 2.
 > - **Publication diffs can span revisions.** The diff from revision 2 to 3 is the netted audit rows on revision 3. If revision 3 had been rejected and revision 4 approved, the diff would need the audit rows on both 3 **and** 4, found by walking `based_on_revision_id` back from the new published revision to the previous one.
 
+> [!NOTE]
+> **The QA review screen shows what changed without the audit table.** For a record that is already `published`, `QaReviewService.GetReview` builds the answers of the revision in `qa_review` and of the current published revision (the latest other `published` revision), and `QaReviewChanges.Between` lists the questions whose answers differ: new, changed and no longer applicable. The page shows them under "Updated sections" and tags those rows "Changed" in the whole record. A group question (such as clinical trials) counts as changed if any item differs. A first submission has no published revision, so nothing is compared. `record_field_audit` is not read for this.
+
 <br>
 
 ---

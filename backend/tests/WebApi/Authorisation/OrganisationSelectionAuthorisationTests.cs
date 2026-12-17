@@ -205,7 +205,10 @@ public class OrganisationSelectionAuthorisationTests : IClassFixture<WebApplicat
         foreach (
             Claim organisationClaim in claims
                 .Claims.Where(x =>
-                    x.Type is UkpsClaimTypes.OrganisationId or UkpsClaimTypes.UserRole
+                    x.Type
+                        is UkpsClaimTypes.OrganisationId
+                            or UkpsClaimTypes.UserRole
+                            or UkpsClaimTypes.OrganisationType
                 )
                 .ToArray()
         )

@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -22,6 +24,7 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
 
     private readonly ICurrentUserInfoService _mockCurrentUserInfoService;
     private CurrentUser _currentUser = AuthorisationTestConstants.DefaultCurrentUser;
+    private DateTime? _sessionAuthenticatedAt;
     private IDateTimeProvider _timeProvider = new SystemDateTimeProvider();
     private IServiceCollection _serviceCollection;
     private readonly AppDbContext _appContext;
@@ -34,11 +37,18 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
         _mockCurrentUserInfoService
             .GetCurrentCognitoUsername()
             .Returns(_ => _currentUser.CognitoUsername);
+        _mockCurrentUserInfoService
+            .GetCurrentSessionAuthenticatedAt()
+            .Returns(_ => _sessionAuthenticatedAt);
         _serviceCollection = new ServiceCollection()
             .AddScoped(_ => GetClearedContext())
+            .AddSingleton<IDbContextFactory<AppDbContext>>(
+                new SharedOptionsDbContextFactory(GetContextOptions(context))
+            )
             .AddUkpsServices()
             .AddTransient(_ => _mockCurrentUserInfoService)
             .AddTransient(_ => Cognito.Mock)
+            .AddKeyedTransient(CognitoIdentityService.NoRetryClientKey, (_, _) => Cognito.Mock)
             .AddTransient(_ => Emails.Mock)
             .AddSingleton(_ => _timeProvider)
             .AddSingleton(_ => Substitute.For<IEmailVerificationLinkCreator>())
@@ -57,6 +67,11 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
         Cognito = harness.Cognito;
     }
 
+    private static DbContextOptions<AppDbContext> GetContextOptions(AppDbContext context) =>
+        context.GetService<IDbContextOptions>() is DbContextOptions<AppDbContext> options
+            ? options
+            : throw new InvalidOperationException("AppDbContext has no typed options.");
+
     public AppDbContext GetClearedContext()
     {
         _appContext.ChangeTracker.Clear();
@@ -72,6 +87,12 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
     public IServiceTestHarness<TService> UpdateCurrentTime(DateTime dateTime)
     {
         _timeProvider = new FakeDateTimeProvider(dateTime);
+        return this;
+    }
+
+    public IServiceTestHarness<TService> UpdateSessionAuthenticatedAt(DateTime? authenticatedAt)
+    {
+        _sessionAuthenticatedAt = authenticatedAt;
         return this;
     }
 

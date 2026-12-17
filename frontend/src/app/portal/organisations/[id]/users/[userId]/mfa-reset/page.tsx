@@ -5,10 +5,11 @@ import { createServerApiClient } from '@/client/server-api'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
-import { parseTypedProps } from './navigations'
+import { buildConfirmResetUsersMfaHref, parseTypedProps } from './navigations'
 import ResetUserMfaControls from './ResetUserMfaControls'
 
 type ConfirmResetUsersMfaPageProps = {
@@ -18,6 +19,7 @@ type ConfirmResetUsersMfaPageProps = {
 const ConfirmResetUsersMfaPage = async ({ params }: ConfirmResetUsersMfaPageProps) => {
   const typesParams = parseTypedProps(await params)
   const { organisationId, userId } = typesParams
+  await requireStepUp({ returnTo: buildConfirmResetUsersMfaHref({ organisationId, userId }) })
 
   return (
     <>

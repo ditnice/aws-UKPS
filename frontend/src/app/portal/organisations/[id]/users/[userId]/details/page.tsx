@@ -1,5 +1,6 @@
 import Link from 'next/link'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { Alert } from '@/components/Alert/Alert'
 import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
 import { Button } from '@/components/Button/Button'
@@ -18,7 +19,8 @@ const Page = async (params: PageParams) => {
   const { userId, organisationId, updated, requestedNewEmail, mfaReset } =
     await parseTypedParams(params)
   const { user, error, viewingCurrentUser } = await getUser(organisationId, userId)
-  const hasMfaSetUp = user?.mfaMethod === 'Sms' || user?.mfaMethod === 'AuthenticatorApp'
+  const hasMfaSetUp =
+    user?.mfaInformation.authApp.$type === 'set' || user?.mfaInformation.sms.$type === 'set'
 
   return (
     <>
@@ -56,6 +58,12 @@ const Page = async (params: PageParams) => {
           </p>
         </Alert>
       )}
+      {mfaReset === 'accountNotFound' && (
+        <Alert type="error" showOnce={searchParamNames.mfaReset}>
+          <h3>Multi-factor authentication not reset</h3>
+          <p>We couldn&rsquo;t find an account for this user.</p>
+        </Alert>
+      )}
       <PageHeader backLink={<BackLinkBrowser />} heading="Manage details" />
       {!user || error ? (
         <ErrorState>{errorMessages.failedToRetrieveUser}</ErrorState>
@@ -65,7 +73,9 @@ const Page = async (params: PageParams) => {
           {!viewingCurrentUser && hasMfaSetUp && (
             <Button
               elementType={Link}
-              href={buildConfirmResetUsersMfaHref({ organisationId, userId })}
+              href={getConfirmIdentityPageHref({
+                returnTo: buildConfirmResetUsersMfaHref({ organisationId, userId }),
+              })}
               variant="primary"
             >
               Reset authenticator

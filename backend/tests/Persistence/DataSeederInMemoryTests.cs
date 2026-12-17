@@ -22,10 +22,11 @@ public sealed class DataSeederInMemoryTests
     {
         SeedingDataPayload payload = DataSeederInMemory.BuildPayload(new SeedingOptions());
 
-        payload.Organisations.Count.ShouldBe(50);
-        payload.Users.Count.ShouldBe(800);
-        payload.Memberships.Count.ShouldBe(809); // Plus the three dev users and six E2E subjects
-        payload.Records.Count.ShouldBe(566); // 500 synthetic records and 66 discarded ones
+        // 53 synthetic, the three approval bodies and 14 new registrations
+        payload.Organisations.Count.ShouldBe(70);
+        payload.Users.Count.ShouldBe(896);
+        payload.Memberships.Count.ShouldBe(905); // Plus the three dev users and six E2E subjects
+        payload.Records.Count.ShouldBe(586); // 500 synthetic records and 86 discarded ones
     }
 
     [Theory]
@@ -135,7 +136,6 @@ public sealed class DataSeederInMemoryTests
         membership.Organisation.ShouldBeSameAs(payload.Organisations.First());
         membership.UserRole.ShouldBe(UserRole.Super);
         membership.Status.ShouldBe(UserOrgMembershipStatus.Active);
-        membership.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public sealed class DataSeederInMemoryTests
     [Theory]
     [InlineData("Standard", UserRole.Standard)]
     [InlineData("champion", UserRole.Champion)]
-    public void BuildPayload_WhenSeedUsersJsonHasNonSuperRole_ShouldAddPharmaUserToFourPharmaOrganisations(
+    public void BuildPayload_WhenSeedUsersJsonHasNonSuperRole_ShouldAddPharmaUserToFourPharmaOrganisationsAndTheApprovalBodies(
         string role,
         UserRole expectedRole
     )
@@ -208,19 +208,24 @@ public sealed class DataSeederInMemoryTests
             .ToArray();
         expectedOrganisations.Length.ShouldBe(4);
         expectedOrganisations.ShouldAllBe(o => o.Status == UserOrgStatus.Active);
+        Organisation[] approvalBodies =
+        [
+            .. payload.Organisations.Where(o => o.ApprovalBody is not null),
+        ];
+        approvalBodies
+            .Select(o => o.ApprovalBody)
+            .ShouldBe([ApprovalBody.Nice, ApprovalBody.Jcvi, ApprovalBody.Abpi]);
 
         UserOrgMembership[] memberships = payload
             .Memberships.Where(m => ReferenceEquals(m.User, user))
             .ToArray();
-        memberships.Select(m => m.Organisation).ShouldBe(expectedOrganisations);
-        memberships.ShouldNotContain(m =>
-            ReferenceEquals(m.Organisation, payload.Organisations.Last())
-        );
+        memberships
+            .Select(m => m.Organisation)
+            .ShouldBe([.. expectedOrganisations, .. approvalBodies]);
         foreach (UserOrgMembership membership in memberships)
         {
             membership.UserRole.ShouldBe(expectedRole);
             membership.Status.ShouldBe(UserOrgMembershipStatus.Active);
-            membership.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
         }
     }
 

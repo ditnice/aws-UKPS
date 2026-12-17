@@ -38,17 +38,22 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     /// </remarks>
     internal static readonly TimeSpan _refreshTimeout = TimeSpan.FromSeconds(10);
 
+    internal const string NoRetryClientKey = "cognito-no-retry";
+
     private readonly IAmazonCognitoIdentityProvider _cognito;
+    private readonly IAmazonCognitoIdentityProvider _cognitoWithoutRetries;
     private readonly IOptions<CognitoOptions> _options;
     private readonly ILogger<CognitoIdentityService> _logger;
 
     public CognitoIdentityService(
         IAmazonCognitoIdentityProvider cognito,
+        [FromKeyedServices(NoRetryClientKey)] IAmazonCognitoIdentityProvider cognitoWithoutRetries,
         IOptions<CognitoOptions> options,
         ILogger<CognitoIdentityService> logger
     )
     {
         _cognito = cognito;
+        _cognitoWithoutRetries = cognitoWithoutRetries;
         _options = options;
         _logger = logger;
     }
@@ -94,7 +99,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
         try
         {
-            await _cognito.AdminSetUserPasswordAsync(request, cancellationToken);
+            await _cognitoWithoutRetries.AdminSetUserPasswordAsync(request, cancellationToken);
         }
         catch (InvalidPasswordException)
         {
@@ -209,7 +214,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )
     {
         UserMfaDetails? details = await GetUserMfaDetails(cognitoUsername, cancellationToken);
-        return details?.MfaMethod == MfaMethod.Sms ? MfaMethod.Sms : MfaMethod.AuthenticatorApp;
+        return details?.EnabledMethods is [MfaMethod.Sms]
+            ? MfaMethod.Sms
+            : MfaMethod.AuthenticatorApp;
     }
 
     private static MfaMethod[] ParseMfasCanChoose(Dictionary<string, string>? challengeParameters)
@@ -839,7 +846,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     {
         try
         {
-            await _cognito.ChangePasswordAsync(
+            // If a successful response is lost, a retry fails as an incorrect current password.
+            await _cognitoWithoutRetries.ChangePasswordAsync(
                 new ChangePasswordRequest
                 {
                     AccessToken = accessToken,
@@ -937,20 +945,32 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             }
         }
 
-        // An authenticator app is always treated as the primary method when it is enabled
-        MfaMethod method = authenticatorAppEnabled ? MfaMethod.AuthenticatorApp : MfaMethod.Sms;
-        MfaMethod? secondaryMethod = smsEnabled && authenticatorAppEnabled ? MfaMethod.Sms : null;
-
         string phoneNumber = smsEnabled
             ? await GetObfuscatedPhoneNumber(cognitoUsername, cancellationToken)
             : string.Empty;
 
         return new UserMfaDetails
         {
-            MfaMethod = method,
-            BackupMfaMethod = secondaryMethod,
+            EnabledMethods = BuildEnabledMfaMethods(authenticatorAppEnabled, smsEnabled),
             MfaPhoneNumber = phoneNumber,
         };
+    }
+
+    private static List<MfaMethod> BuildEnabledMfaMethods(
+        bool authenticatorAppEnabled,
+        bool smsEnabled
+    )
+    {
+        List<MfaMethod> enabledMethods = [];
+        if (authenticatorAppEnabled)
+        {
+            enabledMethods.Add(MfaMethod.AuthenticatorApp);
+        }
+        if (smsEnabled)
+        {
+            enabledMethods.Add(MfaMethod.Sms);
+        }
+        return enabledMethods;
     }
 
     public async Task<bool> IsPhoneNumberVerified(

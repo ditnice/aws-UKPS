@@ -1,19 +1,22 @@
 namespace UKPS.Api.Persistence.Enums;
 
+/// <summary>
+/// The status of a user's membership of an organisation. Values match <see cref="UserOrgStatus"/>.
+/// </summary>
 internal enum UserOrgMembershipStatus
 {
-    /// <summary>User/organisation access has been approved but setup is not complete.</summary>
+    /// <summary>Invited or approved, but the user hasn't set up their account yet.</summary>
     AwaitingSetup = 1,
 
-    /// <summary>User is active within the organisation; organisation has active users.</summary>
+    /// <summary>Set up and in use.</summary>
     Active = 2,
 
-    /// <summary>User is no longer active within the organisation; organisation has no active users.</summary>
+    /// <summary>Not used recently; still enabled.</summary>
     Inactive = 4,
 
-    /// <summary>User has been deactivated.</summary>
+    /// <summary>Turned off by a champion or super user; can be reactivated.</summary>
     Deactivated = 5,
 
-    /// <summary>User has been removed from the organisation; a terminal state.</summary>
+    /// <summary>Removed from the organisation; a terminal state.</summary>
     Removed = 6,
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
+using UKPS.Api.Application.RecordForms.Dtos;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
 using UKPS.Api.Persistence;
@@ -33,17 +34,7 @@ internal sealed class QaReviewService(
             return GetReviewResult.Err(new QaReviewError.NotAllowed());
         }
 
-        ReviewRow? row = await dbContext
-            .Records.AsNoTracking()
-            .Where(r => r.Id == recordId && r.RecordType == RecordType.Medicine)
-            .SelectLatestRevision()
-            .Select(x => new ReviewRow(
-                x.Record.OrganisationId,
-                x.Record.Organisation!.OrganisationName,
-                x.Record.RecordStatus,
-                x.DisplayStatus
-            ))
-            .SingleOrDefaultAsync(cancellationToken);
+        ReviewRow? row = await GetReviewRow(recordId, cancellationToken);
 
         if (row is null)
         {
@@ -55,6 +46,11 @@ internal sealed class QaReviewService(
             return GetReviewResult.Err(new QaReviewError.NotInQaReview());
         }
 
+        if (row.LatestRevisionId is not int latestRevisionId)
+        {
+            return GetReviewResult.Err(new QaReviewError.NotFound());
+        }
+
         // Reuses the answers the record page shows. Super users may read any organisation.
         var detail = await recordViewService.GetRecordDetail(
             recordId,
@@ -63,22 +59,27 @@ internal sealed class QaReviewService(
             cancellationToken
         );
 
-        return detail.Match(
-            onOk: d =>
-                GetReviewResult.Ok(
-                    new QaReviewDto
-                    {
-                        RecordId = recordId,
-                        OrganisationName = row.OrganisationName,
-                        CompanyCode = d.Overview.CompanyCode,
-                        QaRecordType =
-                            row.RecordStatus == RecordStatus.Published
-                                ? QaRecordType.Updated
-                                : QaRecordType.New,
-                        Sections = d.Sections,
-                    }
-                ),
-            onErr: _ => GetReviewResult.Err(new QaReviewError.NotFound())
+        if (!detail.TryGetSuccessValue(out var d))
+        {
+            return GetReviewResult.Err(new QaReviewError.NotFound());
+        }
+
+        bool isUpdate = row.RecordStatus == RecordStatus.Published;
+
+        IReadOnlyList<RecordAnswersSectionDto> previousSections = isUpdate
+            ? await GetPreviousPublishedAnswers(recordId, latestRevisionId, cancellationToken)
+            : [];
+
+        return GetReviewResult.Ok(
+            new QaReviewDto
+            {
+                RecordId = recordId,
+                OrganisationName = row.OrganisationName,
+                CompanyCode = d.Overview.CompanyCode,
+                QaRecordType = isUpdate ? QaRecordType.Updated : QaRecordType.New,
+                Sections = d.Sections,
+                Changes = QaReviewChanges.Between(previousSections, d.Sections),
+            }
         );
     }
 
@@ -258,10 +259,66 @@ internal sealed class QaReviewService(
             _ => throw new UnreachableException($"Unhandled QA decision {kind}."),
         };
 
+    private async Task<IReadOnlyList<RecordAnswersSectionDto>> GetPreviousPublishedAnswers(
+        int recordId,
+        int latestRevisionId,
+        CancellationToken cancellationToken
+    )
+    {
+        int? previousRevisionId = await FindPreviousPublishedRevisionId(
+            recordId,
+            latestRevisionId,
+            cancellationToken
+        );
+
+        if (previousRevisionId is not int previousId)
+        {
+            return [];
+        }
+
+        return await recordViewService.GetRevisionAnswers(
+            RecordType.Medicine,
+            previousId,
+            cancellationToken
+        );
+    }
+
+    private Task<int?> FindPreviousPublishedRevisionId(
+        int recordId,
+        int latestRevisionId,
+        CancellationToken cancellationToken
+    ) =>
+        dbContext
+            .RecordRevisions.AsNoTracking()
+            .Where(r =>
+                r.RecordId == recordId
+                && r.WorkflowStatus == WorkflowStatus.Published
+                && r.Id != latestRevisionId
+            )
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.Id)
+            .Select(r => (int?)r.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private Task<ReviewRow?> GetReviewRow(int recordId, CancellationToken cancellationToken) =>
+        dbContext
+            .Records.AsNoTracking()
+            .Where(r => r.Id == recordId && r.RecordType == RecordType.Medicine)
+            .SelectLatestRevision()
+            .Select(x => new ReviewRow(
+                x.Record.OrganisationId,
+                x.Record.Organisation!.OrganisationName,
+                x.Record.RecordStatus,
+                x.LatestRevisionId,
+                x.DisplayStatus
+            ))
+            .SingleOrDefaultAsync(cancellationToken);
+
     private sealed record ReviewRow(
         int OrganisationId,
         string OrganisationName,
         RecordStatus RecordStatus,
+        int? LatestRevisionId,
         RecordDisplayStatus DisplayStatus
     );
 

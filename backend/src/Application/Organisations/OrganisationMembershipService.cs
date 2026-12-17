@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
@@ -26,6 +27,8 @@ internal sealed class OrganisationMembershipService(
     AppDbContext dbContext,
     IOrganisationAuthoriser organisationAuthoriser,
     ICurrentUserInfoService currentUserInfoService,
+    CurrentDbUserEntityService currentDbUserEntityService,
+    IDateTimeProvider dateTimeProvider,
     IEmailService emailService
 ) : IOrganisationMembershipService
 {
@@ -84,7 +87,11 @@ internal sealed class OrganisationMembershipService(
             );
         }
 
-        membership.UserRole = command.UserRole;
+        membership.ChangeRole(
+            command.UserRole,
+            await GetCurrentUserId(cancellationToken),
+            dateTimeProvider.GetUtcNow()
+        );
         await dbContext.SaveChangesAsync(cancellationToken);
         return UpdateUserRoleResult.Ok(MapToDto(membership));
     }
@@ -131,7 +138,10 @@ internal sealed class OrganisationMembershipService(
             );
         }
 
-        var result = membership.TryDeactivate();
+        var result = membership.TryDeactivate(
+            await GetCurrentUserId(cancellationToken),
+            dateTimeProvider.GetUtcNow()
+        );
         if (!result.Success)
         {
             return DeactivateUserResult.Err(
@@ -179,7 +189,10 @@ internal sealed class OrganisationMembershipService(
                 new OrganisationMembershipReactivateUserError.NotFound()
             );
         }
-        var result = membership.TryReactivate();
+        var result = membership.TryReactivate(
+            await GetCurrentUserId(cancellationToken),
+            dateTimeProvider.GetUtcNow()
+        );
         if (!result.Success)
         {
             return ReactivateUserResult.Err(
@@ -266,8 +279,10 @@ internal sealed class OrganisationMembershipService(
             OrganisationId = entity.OrganisationId,
             UserRole = entity.UserRole,
             Status = entity.Status.ConvertToUserOrgStatus(),
-            AllowedPharmaceuticalEntity = entity.AllowedPharmaceuticalEntity,
             CreatedAt = entity.CreatedAt,
         };
     }
+
+    private async Task<int> GetCurrentUserId(CancellationToken cancellationToken) =>
+        (await currentDbUserEntityService.GetCurrentUser(cancellationToken)).Id;
 }
