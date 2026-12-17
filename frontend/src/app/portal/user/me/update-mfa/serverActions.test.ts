@@ -1,166 +1,163 @@
-import { redirect } from 'next/navigation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { initiateUpdateMultiFactorAuthentication } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { clearMfaMethodUsedCookieAction } from '@/lib/auth/clearMfaMethodUsedCookieAction'
+import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
+import { redirect, RedirectType } from '@/test-utils/nextNavigation'
+
+import { buildAddBackupTotpMfaHref } from '../add-mfa/navigate'
+import { buildMyDetailsHref } from '../navigation'
 
 import { clearOtpCookieData, setOtpCookieData } from './mfaHelpers'
+import { buildUpdateUserMfaLink } from './navigate'
 import { completeMfaSetup, generateOtp } from './serverActions'
 
-vi.mock('@/client/generated', () => ({
-  initiateUpdateMultiFactorAuthentication: vi.fn(),
-}))
-
-vi.mock('@/client/server-api', () => ({
-  createServerApiClient: vi.fn(),
-}))
-
-vi.mock('./mfaHelpers', () => ({
-  setOtpCookieData: vi.fn(),
-  clearOtpCookieData: vi.fn(),
-}))
-
+vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+vi.mock('@/client/generated', () => ({ initiateUpdateMultiFactorAuthentication: vi.fn() }))
+vi.mock('@/client/server-api', () => ({ createServerApiClient: vi.fn() }))
+vi.mock('./mfaHelpers', () => ({ setOtpCookieData: vi.fn(), clearOtpCookieData: vi.fn() }))
 vi.mock('@/lib/auth/clearMfaMethodUsedCookieAction', () => ({
   clearMfaMethodUsedCookieAction: vi.fn(),
 }))
-
-// The real redirect() throws a NEXT_REDIRECT error to halt execution.
-// Mirroring that matters: otherwise code after a redirect would keep running.
-vi.mock('next/navigation', () => ({
-  redirect: vi.fn((url: string) => {
-    throw new Error(`NEXT_REDIRECT:${url}`)
-  }),
+vi.mock('@/lib/auth/step-up/stepUpToken', () => ({
+  clearStepUpToken: vi.fn(),
+  getStepUpToken: vi.fn(),
 }))
 
-const mockClient = { name: 'mock-api-client' }
-const mockOtpData = { secret: 'ABC123', uri: 'otpauth://totp/test' }
+type InitiateResult = Awaited<ReturnType<typeof initiateUpdateMultiFactorAuthentication>>
 
-describe('generateOtp', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    vi.mocked(createServerApiClient).mockResolvedValue(mockClient as never)
+const client = {} as Awaited<ReturnType<typeof createServerApiClient>>
+const data = { otpAuthUri: 'otpauth://totp/test' }
+
+const mockInitiate = (result: object) =>
+  vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue(result as InitiateResult)
+
+beforeEach(() => {
+  vi.mocked(createServerApiClient).mockResolvedValue(client)
+  vi.mocked(getStepUpToken).mockResolvedValue('token')
+  vi.mocked(setOtpCookieData).mockResolvedValue(undefined)
+  mockInitiate({ data, response: { status: 200, ok: true } })
+})
+
+describe.each([
+  ['update', buildUpdateUserMfaLink],
+  ['add', buildAddBackupTotpMfaHref],
+] as const)('generateOtp for %s', (flow, buildHref) => {
+  const path = buildHref()
+  const expiredHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' })
+
+  it('stores the setup, clears the token and moves on to verify', async () => {
+    await expect(generateOtp(flow)).rejects.toThrow()
+
+    expect(initiateUpdateMultiFactorAuthentication).toHaveBeenCalledExactlyOnceWith({
+      client,
+      headers: { 'X-Step-Up-Token': 'token' },
+    })
+    expect(setOtpCookieData).toHaveBeenCalledExactlyOnceWith(data)
+    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(buildHref({ verify: true }))
   })
 
-  it('calls the API with the server api client', async () => {
-    vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue({
-      data: mockOtpData,
-      error: undefined,
-    } as never)
+  it('asks the user to confirm their identity again when the token has gone', async () => {
+    vi.mocked(getStepUpToken).mockResolvedValue(undefined)
 
-    await expect(generateOtp()).rejects.toThrow()
+    await expect(generateOtp(flow)).rejects.toThrow()
 
-    expect(createServerApiClient).toHaveBeenCalledTimes(1)
-    expect(initiateUpdateMultiFactorAuthentication).toHaveBeenCalledWith({
-      client: mockClient,
-    })
+    expect(initiateUpdateMultiFactorAuthentication).not.toHaveBeenCalled()
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(expiredHref, RedirectType.replace)
   })
 
-  describe('when the API call succeeds', () => {
-    beforeEach(() => {
-      vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue({
-        data: mockOtpData,
-        error: undefined,
-      } as never)
+  it('drops a rejected token and asks the user to confirm their identity again', async () => {
+    mockInitiate({
+      error: { status: 403, type: 'urn:ukps:problem:reauthentication-required' },
+      response: { status: 403 },
     })
 
-    it('stores the OTP data in the cookie', async () => {
-      await expect(generateOtp()).rejects.toThrow()
+    await expect(generateOtp(flow)).rejects.toThrow()
 
-      expect(setOtpCookieData).toHaveBeenCalledTimes(1)
-      expect(setOtpCookieData).toHaveBeenCalledWith(mockOtpData)
-    })
-
-    it('redirects to the verify step', async () => {
-      await expect(generateOtp()).rejects.toThrow('NEXT_REDIRECT:?verify=verify')
-
-      expect(redirect).toHaveBeenCalledTimes(1)
-      expect(redirect).toHaveBeenCalledWith('?verify=verify')
-    })
-
-    it('sets the cookie before redirecting', async () => {
-      await expect(generateOtp()).rejects.toThrow()
-
-      const cookieOrder = vi.mocked(setOtpCookieData).mock.invocationCallOrder[0]
-      const redirectOrder = vi.mocked(redirect).mock.invocationCallOrder[0]
-      expect(cookieOrder).toBeLessThan(redirectOrder)
-    })
+    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+    expect(setOtpCookieData).not.toHaveBeenCalled()
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(expiredHref, RedirectType.replace)
   })
 
-  describe('when the API call fails', () => {
-    it('redirects with an error when no data is returned', async () => {
-      vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue({
-        data: undefined,
-        error: undefined,
-      } as never)
-
-      await expect(generateOtp()).rejects.toThrow('NEXT_REDIRECT:?error=generate-failed')
-
-      expect(redirect).toHaveBeenCalledWith('?error=generate-failed')
-      expect(setOtpCookieData).not.toHaveBeenCalled()
+  it('keeps a retained token and lets the user retry on the same page', async () => {
+    mockInitiate({
+      error: { status: 422, type: 'urn:ukps:problem:step-up-token-retained' },
+      response: { status: 422 },
     })
 
-    it('redirects with an error when an error is returned', async () => {
-      vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue({
-        data: undefined,
-        error: { message: 'Something went wrong' },
-      } as never)
+    await expect(generateOtp(flow)).rejects.toThrow()
 
-      await expect(generateOtp()).rejects.toThrow('NEXT_REDIRECT:?error=generate-failed')
-
-      expect(setOtpCookieData).not.toHaveBeenCalled()
-    })
-
-    it('treats a response with both data and error as a failure', async () => {
-      vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue({
-        data: mockOtpData,
-        error: { message: 'Partial failure' },
-      } as never)
-
-      await expect(generateOtp()).rejects.toThrow('NEXT_REDIRECT:?error=generate-failed')
-
-      expect(setOtpCookieData).not.toHaveBeenCalled()
-    })
+    expect(clearStepUpToken).not.toHaveBeenCalled()
+    expect(setOtpCookieData).not.toHaveBeenCalled()
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(
+      buildHref({ error: 'setup-failed' }),
+      RedirectType.replace,
+    )
   })
 
-  describe('unexpected failures', () => {
-    it('propagates errors thrown while creating the API client', async () => {
-      vi.mocked(createServerApiClient).mockRejectedValue(new Error('client failed'))
+  it.each([
+    ['no response', { error: new Error('fetch failed') }],
+    ['a 500', { error: { status: 500 }, response: { status: 500 } }],
+    ['a 503 without a body', { response: { status: 503 } }],
+    ['a 429', { error: { status: 429 }, response: { status: 429 } }],
+    ['no data', { response: { status: 200, ok: true } }],
+    ['an error', { error: { status: 400 }, response: { status: 400 } }],
+    ['both data and an error', { data, error: { status: 400 }, response: { status: 400 } }],
+    [
+      'a 403 that is not about reauthentication',
+      { error: { status: 403 }, response: { status: 403 } },
+    ],
+    ['a 422 that does not retain the token', { error: { status: 422 }, response: { status: 422 } }],
+  ])('drops the token and asks for identity again when the API returns %s', async (_, result) => {
+    mockInitiate(result)
 
-      await expect(generateOtp()).rejects.toThrow('client failed')
+    await expect(generateOtp(flow)).rejects.toThrow()
 
-      expect(initiateUpdateMultiFactorAuthentication).not.toHaveBeenCalled()
-      expect(redirect).not.toHaveBeenCalled()
-    })
+    expect(setOtpCookieData).not.toHaveBeenCalled()
+    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
+      RedirectType.replace,
+    )
+  })
+})
 
-    it('propagates errors thrown while setting the cookie, without redirecting', async () => {
-      vi.mocked(initiateUpdateMultiFactorAuthentication).mockResolvedValue({
-        data: mockOtpData,
-        error: undefined,
-      } as never)
-      vi.mocked(setOtpCookieData).mockRejectedValue(new Error('cookie failed'))
+describe('generateOtp unexpected failures', () => {
+  it('rejects an unknown flow', async () => {
+    await expect(generateOtp('other' as 'add')).rejects.toThrow()
 
-      await expect(generateOtp()).rejects.toThrow('cookie failed')
+    expect(initiateUpdateMultiFactorAuthentication).not.toHaveBeenCalled()
+  })
 
-      expect(redirect).not.toHaveBeenCalled()
-    })
+  it('propagates errors thrown while creating the API client', async () => {
+    vi.mocked(createServerApiClient).mockRejectedValue(new Error('client failed'))
+
+    await expect(generateOtp('update')).rejects.toThrow('client failed')
+
+    expect(redirect).not.toHaveBeenCalled()
+  })
+
+  it('propagates errors thrown while setting the cookie, without redirecting', async () => {
+    vi.mocked(setOtpCookieData).mockRejectedValue(new Error('cookie failed'))
+
+    await expect(generateOtp('update')).rejects.toThrow('cookie failed')
+
+    expect(redirect).not.toHaveBeenCalled()
   })
 })
 
 describe('completeMfaSetup', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
   it('clears the OTP and MFA method used cookies, then redirects', async () => {
-    await expect(completeMfaSetup('/portal/user/me')).rejects.toThrow(
-      'NEXT_REDIRECT:/portal/user/me',
-    )
+    const href = buildMyDetailsHref()
 
-    expect(clearOtpCookieData).toHaveBeenCalledTimes(1)
-    expect(clearMfaMethodUsedCookieAction).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(clearMfaMethodUsedCookieAction).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(redirect).mock.invocationCallOrder[0],
-    )
+    await expect(completeMfaSetup(href)).rejects.toThrow()
+
+    expect(clearOtpCookieData).toHaveBeenCalledOnce()
+    expect(clearMfaMethodUsedCookieAction).toHaveBeenCalledOnce()
+    expect(clearMfaMethodUsedCookieAction).toHaveBeenCalledBefore(redirect)
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(href)
   })
 })

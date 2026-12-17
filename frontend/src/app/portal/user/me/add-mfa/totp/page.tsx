@@ -3,12 +3,14 @@ import { redirect } from 'next/navigation'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { buildMyDetailsHref } from '../../navigation'
 import GenerateOtpButton from '../../update-mfa/GenerateOtpButton'
 import { getOtpCookieData } from '../../update-mfa/mfaHelpers'
 import { generateOtp } from '../../update-mfa/serverActions'
 import SetupMfaFormWrapper from '../../update-mfa/SetupMfaFormWrapper'
+import { addBackupTotpMfaHref } from '../navigate'
 
 type SearchParams = { error?: string; verify?: string }
 type PageProps = {
@@ -16,8 +18,7 @@ type PageProps = {
 }
 
 const errorMessages: Record<string, string> = {
-  'generate-failed':
-    'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
+  'setup-failed': 'We could not set up your authenticator app. Please try again.',
 }
 
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
@@ -39,7 +40,7 @@ const Page = async ({ searchParams }: PageProps) => {
     const setup = await getOtpCookieData()
     // No challenge (expired after 10 mins, or the user landed here directly)
     if (!setup) {
-      redirect('?')
+      redirect(addBackupTotpMfaHref)
     }
     return (
       <PageWrapper>
@@ -50,6 +51,9 @@ const Page = async ({ searchParams }: PageProps) => {
       </PageWrapper>
     )
   }
+
+  // Not needed above: generating the code has already used the token.
+  await requireStepUp({ returnTo: addBackupTotpMfaHref })
 
   return (
     <PageWrapper>
@@ -65,7 +69,7 @@ const Page = async ({ searchParams }: PageProps) => {
       {error && (
         <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>
       )}
-      <form action={generateOtp}>
+      <form action={generateOtp.bind(null, 'add')}>
         <GenerateOtpButton />
       </form>
     </PageWrapper>

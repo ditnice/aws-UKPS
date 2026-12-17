@@ -1796,8 +1796,18 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.",
+        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.\nThe caller must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header.",
         "operationId": "InitiateUpdateMultiFactorAuthentication",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1815,6 +1825,46 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MultiFactorAuthenticationUpdateDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The authenticator app could not be set up. The step-up token was kept, so retry with it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
