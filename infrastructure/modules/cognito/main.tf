@@ -74,6 +74,21 @@ resource "aws_cognito_user_pool" "users" {
     }
   }
 
+  # Placeholder so backend client write_attributes can't modify real attributes. Custom attributes can't be removed.
+  schema {
+    name                     = "noop"
+    attribute_data_type      = "String"
+    mutable                  = true
+    developer_only_attribute = false
+    required                 = false
+
+    # Avoids perpetual diff on custom string attributes
+    string_attribute_constraints {
+      min_length = 0
+      max_length = 1
+    }
+  }
+
   username_configuration {
     case_sensitive = false
   }
@@ -160,6 +175,7 @@ resource "aws_cognito_user_pool_client" "backend" {
   enable_propagate_additional_user_context_data = true
   prevent_user_existence_errors                 = "ENABLED"
   explicit_auth_flows                           = ["ALLOW_ADMIN_USER_PASSWORD_AUTH"]
+  write_attributes                              = ["custom:noop"]
 
   access_token_validity  = 15
   id_token_validity      = 15
