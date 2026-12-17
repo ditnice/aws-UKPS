@@ -37,7 +37,6 @@ internal sealed class OrganisationRegistrationRequest
     public DateTime? RejectedAt { get; set; }
     public int? RejectedByUserId { get; set; }
     public ApprovalBody? RejectedByApprovalBody { get; set; }
-    public string? RejectionReason { get; set; }
     public int? ResultingChampionUserId { get; set; }
     public required DateTime CreatedAt { get; init; }
 

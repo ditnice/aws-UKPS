@@ -245,7 +245,6 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         overturned.ApprovedByApprovalBody.ShouldBe(ApprovalBody.Nice);
         overturned.ApprovedByUserId.ShouldBe(_reviewerId);
         overturned.RejectedByApprovalBody.ShouldBe(ApprovalBody.Jcvi);
-        overturned.RejectionReason.ShouldNotBeNull();
         ShouldBeAudit(
             (await Audits(organisation)).ShouldHaveSingleItem(),
             IamEventType.RejectionOverturned,
@@ -514,7 +513,6 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
                 CreatedAt = _registeredAt,
                 RejectedAt = isRejected ? decidedAt : null,
                 RejectedByApprovalBody = isRejected ? ApprovalBody.Jcvi : null,
-                RejectionReason = isRejected ? "Incorrect address for this organisation" : null,
                 ApprovedAt = isApproved ? decidedAt : null,
                 ApprovedByApprovalBody = isApproved ? ApprovalBody.Nice : null,
             },

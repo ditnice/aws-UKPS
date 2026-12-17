@@ -138,7 +138,7 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Audit row on approval | User `created`, found from the request through `resulting_user_id` | Organisation `registration_approved`, with `registration_request_id` |
 | Audit row on rejection | None: no user exists | Organisation `registration_rejected`, with `registration_request_id` |
 
-A request to join already points at what it produced, so its audit row needs no link back. An organisation has several requests and is changed rather than created by each one, so its audit rows need `registration_request_id` to say which attempt they came from. `reason` is left NULL rather than copying `rejection_reason`.
+A request to join already points at what it produced, so its audit row needs no link back. An organisation has several requests and is changed rather than created by each one, so its audit rows need `registration_request_id` to say which attempt they came from.
 
 The request rows are the history of each registration attempt: who was named as champion and signing authority each time, and each decision. Organisation detail changes between attempts are in the `field_updated` rows, linked to the attempt that made them.
 

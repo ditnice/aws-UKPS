@@ -318,10 +318,6 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("rejected_by_user_id");
 
-                    b.Property<string>("RejectionReason")
-                        .HasColumnType("text")
-                        .HasColumnName("rejection_reason");
-
                     b.Property<int?>("ResultingChampionUserId")
                         .HasColumnType("integer")
                         .HasColumnName("resulting_champion_user_id");

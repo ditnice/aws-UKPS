@@ -58,7 +58,7 @@ Each registration attempt is a **registration request**: who is asking, who will
 | Table | One row per | Holds |
 | --- | --- | --- |
 | `organisations` | Organisation | Its details and status. Reopened, not duplicated, when a rejected organisation asks again |
-| `organisation_registration_requests` | Registration attempt | The champion's and signing authority's details, and the decision: who, when and why |
+| `organisation_registration_requests` | Registration attempt | The champion's and signing authority's details, and the decision: who and when |
 | `terms_acceptances` | Agreement sent | Who it was sent to, the link expiry, and the signature |
 
 <br>
@@ -157,9 +157,9 @@ The database also generates `normalised_organisation_name` (`acme pharma ltd`: l
 
 **`organisation_registration_requests`: inserted**
 
-| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `organisation_type` | `allowed_pharmaceutical_entity` | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | `pharma_company` | `medicines` | `pending` | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-04 10:15 |
+| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `organisation_type` | `allowed_pharmaceutical_entity` | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `resulting_champion_user_id` | `created_at` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | `pharma_company` | `medicines` | `pending` | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-04 10:15 |
 
 The request stores the scope it is reviewed under, copied from the organisation. It changes with the organisation's until the request is approved or superseded, then stays fixed, so a rejected request stays visible to the bodies it was relevant to (see [Approval bodies](approval-bodies.md#registering-again-after-a-rejection)).
 
@@ -181,7 +181,7 @@ No agreement is written yet.
 
 **Built**, except the email.
 
-The reviewer decides Acme doesn't meet the criteria and rejects the registration with a reason (6 January, 14:00). The organisation becomes rejected. No agreement exists yet, so nothing is closed.
+The reviewer decides Acme doesn't meet the criteria and rejects the registration (6 January, 14:00). No reason is asked for. The organisation becomes rejected. No agreement exists yet, so nothing is closed.
 
 **`organisations`: updated**
 
@@ -191,9 +191,9 @@ The reviewer decides Acme doesn't meet the criteria and rejects the registration
 
 **`organisation_registration_requests`: updated**
 
-| `id` | `organisation_id` | ... | `status` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `rejection_reason` |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 42 | ... | ~~`pending`~~ `rejected` | ~~NULL~~ 2027-01-06 14:00 | ~~NULL~~ 15 | ~~NULL~~ `abpi` | ~~NULL~~ `Incorrect address for this organisation` |
+| `id` | `organisation_id` | ... | `status` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 42 | ... | ~~`pending`~~ `rejected` | ~~NULL~~ 2027-01-06 14:00 | ~~NULL~~ 15 | ~~NULL~~ `abpi` |
 
 **`organisation_audits`: inserted**
 
@@ -201,9 +201,7 @@ The reviewer decides Acme doesn't meet the criteria and rejects the registration
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 2 | 42 | `registration_rejected` | 15 | 2027-01-06 14:00 | `Status` | `RequestedAccess` | `Rejected` | 1 | NULL | NULL | NULL |
 
-The reason lives on the request, which the audit row links to through `registration_request_id`, rather than being copied into `reason`.
-
-**Emails:** Jo is told the registration was not approved, and why. The registration submitted page already promises this.
+**Emails:** Jo is told the registration was not approved.
 
 <br>
 
@@ -234,9 +232,9 @@ Every answered column is written, even when unchanged. Only the changed ones get
 
 **`organisation_registration_requests`: inserted**
 
-| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `organisation_type` | `allowed_pharmaceutical_entity` | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `rejection_reason` | `resulting_champion_user_id` | `created_at` |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | `pharma_company` | `medicines` | `pending` | NULL | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-11 09:30 |
+| `id` | `organisation_id` | `champion_full_name` | `champion_email` | `champion_telephone` | `signatory_name` | `signatory_email` | `signatory_job_title` | `organisation_type` | `allowed_pharmaceutical_entity` | `status` | `approved_at` | `approved_by_user_id` | `approved_by_approval_body` | `rejected_at` | `rejected_by_user_id` | `rejected_by_approval_body` | `resulting_champion_user_id` | `created_at` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | 42 | `Jo Bloggs` | `jo.bloggs@acme.example` | `07700 900 111` | `Jane Smith` | `jane.smith@acme.example` | `Director` | `pharma_company` | `medicines` | `pending` | NULL | NULL | NULL | NULL | NULL | NULL | NULL | 2027-01-11 09:30 |
 
 **`organisation_audits`: inserted**
 

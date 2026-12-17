@@ -205,7 +205,7 @@ There's no decisions table. As [Auditing](auditing.md#requests-record-their-own-
 | `status` | Always: `pending`, `approved`, `rejected`, or `superseded` once the organisation registers again after a rejection |
 | `organisation_type`, `allowed_pharmaceutical_entity` | Registered, and changed with the organisation's until the request is approved or superseded |
 | `approved_at`, `approved_by_user_id`, `approved_by_approval_body` | Approved: by the managing body, by a NICE overturn, or by NICE changing the scope of a rejected request |
-| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body`, `rejection_reason` | Rejected |
+| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body` | Rejected |
 
 Four check constraints apply:
 
@@ -226,7 +226,7 @@ Four check constraints apply:
 | NICE revokes access | `access_revoked` | `Status` | `Active` → `Removed` | NULL |
 | NICE restores access | `access_restored` | `Status` | `Removed` → `Active` | NULL |
 
-`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names. As for other organisation rows, `reason` isn't a copy of `rejection_reason`.
+`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names.
 
 <br>
 
