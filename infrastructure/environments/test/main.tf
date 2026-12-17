@@ -250,8 +250,12 @@ module "ecs_backend" {
     Email__HelpDeskAddress             = var.qa_support_email
     Email__MaxResendSignUpLinkAttempts = "3"
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
-    Seeding__ReseedOnStartup           = "false"
-    Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
+    # One JSON object per log entry, stack trace included, so the error alarm below can match
+    # on the level field. Scopes add the request's TraceId and RequestId to each entry.
+    Logging__Console__FormatterName                   = "json"
+    Logging__Console__FormatterOptions__IncludeScopes = "true"
+    Seeding__ReseedOnStartup                          = "false"
+    Hosting__HostUri                                  = "https://${module.alb.frontend_host_name}"
   }
   container_secrets = {
     Cognito__ClientSecret = "${module.cognito.client_secret_arn}:ClientSecret::"
@@ -279,11 +283,12 @@ module "backend_ecs_alerts" {
   cluster_name       = module.ecs_backend.cluster_name
   ecs_service_name   = module.ecs_backend.service_name
   log_pattern_alarms = {
-    # Matches the level prefix of the .NET console logger (fail: = Error, crit: = Critical),
-    # once per log entry. Matching on "Exception" counted every stack trace line and fired on
+    # The backend logs JSON (Logging__Console__FormatterName above), one event per log entry
+    # with the stack trace inside it, so this counts each Error or Critical entry once.
+    # Matching on text such as "Exception" counted every stack trace line and fired on
     # expected, handled failures. HTTP 5XX responses are covered by the module's ALB alarm.
     error-logs = {
-      pattern           = "?\"fail:\" ?\"crit:\""
+      pattern           = "{ $.LogLevel = \"Error\" || $.LogLevel = \"Critical\" }"
       alarm_description = "Backend ECS logs contain Error or Critical entries"
     }
   }
