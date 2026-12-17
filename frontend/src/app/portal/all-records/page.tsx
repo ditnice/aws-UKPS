@@ -2,8 +2,10 @@ import { getUsersMe, OrganisationType } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 
+import { LandingPageAlerts } from '../_components/LandingPageAlerts'
 import { TableAndFiltersGrid } from '../components/_components/TableAndFiltersGrid'
 import { NotPermitted } from '../organisations/[id]/_components/NotPermitted'
+import { parseRecordAction } from '../organisations/[id]/records/_lib/recordActionAlert'
 
 import { AllRecordsFetch } from './_components/AllRecordsFetch'
 import AllRecordsFilters from './_components/AllRecordsFilters'
@@ -18,6 +20,7 @@ type AllRecordsPageProps = {
 const AllRecordsPage = async ({ searchParams }: AllRecordsPageProps) => {
   const params = await searchParams
   const query = parseQueryFromSearchParams(params)
+  const recordAction = parseRecordAction(params)
 
   const apiClient = await createServerApiClient()
   const { data: currentUser, error: currentUserError } = await getUsersMe({ client: apiClient })
@@ -37,6 +40,10 @@ const AllRecordsPage = async ({ searchParams }: AllRecordsPageProps) => {
 
   return (
     <>
+      {await LandingPageAlerts({
+        recordAction,
+        mfaInformation: currentUser.mfaInformation,
+      })}
       <PageHeader heading="View all records" />
       <p className="lead">
         Search and filter records on UK PharmaScan. The table is automatically sorted by the newest
