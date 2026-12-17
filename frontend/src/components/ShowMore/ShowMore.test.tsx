@@ -75,6 +75,8 @@ describe('ShowMore', () => {
     expect(expanded).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('Long text')).not.toHaveClass(styles.clamped)
 
+    // Clamp is back on
+    setHeights(120, 40)
     await user.click(expanded)
 
     expect(screen.getByRole('button', { name: 'Show more' })).toHaveAttribute(
