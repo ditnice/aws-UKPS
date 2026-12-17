@@ -479,13 +479,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     }
 
     public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
-        string accessToken,
         string phoneNumber,
         CancellationToken cancellationToken
     )
     {
-        return _identityService.UpdateUserPhoneNumberWithAccessToken(
-            accessToken,
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        return _identityService.InitiateUserPhoneNumberChange(
+            currentUser.CognitoUsername,
             phoneNumber,
             cancellationToken
         );

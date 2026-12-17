@@ -759,18 +759,21 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
-    public async Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
-        string accessToken,
+    public async Task<SendSmsVerificationCodeResult> InitiateUserPhoneNumberChange(
+        CognitoUsername cognitoUsername,
         string phoneNumber,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            await _cognito.UpdateUserAttributesAsync(
-                new UpdateUserAttributesRequest
+            // Admin API so the app client needn't allow writing phone_number, which would let an
+            // access token change it directly and bypass step-up.
+            await _cognito.AdminUpdateUserAttributesAsync(
+                new AdminUpdateUserAttributesRequest
                 {
-                    AccessToken = accessToken,
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
                     UserAttributes =
                     [
                         new AttributeType { Name = "phone_number", Value = phoneNumber },

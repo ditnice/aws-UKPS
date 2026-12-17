@@ -210,7 +210,6 @@ public class MultiFactorAuthenticationControllerTests
             .DidNotReceive()
             .InitiateUpdateSmsMultiFactorAuthentication(
                 Arg.Any<string>(),
-                Arg.Any<string>(),
                 Arg.Any<CancellationToken>()
             );
     }
@@ -220,7 +219,6 @@ public class MultiFactorAuthenticationControllerTests
     {
         _mockedAuthorisationService
             .InitiateUpdateSmsMultiFactorAuthentication(
-                AccessToken,
                 Arg.Any<string>(),
                 Arg.Any<CancellationToken>()
             )
@@ -237,7 +235,6 @@ public class MultiFactorAuthenticationControllerTests
         await _mockedAuthorisationService
             .Received(1)
             .InitiateUpdateSmsMultiFactorAuthentication(
-                AccessToken,
                 "+447123123123",
                 Arg.Any<CancellationToken>()
             );
