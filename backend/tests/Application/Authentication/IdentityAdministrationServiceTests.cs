@@ -1,3 +1,4 @@
+using System.Net;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
@@ -1184,11 +1185,36 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoFails_ShouldRestoreTheStepUpToken()
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoRejects_ShouldRestoreTheStepUpToken()
     {
         _harness
             .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
-            .ThrowsAsync(new InternalErrorException("unavailable"));
+            .ThrowsAsync(
+                new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest }
+            );
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            _harness.Service.InitiateUpdateMultiFactorAuthentication(
+                "access_token",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveRestoredStepUpToken();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoErrors_ShouldKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(
+                new InternalErrorException("unavailable")
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                }
+            );
 
         await Should.ThrowAsync<InternalErrorException>(() =>
             _harness.Service.InitiateUpdateMultiFactorAuthentication(
@@ -1198,7 +1224,25 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             )
         );
 
-        await ShouldHaveRestoredStepUpToken();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenConnectionFails_ShouldKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(new HttpRequestException("connection reset"));
+
+        await Should.ThrowAsync<HttpRequestException>(() =>
+            _harness.Service.InitiateUpdateMultiFactorAuthentication(
+                "access_token",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]

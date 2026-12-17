@@ -412,11 +412,17 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         CancellationToken cancellationToken
     )
     {
-        var request = sessionIdentifier.Match(
-            onSession: static x => new AssociateSoftwareTokenRequest { Session = x.Value },
-            onToken: static x => new AssociateSoftwareTokenRequest { AccessToken = x.Value }
+        // Without retries, a rejection proves no earlier attempt created a secret, so callers can
+        // give back a step-up token.
+        var (client, request) = sessionIdentifier.Match(
+            onSession: x => (_cognito, new AssociateSoftwareTokenRequest { Session = x.Value }),
+            onToken: x =>
+                (
+                    _cognitoWithoutRetries,
+                    new AssociateSoftwareTokenRequest { AccessToken = x.Value }
+                )
         );
-        var associateResponse = await _cognito.AssociateSoftwareTokenAsync(
+        var associateResponse = await client.AssociateSoftwareTokenAsync(
             request,
             cancellationToken
         );

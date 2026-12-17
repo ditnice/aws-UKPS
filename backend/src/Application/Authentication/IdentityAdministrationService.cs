@@ -265,9 +265,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
         }
-        catch
+        catch (AmazonServiceException ex) when ((int)ex.StatusCode is >= 400 and < 500)
         {
-            // Associating changes nothing until verified, so a retry is safe even if it went through.
+            // Rejected by Cognito without retries, so no secret was created.
             await _reauthenticationService.RestoreStepUpToken(consumed);
             throw;
         }
