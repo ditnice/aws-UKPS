@@ -7,7 +7,7 @@ import { clearMfaMethodUsedCookieAction } from '@/lib/auth/clearMfaMethodUsedCoo
 import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
 import { redirect, RedirectType } from '@/test-utils/nextNavigation'
 
-import { addBackupTotpMfaHref } from '../add-mfa/navigate'
+import { buildAddBackupTotpMfaHref } from '../add-mfa/navigate'
 import { buildMyDetailsHref } from '../navigation'
 
 import { clearOtpCookieData, setOtpCookieData } from './mfaHelpers'
@@ -38,13 +38,14 @@ beforeEach(() => {
   vi.mocked(createServerApiClient).mockResolvedValue(client)
   vi.mocked(getStepUpToken).mockResolvedValue('token')
   vi.mocked(setOtpCookieData).mockResolvedValue(undefined)
-  mockInitiate({ data })
+  mockInitiate({ data, response: { status: 200, ok: true } })
 })
 
 describe.each([
-  ['update', buildUpdateUserMfaLink()],
-  ['add', addBackupTotpMfaHref],
-] as const)('generateOtp for %s', (flow, path) => {
+  ['update', buildUpdateUserMfaLink],
+  ['add', buildAddBackupTotpMfaHref],
+] as const)('generateOtp for %s', (flow, buildHref) => {
+  const path = buildHref()
   const expiredHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' })
 
   it('stores the setup, clears the token and moves on to verify', async () => {
@@ -56,7 +57,7 @@ describe.each([
     })
     expect(setOtpCookieData).toHaveBeenCalledExactlyOnceWith(data)
     expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(`${path}?verify=true`)
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(buildHref({ verify: true }))
   })
 
   it('asks the user to confirm their identity again when the token has gone', async () => {
@@ -69,7 +70,10 @@ describe.each([
   })
 
   it('drops a rejected token and asks the user to confirm their identity again', async () => {
-    mockInitiate({ error: { status: 403, type: 'urn:ukps:problem:reauthentication-required' } })
+    mockInitiate({
+      error: { status: 403, type: 'urn:ukps:problem:reauthentication-required' },
+      response: { status: 403 },
+    })
 
     await expect(generateOtp(flow)).rejects.toThrow()
 
@@ -79,17 +83,39 @@ describe.each([
   })
 
   it.each([
-    ['nothing', {}],
-    ['an error', { error: { status: 500 } }],
-    ['both data and an error', { data, error: { status: 500 } }],
-  ])('shows an error and keeps the cookie when the API returns %s', async (_, result) => {
+    ['there is no response', { error: new Error('fetch failed') }],
+    ['the API returns a 500', { error: { status: 500 }, response: { status: 500 } }],
+    ['the API returns a 503 without a body', { response: { status: 503 } }],
+    ['the API returns a 429', { error: { status: 429 }, response: { status: 429 } }],
+    ['the API returns no data', { response: { status: 200, ok: true } }],
+  ])('shows an unknown outcome and keeps the token when %s', async (_, result) => {
     mockInitiate(result)
 
     await expect(generateOtp(flow)).rejects.toThrow()
 
     expect(setOtpCookieData).not.toHaveBeenCalled()
     expect(clearStepUpToken).not.toHaveBeenCalled()
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(`${path}?error=generate-failed`)
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(buildHref({ error: 'unknown-outcome' }))
+  })
+
+  it.each([
+    ['an error', { error: { status: 400 }, response: { status: 400 } }],
+    ['both data and an error', { data, error: { status: 400 }, response: { status: 400 } }],
+    [
+      'a 403 that is not about reauthentication',
+      { error: { status: 403 }, response: { status: 403 } },
+    ],
+  ])('drops the token and asks for identity again when the API returns %s', async (_, result) => {
+    mockInitiate(result)
+
+    await expect(generateOtp(flow)).rejects.toThrow()
+
+    expect(setOtpCookieData).not.toHaveBeenCalled()
+    expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'failed' }),
+      RedirectType.replace,
+    )
   })
 })
 

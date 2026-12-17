@@ -18,8 +18,8 @@ type PageProps = {
 }
 
 const errorMessages: Record<string, string> = {
-  'generate-failed':
-    'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
+  'unknown-outcome':
+    'Something went wrong and we could not confirm whether a one-time passcode was generated. Please try again.',
 }
 
 const PageWrapper = ({ children }: React.PropsWithChildren) => {

@@ -244,10 +244,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         // Verifying needs a code from the secret returned here, so the token is only needed now.
-        if (
-            await _reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
-            is null
-        )
+        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
+            stepUpToken,
+            cancellationToken
+        );
+
+        if (consumed is null)
         {
             return InitiateUpdateMultiFactorAuthenticationResult.Err(
                 new InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
@@ -255,10 +257,20 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         CurrentUser currentUserInfo = _currentUserInfoService.GetCurrentUserInfo();
-        AssociateSoftwareTokenResult result = await _identityService.AssociateSoftwareToken(
-            new SessionIdentifier.AccessToken(accessToken),
-            cancellationToken
-        );
+        AssociateSoftwareTokenResult result;
+        try
+        {
+            result = await _identityService.AssociateSoftwareToken(
+                new SessionIdentifier.AccessToken(accessToken),
+                cancellationToken
+            );
+        }
+        catch
+        {
+            // Associating changes nothing until verified, so a retry is safe even if it went through.
+            await _reauthenticationService.RestoreStepUpToken(consumed);
+            throw;
+        }
         return InitiateUpdateMultiFactorAuthenticationResult.Ok(
             new MultiFactorAuthenticationUpdateDto()
             {

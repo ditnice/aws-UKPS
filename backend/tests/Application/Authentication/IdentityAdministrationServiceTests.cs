@@ -1184,7 +1184,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoFails_ShouldKeepTheStepUpTokenUsed()
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoFails_ShouldRestoreTheStepUpToken()
     {
         _harness
             .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
@@ -1198,7 +1198,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             )
         );
 
-        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+        await ShouldHaveRestoredStepUpToken();
     }
 
     [Fact]

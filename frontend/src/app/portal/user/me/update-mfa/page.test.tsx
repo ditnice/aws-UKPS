@@ -179,14 +179,15 @@ describe('Setup MFA page', () => {
   })
 
   describe('error handling', () => {
-    it('shows the specific message for a known error code', async () => {
-      await renderPage({ error: 'generate-failed' })
+    it('shows the unknown outcome message', async () => {
+      await renderPage({ error: 'unknown-outcome' })
 
       expect(
         screen.getByText(
-          'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
+          'Something went wrong and we could not confirm whether a one-time passcode was generated. Please try again.',
         ),
       ).toHaveAttribute('role', 'alert')
+      expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo: buildUpdateUserMfaLink() })
     })
 
     it('falls back to a generic message for an unknown error code', async () => {
@@ -199,7 +200,7 @@ describe('Setup MFA page', () => {
     })
 
     it('still renders the generate form alongside the error', async () => {
-      await renderPage({ error: 'generate-failed' })
+      await renderPage({ error: 'unknown-outcome' })
 
       expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
     })
@@ -264,7 +265,7 @@ describe('Setup MFA page', () => {
     it('prioritises the verify step over an error param', async () => {
       getOtpCookieDataMock.mockResolvedValue(setup)
 
-      await renderPage({ verify: '1', error: 'generate-failed' })
+      await renderPage({ verify: '1', error: 'unknown-outcome' })
 
       expect(screen.getByTestId('setup-mfa-form-wrapper')).toBeInTheDocument()
 

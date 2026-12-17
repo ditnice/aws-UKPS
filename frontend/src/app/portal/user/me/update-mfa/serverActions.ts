@@ -10,7 +10,7 @@ import { clearMfaMethodUsedCookieAction } from '@/lib/auth/clearMfaMethodUsedCoo
 import { isReauthenticationRequired } from '@/lib/auth/step-up/isReauthenticationRequired'
 import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
 
-import { addBackupTotpMfaHref } from '../add-mfa/navigate'
+import { buildAddBackupTotpMfaHref } from '../add-mfa/navigate'
 
 import { clearOtpCookieData, setOtpCookieData } from './mfaHelpers'
 import { buildUpdateUserMfaLink } from './navigate'
@@ -19,10 +19,11 @@ const flowSchema = z.enum(['update', 'add'])
 
 type TotpMfaFlow = z.infer<typeof flowSchema>
 
-const paths = { update: buildUpdateUserMfaLink(), add: addBackupTotpMfaHref }
+const hrefBuilders = { update: buildUpdateUserMfaLink, add: buildAddBackupTotpMfaHref }
 
 export const generateOtp = async (flow: TotpMfaFlow) => {
-  const path = paths[flowSchema.parse(flow)]
+  const buildHref = hrefBuilders[flowSchema.parse(flow)]
+  const path = buildHref()
   const expiredHref = getConfirmIdentityPageHref({ returnTo: path, reason: 'expired' })
 
   const stepUpToken = await getStepUpToken()
@@ -30,7 +31,7 @@ export const generateOtp = async (flow: TotpMfaFlow) => {
     redirect(expiredHref, RedirectType.replace)
   }
 
-  const { data, error } = await initiateUpdateMultiFactorAuthentication({
+  const { data, error, response } = await initiateUpdateMultiFactorAuthentication({
     client: await createServerApiClient(),
     headers: { 'X-Step-Up-Token': stepUpToken },
   })
@@ -40,14 +41,21 @@ export const generateOtp = async (flow: TotpMfaFlow) => {
     redirect(expiredHref, RedirectType.replace)
   }
 
-  // Keep the cookie: without it the page would redirect before the error is seen.
+  // Keep the cookie: clearing it re-renders the page, which would redirect before the error is seen.
+  // If the backend used the token, the next submit asks for a new one.
+  if (!response || response.status >= 500 || response.status === 429 || (response.ok && !data)) {
+    redirect(buildHref({ error: 'unknown-outcome' }))
+  }
+
+  // Rejected outright, so retrying with this token can never pass.
   if (!data || error) {
-    redirect(`${path}?error=generate-failed`)
+    await clearStepUpToken({ path })
+    redirect(getConfirmIdentityPageHref({ returnTo: path, reason: 'failed' }), RedirectType.replace)
   }
 
   await setOtpCookieData(data)
   await clearStepUpToken({ path })
-  redirect(`${path}?verify=true`)
+  redirect(buildHref({ verify: true }))
 }
 
 export const completeMfaSetup = async (redirectOnSuccess: string) => {
