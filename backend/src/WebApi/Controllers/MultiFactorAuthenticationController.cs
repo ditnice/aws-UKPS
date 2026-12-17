@@ -161,10 +161,8 @@ public class MultiFactorAuthenticationController : ControllerBase
             return BadRequest("The supplied phone number is invalid.");
         }
 
-        string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
         var result =
             await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
-                accessToken,
                 e164Number!,
                 cancellationToken
             );

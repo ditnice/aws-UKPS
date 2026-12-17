@@ -1623,25 +1623,31 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallUpdateUserAttributesAsync()
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallAdminUpdateUserAttributesForCurrentUser()
     {
-        const string accessToken = "access_token";
         const string phoneNumber = "+447123123123";
 
-        await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
-            accessToken,
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
             phoneNumber,
             Ct
         );
 
+        result.IsOk.ShouldBeTrue();
         await _harness
             .Cognito.Mock.Received(1)
-            .UpdateUserAttributesAsync(
-                Arg.Is<UpdateUserAttributesRequest>(r =>
-                    r.AccessToken == accessToken
+            .AdminUpdateUserAttributesAsync(
+                Arg.Is<AdminUpdateUserAttributesRequest>(r =>
+                    r.Username == _creator.CognitoUsername.Value
+                    && r.UserAttributes.Count == 1
                     && r.UserAttributes.Any(a => a.Name == "phone_number" && a.Value == phoneNumber)
                 ),
                 Ct
+            );
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .UpdateUserAttributesAsync(
+                Arg.Any<UpdateUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
             );
     }
 

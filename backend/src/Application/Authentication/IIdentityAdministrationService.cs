@@ -99,9 +99,8 @@ public interface IIdentityAdministrationService
 
     /// <summary>
     /// Initiates an update of the phone number used for SMS multi-factor authentication
-    /// for the user identified by the supplied access token.
+    /// for the current user.
     /// </summary>
-    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="phoneNumber">The new phone number to use.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
@@ -109,7 +108,6 @@ public interface IIdentityAdministrationService
     /// otherwise, an error describing why the code could not be sent.
     /// </returns>
     Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
-        string accessToken,
         string phoneNumber,
         CancellationToken cancellationToken
     );
