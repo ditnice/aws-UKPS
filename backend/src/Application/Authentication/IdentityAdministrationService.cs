@@ -271,10 +271,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             // Throttled, so no secret was created and a retry can succeed. Other rejections (e.g. a
             // revoked access token) won't go away on retry, so they bubble up with the token used.
             LogAuthenticatorSetupRejected(ex);
-            await _reauthenticationService.RestoreStepUpToken(consumed);
-            return InitiateUpdateMultiFactorAuthenticationResult.Err(
-                new InitiateMultiFactorAuthenticationUpdateError.SetupRejected()
-            );
+            // Restore is skipped if the user re-authenticated elsewhere or sessions were revoked.
+            return await _reauthenticationService.RestoreStepUpToken(consumed)
+                ? InitiateUpdateMultiFactorAuthenticationResult.Err(
+                    new InitiateMultiFactorAuthenticationUpdateError.SetupRejected()
+                )
+                : InitiateUpdateMultiFactorAuthenticationResult.Err(
+                    new InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+                );
         }
         return InitiateUpdateMultiFactorAuthenticationResult.Ok(
             new MultiFactorAuthenticationUpdateDto()
@@ -976,9 +980,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     }
 #pragma warning restore CA1031
 
-    [LoggerMessage(
-        Level = LogLevel.Warning,
-        Message = "Cognito rejected authenticator app setup; step-up token restored"
-    )]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito rejected authenticator app setup")]
     private partial void LogAuthenticatorSetupRejected(Exception ex);
 }

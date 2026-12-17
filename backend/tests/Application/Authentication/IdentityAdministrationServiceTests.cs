@@ -82,6 +82,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         _reauthenticationService
             .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
             .Returns(_consumedStepUpToken);
+        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(true);
         _harness = CreateTestHarness();
     }
 
@@ -1211,6 +1212,28 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         result
             .ShouldBeError()
             .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.SetupRejected>();
+        await ShouldHaveRestoredStepUpToken();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoThrottlesAndRestoreIsSkipped_ShouldReturnReauthenticationRequired()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(
+                new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest }
+            );
+        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(false);
+
+        var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            "access_token",
+            StepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired>();
         await ShouldHaveRestoredStepUpToken();
     }
 

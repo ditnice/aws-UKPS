@@ -8,8 +8,8 @@ namespace UKPS.Api.Application.Authentication.Errors;
 public abstract record InitiateMultiFactorAuthenticationUpdateError
 {
     /// <summary>
-    /// The step-up token is missing, wrong, expired or already used, so the caller must
-    /// re-authenticate. Nothing was changed.
+    /// The step-up token is missing, wrong, expired or already used, or could not be restored
+    /// after a rejected setup, so the caller must re-authenticate. Nothing was changed.
     /// </summary>
     public sealed record ReauthenticationRequired : InitiateMultiFactorAuthenticationUpdateError;
 
