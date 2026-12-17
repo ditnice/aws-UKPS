@@ -812,6 +812,37 @@ namespace UKPS.Api.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserSession", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime?>("MfaCompletedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("mfa_completed_at");
+
+                    b.Property<DateTime?>("PasswordCheckPassedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("password_check_passed_at");
+
+                    b.Property<string>("SessionHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("session_hash");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_user_session");
+
+                    b.ToTable("user_session", "ukps");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserStepUpToken", b =>
                 {
                     b.Property<int>("UserId")
@@ -3117,6 +3148,16 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("RejectedByUser");
 
                     b.Navigation("ResultingUser");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserSession", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                        .WithOne()
+                        .HasForeignKey("UKPS.Api.Persistence.Entities.Identity.UserSession", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_session_app_user_user_id");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserStepUpToken", b =>
