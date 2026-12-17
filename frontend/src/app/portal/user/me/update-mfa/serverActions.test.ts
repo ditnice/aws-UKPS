@@ -82,6 +82,22 @@ describe.each([
     expect(redirect).toHaveBeenCalledExactlyOnceWith(expiredHref, RedirectType.replace)
   })
 
+  it('keeps a retained token and lets the user retry on the same page', async () => {
+    mockInitiate({
+      error: { status: 422, type: 'urn:ukps:problem:step-up-token-retained' },
+      response: { status: 422 },
+    })
+
+    await expect(generateOtp(flow)).rejects.toThrow()
+
+    expect(clearStepUpToken).not.toHaveBeenCalled()
+    expect(setOtpCookieData).not.toHaveBeenCalled()
+    expect(redirect).toHaveBeenCalledExactlyOnceWith(
+      buildHref({ error: 'setup-failed' }),
+      RedirectType.replace,
+    )
+  })
+
   it.each([
     ['no response', { error: new Error('fetch failed') }],
     ['a 500', { error: { status: 500 }, response: { status: 500 } }],
@@ -94,6 +110,7 @@ describe.each([
       'a 403 that is not about reauthentication',
       { error: { status: 403 }, response: { status: 403 } },
     ],
+    ['a 422 that does not retain the token', { error: { status: 422 }, response: { status: 422 } }],
   ])('drops the token and asks for identity again when the API returns %s', async (_, result) => {
     mockInitiate(result)
 
@@ -102,7 +119,7 @@ describe.each([
     expect(setOtpCookieData).not.toHaveBeenCalled()
     expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
     expect(redirect).toHaveBeenCalledExactlyOnceWith(
-      getConfirmIdentityPageHref({ returnTo: path, reason: 'failed' }),
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
       RedirectType.replace,
     )
   })

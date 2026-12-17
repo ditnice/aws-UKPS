@@ -5,7 +5,7 @@ import { getSafeReturnTo } from '@/lib/auth/routing'
 
 export const reasonParamName = 'reason'
 
-const reasonSchema = z.enum(['expired', 'unknownOutcome', 'failed'])
+const reasonSchema = z.enum(['expired', 'unknownOutcome'])
 
 export type ConfirmIdentityReason = z.infer<typeof reasonSchema>
 

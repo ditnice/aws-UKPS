@@ -27,10 +27,6 @@ describe('ConfirmIdentityPage', () => {
   it.each([
     ['expired', /your change was not made/],
     ['unknownOutcome', /your change may have been partly made/],
-    [
-      'failed',
-      /your change was not made\. Confirm your identity, then try again, and contact support/,
-    ],
   ])('explains why when the reason is %s', async (reason, message) => {
     await renderPage({ returnTo: '/portal/protected', reason })
 

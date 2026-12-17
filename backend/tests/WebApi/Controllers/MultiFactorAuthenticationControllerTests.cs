@@ -121,6 +121,26 @@ public class MultiFactorAuthenticationControllerTests
             );
     }
 
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenSetupRejected_ShouldReturn422WithStepUpTokenRetained()
+    {
+        MockInitiateUpdate(
+            InitiateUpdateMultiFactorAuthenticationResult.Err(
+                new InitiateMultiFactorAuthenticationUpdateError.SetupRejected()
+            )
+        );
+
+        var response = await SendInitiateUpdateMultiFactorAuthenticationRequest(StepUpToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem
+            .ShouldNotBeNull()
+            .Type.ShouldBe(ReauthenticationController.StepUpTokenRetainedProblemType);
+    }
+
     [Theory]
     [InlineData("update")]
     [InlineData("sms/update")]

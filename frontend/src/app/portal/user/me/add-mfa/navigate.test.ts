@@ -26,6 +26,7 @@ describe('buildAddBackupMfaLink', () => {
 describe('buildAddBackupTotpMfaHref', () => {
   it.each([
     [{}, '/portal/user/me/add-mfa/totp'],
+    [{ error: 'setup-failed' }, '/portal/user/me/add-mfa/totp?error=setup-failed'],
     [{ verify: true }, '/portal/user/me/add-mfa/totp?verify=true'],
   ] as const)('builds %o', (params, expected) => {
     expect(buildAddBackupTotpMfaHref(params)).toBe(expected)

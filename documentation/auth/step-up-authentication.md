@@ -155,10 +155,13 @@ public async Task<ActionResult> ChangeEmail(
 8. **If the change takes two requests, consume the token in the first.** The authenticator app
    update in `IdentityAdministrationService` does this: the first request returns the
    authenticator secret, and the second only works with a code that came from it. Only do this
-   when the second request cannot succeed without the first. A secret that is never verified
-   changes nothing, but restore the token only when Cognito rejects the first request (`4xx`).
-   That call uses the no-retry client, so a rejection proves no earlier attempt created a secret. On the frontend, call `requireStepUp`
-   only for the first step, as the token is used by the second.
+   when the second request cannot succeed without the first. Cognito removes the user's existing
+   authenticator as soon as it creates a secret, so restore the token only when Cognito throttles
+   the first request (`TooManyRequests`, `LimitExceeded`). That call uses the no-retry client, so
+   a rejection proves no earlier attempt created a secret. Other rejections, such as a revoked
+   access token, would fail again on retry, so they bubble up with the token used. When it restores the token, the service returns an error
+   (`SetupRejected`), so the controller can say the token was kept (see below). On the frontend,
+   call `requireStepUp` only for the first step, as the token is used by the second.
 
 ### Response on failure
 
@@ -169,6 +172,12 @@ the frontend can tell it apart from any other `403`. Use
 the same response for a missing, wrong, expired or reused token. The frontend handles
 all four the same way: it runs the re-authentication flow again. Separate responses would
 only tell an attacker which case occurred.
+
+If the action failed but restored the token (rule 5), return a `ProblemDetails` whose `type` is
+`ReauthenticationController.StepUpTokenRetainedProblemType`
+(`urn:ukps:problem:step-up-token-retained`). The authenticator app update returns it with `422`.
+This is the only response that tells the frontend to keep the token. Every other failure,
+including a `5xx` or no response, means the token may have been used.
 
 ## Testing
 
@@ -184,7 +193,8 @@ tests in `UserServiceTests` do. At minimum, cover these cases:
   failure proves nothing changed (rule 5).
 
 Controller tests cover the HTTP side: the header value reaches the service, the re-authentication
-error becomes a `403` with the right problem `type`, and an unauthenticated request gets a `401`
+error becomes a `403` with the right problem `type` (and any token-retained error its
+problem `type`), and an unauthenticated request gets a `401`
 without reaching the service.
 
 Token behaviour (expiry, single use, cross-user use, replacement) is already covered by
@@ -220,8 +230,9 @@ for an example):
    `isReauthenticationRequired(error)` is true, redirect to
    `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no
    response the token may be used and the change partly made, so use `reason: 'unknownOutcome'`.
-   If any failure is certain to have changed nothing, as with the first step of the authenticator
-   app update, use `reason: 'failed'`.
+   If `isStepUpTokenRetained(error)` is true, keep the cookie and show an error on the page so the
+   user can retry without confirming their identity again. Don't work this out from the status
+   code.
    If the change may have ended the user's session, as `change-password` does, show an error on the
    page instead and keep the cookie: clearing it re-renders the page, which would redirect.
    If the token may be used but retrying cannot help, such as a `404`, clear it and redirect away

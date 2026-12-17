@@ -265,11 +265,16 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
         }
-        catch (AmazonServiceException ex) when ((int)ex.StatusCode is >= 400 and < 500)
+        catch (AmazonServiceException ex)
+            when (ex is TooManyRequestsException or LimitExceededException)
         {
-            // Rejected by Cognito without retries, so no secret was created.
+            // Throttled, so no secret was created and a retry can succeed. Other rejections (e.g. a
+            // revoked access token) won't go away on retry, so they bubble up with the token used.
+            LogAuthenticatorSetupRejected(ex);
             await _reauthenticationService.RestoreStepUpToken(consumed);
-            throw;
+            return InitiateUpdateMultiFactorAuthenticationResult.Err(
+                new InitiateMultiFactorAuthenticationUpdateError.SetupRejected()
+            );
         }
         return InitiateUpdateMultiFactorAuthenticationResult.Ok(
             new MultiFactorAuthenticationUpdateDto()
@@ -970,4 +975,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }
 #pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Cognito rejected authenticator app setup; step-up token restored"
+    )]
+    private partial void LogAuthenticatorSetupRejected(Exception ex);
 }

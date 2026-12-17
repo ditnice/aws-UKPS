@@ -8,6 +8,7 @@ import { initiateUpdateMultiFactorAuthentication } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { clearMfaMethodUsedCookieAction } from '@/lib/auth/clearMfaMethodUsedCookieAction'
 import { isReauthenticationRequired } from '@/lib/auth/step-up/isReauthenticationRequired'
+import { isStepUpTokenRetained } from '@/lib/auth/step-up/isStepUpTokenRetained'
 import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
 
 import { buildAddBackupTotpMfaHref } from '../add-mfa/navigate'
@@ -41,11 +42,17 @@ export const generateOtp = async (flow: TotpMfaFlow) => {
     redirect(expiredHref, RedirectType.replace)
   }
 
-  // The backend may have used the token, so it cannot be retried. Nothing changes until the code is
-  // verified, so the change was not made.
+  if (isStepUpTokenRetained(error)) {
+    redirect(buildHref({ error: 'setup-failed' }), RedirectType.replace)
+  }
+
+  // Unless the API said it kept the token, assume it was used and the existing authenticator removed.
   if (!data || error) {
     await clearStepUpToken({ path })
-    redirect(getConfirmIdentityPageHref({ returnTo: path, reason: 'failed' }), RedirectType.replace)
+    redirect(
+      getConfirmIdentityPageHref({ returnTo: path, reason: 'unknownOutcome' }),
+      RedirectType.replace,
+    )
   }
 
   await setOtpCookieData(data)

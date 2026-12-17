@@ -67,9 +67,13 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// <response code="403">
     /// The step-up token is missing, wrong, expired or already used.
     /// </response>
+    /// <response code="422">
+    /// The authenticator app could not be set up. The step-up token was kept, so retry with it.
+    /// </response>
     [HttpPost("update", Name = nameof(InitiateUpdateMultiFactorAuthentication))]
     [ProducesResponseType<MultiFactorAuthenticationUpdateDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult> InitiateUpdateMultiFactorAuthentication(
         [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         CancellationToken cancellationToken
@@ -85,7 +89,17 @@ public class MultiFactorAuthenticationController : ControllerBase
 
         return result.Match<ActionResult>(
             Ok,
-            err => err.Match(reauthenticationRequired: _ => ReauthenticationRequired())
+            err =>
+                err.Match(
+                    reauthenticationRequired: _ => ReauthenticationRequired(),
+                    setupRejected: _ =>
+                        Problem(
+                            type: ReauthenticationController.StepUpTokenRetainedProblemType,
+                            title: "Authenticator app setup failed.",
+                            detail: "The step-up token was kept, so try again.",
+                            statusCode: StatusCodes.Status422UnprocessableEntity
+                        )
+                )
         );
     }
 

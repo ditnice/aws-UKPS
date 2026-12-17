@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button, ButtonGroup } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { NewAuthenticationAlert } from '../_components/NewAuthenticationAlert'
@@ -15,9 +16,13 @@ import { buildUpdateUserMfaLink } from './navigate'
 import { generateOtp } from './serverActions'
 import SetupMfaFormWrapper from './SetupMfaFormWrapper'
 
-type SearchParams = { verify?: string }
+type SearchParams = { error?: string; verify?: string }
 type PageProps = {
   searchParams: Promise<SearchParams>
+}
+
+const errorMessages: Record<string, string> = {
+  'setup-failed': 'We could not set up your authenticator app. Please try again.',
 }
 
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
@@ -34,7 +39,7 @@ const PageWrapper = ({ children }: React.PropsWithChildren) => {
 }
 
 const Page = async ({ searchParams }: PageProps) => {
-  const { verify } = await searchParams
+  const { error, verify } = await searchParams
 
   if (verify) {
     const setup = await getOtpCookieData()
@@ -61,6 +66,9 @@ const Page = async ({ searchParams }: PageProps) => {
         To update your two-factor authentication, we will first generate a one-time passcode (OTP).
         You will be asked to enter the code to confirm your identity.
       </p>
+      {error && (
+        <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>
+      )}
       <form action={generateOtp.bind(null, 'update')}>
         <ButtonGroup>
           <GenerateOtpButton />

@@ -1,6 +1,7 @@
 using System.Net;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -1184,16 +1185,45 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         _harness.Cognito.Mock.ReceivedCalls().ShouldBeEmpty();
     }
 
+    public static TheoryData<AmazonServiceException> ThrottlingExceptions =>
+        new()
+        {
+            new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest },
+            new LimitExceededException("limit") { StatusCode = HttpStatusCode.BadRequest },
+        };
+
+    [Theory]
+    [MemberData(nameof(ThrottlingExceptions))]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoThrottles_ShouldRestoreTheStepUpTokenAndReturnSetupRejected(
+        AmazonServiceException exception
+    )
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(exception);
+
+        var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            "access_token",
+            StepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.SetupRejected>();
+        await ShouldHaveRestoredStepUpToken();
+    }
+
     [Fact]
-    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoRejects_ShouldRestoreTheStepUpToken()
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoRejectsPermanently_ShouldKeepTheStepUpTokenUsed()
     {
         _harness
             .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
             .ThrowsAsync(
-                new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest }
+                new NotAuthorizedException("revoked") { StatusCode = HttpStatusCode.BadRequest }
             );
 
-        await Should.ThrowAsync<TooManyRequestsException>(() =>
+        await Should.ThrowAsync<NotAuthorizedException>(() =>
             _harness.Service.InitiateUpdateMultiFactorAuthentication(
                 "access_token",
                 StepUpToken,
@@ -1201,7 +1231,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             )
         );
 
-        await ShouldHaveRestoredStepUpToken();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
