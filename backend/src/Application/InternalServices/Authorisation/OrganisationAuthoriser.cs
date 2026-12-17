@@ -38,9 +38,10 @@ internal class OrganisationAuthoriser : IOrganisationAuthoriser
         var currentUser = _currentUserInfoService.GetCurrentUserInfo();
         bool isHorizonScanner = currentUser.OrganisationType == OrganisationType.HorizonScanning;
 
-        // Only horizon scanners can view every organisation's records. Return early so no role
-        // (Champion gets everything for its own organisation) can reach this operation.
-        if (operation == Operation.ViewAllRecords)
+        // Only horizon scanners can view every organisation's records and manage a watchlist.
+        // Return early so no role (Champion gets everything for its own organisation)
+        // can reach this operation.
+        if (operation == Operation.ViewAllRecords || operation == Operation.ManageWatchlist)
         {
             return isHorizonScanner ? ValueOrAll<int>.All : ValueOrAll<int>.None();
         }

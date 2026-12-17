@@ -25,21 +25,32 @@ afterEach(() => {
 })
 
 describe('navigateOnSuccessfulAuth', () => {
-  it('sets the flag cookie and then navigates to the select organisation page', async () => {
+  it('sets the MFA method used cookie and then navigates to the select organisation page', async () => {
     const replace = vi.fn()
     vi.stubGlobal('location', { replace })
-    mocks.setNoPrimaryMfaFlagCookieAction.mockResolvedValueOnce(undefined)
+
+    await navigateOnSuccessfulAuth({ returnTo: '/portal', mfaMethodUsed: undefined })
+
+    expect(mocks.setMfaMethodUsedCookieAction).toHaveBeenCalledOnce()
+    expect(replace).toHaveBeenCalledWith(buildSelectOrganisationHref('/portal'))
+    expect(mocks.setMfaMethodUsedCookieAction.mock.invocationCallOrder[0]).toBeLessThan(
+      replace.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('sets the no primary MFA flag cookie before navigating', async () => {
+    const replace = vi.fn()
+    vi.stubGlobal('location', { replace })
 
     await navigateOnSuccessfulAuth({ returnTo: '/portal', mfaMethodUsed: undefined })
 
     expect(mocks.setNoPrimaryMfaFlagCookieAction).toHaveBeenCalledOnce()
-    expect(replace).toHaveBeenCalledWith(buildSelectOrganisationHref('/portal'))
     expect(mocks.setNoPrimaryMfaFlagCookieAction.mock.invocationCallOrder[0]).toBeLessThan(
       replace.mock.invocationCallOrder[0],
     )
   })
 
-  it('navigates even when setting the flag cookie fails, without rejecting', async () => {
+  it('navigates even when setting the no primary MFA flag cookie fails, without rejecting', async () => {
     const replace = vi.fn()
     vi.stubGlobal('location', { replace })
     vi.spyOn(console, 'error').mockImplementation(() => undefined)

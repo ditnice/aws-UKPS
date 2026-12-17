@@ -29,4 +29,6 @@ internal static class ConstraintNames
 
     public static string NameAndIdentifierUniqueDisplayOrderPerList =>
         "ix_record_name_and_identifier_product_detail_type_display_order";
+
+    public static string RecordWatchlistPrimaryKey => "pk_record_watchlists";
 }

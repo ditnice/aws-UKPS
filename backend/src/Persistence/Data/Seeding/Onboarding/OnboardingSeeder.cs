@@ -37,7 +37,7 @@ internal static class OnboardingSeeder
                 .At(-26, 2)
                 .Reject()
                 .At(-8, 5)
-                .Overturn()
+                .OverturnRejection()
                 .At(0)
                 .Sign(champion)
                 .At(0, 2)
@@ -268,7 +268,7 @@ internal static class OnboardingSeeder
                     .At(-22, 14)
                     .Reject()
                     .At(-19, 9)
-                    .Overturn()
+                    .OverturnRejection()
                     .At(-10, 13)
                     .Sign()
         ),

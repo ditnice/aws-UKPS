@@ -25,7 +25,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.ConfigureAwsSecrets();
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContextFactory<AppDbContext>(options =>
     options
         .UseNpgsql(
             DatabaseConnectionStringFactory.GetConnectionString(builder.Configuration),
@@ -53,6 +53,7 @@ builder
     .BindAppOptions<EmailOptions>()
     .BindAppOptions<HostingOptions>()
     .BindAppOptions<AccountRecoveryOptions>()
+    .BindAppOptions<ReauthenticationOptions>()
     .BindAppOptions<UserOnboardingOptions>();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -145,6 +146,30 @@ builder.Services.AddOpenApi(options =>
                 )
                 {
                     items.MaxLength = maxItemLength.Length;
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+    );
+
+    // The step-up token is nullable in the actions so that a missing one gets the
+    // re-authentication 403 rather than a model validation 400, but callers must send it.
+    options.AddOperationTransformer(
+        (operation, context, cancellationToken) =>
+        {
+            foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
+            {
+                if (
+                    parameter.In == ParameterLocation.Header
+                    && string.Equals(
+                        parameter.Name,
+                        ReauthenticationController.StepUpTokenHeader,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    parameter.Required = true;
                 }
             }
 

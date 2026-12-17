@@ -7,9 +7,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using NSubstitute.ReceivedExtensions;
 using Shouldly;
-using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -19,6 +19,7 @@ using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Persistence.StateMachines;
 using UKPS.Api.Tests.Application.Users;
 using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.WebApi.Controllers;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using SortDirection = UKPS.Api.Application.Common.SortDirection;
 
@@ -64,6 +65,8 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         ];
 
     private const string UsersUrl = "/users";
+    private const string StepUpToken = "the-token";
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly IUserService _mockUserService = Substitute.For<IUserService>();
     private readonly HttpClient _client;
     private readonly UpdateUserDetailsCommandFaker _updateUserDetailsCommandFaker = new();
@@ -72,22 +75,8 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        _client = factory
-            .WithWebHostBuilder(builder =>
-            {
-                builder.ConfigureServices(services =>
-                {
-                    services.RemoveAll<IUserService>();
-                    services.AddSingleton(_mockUserService);
-                });
-                builder.ConfigureNoDatabase();
-                builder.UseSetting("AWS:LoadSecrets", $"{false}");
-                builder.UseSetting(
-                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
-                    $"{true}"
-                );
-            })
-            .CreateClient();
+        _factory = factory;
+        _client = CreateClient(devAuthenticationEnabled: true);
 
         PaginatedResponseDto<UserListItemDto> expected = CreatePaginatedResponse();
         _mockUserService
@@ -759,9 +748,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task ResetUserMfa_WhenSuccessful_ShouldReturnOkWithRecoveryEmailSent()
     {
-        _mockUserService
-            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Result<ResetUserMfaError>.Ok());
+        MockResetUserMfa(Result<ResetUserMfaError>.Ok());
 
         var response = await PostResetUserMfa();
 
@@ -776,9 +763,9 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task ResetUserMfa_WhenTheRecoveryEmailWasNotSent_ShouldReturnOkWithRecoveryEmailNotSent()
     {
-        _mockUserService
-            .ResetUserMfa(Arg.Any<int>(), Arg.Any<CancellationToken>())
-            .Returns(Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1)));
+        MockResetUserMfa(
+            Result<ResetUserMfaError>.Err(new ResetUserMfaError.RecoveryEmailNotSent(1))
+        );
 
         var response = await PostResetUserMfa();
 
@@ -788,6 +775,90 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             TestContext.Current.CancellationToken
         );
         content.ShouldNotBeNull().RecoveryEmailSent.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(StepUpToken)]
+    public async Task ResetUserMfa_ShouldPassTheStepUpTokenHeaderToTheService(string? stepUpToken)
+    {
+        MockResetUserMfa(Result<ResetUserMfaError>.Ok());
+
+        _ = await PostResetUserMfa(stepUpToken: stepUpToken);
+
+        await _mockUserService
+            .Received(1)
+            .ResetUserMfa(1, stepUpToken, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenReauthenticationIsRequired_ShouldReturn403WithItsProblemType()
+    {
+        MockResetUserMfa(
+            Result<ResetUserMfaError>.Err(new ResetUserMfaError.ReauthenticationRequired(1))
+        );
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ReadProblem(response)).Type.ShouldBe(
+            ReauthenticationController.ReauthenticationRequiredProblemType
+        );
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenUnauthenticated_ShouldReturn401AndNotReset()
+    {
+        using HttpClient client = CreateClient(devAuthenticationEnabled: false);
+
+        var response = await PostResetUserMfa(client);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await _mockUserService
+            .DidNotReceive()
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenNotAllowedOrUserNotFound_ShouldReturnSame404()
+    {
+        MockResetUserMfa(Result<ResetUserMfaError>.Err(new ResetUserMfaError.NotAllowed(1)));
+        var notAllowedResponse = await PostResetUserMfa();
+        MockResetUserMfa(Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(1)));
+        var notFoundResponse = await PostResetUserMfa();
+
+        notAllowedResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        notFoundResponse.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        ProblemDetails notAllowedProblem = await ReadProblem(notAllowedResponse);
+        ProblemDetails notFoundProblem = await ReadProblem(notFoundResponse);
+        notAllowedProblem.Type.ShouldBe(notFoundProblem.Type);
+        notAllowedProblem.Title.ShouldBe(notFoundProblem.Title);
+        notAllowedProblem.Detail.ShouldBe(notFoundProblem.Detail);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenResettingSelf_ShouldReturnOther403()
+    {
+        MockResetUserMfa(Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(1)));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ReadProblem(response)).Type.ShouldNotBe(
+            ReauthenticationController.ReauthenticationRequiredProblemType
+        );
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheServiceThrows_ShouldReturn500()
+    {
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Cognito failed"));
+
+        var response = await PostResetUserMfa();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
     }
 
     [Fact]
@@ -1179,14 +1250,51 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
     }
 
-    private async Task<HttpResponseMessage> PostResetUserMfa()
+    private HttpClient CreateClient(bool devAuthenticationEnabled) =>
+        _factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<IUserService>();
+                    services.AddSingleton(_mockUserService);
+                });
+                builder.ConfigureNoDatabase();
+                builder.UseSetting("AWS:LoadSecrets", $"{false}");
+                builder.UseSetting(
+                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
+                    $"{devAuthenticationEnabled}"
+                );
+            })
+            .CreateClient();
+
+    private void MockResetUserMfa(Result<ResetUserMfaError> result) =>
+        _mockUserService
+            .ResetUserMfa(Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(result);
+
+    private static async Task<ProblemDetails> ReadProblem(HttpResponseMessage response) =>
+        (
+            await response.Content.ReadFromJsonAsync<ProblemDetails>(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldNotBeNull();
+
+    private async Task<HttpResponseMessage> PostResetUserMfa(
+        HttpClient? client = null,
+        string? stepUpToken = StepUpToken
+    )
     {
-        using StringContent content = new(string.Empty);
-        return await _client.PostAsync(
-            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative),
-            content,
-            TestContext.Current.CancellationToken
+        using HttpRequestMessage request = new(
+            HttpMethod.Post,
+            new Uri($"{UsersUrl}/1/mfa/reset", UriKind.Relative)
         );
+        if (stepUpToken is not null)
+        {
+            request.Headers.Add(ReauthenticationController.StepUpTokenHeader, stepUpToken);
+        }
+
+        return await (client ?? _client).SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private static Uri UserWithinOrganisationUrl(int userId, int organisationId) =>
@@ -1381,13 +1489,6 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     /// </summary>
     private sealed class CurrentUserInformationDtoFaker : Faker<CurrentUserInformationDto>
     {
-        private static readonly MfaMethod?[] _mfaMethods =
-        [
-            MfaMethod.Sms,
-            MfaMethod.AuthenticatorApp,
-            null,
-        ];
-
         public CurrentUserInformationDtoFaker()
             : this(new UserInformationDtoFaker()) { }
 
@@ -1398,70 +1499,57 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             // Copy the base user information through the copy constructor; the
             // current-user-only members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new CurrentUserInformationDto(
-                mfaMethod: null,
-                backupMfaMethod: null,
-                mfaPhoneNumber: string.Empty,
+                MfaInformationDto.UnknownInformation(),
                 hasMultipleOrganisations: false,
                 userInformationDto: userInformationDtoFaker.Generate()
             ));
 
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
-
-            RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
-            RuleFor(
-                x => x.BackupMfaMethod,
-                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
-            );
-
-            // Rules run in order, so MfaMethod is already set here.
-            RuleFor(
-                x => x.MfaPhoneNumber,
-                (f, x) =>
-                    x.MfaMethod == MfaMethod.Sms
-                        ? $"*******{f.Random.ReplaceNumbers("####")}"
-                        : string.Empty
-            );
+            RuleFor(x => x.MfaInformation, _ => new MfaInformationDtoFaker().Generate());
         }
     }
 
     private sealed class UserInformationAdminViewDtoFaker : Faker<UserInformationAdminViewDto>
     {
-        private static readonly MfaMethod?[] _mfaMethods =
-        [
-            MfaMethod.Sms,
-            MfaMethod.AuthenticatorApp,
-            null,
-        ];
-
         public UserInformationAdminViewDtoFaker()
         {
             // Copy the base user information through the copy constructor; the admin-view
             // members are placeholders here and are set by the rules below.
             CustomInstantiator(_ => new UserInformationAdminViewDto(
-                mfaMethod: null,
-                backupMfaMethod: null,
-                mfaPhoneNumber: string.Empty,
+                MfaInformationDto.UnknownInformation(),
                 hasMultipleOrganisations: false,
                 userInformationDto: new UserInformationDtoFaker().Generate()
             ));
 
             RuleFor(x => x.HasMultipleOrganisations, f => f.Random.Bool());
-
-            RuleFor(x => x.MfaMethod, f => f.PickRandom(_mfaMethods));
-            RuleFor(
-                x => x.BackupMfaMethod,
-                f => f.Random.Bool() ? f.PickRandom(_mfaMethods) : null
-            );
-
-            // Rules run in order, so MfaMethod is already set here.
-            RuleFor(
-                x => x.MfaPhoneNumber,
-                (f, x) =>
-                    x.MfaMethod == MfaMethod.Sms
-                        ? $"*******{f.Random.ReplaceNumbers("####")}"
-                        : string.Empty
-            );
+            RuleFor(x => x.MfaInformation, _ => new MfaInformationDtoFaker().Generate());
         }
+    }
+
+    private sealed class MfaInformationDtoFaker : Faker<MfaInformationDto>
+    {
+        public MfaInformationDtoFaker()
+        {
+            CustomInstantiator(f => new MfaInformationDto
+            {
+                AuthApp = f.PickRandom<MfaInformationDto.IAuthAppMfaInformation>(
+                    new MfaInformationDto.AuthAppMfaInformationSet(OptionalRecentUtc(f)),
+                    new MfaInformationDto.AuthAppMfaInformationUnknown(),
+                    new MfaInformationDto.AuthAppMfaInformationNotEnabled()
+                ),
+                Sms = f.PickRandom<MfaInformationDto.ISmsMfaInformation>(
+                    new MfaInformationDto.SmsMfaInformationSet(
+                        OptionalRecentUtc(f),
+                        $"*******{f.Random.ReplaceNumbers("####")}"
+                    ),
+                    new MfaInformationDto.SmsMfaInformationUnknown(),
+                    new MfaInformationDto.SmsMfaInformationNotEnabled()
+                ),
+            });
+        }
+
+        private static DateTime? OptionalRecentUtc(Faker f) =>
+            f.Random.Bool() ? f.Date.Recent().ToUniversalTime() : null;
     }
 
     private sealed class UserInformationDtoFaker : Faker<UserInformationDto>

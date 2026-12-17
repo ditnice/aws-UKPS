@@ -56,6 +56,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     private readonly string _currentUser = "test.user@email.com";
     private readonly User _creator = new UserFaker().Generate();
     private readonly ISetupLinkCreator _setupLinkCreator = Substitute.For<ISetupLinkCreator>();
+    private const string StepUpToken = "the-token";
+    private readonly ConsumedStepUpToken _consumedStepUpToken;
+    private readonly IReauthenticationService _reauthenticationService =
+        Substitute.For<IReauthenticationService>();
 
     private TimeSpan _testExpiryTokenTime = TimeSpan.FromMinutes(15);
     private readonly SetupUserCommand _validSetupUserCommand = new()
@@ -67,6 +71,15 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public IdentityAdministrationServiceTests(PostgresFixture fixture)
         : base(fixture)
     {
+        _consumedStepUpToken = new ConsumedStepUpToken(
+            userId: 1,
+            tokenHash: "hash",
+            expiresAt: _testTime.AddMinutes(5),
+            tokensValidAfter: null
+        );
+        _reauthenticationService
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
+            .Returns(_consumedStepUpToken);
         _harness = CreateTestHarness();
     }
 
@@ -324,6 +337,43 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeError().ShouldBeOfType<ResendSetupTokenError.Consumed>();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentDuringOnboarding);
+    }
+
+    [Fact]
+    public async Task ResendSetupToken_WhenSetupIsInProgress_ShouldReturnConsumedErrorAndKeepTheToken()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        int emailsSentDuringOnboarding = _harness.Emails.Sent.Count;
+
+        await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.Where(x => x.SetupToken == entity.SetupToken)
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                    ),
+                Ct
+            );
+
+        ResendSetupTokenResult result = await _harness.Service.ResendSetupToken(
+            new ResendSetupTokenCommand() { SetupToken = entity.SetupToken },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendSetupTokenError.Consumed>();
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentDuringOnboarding);
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(
+                x => x.ResultingUserId == entity.ResultingUserId,
+                Ct
+            );
+        record.SetupToken.ShouldBe(entity.SetupToken);
+        record.ConsumptionState.ShouldBe(
+            UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+        );
     }
 
     [Fact]
@@ -627,6 +677,177 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Arg.Any<AdminInitiateAuthRequest>(),
                 Arg.Any<CancellationToken>()
             );
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenProvidingInvalidPassword_ShouldReleaseSetupTokenClaim()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+                NewPassword = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<UserSetupError.InvalidPassword>();
+        await AssertSetupTokenIsUnused(entity.SetupToken);
+    }
+
+    public static TheoryData<Exception> DefinitePasswordUpdateFailures =>
+        [
+            new InvalidParameterException("Invalid parameter"),
+            new NotAuthorizedException("Not authorised"),
+            new PasswordHistoryPolicyViolationException("Password already used"),
+            new ResourceNotFoundException("User pool not found"),
+            new TooManyRequestsException("Throttled"),
+            new UserNotFoundException("User not found"),
+        ];
+
+    public static TheoryData<Exception> AmbiguousPasswordUpdateFailures =>
+        [
+            new InternalErrorException("Cognito unavailable"),
+            new HttpRequestException("Connection lost"),
+            new TaskCanceledException("Timed out"),
+        ];
+
+    [Theory]
+    [MemberData(nameof(DefinitePasswordUpdateFailures))]
+    public async Task SetupUser_WhenPasswordUpdateDefinitelyFailed_ShouldReleaseSetupTokenClaimAndRethrow(
+        Exception exception
+    )
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        _harness
+            .Cognito.Mock.AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(exception);
+
+        Func<Task<UserSetupResult>> act = () =>
+            _harness.Service.SetupUser(
+                _validSetupUserCommand with
+                {
+                    SetupToken = entity.SetupToken,
+                },
+                Ct
+            );
+
+        (await act.ShouldThrowAsync<Exception>()).ShouldBeOfType(exception.GetType());
+        await AssertSetupTokenIsUnused(entity.SetupToken);
+    }
+
+    [Theory]
+    [MemberData(nameof(AmbiguousPasswordUpdateFailures))]
+    public async Task SetupUser_WhenPasswordUpdateMayHaveSucceeded_ShouldKeepSetupTokenClaimAndRethrow(
+        Exception exception
+    )
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        _harness
+            .Cognito.Mock.AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(exception);
+
+        Func<Task<UserSetupResult>> act = () =>
+            _harness.Service.SetupUser(
+                _validSetupUserCommand with
+                {
+                    SetupToken = entity.SetupToken,
+                },
+                Ct
+            );
+
+        (await act.ShouldThrowAsync<Exception>()).ShouldBeOfType(exception.GetType());
+        await AssertSetupTokenIsInProgress(entity.SetupToken);
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenMarkingEmailAsVerifiedThrows_ShouldStillSucceedAndConsumeSetupToken()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        _harness
+            .Cognito.Mock.AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InternalErrorException("Cognito unavailable"));
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == entity.SetupToken, Ct);
+        record.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Consumed);
+        record.ConsumedAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldNotPassRequestCancellationToCognito()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminSetUserPasswordAsync(
+                Arg.Any<AdminSetUserPasswordRequest>(),
+                CancellationToken.None
+            );
+        await _harness
+            .Cognito.Mock.Received(1)
+            .AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                CancellationToken.None
+            );
+    }
+
+    private async Task AssertSetupTokenIsInProgress(Guid setupToken)
+    {
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == setupToken, Ct);
+
+        record.ConsumptionState.ShouldBe(
+            UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+        );
+        record.ConsumedAt.ShouldBeNull();
+    }
+
+    private async Task AssertSetupTokenIsUnused(Guid setupToken)
+    {
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.SetupToken == setupToken, Ct);
+
+        record.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Unused);
+        record.ConsumedAt.ShouldBeNull();
     }
 
     [Fact]
@@ -1347,6 +1568,176 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WithValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenPreferenceUpdateFails_ShouldStillAddMfaUpdatedAudit()
+    {
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+
+        var result = await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        result.IsOk.ShouldBeTrue();
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenPreferenceUpdateFails_ShouldNotAddMfaUpdatedAudit()
+    {
+        // Phone number not marked as verified, so Cognito rejects enabling SMS MFA.
+        AddCreatorToCognito(mfaSetup: true);
+
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        GetMfaPreferenceRequests().ShouldHaveSingleItem();
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WhenRequestContextHasPendingChanges_ShouldSaveOnlyAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.SUCCESS }
+            );
+        IIdentityAdministrationService service = _harness.Service;
+        User tracked = await Context
+            .Users.Include(x => x.UserOrgMemberships)
+            .SingleAsync(x => x.Id == _creator.Id, Ct);
+        DateTime? originalLastActive = tracked.LastActive;
+        tracked.RecordSignIn(_testTime.AddDays(1));
+
+        await service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.AuthenticatorApp);
+        (
+            await _harness
+                .GetClearedContext()
+                .Users.Where(x => x.Id == _creator.Id)
+                .Select(x => x.LastActive)
+                .SingleAsync(Ct)
+        ).ShouldBe(originalLastActive);
+    }
+
+    [Fact]
+    public async Task VerifyMultiFactorAuthenticationUpdate_WithInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        _harness
+            .Cognito.Mock.VerifySoftwareTokenAsync(
+                Arg.Any<VerifySoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                new VerifySoftwareTokenResponse { Status = VerifySoftwareTokenResponseType.ERROR }
+            );
+
+        await _harness.Service.VerifyMultiFactorAuthenticationUpdate(
+            "access_token",
+            new VerifyMultiFactorAuthenticationUpdateCommand() { Code = "123456" },
+            Ct
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldAddMfaUpdatedAudit()
+    {
+        AddCreatorToCognito(mfaSetup: true);
+        _harness.Cognito.MarkPhoneNumberAsVerified(_creator.CognitoUsername);
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        await ShouldHaveSingleMfaUpdatedAudit(_creator.Id, MfaMethod.Sms);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
+    {
+        await Should.ThrowAsync<CodeMismatchException>(async () =>
+            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                "1234",
+                Ct
+            )
+        );
+
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    private async Task ShouldHaveSingleMfaUpdatedAudit(int userId, MfaMethod method)
+    {
+        UserAudit audit = (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.Where(x => x.EventType == IamEventType.MfaUpdated)
+                .ToListAsync(Ct)
+        ).ShouldHaveSingleItem();
+
+        audit.UserId.ShouldBe(userId);
+        audit.UpdatedBy.ShouldBe(userId);
+        audit.UpdatedAt.ShouldBe(_testTime);
+        audit.NewValue.ShouldBe(method.ToString());
+        audit.OldValue.ShouldBeNull();
+        audit.FieldPath.ShouldBeNull();
+    }
+
+    private async Task ShouldHaveNoMfaUpdatedAudits()
+    {
+        (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.AnyAsync(x => x.EventType == IamEventType.MfaUpdated, Ct)
+        ).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task VerifyMultiFactorAuthenticationUpdate_WhenEmailFails_ShouldStillReturnSuccessAndLogError()
     {
         ArrangeSoftwareTokenVerificationSucceeds();
@@ -1448,10 +1839,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = newPassword,
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeSuccess();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
         await _harness
             .Cognito.Mock.Received(1)
             .ChangePasswordAsync(
@@ -1484,6 +1877,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
@@ -1499,6 +1893,33 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
         // Truncated to whole seconds to match the precision of a JWT's iat claim.
         user.TokensValidAfter.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldDeleteTheStepUpToken()
+    {
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at) VALUES ({_creator.Id}, 'hash', {_testTime.AddMinutes(5)}, {_testTime})",
+            Ct
+        );
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            StepUpToken,
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        (
+            await _harness
+                .GetClearedContext()
+                .UserStepUpTokens.AnyAsync(x => x.UserId == _creator.Id, Ct)
+        ).ShouldBeFalse();
     }
 
     [Fact]
@@ -1519,6 +1940,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
@@ -1542,10 +1964,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = "wrong-password",
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType<ChangePasswordError.IncorrectCurrentPassword>();
+        await ShouldHaveRestoredStepUpToken();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
         await _harness
             .Cognito.Mock.DidNotReceive()
@@ -1568,10 +1992,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = _harness.Cognito.InvalidPassword,
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType<ChangePasswordError.InvalidPassword>();
+        await ShouldHaveRestoredStepUpToken();
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
     }
 
@@ -1612,12 +2038,94 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 CurrentPassword = TestUserPassword,
                 NewPassword = "9U26=e6p9g[R",
             },
+            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType(expectedError);
+        if (expectedError == typeof(ChangePasswordError.TooManyRequests))
+        {
+            await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+        }
+        else
+        {
+            await ShouldHaveRestoredStepUpToken();
+        }
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rejected-token")]
+    public async Task ChangePassword_WhenStepUpTokenRejected_ShouldReturnReauthenticationRequiredAndChangeNothing(
+        string? stepUpToken
+    )
+    {
+        int emailsSentSoFar = _harness.Emails.Sent.Count;
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            stepUpToken,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ChangePasswordError.ReauthenticationRequired>();
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>());
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .GlobalSignOutAsync(Arg.Any<GlobalSignOutRequest>(), Arg.Any<CancellationToken>());
+        _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar);
+        User user = await _harness
+            .GetClearedContext()
+            .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
+        user.TokensValidAfter.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenOutcomeUnknown_ShouldThrowAndKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.ChangePasswordAsync(
+                Arg.Any<ChangePasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InternalErrorException("unavailable"));
+
+        Func<Task<ChangePasswordResult>> act = () =>
+            _harness.Service.ChangePassword(
+                "access_token",
+                new ChangePasswordCommand
+                {
+                    CurrentPassword = TestUserPassword,
+                    NewPassword = "9U26=e6p9g[R",
+                },
+                StepUpToken,
+                Ct
+            );
+
+        await act.ShouldThrowAsync<InternalErrorException>();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    private async Task ShouldHaveConsumedStepUpTokenWithoutRestoring()
+    {
+        await _reauthenticationService
+            .Received(1)
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>());
+        await _reauthenticationService
+            .DidNotReceive()
+            .RestoreStepUpToken(Arg.Any<ConsumedStepUpToken>());
+    }
+
+    private async Task ShouldHaveRestoredStepUpToken() =>
+        await _reauthenticationService.Received(1).RestoreStepUpToken(_consumedStepUpToken);
 
     private async Task<(
         Guid SetupToken,
@@ -1861,6 +2369,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                     )
                 );
                 services.AddTransient(_ => _setupLinkCreator);
+                services.AddSingleton(_reauthenticationService);
                 return services;
             });
     }

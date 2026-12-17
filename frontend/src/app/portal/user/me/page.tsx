@@ -1,3 +1,4 @@
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { Alert } from '@/components/Alert/Alert'
@@ -21,12 +22,6 @@ const mfaUpdatedMessages = {
   secondary: 'Your backup authentication method has been updated.',
 } as const
 
-const changeMfaLinkFor = (method: string | null | undefined) => {
-  if (method === 'Sms') return buildUpdateUserSmsMfaLink()
-  if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
-  return undefined
-}
-
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const { updated, requestedNewEmail, mfaUpdated } = parseTypedParamsFromSearchParams(
     await searchParams,
@@ -35,6 +30,11 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
   const { data: me, error } = await getUsersMe({
     client: apiClient,
   })
+
+  const smsLink = buildUpdateUserSmsMfaLink()
+  const authAppLink = buildUpdateUserMfaLink()
+  const changePasswordHref = buildChangePasswordHref()
+  const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
 
   return (
     <>
@@ -69,12 +69,12 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
           <UserAuthenticationDetails
             currentUser={me}
             actions={{
-              changePassword: buildChangePasswordHref(),
+              changePassword: confirmIdentityHref,
               changeMfa: {
-                primary: changeMfaLinkFor(me.mfaMethod),
-                secondary: changeMfaLinkFor(me.backupMfaMethod),
+                primary: authAppLink,
+                secondary: smsLink,
               },
-              addBackupMfa: buildAddBackupMfaLink(me.mfaMethod),
+              addBackupMfa: buildAddBackupMfaLink(me.mfaInformation),
             }}
           />
           <UserDetails user={me} />

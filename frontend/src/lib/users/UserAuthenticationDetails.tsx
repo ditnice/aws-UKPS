@@ -1,6 +1,10 @@
 import Link from 'next/link'
 
-import type { CurrentUserInformationDto, MfaMethod } from '@/client/generated'
+import type {
+  IAuthAppMfaInformation,
+  CurrentUserInformationDto,
+  ISmsMfaInformation,
+} from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import {
@@ -22,13 +26,29 @@ type UserAuthenticationDetailsProps = {
   }
 }
 
-const formatMfaMethod = (method: MfaMethod | null | undefined, phoneNumber: string): string => {
-  if (method === 'Sms') {
-    return phoneNumber ? `Text message (${phoneNumber})` : 'Text message'
-  }
-  if (method === 'AuthenticatorApp') return 'Authenticator app'
-  if (!method) return 'Unknown'
-  return method
+const dateFormatter = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Europe/London',
+})
+
+const formatAdded = (updatedAt: string | null) =>
+  updatedAt ? `Added ${dateFormatter.format(new Date(updatedAt))}` : 'Enabled'
+
+const formatAuthAppMfaMethod = (
+  authApp: Exclude<IAuthAppMfaInformation, { $type: 'notEnabled' }>,
+) => (authApp.$type === 'unknown' ? 'Unknown' : formatAdded(authApp.updatedAt))
+
+const formatSmsMfaMethod = (sms: Exclude<ISmsMfaInformation, { $type: 'notEnabled' }>) => {
+  if (sms.$type === 'unknown') return <div>Unknown</div>
+
+  return (
+    <>
+      <div>Mobile number ({sms.phoneNumber ?? 'Unknown'})</div>
+      <div>{formatAdded(sms.updatedAt)}</div>
+    </>
+  )
 }
 
 export const UserAuthenticationDetails = ({
@@ -42,11 +62,6 @@ export const UserAuthenticationDetails = ({
       </ErrorState>
     )
 
-  const mfaValue = formatMfaMethod(currentUser.mfaMethod, currentUser.mfaPhoneNumber)
-  const backupMfaValue = currentUser.backupMfaMethod
-    ? formatMfaMethod(currentUser.backupMfaMethod, currentUser.mfaPhoneNumber)
-    : undefined
-
   return (
     <div>
       <h2>Sign in method</h2>
@@ -58,18 +73,26 @@ export const UserAuthenticationDetails = ({
             </SummaryListAction>
           )}
         </SummaryListRow>
-        <SummaryListRow label="Primary authentication method" value={mfaValue}>
-          {actions?.changeMfa?.primary !== undefined && (
-            <SummaryListAction
-              href={actions.changeMfa.primary}
-              visuallyHiddenText="update-primary-method"
-            >
-              Change
-            </SummaryListAction>
-          )}
-        </SummaryListRow>
-        {backupMfaValue !== undefined && (
-          <SummaryListRow label="Backup authentication method" value={backupMfaValue}>
+        {currentUser.mfaInformation.authApp.$type !== 'notEnabled' && (
+          <SummaryListRow
+            label="Authentication device"
+            value={formatAuthAppMfaMethod(currentUser.mfaInformation.authApp)}
+          >
+            {actions?.changeMfa?.primary !== undefined && (
+              <SummaryListAction
+                href={actions.changeMfa.primary}
+                visuallyHiddenText="update-primary-method"
+              >
+                Change
+              </SummaryListAction>
+            )}
+          </SummaryListRow>
+        )}
+        {currentUser.mfaInformation.sms.$type !== 'notEnabled' && (
+          <SummaryListRow
+            label="SMS authenticator"
+            value={formatSmsMfaMethod(currentUser.mfaInformation.sms)}
+          >
             {actions?.changeMfa?.secondary !== undefined && (
               <SummaryListAction
                 href={actions.changeMfa.secondary}
@@ -81,11 +104,13 @@ export const UserAuthenticationDetails = ({
           </SummaryListRow>
         )}
       </SummaryList>
-      {!backupMfaValue && actions?.addBackupMfa && (
-        <Button elementType={Link} href={actions.addBackupMfa} variant="primary">
-          Add another authentication method
-        </Button>
-      )}
+      {(currentUser.mfaInformation.sms.$type !== 'set' ||
+        currentUser.mfaInformation.authApp.$type !== 'set') &&
+        actions?.addBackupMfa && (
+          <Button elementType={Link} href={actions.addBackupMfa} variant="primary">
+            Add another authentication method
+          </Button>
+        )}
     </div>
   )
 }

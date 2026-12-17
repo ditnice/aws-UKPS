@@ -30,11 +30,18 @@ public abstract record ChangePasswordError
     /// </summary>
     public sealed record TooManyRequests : ChangePasswordError;
 
+    /// <summary>
+    /// The step-up token is missing, wrong, expired or already used, so the caller must
+    /// re-authenticate. Nothing was changed.
+    /// </summary>
+    public sealed record ReauthenticationRequired : ChangePasswordError;
+
     internal TResult Match<TResult>(
         Func<IncorrectCurrentPassword, TResult> incorrectCurrentPassword,
         Func<InvalidPassword, TResult> invalidPassword,
         Func<HistoryPolicyViolation, TResult> historyPolicyViolation,
-        Func<TooManyRequests, TResult> tooManyRequests
+        Func<TooManyRequests, TResult> tooManyRequests,
+        Func<ReauthenticationRequired, TResult> reauthenticationRequired
     ) =>
         this switch
         {
@@ -42,6 +49,7 @@ public abstract record ChangePasswordError
             InvalidPassword e => invalidPassword(e),
             HistoryPolicyViolation e => historyPolicyViolation(e),
             TooManyRequests e => tooManyRequests(e),
+            ReauthenticationRequired e => reauthenticationRequired(e),
             _ => throw new InvalidOperationException(
                 $"Unhandled {nameof(ChangePasswordError)} case: {GetType().Name}"
             ),

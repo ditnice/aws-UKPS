@@ -42,34 +42,40 @@ namespace UKPS.Api.Application.Authentication;
 internal partial class IdentityAdministrationService : IIdentityAdministrationService
 {
     private readonly AppDbContext _appDbContext;
+    private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ISetupLinkCreator _setupLinkCreator;
     private readonly IEmailService _emailService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
+    private readonly IReauthenticationService _reauthenticationService;
     private readonly EmailOptions _configuration;
     private readonly ILogger<IdentityAdministrationService> _logger;
 
     public IdentityAdministrationService(
         AppDbContext appDbContext,
+        MfaAuditWriter mfaAuditWriter,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
         ISetupLinkCreator setupLinkCreator,
         IEmailService emailService,
         ICurrentUserInfoService currentUserInfoService,
+        IReauthenticationService reauthenticationService,
         IOptions<EmailOptions> configuration,
         ILogger<IdentityAdministrationService> logger
     )
     {
         _appDbContext = appDbContext;
+        _mfaAuditWriter = mfaAuditWriter;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
         _setupLinkCreator = setupLinkCreator;
         _emailService = emailService;
         _currentUserInfoService = currentUserInfoService;
+        _reauthenticationService = reauthenticationService;
         _configuration = configuration.Value;
         _logger = logger;
     }
@@ -89,11 +95,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupUserResult.Err(new UserSetupError.DoesNotExist());
         }
 
+        DateTime now = _dateTimeProvider.GetUtcNow();
         TimeSpan timeSpan = TimeSpan.FromSeconds(_options.Value.SetupTokenExpiryTimeSeconds);
-        SetupTokenState? state = userRecord.GetCurrentState(
-            _dateTimeProvider.GetUtcNow(),
-            timeSpan
-        );
+        SetupTokenState? state = userRecord.GetCurrentState(now, timeSpan);
 
         if (state != SetupTokenState.Valid)
         {
@@ -107,8 +111,189 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             };
         }
 
-        return await CompletePasswordSetupAsync(userRecord, command.NewPassword, cancellationToken);
+        bool claimed = await TryClaimSetupTokenAsync(
+            command.SetupToken,
+            now - timeSpan,
+            cancellationToken
+        );
+
+        if (!claimed)
+        {
+            return SetupUserResult.Err(new UserSetupError.Consumed());
+        }
+
+        UserSetupError? passwordError = await SetPasswordAsync(
+            command.SetupToken,
+            userRecord.ResultingUserId,
+            userRecord.ResultingUser!.CognitoUsername,
+            command.NewPassword
+        );
+
+        if (passwordError is not null)
+        {
+            return SetupUserResult.Err(passwordError);
+        }
+
+        await MarkSetupTokenConsumedAsync(command.SetupToken, userRecord.ResultingUserId, now);
+        await TryMarkEmailAsVerifiedAsync(
+            userRecord.ResultingUserId,
+            userRecord.ResultingUser.CognitoUsername
+        );
+
+        return SetupUserResult.Ok(
+            new UserSetupDto { WorkEmail = userRecord.ResultingUser.WorkEmail }
+        );
     }
+
+    // Only releases the token claim when the password is known not to have been set. Otherwise the
+    // setup link could be used again to replace a password that was set. Ignores client cancel, which
+    // would leave that unknown and the user stuck with a claimed token.
+    private async Task<UserSetupError?> SetPasswordAsync(
+        Guid setupToken,
+        int resultingUserId,
+        CognitoUsername cognitoUsername,
+        string newPassword
+    )
+    {
+        Result<UpdatePasswordError> updatePasswordResult;
+        try
+        {
+            updatePasswordResult = await _identityService.UpdatePassword(
+                cognitoUsername,
+                newPassword,
+                CancellationToken.None
+            );
+        }
+        // InternalErrorException and timeouts are excluded: Cognito may have applied the change.
+        catch (Exception ex)
+            when (ex
+                    is InvalidParameterException
+                        or NotAuthorizedException
+                        or ResourceNotFoundException
+                        or TooManyRequestsException
+                        or UserNotFoundException
+                        or PasswordHistoryPolicyViolationException
+            )
+        {
+            LogPasswordSetupFailed(ex, resultingUserId);
+            await ReleaseSetupTokenClaimAsync(setupToken);
+            throw;
+        }
+
+        if (updatePasswordResult.IsErr)
+        {
+            await ReleaseSetupTokenClaimAsync(setupToken);
+            return updatePasswordResult.Error.Match(
+                invalidPassword: _ => new UserSetupError.InvalidPassword()
+            );
+        }
+
+        return null;
+    }
+
+    // Redeeming the setup link proves ownership of the email address. Best effort: the password is
+    // already set, and LoginService verifies the email again when it finalises setup.
+#pragma warning disable CA1031
+    private async Task TryMarkEmailAsVerifiedAsync(
+        int resultingUserId,
+        CognitoUsername cognitoUsername
+    )
+    {
+        try
+        {
+            await _identityService.MarkEmailAsVerified(cognitoUsername, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMarkEmailAsVerifiedFailed(ex, resultingUserId);
+        }
+    }
+#pragma warning restore CA1031
+
+    private async Task<bool> TryClaimSetupTokenAsync(
+        Guid setupToken,
+        DateTime earliestValidCreatedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        int claimedCount = await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == setupToken
+                && x.ConsumedAt == null
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused
+                && x.CreatedAt >= earliestValidCreatedAt
+            )
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                    ),
+                cancellationToken
+            );
+
+        return claimedCount == 1;
+    }
+
+    private async Task ReleaseSetupTokenClaimAsync(Guid setupToken)
+    {
+        await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == setupToken
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+            )
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.Unused
+                    ),
+                CancellationToken.None
+            );
+    }
+
+    private async Task MarkSetupTokenConsumedAsync(
+        Guid setupToken,
+        int resultingUserId,
+        DateTime consumedAt
+    )
+    {
+        int updatedCount = await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == setupToken
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+            )
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                            r => r.ConsumptionState,
+                            UserOnboardingRecord.SetupTokenConsumptionState.Consumed
+                        )
+                        .SetProperty(r => r.ConsumedAt, consumedAt),
+                CancellationToken.None
+            );
+
+        // The claim guarantees the record is InProgress until this point. If it is not, the
+        // record was changed underneath us and the token may still be usable, so fail loudly.
+        if (updatedCount != 1)
+        {
+            throw new InvalidOperationException(
+                $"Setup token claim for user {resultingUserId} was lost before it could be marked as consumed."
+            );
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Password setup failed for user {ResultingUserId}; releasing setup token claim."
+    )]
+    private partial void LogPasswordSetupFailed(Exception exception, int resultingUserId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to mark email as verified during setup for user {ResultingUserId}."
+    )]
+    private partial void LogMarkEmailAsVerifiedFailed(Exception exception, int resultingUserId);
 
     public async Task<VerifyMultiFactorAuthenticationUpdateResult> VerifyMultiFactorAuthenticationUpdate(
         string accessToken,
@@ -123,8 +308,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 command.Code,
                 cancellationToken
             );
-            CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-            await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
         }
         catch (EnableSoftwareTokenMFAException)
         {
@@ -139,10 +322,16 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        await SendSecurityNotificationAsync(
-            _currentUserInfoService.GetCurrentUserInfo(),
-            ChangedUserData.AuthenticatorApp
+        // Verified: authenticator changed in Cognito, so finish regardless of client cancel, and
+        // audit even if the preference call failed.
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        await ApplyTotpMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None);
+        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+            currentUser.CognitoUsername,
+            MfaMethod.AuthenticatorApp
         );
+
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.AuthenticatorApp);
 
         return VerifyMultiFactorAuthenticationUpdateResult.Ok();
     }
@@ -202,7 +391,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return ResendSetupTokenResult.Err(new ResendSetupTokenError.DoesNotExist());
         }
 
-        if (userRecord.ConsumedAt is not null)
+        // A token claimed by an in-flight setup request must not be replaced, otherwise the
+        // user could end up with a password set and a second, still valid, setup link.
+        if (
+            userRecord.ConsumedAt is not null
+            || userRecord.ConsumptionState != UserOnboardingRecord.SetupTokenConsumptionState.Unused
+        )
         {
             return ResendSetupTokenResult.Err(new ResendSetupTokenError.Consumed());
         }
@@ -213,16 +407,22 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         User user = userRecord.ResultingUser!;
-        UserOnboardingRecord newRecord = await ReplaceOnboardingRecord(
+        UserOnboardingRecord? newRecord = await ReplaceUnusedOnboardingRecord(
             userRecord,
             cancellationToken
         );
+
+        if (newRecord is null)
+        {
+            return ResendSetupTokenResult.Err(new ResendSetupTokenError.Consumed());
+        }
+
         await SendSetupLinkEmail(user, newRecord.SetupToken, cancellationToken);
 
         return ResendSetupTokenResult.Ok(
             newRecord.CorrelationId
                 ?? throw new UnreachableException(
-                    "ReplaceOnboardingRecord always assigns a CorrelationId to the new record."
+                    "ReplaceUnusedOnboardingRecord always assigns a CorrelationId to the new record."
                 )
         );
     }
@@ -272,13 +472,18 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
 
+        // Verified: phone changed in Cognito, so finish regardless of client cancel and always
+        // notify. Only audit MFA update if the preference call succeeded.
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
-        await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, cancellationToken);
+        if (await ApplySmsMfaPreferenceAsync(currentUser.CognitoUsername, CancellationToken.None))
+        {
+            await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(
+                currentUser.CognitoUsername,
+                MfaMethod.Sms
+            );
+        }
 
-        await SendSecurityNotificationAsync(
-            _currentUserInfoService.GetCurrentUserInfo(),
-            ChangedUserData.PhoneNumber
-        );
+        await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
     }
 
     private async Task ApplyTotpMfaPreferenceAsync(
@@ -304,7 +509,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
     }
 
-    private async Task ApplySmsMfaPreferenceAsync(
+    private async Task<bool> ApplySmsMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
         CancellationToken cancellationToken
     )
@@ -320,20 +525,34 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         catch (AmazonServiceException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
         catch (AmazonClientException ex)
         {
             LogMfaPreferenceUpdateFailed(ex);
+            return false;
         }
+        return true;
     }
 
     public async Task<ChangePasswordResult> ChangePassword(
         string accessToken,
         ChangePasswordCommand command,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
+            stepUpToken,
+            cancellationToken
+        );
+
+        if (consumed is null)
+        {
+            return ChangePasswordResult.Err(new ChangePasswordError.ReauthenticationRequired());
+        }
 
         ChangePasswordResult result = await _identityService.ChangePassword(
             accessToken,
@@ -344,6 +563,17 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         if (result.IsErr)
         {
+            // Let the user correct either password without re-authenticating.
+            if (
+                result.Error
+                is ChangePasswordError.InvalidPassword
+                    or ChangePasswordError.IncorrectCurrentPassword
+                    or ChangePasswordError.HistoryPolicyViolation
+            )
+            {
+                await _reauthenticationService.RestoreStepUpToken(consumed);
+            }
+
             return result;
         }
 
@@ -354,12 +584,15 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         // global sign-out revokes the refresh tokens so no new access tokens can be issued.
         // The password has already changed, so these steps ignore cancellation: a dropped
         // request must not leave the old sessions alive.
-        User user = await _appDbContext.Users.SingleAsync(
-            x => x.CognitoUsername == currentUser.CognitoUsername,
+        int userId = await _appDbContext
+            .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
+            .Select(x => x.Id)
+            .SingleAsync(CancellationToken.None);
+        await _appDbContext.RevokeIssuedTokens(
+            userId,
+            _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-        user.RevokeIssuedTokens(_dateTimeProvider.GetUtcNow());
-        await _appDbContext.SaveChangesAsync(CancellationToken.None);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
@@ -414,7 +647,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception ex);
 
-    private async Task<UserOnboardingRecord> ReplaceOnboardingRecord(
+    // Returns null if the existing record was claimed by a setup request before it could be
+    // removed. The delete only matches an Unused record, so it cannot race with a claim.
+    private async Task<UserOnboardingRecord?> ReplaceUnusedOnboardingRecord(
         UserOnboardingRecord existingRecord,
         CancellationToken cancellationToken
     )
@@ -430,9 +665,29 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             ResendCount = existingRecord.ResendCount + 1,
         };
 
-        _appDbContext.UserOnboardingRecords.Remove(existingRecord);
+        // Disposing the transaction without committing rolls back any changes.
+        await using var transaction = await _appDbContext.Database.BeginTransactionAsync(
+            cancellationToken
+        );
+
+        int deletedCount = await _appDbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == existingRecord.SetupToken
+                && x.ConsumedAt == null
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused
+            )
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deletedCount != 1)
+        {
+            return null;
+        }
+
+        // The existing record is already deleted, so stop tracking it.
+        _appDbContext.Entry(existingRecord).State = EntityState.Detached;
         _appDbContext.UserOnboardingRecords.Add(newRecord);
         await _appDbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return newRecord;
     }
@@ -765,53 +1020,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
     }
 
-    private async Task PersistConsumedSetupAsync(
-        UserOnboardingRecord userRecord,
-        DateTime now,
-        CancellationToken cancellationToken
-    )
-    {
-        userRecord.MarkAsConsumed(now);
-        await _appDbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    private async Task<SetupUserResult> CompletePasswordSetupAsync(
-        UserOnboardingRecord userRecord,
-        string newPassword,
-        CancellationToken cancellationToken
-    )
-    {
-        Result<UpdatePasswordError> updatePasswordResult = await _identityService.UpdatePassword(
-            userRecord.ResultingUser!.CognitoUsername,
-            newPassword,
-            cancellationToken
-        );
-
-        if (updatePasswordResult.IsErr)
-        {
-            UserSetupError error = updatePasswordResult.Error.Match(
-                invalidPassword: _ => new UserSetupError.InvalidPassword()
-            );
-            return SetupUserResult.Err(error);
-        }
-
-        // Redeeming the setup link proves ownership of the email address.
-        await _identityService.MarkEmailAsVerified(
-            userRecord.ResultingUser.CognitoUsername,
-            cancellationToken
-        );
-
-        await PersistConsumedSetupAsync(
-            userRecord,
-            _dateTimeProvider.GetUtcNow(),
-            cancellationToken
-        );
-
-        return SetupUserResult.Ok(
-            new UserSetupDto { WorkEmail = userRecord.ResultingUser.WorkEmail }
-        );
-    }
-
     private async Task<SetupSmsMfaResult?> ValidateAndRecordSmsSetupAttemptAsync(
         UserOnboardingRecord userRecord,
         DateTime now,
@@ -891,7 +1099,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         DateTime now = _dateTimeProvider.GetUtcNow();
         userRecord.ResultingUser!.FinaliseSetup(now);
         userRecord.ResultingUser.RecordSignIn(now);
-        await _appDbContext.SaveChangesAsync(cancellationToken);
+        // Cognito has issued credentials, so a client cancel must not skip finalisation.
+        await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
+        // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
+        // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.
+        await _mfaAuditWriter.TryAddMfaUpdatedAuditAsync(cognitoUsername, MfaMethod.Sms);
 
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }

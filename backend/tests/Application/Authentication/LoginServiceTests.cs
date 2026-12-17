@@ -578,6 +578,29 @@ public class LoginServiceTests : DatabaseTestBase
             );
 
         result.ShouldBeSuccess();
+        await ShouldHaveNoMfaUpdatedAudits();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldAddMfaUpdatedAudit()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge),
+            Ct
+        );
+
+        UserAudit audit = (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.Where(x => x.EventType == IamEventType.MfaUpdated)
+                .ToListAsync(Ct)
+        ).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(_user.Id);
+        audit.UpdatedBy.ShouldBe(_user.Id);
+        audit.UpdatedAt.ShouldBe(_testTime);
+        audit.NewValue.ShouldBe(nameof(MfaMethod.AuthenticatorApp));
     }
 
     [Fact]
@@ -1620,4 +1643,11 @@ public class LoginServiceTests : DatabaseTestBase
         user.UpdateEmail(newEmail, "verification-code", dateTime).ShouldBeSuccess();
         await context.SaveChangesAsync(Ct);
     }
+
+    private async Task ShouldHaveNoMfaUpdatedAudits() =>
+        (
+            await _harness
+                .GetClearedContext()
+                .UserAudits.AnyAsync(x => x.EventType == IamEventType.MfaUpdated, Ct)
+        ).ShouldBeFalse();
 }

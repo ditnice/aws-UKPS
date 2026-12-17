@@ -143,6 +143,7 @@ public interface IIdentityAdministrationService
     /// </summary>
     /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="command">The user's current password and the new password.</param>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
     /// A successful result when the password has been changed; otherwise, an error
@@ -151,6 +152,7 @@ public interface IIdentityAdministrationService
     Task<ChangePasswordResult> ChangePassword(
         string accessToken,
         ChangePasswordCommand command,
+        string? stepUpToken,
         CancellationToken cancellationToken
     );
 
