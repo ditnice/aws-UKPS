@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal sealed record EmailChangeVerificationRequestEmail : IEmail
 {
     public string Subject => "New Email Verification Required";
+    public EmailTemplateType Template => EmailTemplateType.ConfirmEmailChange;
     public required Uri EmailVerificationLink { get; init; }
     public required TimeSpan ExpiryTimespan { get; init; }
 

@@ -1,11 +1,13 @@
 using System.Net;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal class UserMembershipRequestApprovedExistingUserEmail : IEmail
 {
     public string Subject => "UKPS Membership Request Approved";
+    public EmailTemplateType Template => EmailTemplateType.AddedToOrganisationApprovedByChampion;
     public required string OrganisationName { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)

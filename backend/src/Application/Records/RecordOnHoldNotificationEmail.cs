@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Records;
 
 internal class RecordOnHoldNotificationEmail : IEmail
 {
     public string Subject => "UKPS Record On Hold";
+    public EmailTemplateType Template => EmailTemplateType.RecordOnHold;
     public required int RecordId { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)
