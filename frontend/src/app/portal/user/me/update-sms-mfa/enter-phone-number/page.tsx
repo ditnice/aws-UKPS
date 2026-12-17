@@ -2,19 +2,13 @@
 
 import { NewAuthenticationAlert } from '../../_components/NewAuthenticationAlert'
 import { EnterPhoneNumberForm } from '../../_components/sms-mfa-flow/EnterPhoneNumberForm'
-import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
 
 export default function EnterPhoneNumber() {
   return (
     <>
       <NewAuthenticationAlert />
       <EnterPhoneNumberForm
-        storage={changeSmsMfaStorage}
-        paths={{
-          enterPhoneNumber: '/portal/user/me/update-sms-mfa/enter-phone-number',
-          checkYourPhone: '/portal/user/me/update-sms-mfa/check-your-phone',
-          requestNewCode: '/portal/user/me/update-sms-mfa/request-new-code',
-        }}
+        flow="update"
         copy={{
           heading: 'Change phone number',
           intro:
