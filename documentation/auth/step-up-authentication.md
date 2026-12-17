@@ -162,6 +162,15 @@ public async Task<ActionResult> ChangeEmail(
    access token, would fail again on retry, so they bubble up with the token used. When it restores the token, the service returns an error
    (`SetupRejected`), so the controller can say the token was kept (see below). On the frontend,
    call `requireStepUp` only for the first step, as the token is used by the second.
+9. **If the user may repeat the first request, keep the token until the last one.** The SMS
+   phone number update does this: the user can send a code to another number without
+   re-authenticating. `InitiateUpdateSmsMultiFactorAuthentication` only checks the token
+   (`IsStepUpTokenValid`), so concurrent sends are not refused, and `VerifyUpdateSmsMultiFactorAuthentication`
+   consumes it for good (restoring it only for a rejected code or throttling). This breaks rule 5 on purpose, and
+   is only safe because the first request changes nothing a user relies on: Cognito keeps the old
+   number until the new one is verified (`attributes_require_verification_before_update`). Every
+   request in the flow takes the header, and on the frontend the step-up cookie is scoped to the
+   flow's root, so every step page calls `requireStepUp` and receives it.
 
 ### Response on failure
 
@@ -175,7 +184,8 @@ only tell an attacker which case occurred.
 
 If the action failed but restored the token (rule 5), return a `ProblemDetails` whose `type` is
 `ReauthenticationController.StepUpTokenRetainedProblemType`
-(`urn:ukps:problem:step-up-token-retained`). The authenticator app update returns it with `422`.
+(`urn:ukps:problem:step-up-token-retained`). The authenticator app update returns it with `422`;
+the SMS update returns it with `422` or `429` when a code was not sent and `400` for a wrong code.
 This is the only response that tells the frontend to keep the token. Every other failure,
 including a `5xx` or no response, means the token may have been used.
 

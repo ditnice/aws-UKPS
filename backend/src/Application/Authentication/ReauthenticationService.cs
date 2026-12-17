@@ -159,19 +159,13 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             return null;
         }
 
-        CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
-
-        var stored = await _appDbContext
-            .UserStepUpTokens.AsNoTracking()
-            .Join(
-                _appDbContext.Users.Where(u => u.CognitoUsername == username),
-                t => t.UserId,
-                u => u.Id,
-                (t, u) => new { Token = t, u.TokensValidAfter }
-            )
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (stored?.Token is not { ExpiresAt: { } storedExpiresAt } token)
+        if (
+            await LoadStepUpToken(cancellationToken)
+            is not {
+                Token: { ExpiresAt: { } storedExpiresAt } token,
+                TokensValidAfter: var tokensValidAfter,
+            }
+        )
         {
             return null;
         }
@@ -179,7 +173,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         bool isValid = token.IsValid(
             Hash(stepUpToken),
             _dateTimeProvider.GetUtcNow(),
-            stored.TokensValidAfter
+            tokensValidAfter
         );
 
         // Use up the token we read whatever the outcome, so a token is presented at most once and
@@ -209,10 +203,67 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                 token.UserId,
                 token.TokenHash,
                 storedExpiresAt,
-                stored.TokensValidAfter
+                tokensValidAfter
             )
             : null;
     }
+
+    public async Task<bool> IsStepUpTokenValid(
+        string? stepUpToken,
+        CancellationToken cancellationToken
+    )
+    {
+        if (string.IsNullOrWhiteSpace(stepUpToken))
+        {
+            return false;
+        }
+
+        if (
+            await LoadStepUpToken(cancellationToken)
+            is not {
+                Token: { ExpiresAt: { } storedExpiresAt } token,
+                TokensValidAfter: var tokensValidAfter,
+            }
+        )
+        {
+            return false;
+        }
+
+        if (token.IsValid(Hash(stepUpToken), _dateTimeProvider.GetUtcNow(), tokensValidAfter))
+        {
+            return true;
+        }
+
+        // As with consuming, a wrong guess burns the real token.
+        await _appDbContext
+            .UserStepUpTokens.Where(x =>
+                x.UserId == token.UserId
+                && x.TokenHash == token.TokenHash
+                && x.ExpiresAt == storedExpiresAt
+            )
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.ExpiresAt, (DateTime?)null),
+                CancellationToken.None
+            );
+        return false;
+    }
+
+    private async Task<StoredStepUpToken?> LoadStepUpToken(CancellationToken cancellationToken)
+    {
+        CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
+
+        return await _appDbContext
+            .UserStepUpTokens.AsNoTracking()
+            .Join(
+                _appDbContext.Users.Where(u => u.CognitoUsername == username),
+                t => t.UserId,
+                u => u.Id,
+                (t, u) => new StoredStepUpToken(t, u.TokensValidAfter)
+            )
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    private sealed record StoredStepUpToken(UserStepUpToken Token, DateTime? TokensValidAfter);
 
     public async Task<bool> RestoreStepUpToken(ConsumedStepUpToken consumed)
     {

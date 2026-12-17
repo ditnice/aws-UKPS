@@ -1,13 +1,10 @@
 'use client'
 
 import { isValidPhoneNumber } from 'libphonenumber-js/max'
-import { useRouter } from 'next/navigation'
+import { unstable_rethrow, useRouter } from 'next/navigation'
 import { useState } from 'react'
 
-import {
-  initiateUpdateSmsMultiFactorAuthentication,
-  resendUpdateSmsMultiFactorAuthenticationCode,
-} from '@/client/generated/sdk.gen'
+import { resendUpdateSmsMultiFactorAuthenticationCode } from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { Details } from '@/components/Details/Details'
@@ -17,20 +14,48 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { smsMfaFlowPaths, type SmsMfaFlow } from './flows'
+import { renewSessionForAction } from './renewSessionForAction'
+import { sendSmsMfaCode, type SendSmsMfaCodeResult } from './smsMfaActions'
 
-// Blank field resends to the number already given; a new number restarts the update.
-const sendCode = (phoneNumber: string) =>
-  phoneNumber
-    ? initiateUpdateSmsMultiFactorAuthentication({ body: { phoneNumber }, credentials: 'include' })
-    : resendUpdateSmsMultiFactorAuthenticationCode({ credentials: 'include' })
+const sendCodeErrors: Record<SendSmsMfaCodeResult['status'], { phone?: string; form?: string }> = {
+  invalidPhoneNumber: { phone: errorMessages.phoneFormat },
+  tooManyRequests: { form: errorMessages.tooManyMfaCodeRequests },
+  codeNotSent: { form: errorMessages.mfaCodeRequestFailed },
+  error: { form: errorMessages.mfaCodeRequestFailed },
+}
 
 export const RequestNewCodeForm = ({ flow }: { flow: SmsMfaFlow }) => {
   const router = useRouter()
-  const { checkYourPhone } = smsMfaFlowPaths[flow]
+  const { checkYourPhone, requestNewCode: returnTo } = smsMfaFlowPaths[flow]
   const [phoneNumber, setPhoneNumber] = useState('')
   const [phoneError, setPhoneError] = useState('')
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  // A new number needs the step-up token, so it goes through a server action, which moves on
+  // to check-your-phone itself. A blank field resends to the number already given.
+  const sendToNewNumber = async (newPhoneNumber: string) => {
+    if (!(await renewSessionForAction({ router, returnTo }))) {
+      setError(errorMessages.mfaCodeRequestFailed)
+      return
+    }
+
+    const { status } = await sendSmsMfaCode({ flow, phoneNumber: newPhoneNumber })
+    const errors = sendCodeErrors[status]
+    setPhoneError(errors.phone ?? '')
+    setError(errors.form ?? '')
+  }
+
+  const resend = async () => {
+    const result = await resendUpdateSmsMultiFactorAuthenticationCode({ credentials: 'include' })
+
+    if (result.error) {
+      setError(result.error.detail ?? errorMessages.mfaCodeRequestFailed)
+      return
+    }
+
+    router.push(checkYourPhone)
+  }
 
   const requestNewCode = async () => {
     const newPhoneNumber = phoneNumber.trim()
@@ -45,20 +70,9 @@ export const RequestNewCodeForm = ({ flow }: { flow: SmsMfaFlow }) => {
     setIsSubmitting(true)
 
     try {
-      const result = await sendCode(newPhoneNumber)
-
-      if (result.error) {
-        if (newPhoneNumber && result.response?.status === 400) {
-          setPhoneError(errorMessages.phoneFormat)
-          return
-        }
-
-        setError(result.error.detail ?? errorMessages.mfaCodeRequestFailed)
-        return
-      }
-
-      router.push(checkYourPhone)
-    } catch {
+      await (newPhoneNumber ? sendToNewNumber(newPhoneNumber) : resend())
+    } catch (caught) {
+      unstable_rethrow(caught)
       setError(errorMessages.mfaCodeRequestFailed)
     } finally {
       setIsSubmitting(false)

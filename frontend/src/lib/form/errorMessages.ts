@@ -12,6 +12,7 @@ export const errorMessages = {
     'You need to set up two-factor authentication before you can confirm your identity.',
   mfaCodeRequestFailed: 'We could not request a new security code. Try again later.',
   mfaCodeVerificationFailed: 'We could not verify your authentication code. Try again later.',
+  tooManyMfaCodeRequests: 'Too many security codes have been requested. Try again later.',
   tooManyInvalidMfaCodes:
     'The security code was not accepted. Enter your password again to continue.',
   tooManyIdentityAttempts: 'Too many attempts. Please try again later.',

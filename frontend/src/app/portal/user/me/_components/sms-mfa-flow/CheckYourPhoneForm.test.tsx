@@ -2,57 +2,31 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { errorMessages } from '@/lib/form/errorMessages'
+import { router, unstable_rethrow } from '@/test-utils/nextNavigation'
+
 import { CheckYourPhoneForm } from './CheckYourPhoneForm'
 import { getChangePhoneNumberHref, smsMfaFlowPaths } from './flows'
+import { renewSessionForAction } from './renewSessionForAction'
+import { verifySmsMfaCode } from './smsMfaActions'
 
-const { pushMock, verifyMock, buildMyDetailsHrefMock } = vi.hoisted(() => ({
-  pushMock: vi.fn(),
-  verifyMock: vi.fn(),
-  buildMyDetailsHrefMock: vi.fn(),
-}))
+vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+vi.mock('./smsMfaActions', () => ({ verifySmsMfaCode: vi.fn() }))
+vi.mock('./renewSessionForAction', () => ({ renewSessionForAction: vi.fn() }))
 
-vi.mock('next/navigation', async () => ({
-  ...(await import('@/test-utils/nextNavigation')),
-  useRouter: () => ({ push: pushMock }),
-}))
-
-vi.mock('@/client/generated/sdk.gen', () => ({
-  verifyUpdateSmsMultiFactorAuthentication: verifyMock,
-}))
-
-vi.mock('../../navigation', () => ({
-  buildMyDetailsHref: buildMyDetailsHrefMock,
-}))
-
-vi.mock('@/components/PageHeader/PageHeader', () => ({
-  PageHeader: ({ heading, backLink }: { heading: string; backLink: React.ReactNode }) => (
-    <header>
-      <h1>{heading}</h1>
-      {backLink}
-    </header>
-  ),
-}))
-
-vi.mock('@/components/BackLink/BackLink', () => ({
-  BackLink: ({ href, children }: { href: string; children?: React.ReactNode }) => (
-    <a href={href}>{children ?? 'Back'}</a>
-  ),
-}))
-
-vi.mock('@/components/Placeholder/ErrorState', () => ({
-  ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
-}))
+const submit = async (code = '123 456') => {
+  const user = userEvent.setup()
+  render(<CheckYourPhoneForm flow="add" />)
+  await user.type(screen.getByLabelText(/Security code/i), code)
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+}
 
 describe('CheckYourPhoneForm', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    buildMyDetailsHrefMock.mockReturnValue('/my-details?mfaUpdated=secondary')
+    vi.mocked(renewSessionForAction).mockResolvedValue(true)
   })
 
-  it('verifies code and redirects to manage details', async () => {
-    verifyMock.mockResolvedValue({ data: {}, error: undefined, response: { status: 200 } })
-    const user = userEvent.setup()
-
+  it('links back to the phone number and to a new code', () => {
     render(<CheckYourPhoneForm flow="update" />)
 
     expect(screen.getByRole('heading', { name: 'Check your phone' })).toBeInTheDocument()
@@ -64,36 +38,67 @@ describe('CheckYourPhoneForm', () => {
       'href',
       smsMfaFlowPaths.update.requestNewCode,
     )
-
-    await user.type(screen.getByLabelText(/Security code/i), '123456')
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
-
-    await waitFor(() => {
-      expect(verifyMock).toHaveBeenCalledWith({
-        body: { code: '123456' },
-        credentials: 'include',
-      })
-    })
-    expect(buildMyDetailsHrefMock).toHaveBeenCalledWith({ mfaUpdated: 'secondary' })
-    expect(pushMock).toHaveBeenCalledWith('/my-details?mfaUpdated=secondary')
   })
 
-  it('maps 400 errors to incorrect code field error', async () => {
-    verifyMock.mockResolvedValue({
-      data: undefined,
-      error: { detail: 'Bad request' },
-      response: { status: 400 },
-    })
-    const user = userEvent.setup()
+  it('renews the session, then verifies the code', async () => {
+    vi.mocked(verifySmsMfaCode).mockResolvedValue({ status: 'error' })
 
-    render(<CheckYourPhoneForm flow="update" />)
-
-    await user.type(screen.getByLabelText(/Security code/i), '123456')
-    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    await submit()
 
     await waitFor(() => {
-      expect(screen.getByText('The code is incorrect')).toBeInTheDocument()
+      expect(verifySmsMfaCode).toHaveBeenCalledExactlyOnceWith({ flow: 'add', code: '123 456' })
     })
-    expect(pushMock).not.toHaveBeenCalled()
+    expect(renewSessionForAction).toHaveBeenCalledExactlyOnceWith({
+      router,
+      returnTo: smsMfaFlowPaths.add.checkYourPhone,
+    })
+    expect(renewSessionForAction).toHaveBeenCalledBefore(vi.mocked(verifySmsMfaCode))
+  })
+
+  it('does not verify the code when the session cannot be renewed', async () => {
+    vi.mocked(renewSessionForAction).mockResolvedValue(false)
+
+    await submit()
+
+    expect(await screen.findByText(errorMessages.mfaCodeVerificationFailed)).toBeVisible()
+    expect(verifySmsMfaCode).not.toHaveBeenCalled()
+  })
+
+  it('shows a field error when the code is incorrect', async () => {
+    vi.mocked(verifySmsMfaCode).mockResolvedValue({ status: 'invalidCode' })
+
+    await submit()
+
+    expect(await screen.findByText(errorMessages.incorrectMfaCode)).toBeVisible()
+  })
+
+  it('shows a throttling error when there are too many attempts', async () => {
+    vi.mocked(verifySmsMfaCode).mockResolvedValue({ status: 'tooManyRequests' })
+
+    await submit()
+
+    expect(await screen.findByText(errorMessages.tooManyIdentityAttempts)).toBeVisible()
+  })
+
+  it.each([
+    ['an error result', () => vi.mocked(verifySmsMfaCode).mockResolvedValue({ status: 'error' })],
+    ['a throw', () => vi.mocked(verifySmsMfaCode).mockRejectedValue(new Error('network'))],
+  ])('shows a generic error on %s', async (_, arrange) => {
+    arrange()
+
+    await submit()
+
+    expect(await screen.findByText(errorMessages.mfaCodeVerificationFailed)).toBeVisible()
+  })
+
+  it('lets the redirect after verifying through', async () => {
+    const redirectError = new Error('redirected')
+    vi.mocked(verifySmsMfaCode).mockRejectedValue(redirectError)
+
+    await submit()
+
+    await waitFor(() => {
+      expect(unstable_rethrow).toHaveBeenCalledWith(redirectError)
+    })
   })
 })

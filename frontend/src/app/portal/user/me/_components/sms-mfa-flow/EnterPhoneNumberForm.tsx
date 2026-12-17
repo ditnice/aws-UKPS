@@ -2,11 +2,10 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { isValidPhoneNumber } from 'libphonenumber-js/max'
-import { useRouter } from 'next/navigation'
+import { unstable_rethrow, useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import { initiateUpdateSmsMultiFactorAuthentication } from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
@@ -19,6 +18,8 @@ import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 import { buildMyDetailsHref } from '../../navigation'
 
 import { smsMfaFlowPaths, type SmsMfaFlow } from './flows'
+import { renewSessionForAction } from './renewSessionForAction'
+import { sendSmsMfaCode } from './smsMfaActions'
 
 const phoneSchema = z.object({
   phoneNumber: z
@@ -51,18 +52,16 @@ export const EnterPhoneNumberForm = ({ flow, copy }: EnterPhoneNumberFormProps) 
       const { phoneNumber } = phoneSchema.parse(value)
       setSubmitError(null)
 
+      const returnTo = smsMfaFlowPaths[flow].enterPhoneNumber
+      if (!(await renewSessionForAction({ router, returnTo }))) {
+        setSubmitError(copy.submitErrorFallback)
+        return
+      }
+
       try {
-        const result = await initiateUpdateSmsMultiFactorAuthentication({
-          body: { phoneNumber },
-          credentials: 'include',
-        })
+        const { status } = await sendSmsMfaCode({ flow, phoneNumber })
 
-        if (!result.error) {
-          router.push(smsMfaFlowPaths[flow].checkYourPhone)
-          return
-        }
-
-        if (result.response?.status === 400) {
+        if (status === 'invalidPhoneNumber') {
           formApi.setErrorMap({
             onSubmit: {
               fields: {
@@ -73,8 +72,13 @@ export const EnterPhoneNumberForm = ({ flow, copy }: EnterPhoneNumberFormProps) 
           return
         }
 
-        setSubmitError(result.error.detail ?? copy.submitErrorFallback)
-      } catch {
+        setSubmitError(
+          status === 'tooManyRequests'
+            ? errorMessages.tooManyMfaCodeRequests
+            : copy.submitErrorFallback,
+        )
+      } catch (error) {
+        unstable_rethrow(error)
         setSubmitError(copy.submitErrorFallback)
       }
     },
