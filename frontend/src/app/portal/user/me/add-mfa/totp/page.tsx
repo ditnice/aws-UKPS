@@ -56,7 +56,7 @@ const Page = async ({ searchParams }: PageProps) => {
       <p>Your authenticator app will be your main way to sign in.</p>
       <p>
         We will give you a security code in your authenticator app. Enter it on the next step to
-        confirm it&apos;s you. A security code help confirm it&apos;s you when you sign in.
+        confirm it&apos;s you. A security code helps confirm it&apos;s you when you sign in.
       </p>
       <p>
         If you cannot use your authenticator app, you can use a security code that we send by text
