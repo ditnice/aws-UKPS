@@ -22,9 +22,20 @@ $page-widths: (
 
 // The width is a variable on the wrapper so the header and nav, which sit outside the container,
 // widen with the page.
+@mixin page-max-width($share) {
+  --page-max-width: max(#{utils.rem(layout.$container-max-width)}, #{$share});
+}
+
 @each $name, $share in $page-widths {
+  // The default for every page, set on the wrapper by ApplicationLayout's pageWidth.
+  .contentWrapper[data-page-width='#{$name}'] {
+    @include page-max-width($share);
+  }
+
+  // A PageWidth inside the page overrides that default: :has() counts its argument towards
+  // specificity, so this rule wins whatever the order.
   .contentWrapper:has([data-page-width='#{$name}']) {
-    --page-max-width: max(#{utils.rem(layout.$container-max-width)}, #{$share});
+    @include page-max-width($share);
   }
 }
 

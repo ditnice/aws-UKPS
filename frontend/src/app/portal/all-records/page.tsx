@@ -1,6 +1,5 @@
 import { getUsersMe, OrganisationType } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
-import { PageWidth } from '@/components/Layout/PageWidth/PageWidth'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 
 import { TableAndFiltersGrid } from '../components/_components/TableAndFiltersGrid'
@@ -37,7 +36,7 @@ const AllRecordsPage = async ({ searchParams }: AllRecordsPageProps) => {
   }
 
   return (
-    <PageWidth width="three-quarters">
+    <>
       <PageHeader heading="View all records" />
       <p className="lead">
         Search and filter records on UK PharmaScan. The table is automatically sorted by the newest
@@ -58,7 +57,7 @@ const AllRecordsPage = async ({ searchParams }: AllRecordsPageProps) => {
           </AllRecordsFetch>
         }
       />
-    </PageWidth>
+    </>
   )
 }
 

@@ -43,6 +43,25 @@ describe('ApplicationLayout', () => {
     ).toBeInTheDocument()
   })
 
+  it('marks the layout with the default page width for the styles to apply', () => {
+    render(
+      <ApplicationLayout links={[]} pageWidth="three-quarters">
+        Page content
+      </ApplicationLayout>,
+    )
+
+    expect(screen.getByRole('main').parentElement).toHaveAttribute(
+      'data-page-width',
+      'three-quarters',
+    )
+  })
+
+  it('has no default page width unless one is given', () => {
+    render(<ApplicationLayout links={[]}>Page content</ApplicationLayout>)
+
+    expect(screen.getByRole('main').parentElement).not.toHaveAttribute('data-page-width')
+  })
+
   it('hides the footer logos when showFooterLogos is false', () => {
     render(
       <ApplicationLayout links={[]} showFooterLogos={false}>

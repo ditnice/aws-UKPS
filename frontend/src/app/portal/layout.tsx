@@ -1,3 +1,4 @@
+import { OrganisationType } from '@/client/generated'
 import { ApplicationLayout } from '@/components/Layout/ApplicationLayout'
 import { OrganisationSwitcher } from '@/components/Layout/Header/OrganisationSwitcher/OrganisationSwitcher'
 import { inter, lora } from '@/styles/fonts'
@@ -22,11 +23,19 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const headerExtension = me?.hasMultipleOrganisations ? (
     <OrganisationSwitcher organisationName={me.organisationName} />
   ) : undefined
+  // Horizon Scanning pages are wide, starting with the home page, so the rest follow.
+  const pageWidth =
+    me?.organisationType === OrganisationType.HORIZON_SCANNING ? 'three-quarters' : undefined
 
   return (
     <html className={`${inter.variable} ${lora.variable}`} lang="en">
       <body>
-        <ApplicationLayout links={links} headerExtension={headerExtension} showFooterLogos={false}>
+        <ApplicationLayout
+          links={links}
+          headerExtension={headerExtension}
+          showFooterLogos={false}
+          pageWidth={pageWidth}
+        >
           {children}
         </ApplicationLayout>
       </body>
