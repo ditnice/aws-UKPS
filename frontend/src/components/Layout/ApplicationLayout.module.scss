@@ -20,8 +20,15 @@ $page-widths: (
   'full': 100%,
 );
 
+// The width is a variable on the wrapper so the header and nav, which sit outside the container,
+// widen with the page.
 @each $name, $share in $page-widths {
-  .container:has([data-page-width='#{$name}']) {
-    max-width: max(#{utils.rem(layout.$container-max-width)}, #{$share});
+  .contentWrapper:has([data-page-width='#{$name}']) {
+    --page-max-width: max(#{utils.rem(layout.$container-max-width)}, #{$share});
   }
+}
+
+// Two classes so this beats the NDS Container's own max-width.
+.contentWrapper .container {
+  max-width: var(--page-max-width, #{utils.rem(layout.$container-max-width)});
 }
