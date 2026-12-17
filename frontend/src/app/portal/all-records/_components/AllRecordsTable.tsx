@@ -7,6 +7,7 @@ import {
   recordStatusTagColours,
 } from '@/app/portal/organisations/[id]/records/labels'
 import { AllRecordsItemDto, PaginatedResponseDtoOfAllRecordsItemDto } from '@/client/generated'
+import { ShowMore } from '@/components/ShowMore/ShowMore'
 import { Tag } from '@/components/Tag/Tag'
 import { formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
 
@@ -45,7 +46,11 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
         case 'company':
           return <span>{item.organisationName}</span>
         case 'indication':
-          return <span className={clsx(styles.wrap, styles.indication)}>{item.indication}</span>
+          return (
+            <ShowMore>
+              <span className={clsx(styles.wrap, styles.indication)}>{item.indication}</span>
+            </ShowMore>
+          )
         case 'generic-names':
           return <span>{item.genericNames.join(', ')}</span>
         case 'uk-licence-date':
