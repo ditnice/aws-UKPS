@@ -87,6 +87,49 @@ public sealed class DatabaseConnectionStringFactoryTests
         );
     }
 
+    [Fact]
+    public void GetConnectionString_ShouldOmitPassword_WhenPasswordSecretArnIsSet()
+    {
+        IConfiguration configuration = CreateConfiguration(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [$"{DatabaseOptions.SectionName}:Host"] = "aurora.example.com",
+                [$"{DatabaseOptions.SectionName}:Name"] = "ukpsdev_backend",
+                [$"{DatabaseOptions.SectionName}:Password"] = "stale-password",
+                [$"{DatabaseOptions.SectionName}:PasswordSecretArn"] =
+                    "arn:aws:secretsmanager:eu-west-2:123456789012:secret:rds!cluster-abc",
+                [$"{DatabaseOptions.SectionName}:RootCertificate"] =
+                    "/app/certs/eu-west-2-bundle.pem",
+                [$"{DatabaseOptions.SectionName}:Username"] = "ukpsadmin",
+            }
+        );
+
+        string result = DatabaseConnectionStringFactory.GetConnectionString(configuration);
+        var builder = new NpgsqlConnectionStringBuilder(result);
+
+        builder.Password.ShouldBeNull();
+        builder.Username.ShouldBe("ukpsadmin");
+    }
+
+    [Fact]
+    public void GetConnectionString_ShouldNotRequirePassword_WhenPasswordSecretArnIsSet()
+    {
+        IConfiguration configuration = CreateConfiguration(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [$"{DatabaseOptions.SectionName}:Host"] = "aurora.example.com",
+                [$"{DatabaseOptions.SectionName}:Name"] = "ukpsdev_backend",
+                [$"{DatabaseOptions.SectionName}:PasswordSecretArn"] =
+                    "arn:aws:secretsmanager:eu-west-2:123456789012:secret:rds!cluster-abc",
+                [$"{DatabaseOptions.SectionName}:RootCertificate"] =
+                    "/app/certs/eu-west-2-bundle.pem",
+                [$"{DatabaseOptions.SectionName}:Username"] = "ukpsadmin",
+            }
+        );
+
+        Should.NotThrow(() => DatabaseConnectionStringFactory.GetConnectionString(configuration));
+    }
+
     private static IConfiguration CreateConfiguration(Dictionary<string, string?> values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 }

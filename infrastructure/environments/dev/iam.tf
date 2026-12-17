@@ -28,6 +28,14 @@ data "aws_iam_policy_document" "backend_cognito_secret" {
 }
 
 data "aws_iam_policy_document" "backend_cognito" {
+  # The app reads the database password itself, so it picks up RDS password rotation.
+  statement {
+    sid       = "ReadAuroraMasterPassword"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [module.aurora_backend.master_user_secret_arn]
+  }
+
   statement {
     sid    = "ManageUkpsCognitoUsers"
     effect = "Allow"
@@ -102,5 +110,15 @@ data "aws_iam_policy_document" "frontend_secrets" {
       variable = "kms:ViaService"
       values   = ["secretsmanager.${var.region}.amazonaws.com"]
     }
+  }
+}
+
+# The app reads the database password itself, so it picks up RDS password rotation.
+data "aws_iam_policy_document" "frontend_task" {
+  statement {
+    sid       = "ReadAuroraMasterPassword"
+    effect    = "Allow"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [module.aurora_frontend.master_user_secret_arn]
   }
 }

@@ -21,7 +21,10 @@ internal static class DatabaseConnectionStringFactory
         EnsureConfigured(settings.Host, nameof(DatabaseOptions.Host));
         EnsureConfigured(settings.Name, nameof(DatabaseOptions.Name));
         EnsureConfigured(settings.Username, nameof(DatabaseOptions.Username));
-        EnsureConfigured(settings.Password, nameof(DatabaseOptions.Password));
+        if (string.IsNullOrWhiteSpace(settings.PasswordSecretArn))
+        {
+            EnsureConfigured(settings.Password, nameof(DatabaseOptions.Password));
+        }
         EnsureConfigured(settings.RootCertificate, nameof(DatabaseOptions.RootCertificate));
 
         return new NpgsqlConnectionStringBuilder
@@ -30,7 +33,10 @@ internal static class DatabaseConnectionStringFactory
             Port = settings.Port ?? 5432,
             Database = settings.Name,
             Username = settings.Username,
-            Password = settings.Password,
+            // Left out when the password comes from Secrets Manager: see DatabaseDataSourceFactory.
+            Password = string.IsNullOrWhiteSpace(settings.PasswordSecretArn)
+                ? settings.Password
+                : null,
             SslMode = SslMode.VerifyFull,
             RootCertificate = settings.RootCertificate,
         }.ConnectionString;
