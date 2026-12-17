@@ -204,7 +204,7 @@ describe('ConfirmResetPasswordForm', () => {
       await user.click(screen.getByRole('button', { name: /Reset password/i }))
 
       expect(await screen.findByText(errorMessages.confirmationCodeRequired)).toBeInTheDocument()
-      expect(screen.getByText(errorMessages.resetPasswordRequired)).toBeInTheDocument()
+      expect(screen.getByText(errorMessages.newPasswordRequired)).toBeInTheDocument()
       expect(mockAction).not.toHaveBeenCalled()
     })
 

@@ -83,7 +83,6 @@ export const errorMessages = {
 
   // Resetting password
   confirmationCodeRequired: 'Enter the confirmation code',
-  resetPasswordRequired: 'Enter a new password',
 
   //Changing password
   currentPasswordRequired: 'Enter your current password',

@@ -13,7 +13,7 @@ export const formSchema = z.object({
     .length(6, 'Confirmation code must be 6 characters long'),
   newPassword: z
     .string()
-    .min(1, errorMessages.resetPasswordRequired)
+    .min(1, errorMessages.newPasswordRequired)
     .min(8, errorMessages.passwordFormat)
     .max(256),
 })
