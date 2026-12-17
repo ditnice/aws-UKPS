@@ -1,7 +1,7 @@
 import type { MfaInformationDto } from '@/client/generated'
 
-const addBackupSmsMfaHref = '/portal/user/me/add-mfa/sms/enter-phone-number'
-const addBackupTotpMfaHref = '/portal/user/me/add-mfa/totp'
+export const addBackupSmsMfaHref = '/portal/user/me/add-mfa/sms/enter-phone-number'
+export const addBackupTotpMfaHref = '/portal/user/me/add-mfa/totp'
 
 /**
  * Returns the setup route for the MFA method the user does not already have.

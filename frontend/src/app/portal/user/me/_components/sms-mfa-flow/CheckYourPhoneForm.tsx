@@ -18,7 +18,7 @@ import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { buildMyDetailsHref } from '../../navigation'
 
-import { SmsMfaFlowPaths, SmsMfaPhoneNumberStore } from './types'
+import { getChangePhoneNumberHref, smsMfaFlowPaths, type SmsMfaFlow } from './flows'
 
 const codeSchema = z.object({
   securityCode: z
@@ -37,12 +37,7 @@ function normaliseSecurityCode(value: string) {
   return value.replace(/[\s-]/g, '')
 }
 
-type CheckYourPhoneFormProps = {
-  storage: SmsMfaPhoneNumberStore
-  paths: SmsMfaFlowPaths
-}
-
-export function CheckYourPhoneForm({ storage, paths }: CheckYourPhoneFormProps) {
+export const CheckYourPhoneForm = ({ flow }: { flow: SmsMfaFlow }) => {
   const router = useRouter()
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -61,7 +56,6 @@ export function CheckYourPhoneForm({ storage, paths }: CheckYourPhoneFormProps) 
         })
 
         if (!result.error) {
-          storage.clear()
           router.push(buildMyDetailsHref({ mfaUpdated: 'secondary' }))
           return
         }
@@ -89,7 +83,7 @@ export function CheckYourPhoneForm({ storage, paths }: CheckYourPhoneFormProps) 
   return (
     <>
       <PageHeader
-        backLink={<BackLink href={paths.enterPhoneNumber}>Back</BackLink>}
+        backLink={<BackLink href={getChangePhoneNumberHref(flow)}>Back</BackLink>}
         heading="Check your phone"
       />
       <p>We have sent you a text message with a security code.</p>
@@ -133,7 +127,7 @@ export function CheckYourPhoneForm({ storage, paths }: CheckYourPhoneFormProps) 
         </Button>
       </form>
       <p>
-        <Link href={paths.requestNewCode}>Not received text message?</Link>
+        <Link href={smsMfaFlowPaths[flow].requestNewCode}>Not received text message?</Link>
       </p>
     </>
   )
