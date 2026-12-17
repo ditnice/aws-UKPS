@@ -7,7 +7,7 @@ import { parsePage, parsePageSize } from '@/lib/search-and-filter/pagination'
 import { parseMulti, parseSortDirection } from '@/lib/search-and-filter/query'
 
 import {
-  organisationTypeLabels,
+  scopeLabels,
   registrationStatusLabels,
   registrationStatuses,
   type RegistrationStatus,
@@ -16,7 +16,7 @@ import {
 type Filter = (
   | { key: 'search'; value: string }
   | { key: 'status'; value: RegistrationStatus }
-  | { key: 'organisation-type'; value: OrganisationRegistrationType }
+  | { key: 'scope'; value: OrganisationRegistrationType }
 ) & {
   label: string
 }
@@ -24,7 +24,7 @@ type Filter = (
 export type RegistrationsSearchParams = {
   search?: string
   status?: string | string[]
-  organisationType?: string | string[]
+  scope?: string | string[]
   page?: string
   pageSize?: string
   sortBy?: string
@@ -34,7 +34,7 @@ export type RegistrationsSearchParams = {
 export type RegistrationsQuery = {
   search?: string
   status?: Array<RegistrationStatus>
-  organisationType?: Array<OrganisationRegistrationType>
+  scope?: Array<OrganisationRegistrationType>
   page?: number
   pageSize?: number
   sortBy?: GetOrganisationRegistrationsSortValue
@@ -47,9 +47,8 @@ export const getActiveFilters = (query: RegistrationsQuery): Filter[] => [
     (status) =>
       ({ key: 'status', value: status, label: registrationStatusLabels[status] }) as const,
   ) ?? []),
-  ...(query.organisationType?.map(
-    (type) =>
-      ({ key: 'organisation-type', value: type, label: organisationTypeLabels[type] }) as const,
+  ...(query.scope?.map(
+    (type) => ({ key: 'scope', value: type, label: scopeLabels[type] }) as const,
   ) ?? []),
 ]
 
@@ -60,7 +59,7 @@ export const buildQueryFromFilters = (
   ...initialQuery,
   search: filters.find((f) => f.key === 'search')?.value,
   status: filters.filter((f) => f.key === 'status').map((f) => f.value),
-  organisationType: filters.filter((f) => f.key === 'organisation-type').map((f) => f.value),
+  scope: filters.filter((f) => f.key === 'scope').map((f) => f.value),
 })
 
 export const parseQueryFromSearchParams = (
@@ -68,10 +67,7 @@ export const parseQueryFromSearchParams = (
 ): RegistrationsQuery => ({
   search: searchParams.search,
   status: parseMulti(searchParams.status, registrationStatuses),
-  organisationType: parseMulti(
-    searchParams.organisationType,
-    Object.values(OrganisationRegistrationType),
-  ),
+  scope: parseMulti(searchParams.scope, Object.values(OrganisationRegistrationType)),
   page: parsePage(searchParams.page),
   pageSize: parsePageSize(searchParams.pageSize),
   sortBy: Object.values(GetOrganisationRegistrationsSortValue).includes(

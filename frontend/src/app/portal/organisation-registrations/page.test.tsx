@@ -100,7 +100,7 @@ describe('OrganisationRegistrationsPage', () => {
     await renderPage({ status: 'Rejected' })
 
     expect(vi.mocked(RegistrationsFilters).mock.lastCall?.[0]).toMatchObject({
-      organisationTypes: ['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'],
+      scopes: ['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'],
       query: { status: ['Rejected'] },
     })
     expect(vi.mocked(RegistrationsFetch).mock.lastCall?.[0]).toMatchObject({

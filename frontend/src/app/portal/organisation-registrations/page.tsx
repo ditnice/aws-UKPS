@@ -23,7 +23,7 @@ const OrganisationRegistrationsPage = async ({
   const query = parseQueryFromSearchParams(await searchParams)
 
   const {
-    data: organisationTypes,
+    data: scopes,
     error,
     response,
   } = await getOrganisationRegistrationScopes({ client: await createServerApiClient() })
@@ -33,7 +33,7 @@ const OrganisationRegistrationsPage = async ({
     return <NotPermitted contactChampion={false} />
   }
 
-  if (!organisationTypes || error) {
+  if (!scopes || error) {
     return (
       <ErrorState>
         There was a problem retrieving the registration requests. Please try again later.
@@ -50,7 +50,7 @@ const OrganisationRegistrationsPage = async ({
 
       <TableAndFiltersGrid
         title="Search and filter registration requests"
-        filters={<RegistrationsFilters query={query} organisationTypes={organisationTypes} />}
+        filters={<RegistrationsFilters query={query} scopes={scopes} />}
         table={
           <RegistrationsFetch query={query}>
             {(data) => (
