@@ -13,6 +13,13 @@ namespace UKPS.Api.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // Nothing wrote to these tables before this migration, so any rows are hand-added and
+            // meaningless: audits lose their recipients below, and templates would clash with the
+            // seeded ids and unique titles. Clear them so the migration cannot fail partway.
+            // Audits go first, as they reference templates.
+            migrationBuilder.Sql("DELETE FROM ukps.email_audits;");
+            migrationBuilder.Sql("DELETE FROM ukps.email_templates;");
+
             migrationBuilder.DropColumn(
                 name: "body",
                 schema: "ukps",
@@ -142,6 +149,12 @@ namespace UKPS.Api.Persistence.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "ix_email_audits_recipient_identifier",
+                schema: "ukps",
+                table: "email_audits",
+                column: "recipient_identifier");
+
+            migrationBuilder.CreateIndex(
                 name: "ix_email_audits_related_entity_type_related_entity_id",
                 schema: "ukps",
                 table: "email_audits",
@@ -161,6 +174,11 @@ namespace UKPS.Api.Persistence.Migrations
                 name: "ix_email_templates_title",
                 schema: "ukps",
                 table: "email_templates");
+
+            migrationBuilder.DropIndex(
+                name: "ix_email_audits_recipient_identifier",
+                schema: "ukps",
+                table: "email_audits");
 
             migrationBuilder.DropIndex(
                 name: "ix_email_audits_related_entity_type_related_entity_id",

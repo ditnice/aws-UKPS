@@ -12,7 +12,7 @@ internal sealed class EmailTemplateConfiguration : IEntityTypeConfiguration<Emai
         // The id is the EmailTemplateType value, never generated.
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.Title).IsRequired();
-        builder.HasIndex(x => x.Title).IsUnique();
+        builder.HasIndex(x => x.Title).IsUnique().HasDatabaseName("ix_email_templates_title");
 
         builder.HasData(
             EmailTemplateCatalogue.Entries.Select(entry => new

@@ -4,7 +4,8 @@ namespace UKPS.Api.Persistence.Entities.Email;
 
 /// <summary>
 /// One row per email accepted by SES. The body is not stored, as it can contain live links, and the
-/// recipient is held by identifier rather than email address, to keep personal data out of the audit.
+/// recipient is held by identifier rather than email address, to keep email addresses out of the
+/// audit. The identifier is still pseudonymous personal data.
 /// </summary>
 internal sealed class EmailAudit
 {

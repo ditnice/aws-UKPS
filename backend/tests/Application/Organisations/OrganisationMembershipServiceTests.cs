@@ -725,10 +725,15 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
-        var email = _harness
-            .Emails.Sent.Single()
-            .ShouldBeOfType<ReactivatedUserNotificationEmail>();
+        SendEmailCommand command = _harness.Emails.SentCommands.Single();
+        var email = command.Email.ShouldBeOfType<ReactivatedUserNotificationEmail>();
         email.OrganisationName.ShouldBe(userOrgMembership.Organisation!.OrganisationName);
+        command.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(
+                EmailRelatedEntityType.Organisation,
+                userOrgMembership.OrganisationId
+            )
+        );
     }
 
     [Fact]

@@ -64,6 +64,9 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_email_audits");
 
+                    b.HasIndex("RecipientIdentifier")
+                        .HasDatabaseName("ix_email_audits_recipient_identifier");
+
                     b.HasIndex("SentAt")
                         .HasDatabaseName("ix_email_audits_sent_at");
 

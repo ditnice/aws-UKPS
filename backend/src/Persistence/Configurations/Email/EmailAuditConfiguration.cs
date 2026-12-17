@@ -12,9 +12,15 @@ internal sealed class EmailAuditConfiguration : IEntityTypeConfiguration<EmailAu
         builder.Property(x => x.Id).UseIdentityColumn();
         builder.Property(x => x.RecipientIdentifier).IsRequired();
         builder.Property(x => x.SentAt).HasColumnType("timestamptz").IsRequired();
+        builder.Property(x => x.RelatedEntityType).HasConversion<int>();
 
-        builder.HasIndex(x => x.SentAt);
-        builder.HasIndex(x => new { x.RelatedEntityType, x.RelatedEntityId });
+        builder.HasIndex(x => x.SentAt).HasDatabaseName("ix_email_audits_sent_at");
+        builder
+            .HasIndex(x => x.RecipientIdentifier)
+            .HasDatabaseName("ix_email_audits_recipient_identifier");
+        builder
+            .HasIndex(x => new { x.RelatedEntityType, x.RelatedEntityId })
+            .HasDatabaseName("ix_email_audits_related_entity_type_related_entity_id");
 
         builder
             .HasOne(x => x.Template)

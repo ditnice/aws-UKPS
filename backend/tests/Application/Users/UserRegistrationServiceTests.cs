@@ -489,6 +489,11 @@ public class UserRegistrationServiceTests : DatabaseTestBase
             .Emails.Sent.Skip(1)
             .First()
             .ShouldBeOfType<UserMembershipRequestApprovedNotificationEmail>();
+        _harness
+            .Emails.SentCommands.Last()
+            .RelatedEntity.ShouldBe(
+                new EmailRelatedEntity(EmailRelatedEntityType.UserRegistration, request.Id)
+            );
     }
 
     [Fact]
@@ -516,6 +521,11 @@ public class UserRegistrationServiceTests : DatabaseTestBase
             .First()
             .ShouldBeOfType<UserMembershipRequestApprovedExistingUserEmail>();
         email.OrganisationName.ShouldBe(_organisation.OrganisationName);
+        _harness
+            .Emails.SentCommands.Last()
+            .RelatedEntity.ShouldBe(
+                new EmailRelatedEntity(EmailRelatedEntityType.UserRegistration, request.Id)
+            );
     }
 
     [Fact]
