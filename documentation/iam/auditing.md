@@ -23,8 +23,9 @@ What `user_audits` and `organisation_audits` record for each onboarding and acce
 | A membership's role changes, or it is deactivated or reactivated | `user_audits` | `UserOrgMembership` `ChangeRole`, `TryDeactivate`, `TryReactivate` |
 | A user changes their details or completes an email change | `user_audits` | `User.UpdateDetails`, `User.CompletePendingEmail` |
 | A super user removes a user | `user_audits` | `UserService.AddUserRemovedAudit` |
+| An approval body approves, rejects, overturns a rejection or changes the scope | `organisation_audits` | `Organisation` `TryApprove`, `TryReject`, `TryOverturnRejection`, `TryChangeScope` |
 
-The reviewer, agreement and signing actions aren't built, so nothing writes their rows yet. Nothing marks a membership inactive, so that has no row either. The [event matrix](#event-matrix) has every action.
+Revoking and restoring access, the agreement and signing aren't built, so nothing writes their rows yet. Nothing marks a membership inactive, so that has no row either. The [event matrix](#event-matrix) has every action.
 
 <br>
 
@@ -99,11 +100,11 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Action | Table | Event and field | `updated_by` | Code | Audit |
 | --- | --- | --- | --- | --- | --- |
 | Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Built | Built |
-| Reviewer rejects | Organisation | `registration_rejected` `Status`, `registration_request_id` | Reviewer | Proposed | Proposed |
+| Reviewer rejects | Organisation | `registration_rejected` `Status`, `registration_request_id` | Reviewer | Built | Built |
 | Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Built | Built |
-| Reviewer approves; agreement sent | Organisation | `registration_approved` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Proposed | Proposed |
-| Reviewer changes the scope | Organisation | `scope_changed` `Scope`, the latest `registration_request_id` (NULL when active); plus the approval rows when NICE changes a rejected organisation | Reviewer | Proposed | Proposed |
-| NICE overturns a rejection; agreement sent | Organisation | `rejection_overturned` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | NICE user | Proposed | Proposed |
+| Reviewer approves; agreement sent | Organisation | `registration_approved` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Built, except the agreement | Built, except `terms_requested` |
+| Reviewer changes the scope | Organisation | `scope_changed` `Scope`, the latest `registration_request_id` (NULL when active); plus the approval rows when NICE changes a rejected organisation | Reviewer | Built, except the agreement | Built, except `terms_requested` |
+| NICE overturns a rejection; agreement sent | Organisation | `rejection_overturned` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | NICE user | Built, except the agreement | Built, except `terms_requested` |
 | NICE revokes an organisation's access | Organisation | `access_revoked` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
 | NICE restores an organisation's access | Organisation | `access_restored` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
 | Champion sets up their account | Organisation | `status_changed` `Status` (`AwaitingSetup` → `Active`) | The champion | Proposed | Proposed |

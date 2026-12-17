@@ -46,4 +46,26 @@ internal sealed class OrganisationRegistrationRequest
     public User? ApprovedByUser { get; set; }
     public User? RejectedByUser { get; set; }
     public User? ResultingChampionUser { get; set; }
+
+    // A request's scope follows the organisation's until it is approved or superseded.
+    internal bool ScopeFollowsOrganisation =>
+        Status is RegistrationRequestStatus.Pending or RegistrationRequestStatus.Rejected;
+
+    // An overturn keeps the rejection, so a rejected request gains an approval.
+
+    internal void Approve(ApprovalBody body, int reviewerId, DateTime now)
+    {
+        Status = RegistrationRequestStatus.Approved;
+        ApprovedAt = now;
+        ApprovedByUserId = reviewerId;
+        ApprovedByApprovalBody = body;
+    }
+
+    internal void Reject(ApprovalBody body, int reviewerId, DateTime now)
+    {
+        Status = RegistrationRequestStatus.Rejected;
+        RejectedAt = now;
+        RejectedByUserId = reviewerId;
+        RejectedByApprovalBody = body;
+    }
 }

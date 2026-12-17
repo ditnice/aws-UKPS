@@ -36,7 +36,7 @@ Numbers refer to the stages below. Dashed arrows are proposed.
 %%{init: {"flowchart": {"nodeSpacing": 70, "rankSpacing": 60}}}%%
 flowchart TD
     REGISTER["1. Organisation registers<br/>registration request created"] --> REVIEW{"Reviewer decision"}
-    REVIEW -.->|"2. reject"| REJECTED(["Rejected"])
+    REVIEW -->|"2. reject"| REJECTED(["Rejected"])
     REJECTED -->|"3. request access again<br/>new registration request"| REVIEW
     REVIEW -.->|"4. approve<br/>agreement created and sent"| SENT["Awaiting signature"]
     SENT -.->|"5. resend"| SENT
@@ -179,7 +179,7 @@ No agreement is written yet.
 
 ## Stage 2: Reviewer rejects the registration
 
-**Proposed.**
+**Built**, except the email.
 
 The reviewer decides Acme doesn't meet the criteria and rejects the registration with a reason (6 January, 14:00). The organisation becomes rejected. No agreement exists yet, so nothing is closed.
 
@@ -250,7 +250,7 @@ Every answered column is written, even when unchanged. Only the changed ones get
 
 ## Stage 4: Reviewer approves, and the agreement is sent
 
-**Proposed.**
+**Built**, except the agreement and the email: the `terms_acceptances` row, its `terms_requested` row and the email to Jane are proposed.
 
 The reviewer approves the latest request (13 January, 11:00). The organisation moves to approved, pending signature, and an agreement is created from the request and sent to Jane to sign, with a link that expires.
 

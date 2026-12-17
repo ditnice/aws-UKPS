@@ -1,4 +1,7 @@
+using UKPS.Api.Application.Organisations;
+using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Persistence.Enums;
+using UKPS.Api.Persistence.StateMachines;
 
 namespace UKPS.Api.Persistence.Entities.Identity;
 
@@ -28,4 +31,169 @@ internal sealed class Organisation
     public ICollection<TermsAcceptance> TermsAcceptances { get; set; } = [];
     public ICollection<OrganisationAudit> OrganisationAudits { get; set; } = [];
     public ICollection<UserOrgMembership> UserOrgMemberships { get; set; } = [];
+
+    // Approval body decisions on the organisation and its latest registration request, each
+    // with its audit rows (documentation/iam/approval-bodies.md#how-decisions-are-recorded).
+    // RegistrationReviewPolicy decides who may make each one; these only make the status
+    // changes OrganisationStateMachine allows.
+
+    internal StateMachineTransitionResult<UserOrgStatus> TryApprove(
+        OrganisationRegistrationRequest request,
+        ApprovalBody body,
+        int reviewerId,
+        DateTime now
+    )
+    {
+        StateMachineTransitionResult<UserOrgStatus> result = TryTransition(
+            OrganisationStateMachine.Command.Approve
+        );
+        if (result.Success)
+        {
+            request.Approve(body, reviewerId, now);
+            AddStatusAudit(IamEventType.RegistrationApproved, result, request, reviewerId, now);
+        }
+        return result;
+    }
+
+    internal StateMachineTransitionResult<UserOrgStatus> TryReject(
+        OrganisationRegistrationRequest request,
+        ApprovalBody body,
+        int reviewerId,
+        DateTime now
+    )
+    {
+        StateMachineTransitionResult<UserOrgStatus> result = TryTransition(
+            OrganisationStateMachine.Command.Reject
+        );
+        if (result.Success)
+        {
+            request.Reject(body, reviewerId, now);
+            AddStatusAudit(IamEventType.RegistrationRejected, result, request, reviewerId, now);
+        }
+        return result;
+    }
+
+    internal StateMachineTransitionResult<UserOrgStatus> TryOverturnRejection(
+        OrganisationRegistrationRequest request,
+        ApprovalBody body,
+        int reviewerId,
+        DateTime now
+    )
+    {
+        StateMachineTransitionResult<UserOrgStatus> result = TryTransition(
+            OrganisationStateMachine.Command.OverturnRejection
+        );
+        if (result.Success)
+        {
+            request.Approve(body, reviewerId, now);
+            AddStatusAudit(IamEventType.RejectionOverturned, result, request, reviewerId, now);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Changes the scope to <paramref name="to"/>. The request's scope changes with it until the
+    /// request is approved. Changing a rejected organisation's scope approves its request.
+    /// </summary>
+    internal StateMachineTransitionResult<UserOrgStatus> TryChangeScope(
+        OrganisationRegistrationRequest request,
+        OrganisationRegistrationType to,
+        ApprovalBody body,
+        int reviewerId,
+        DateTime now
+    )
+    {
+        OrganisationRegistrationType from =
+            OrganisationRegistrationTypeMapping.FromOrganisation(
+                OrganisationType,
+                AllowedPharmaceuticalEntity
+            )
+            ?? throw new InvalidOperationException(
+                "Cannot change the scope of an organisation that has none."
+            );
+        StateMachineTransitionResult<UserOrgStatus> result = TryTransition(
+            OrganisationStateMachine.Command.ChangeScope
+        );
+        if (!result.Success)
+        {
+            return result;
+        }
+
+        (OrganisationType, AllowedPharmaceuticalEntity) =
+            OrganisationRegistrationTypeMapping.ToOrganisation(to);
+        // Linked to the request only while its scope follows the organisation's.
+        OrganisationRegistrationRequest? followingRequest = request.ScopeFollowsOrganisation
+            ? request
+            : null;
+        if (followingRequest is not null)
+        {
+            followingRequest.OrganisationType = OrganisationType;
+            followingRequest.AllowedPharmaceuticalEntity = AllowedPharmaceuticalEntity;
+        }
+        AddAudit(
+            IamEventType.ScopeChanged,
+            OrganisationAuditFieldPaths.Scope,
+            from.ToString(),
+            to.ToString(),
+            followingRequest,
+            reviewerId,
+            now
+        );
+
+        if (result.HasChanged)
+        {
+            request.Approve(body, reviewerId, now);
+            AddStatusAudit(IamEventType.RegistrationApproved, result, request, reviewerId, now);
+        }
+        return result;
+    }
+
+    private StateMachineTransitionResult<UserOrgStatus> TryTransition(
+        OrganisationStateMachine.Command command
+    )
+    {
+        var stateMachine = new OrganisationStateMachine(Status);
+        StateMachineTransitionResult<UserOrgStatus> result = stateMachine.TrySendCommand(command);
+        Status = stateMachine.State;
+        return result;
+    }
+
+    private void AddStatusAudit(
+        IamEventType eventType,
+        StateMachineTransitionResult<UserOrgStatus> transition,
+        OrganisationRegistrationRequest request,
+        int reviewerId,
+        DateTime now
+    ) =>
+        AddAudit(
+            eventType,
+            OrganisationAuditFieldPaths.Status,
+            transition.PreviousState.ToString(),
+            transition.CurrentState.ToString(),
+            request,
+            reviewerId,
+            now
+        );
+
+    private void AddAudit(
+        IamEventType eventType,
+        string fieldPath,
+        string oldValue,
+        string newValue,
+        OrganisationRegistrationRequest? request,
+        int reviewerId,
+        DateTime now
+    ) =>
+        OrganisationAudits.Add(
+            new OrganisationAudit
+            {
+                EventType = eventType,
+                FieldPath = fieldPath,
+                OldValue = oldValue,
+                NewValue = newValue,
+                RegistrationRequest = request,
+                UpdatedBy = reviewerId,
+                UpdatedAt = now,
+            }
+        );
 }

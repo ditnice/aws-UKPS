@@ -2,8 +2,8 @@
 
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
-**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), and the endpoints that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)).
-**Proposed:** the endpoints for each action, the screens, and the status changes they make.
+**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
+**Proposed:** revoking and restoring access, the screens, and the agreement and emails a decision sends.
 
 **Contents**
 
@@ -115,6 +115,8 @@ Members can only select an organisation while it is `active` (`UserOrgMembership
 | Removed | View | View | View, restore access |
 
 **Manage** means view, approve, reject and change scope. Each body only views or acts on organisations whose scope it can see.
+
+Each decision is checked against the organisation as it stands when the decision is made. If two reviewers act on the same organisation at once, the second is refused when the first has changed what it allows.
 
 <br>
 
@@ -237,7 +239,9 @@ Four check constraints apply:
 
 ## Not built yet
 
-- The endpoints and screens for every action above, the status changes they make, and their audit rows. Only [viewing](#viewing-registration-requests) is built.
+- Revoking and restoring access.
+- The screens for every action.
+- The agreement an approval sends, and the email a rejection sends. They come with signing.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.
 - Limiting horizon scanning and strategic users to their organisation's entities when they view records. The synthetic horizon scanning and strategic organisations are seeded with `both`.

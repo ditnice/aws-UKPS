@@ -1,0 +1,524 @@
+using Microsoft.EntityFrameworkCore;
+using Shouldly;
+using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.Organisations;
+using UKPS.Api.Application.Organisations.Dtos;
+using UKPS.Api.Application.Organisations.Errors;
+using UKPS.Api.Persistence.Data.Fakers;
+using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Enums;
+using UKPS.Api.Tests.Utilities.AssertionHelpers;
+using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.Tests.Utilities.Harnesses;
+
+namespace UKPS.Api.Tests.Application.Organisations;
+
+[Collection(DatabaseCollection.Name)]
+public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
+{
+    private static readonly DateTime _registeredAt = new(2027, 1, 4, 10, 15, 0, DateTimeKind.Utc);
+    private static readonly DateTime _now = new(2027, 1, 20, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly OrganisationFaker _organisationFaker = new();
+    private IServiceTestHarness<IOrganisationRegistrationActionService> _harness = null!;
+    private int _reviewerId;
+
+    public OrganisationRegistrationActionServiceTests(PostgresFixture fixture)
+        : base(fixture) { }
+
+    private IOrganisationRegistrationActionService Service => _harness.Service;
+
+    // Decisions record the reviewer, so the caller needs a user row.
+    public override async ValueTask InitializeAsync()
+    {
+        await base.InitializeAsync();
+        CurrentUser caller = AuthorisationTestConstants.DefaultCurrentUser;
+        User reviewer = await AddEntity(
+            new UserFaker()
+                .RuleFor(u => u.CognitoUsername, _ => caller.CognitoUsername)
+                .RuleFor(u => u.WorkEmail, _ => caller.Email)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
+        _reviewerId = reviewer.Id;
+        _harness = new ServiceTestHarness<IOrganisationRegistrationActionService>(Context)
+            .UpdateCurrentUser(x => x with { ApprovalBody = ApprovalBody.Nice })
+            .UpdateCurrentTime(_now);
+    }
+
+    [Theory]
+    [MemberData(nameof(Actions))]
+    public async Task AnyAction_WhenCallerIsNotAnApprovalBody_ShouldReturnNotAllowed(
+        OrganisationRegistrationAction action
+    )
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess
+        );
+        _harness.UpdateCurrentUser(x => x with { ApprovalBody = null });
+
+        var result = await Run(action, request.Id);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotAllowed>();
+    }
+
+    [Theory]
+    [MemberData(nameof(Actions))]
+    public async Task AnyAction_WhenTheRequestDoesNotExist_ShouldReturnNotFound(
+        OrganisationRegistrationAction action
+    )
+    {
+        var result = await Run(action, 999_999);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotFound>();
+    }
+
+    [Fact]
+    public async Task Approve_WhenTheBodyCannotSeeTheScope_ShouldReturnNotFound()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Vaccines,
+            UserOrgStatus.RequestedAccess
+        );
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotFound>();
+    }
+
+    [Fact]
+    public async Task Approve_WhenTheOrganisationIsAnApprovalBody_ShouldReturnNotFound()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            OrganisationType.HorizonScanning,
+            approvalBody: ApprovalBody.Jcvi
+        );
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotFound>();
+    }
+
+    [Fact]
+    public async Task Approve_WhenTheBodyCanOnlyViewTheRequest_ShouldReturnNotPermitted()
+    {
+        // ABPI manages medicines and vaccines; JCVI only views it.
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Both, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Jcvi);
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
+    }
+
+    [Fact]
+    public async Task Approve_WhenAlreadyApproved_ShouldReturnNotPermitted()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess
+        );
+        ActAs(ApprovalBody.Abpi);
+        (await Approve(request.Id)).ShouldBeSuccess();
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+    }
+
+    [Fact]
+    public async Task OverturnRejection_WhenTheRequestIsSuperseded_ShouldReturnNotPermitted()
+    {
+        (Organisation organisation, _) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.Rejected
+        );
+        OrganisationRegistrationRequest superseded = await AddRequest(
+            organisation,
+            RegistrationRequestStatus.Superseded,
+            OrganisationType.PharmaCompany,
+            PharmaceuticalEntity.Medicines
+        );
+
+        var result = await OverturnRejection(superseded.Id);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+    }
+
+    [Fact]
+    public async Task Approve_ShouldApproveTheRequestAndAuditIt()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.ApprovedPendingSignature);
+        OrganisationRegistrationRequest approved = await Reload(request);
+        approved.Status.ShouldBe(RegistrationRequestStatus.Approved);
+        approved.ApprovedAt.ShouldBe(_now);
+        approved.ApprovedByUserId.ShouldBe(_reviewerId);
+        approved.ApprovedByApprovalBody.ShouldBe(ApprovalBody.Abpi);
+        OrganisationAudit audit = (await Audits(organisation)).ShouldHaveSingleItem();
+        ShouldBeAudit(
+            audit,
+            IamEventType.RegistrationApproved,
+            OrganisationAuditFieldPaths.Status,
+            nameof(UserOrgStatus.RequestedAccess),
+            nameof(UserOrgStatus.ApprovedPendingSignature),
+            request.Id
+        );
+    }
+
+    [Fact]
+    public async Task Approve_WhenAnotherOrganisationHoldsTheName_ShouldReturnNameConflict()
+    {
+        await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.Active,
+            name: "Acme Pharma Ltd"
+        );
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.RequestedAccess,
+                name: "ACME pharma ltd"
+            );
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await Approve(request.Id);
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<OrganisationRegistrationActionError.OrganisationNameConflict>();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        (await Audits(organisation)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Reject_ShouldRejectTheRequestAndAuditIt()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Vaccines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Jcvi);
+
+        var result = await Service.Reject(request.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.Rejected);
+        OrganisationRegistrationRequest rejected = await Reload(request);
+        rejected.Status.ShouldBe(RegistrationRequestStatus.Rejected);
+        rejected.RejectedAt.ShouldBe(_now);
+        rejected.RejectedByUserId.ShouldBe(_reviewerId);
+        rejected.RejectedByApprovalBody.ShouldBe(ApprovalBody.Jcvi);
+        ShouldBeAudit(
+            (await Audits(organisation)).ShouldHaveSingleItem(),
+            IamEventType.RegistrationRejected,
+            OrganisationAuditFieldPaths.Status,
+            nameof(UserOrgStatus.RequestedAccess),
+            nameof(UserOrgStatus.Rejected),
+            request.Id
+        );
+    }
+
+    [Fact]
+    public async Task OverturnRejection_ShouldApproveTheRequestKeepingItsRejection()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Vaccines, UserOrgStatus.Rejected);
+
+        var result = await OverturnRejection(request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.ApprovedPendingSignature);
+        OrganisationRegistrationRequest overturned = await Reload(request);
+        overturned.Status.ShouldBe(RegistrationRequestStatus.Approved);
+        overturned.ApprovedByApprovalBody.ShouldBe(ApprovalBody.Nice);
+        overturned.ApprovedByUserId.ShouldBe(_reviewerId);
+        overturned.RejectedByApprovalBody.ShouldBe(ApprovalBody.Jcvi);
+        overturned.RejectionReason.ShouldNotBeNull();
+        ShouldBeAudit(
+            (await Audits(organisation)).ShouldHaveSingleItem(),
+            IamEventType.RejectionOverturned,
+            OrganisationAuditFieldPaths.Status,
+            nameof(UserOrgStatus.Rejected),
+            nameof(UserOrgStatus.ApprovedPendingSignature),
+            request.Id
+        );
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhenRequested_ShouldMoveTheRequestToTheNewManagingBody()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Vaccines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Jcvi);
+
+        var result = await ChangeScope(
+            request.Id,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+        );
+
+        result.ShouldBeSuccess();
+        Organisation changed = await Reload(organisation);
+        changed.Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        changed.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
+        OrganisationRegistrationRequest following = await Reload(request);
+        following.Status.ShouldBe(RegistrationRequestStatus.Pending);
+        following.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
+        ShouldBeAudit(
+            (await Audits(organisation)).ShouldHaveSingleItem(),
+            IamEventType.ScopeChanged,
+            OrganisationAuditFieldPaths.Scope,
+            nameof(OrganisationRegistrationType.PreventativeVaccines),
+            nameof(OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines),
+            request.Id
+        );
+        // ABPI manages it now, so JCVI can only view it.
+        (await Approve(request.Id))
+            .ShouldBeError()
+            .ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        ActAs(ApprovalBody.Abpi);
+        (await Approve(request.Id)).ShouldBeSuccess();
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhenRejected_ShouldApproveTheRequestUnderTheNewScope()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Vaccines, UserOrgStatus.Rejected);
+
+        var result = await ChangeScope(request.Id, OrganisationRegistrationType.HorizonScanning);
+
+        result.ShouldBeSuccess();
+        Organisation changed = await Reload(organisation);
+        changed.Status.ShouldBe(UserOrgStatus.ApprovedPendingSignature);
+        changed.OrganisationType.ShouldBe(OrganisationType.HorizonScanning);
+        OrganisationRegistrationRequest approved = await Reload(request);
+        approved.Status.ShouldBe(RegistrationRequestStatus.Approved);
+        approved.OrganisationType.ShouldBe(OrganisationType.HorizonScanning);
+        approved.ApprovedByApprovalBody.ShouldBe(ApprovalBody.Nice);
+        List<OrganisationAudit> audits = await Audits(organisation);
+        audits.Count.ShouldBe(2);
+        ShouldBeAudit(
+            audits[0],
+            IamEventType.ScopeChanged,
+            OrganisationAuditFieldPaths.Scope,
+            nameof(OrganisationRegistrationType.PreventativeVaccines),
+            nameof(OrganisationRegistrationType.HorizonScanning),
+            request.Id
+        );
+        ShouldBeAudit(
+            audits[1],
+            IamEventType.RegistrationApproved,
+            OrganisationAuditFieldPaths.Status,
+            nameof(UserOrgStatus.Rejected),
+            nameof(UserOrgStatus.ApprovedPendingSignature),
+            request.Id
+        );
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhenActive_ShouldLeaveTheApprovedRequestsScope()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.Active);
+
+        var result = await ChangeScope(
+            request.Id,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+        );
+
+        result.ShouldBeSuccess();
+        Organisation changed = await Reload(organisation);
+        changed.Status.ShouldBe(UserOrgStatus.Active);
+        changed.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
+        (await Reload(request)).AllowedPharmaceuticalEntity.ShouldBe(
+            PharmaceuticalEntity.Medicines
+        );
+        ShouldBeAudit(
+            (await Audits(organisation)).ShouldHaveSingleItem(),
+            IamEventType.ScopeChanged,
+            OrganisationAuditFieldPaths.Scope,
+            nameof(OrganisationRegistrationType.TreatmentMedicines),
+            nameof(OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines),
+            requestId: null
+        );
+    }
+
+    [Theory]
+    [InlineData(OrganisationRegistrationType.HorizonScanning)]
+    [InlineData(OrganisationRegistrationType.TreatmentMedicines)]
+    public async Task ChangeScope_WhenActiveAndNotItsWiderScope_ShouldReturnNotPermitted(
+        OrganisationRegistrationType to
+    )
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.Active);
+
+        var result = await ChangeScope(request.Id, to);
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        (await Reload(organisation)).AllowedPharmaceuticalEntity.ShouldBe(
+            PharmaceuticalEntity.Medicines
+        );
+        (await Audits(organisation)).ShouldBeEmpty();
+    }
+
+    public static TheoryData<OrganisationRegistrationAction> Actions() =>
+        [
+            OrganisationRegistrationAction.Approve,
+            OrganisationRegistrationAction.Reject,
+            OrganisationRegistrationAction.OverturnRejection,
+            OrganisationRegistrationAction.ChangeScope,
+        ];
+
+    private Task<Result<OrganisationRegistrationActionError>> Run(
+        OrganisationRegistrationAction action,
+        int id
+    ) =>
+        action switch
+        {
+            OrganisationRegistrationAction.Approve => Approve(id),
+            OrganisationRegistrationAction.Reject => Service.Reject(
+                id,
+                TestContext.Current.CancellationToken
+            ),
+            OrganisationRegistrationAction.OverturnRejection => OverturnRejection(id),
+            OrganisationRegistrationAction.ChangeScope => ChangeScope(
+                id,
+                OrganisationRegistrationType.HorizonScanning
+            ),
+            _ => throw new ArgumentOutOfRangeException(nameof(action), action, null),
+        };
+
+    private Task<Result<OrganisationRegistrationActionError>> Approve(int id) =>
+        Service.Approve(id, TestContext.Current.CancellationToken);
+
+    private Task<Result<OrganisationRegistrationActionError>> OverturnRejection(int id) =>
+        Service.OverturnRejection(id, TestContext.Current.CancellationToken);
+
+    private Task<Result<OrganisationRegistrationActionError>> ChangeScope(
+        int id,
+        OrganisationRegistrationType to
+    ) =>
+        Service.ChangeScope(
+            id,
+            new ChangeOrganisationRegistrationScopeCommand { Scope = to },
+            TestContext.Current.CancellationToken
+        );
+
+    private void ActAs(ApprovalBody body) =>
+        _harness.UpdateCurrentUser(x => x with { ApprovalBody = body });
+
+    private Task<Organisation> Reload(Organisation organisation) =>
+        _harness
+            .GetClearedContext()
+            .Organisations.SingleAsync(
+                o => o.Id == organisation.Id,
+                TestContext.Current.CancellationToken
+            );
+
+    private Task<OrganisationRegistrationRequest> Reload(OrganisationRegistrationRequest request) =>
+        _harness
+            .GetClearedContext()
+            .OrganisationRegistrationRequests.SingleAsync(
+                r => r.Id == request.Id,
+                TestContext.Current.CancellationToken
+            );
+
+    private Task<List<OrganisationAudit>> Audits(Organisation organisation) =>
+        _harness
+            .GetClearedContext()
+            .OrganisationAudits.Where(a => a.OrganisationId == organisation.Id)
+            .OrderBy(a => a.Id)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+    private void ShouldBeAudit(
+        OrganisationAudit audit,
+        IamEventType eventType,
+        string fieldPath,
+        string oldValue,
+        string newValue,
+        int? requestId
+    )
+    {
+        audit.EventType.ShouldBe(eventType);
+        audit.FieldPath.ShouldBe(fieldPath);
+        audit.OldValue.ShouldBe(oldValue);
+        audit.NewValue.ShouldBe(newValue);
+        audit.RegistrationRequestId.ShouldBe(requestId);
+        audit.UpdatedBy.ShouldBe(_reviewerId);
+        audit.UpdatedAt.ShouldBe(_now);
+    }
+
+    // An organisation and its latest request, whose status follows the organisation's: pending
+    // while requested, rejected (by JCVI) while rejected, and approved after that.
+    private async Task<(Organisation, OrganisationRegistrationRequest)> AddRegistration(
+        PharmaceuticalEntity entity,
+        UserOrgStatus status,
+        OrganisationType type = OrganisationType.PharmaCompany,
+        string? name = null,
+        ApprovalBody? approvalBody = null
+    )
+    {
+        Organisation organisation = _organisationFaker.Generate();
+        organisation.OrganisationType = type;
+        organisation.AllowedPharmaceuticalEntity = entity;
+        organisation.Status = status;
+        organisation.ApprovalBody = approvalBody;
+        organisation.OrganisationName = name ?? organisation.OrganisationName;
+        await AddEntity(organisation, TestContext.Current.CancellationToken);
+        RegistrationRequestStatus requestStatus = status switch
+        {
+            UserOrgStatus.RequestedAccess => RegistrationRequestStatus.Pending,
+            UserOrgStatus.Rejected => RegistrationRequestStatus.Rejected,
+            _ => RegistrationRequestStatus.Approved,
+        };
+        return (organisation, await AddRequest(organisation, requestStatus, type, entity));
+    }
+
+    private Task<OrganisationRegistrationRequest> AddRequest(
+        Organisation organisation,
+        RegistrationRequestStatus status,
+        OrganisationType type,
+        PharmaceuticalEntity entity
+    )
+    {
+        bool isRejected =
+            status is RegistrationRequestStatus.Rejected or RegistrationRequestStatus.Superseded;
+        bool isApproved = status == RegistrationRequestStatus.Approved;
+        DateTime decidedAt = _registeredAt.AddDays(2);
+        return AddEntity(
+            new OrganisationRegistrationRequest
+            {
+                OrganisationId = organisation.Id,
+                OrganisationType = type,
+                AllowedPharmaceuticalEntity = entity,
+                ChampionFullName = "Jo Bloggs",
+                ChampionEmail = "jo.bloggs@acme.example",
+                ChampionTelephone = "07700 900 111",
+                SignatoryName = "Jane Smith",
+                SignatoryEmail = "jane.smith@acme.example",
+                SignatoryJobTitle = "Director",
+                Status = status,
+                CreatedAt = _registeredAt,
+                RejectedAt = isRejected ? decidedAt : null,
+                RejectedByApprovalBody = isRejected ? ApprovalBody.Jcvi : null,
+                RejectionReason = isRejected ? "Incorrect address for this organisation" : null,
+                ApprovedAt = isApproved ? decidedAt : null,
+                ApprovedByApprovalBody = isApproved ? ApprovalBody.Nice : null,
+            },
+            TestContext.Current.CancellationToken
+        );
+    }
+}
