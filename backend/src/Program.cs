@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
@@ -203,12 +204,18 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// Readiness: checks the database. Used by the e2e stack to wait for a migrated database.
 app.MapHealthChecks("/health");
+
+// Liveness: runs no checks, so the load balancer's 5 second probe never waits on the first
+// database connection and EF model build of a freshly started task.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 
 if (!OpenApiDocumentGeneration.IsRunning)
 {
     await app.SeedData();
     await app.MigrateDatabase();
+    await app.WarmUpDatabase();
 }
 
 await app.RunAsync();

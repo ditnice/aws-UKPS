@@ -57,7 +57,8 @@ module "alb" {
       port = var.frontend_container_port
     }
     backend = {
-      port = var.backend_container_port
+      port              = var.backend_container_port
+      health_check_path = "/health/live"
     }
   }
 }
@@ -162,22 +163,20 @@ module "frontend_ecs_alerts" {
   cluster_name       = module.ecs_frontend.cluster_name
   ecs_service_name   = module.ecs_frontend.service_name
   log_pattern_alarms = {
+    # The frontend logs plain Node console output with no level prefix, so this matches the
+    # markers real failures leave: Next.js's uncaught error marker, Error objects printed by
+    # console.error, and fatal Postgres errors (such as a rejected password). "ERROR" and
+    # "Exception" never appear in these logs. HTTP 5XX responses are covered by the module's
+    # ALB alarm.
+    #
+    # When the frontend switches to the Pino logger for Next.js, its logs become JSON with a
+    # numeric level, and this pattern should change to { $.level >= 50 } (Pino error = 50,
+    # fatal = 60). A filter cannot mix JSON and text terms, so anything still written by plain
+    # console calls (such as Next.js's own ⨯ errors) would need routing through Pino or its own
+    # alarm.
     error-logs = {
-      pattern           = "\"ERROR\""
-      alarm_description = "Frontend ECS logs contain ERROR entries"
-    }
-    exception-logs = {
-      pattern           = "\"Exception\""
-      alarm_description = "Frontend ECS logs contain Exception entries"
-    }
-    http-5xx = {
-      pattern             = "{ $.statusCode >= 500 }"
-      threshold           = 5
-      evaluation_periods  = 2
-      datapoints_to_alarm = 2
-      period              = 60
-      statistic           = "Sum"
-      alarm_description   = "Frontend ECS logs contain repeated HTTP 5XX responses"
+      pattern           = "?\"⨯\" ?\"[Error]\" ?\"severity: 'FATAL'\""
+      alarm_description = "Frontend ECS logs contain uncaught errors or fatal database errors"
     }
   }
 }
@@ -280,22 +279,12 @@ module "backend_ecs_alerts" {
   cluster_name       = module.ecs_backend.cluster_name
   ecs_service_name   = module.ecs_backend.service_name
   log_pattern_alarms = {
+    # Matches the level prefix of the .NET console logger (fail: = Error, crit: = Critical),
+    # once per log entry. Matching on "Exception" counted every stack trace line and fired on
+    # expected, handled failures. HTTP 5XX responses are covered by the module's ALB alarm.
     error-logs = {
-      pattern           = "\"ERROR\""
-      alarm_description = "Backend ECS logs contain ERROR entries"
-    }
-    exception-logs = {
-      pattern           = "\"Exception\""
-      alarm_description = "Backend ECS logs contain Exception entries"
-    }
-    http-5xx = {
-      pattern             = "{ $.statusCode >= 500 }"
-      threshold           = 5
-      evaluation_periods  = 2
-      datapoints_to_alarm = 2
-      period              = 60
-      statistic           = "Sum"
-      alarm_description   = "Backend ECS logs contain repeated HTTP 5XX responses"
+      pattern           = "?\"fail:\" ?\"crit:\""
+      alarm_description = "Backend ECS logs contain Error or Critical entries"
     }
   }
 }
