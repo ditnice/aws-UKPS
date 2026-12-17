@@ -83,22 +83,11 @@ describe.each([
   })
 
   it.each([
-    ['there is no response', { error: new Error('fetch failed') }],
-    ['the API returns a 500', { error: { status: 500 }, response: { status: 500 } }],
-    ['the API returns a 503 without a body', { response: { status: 503 } }],
-    ['the API returns a 429', { error: { status: 429 }, response: { status: 429 } }],
-    ['the API returns no data', { response: { status: 200, ok: true } }],
-  ])('shows an unknown outcome and keeps the token when %s', async (_, result) => {
-    mockInitiate(result)
-
-    await expect(generateOtp(flow)).rejects.toThrow()
-
-    expect(setOtpCookieData).not.toHaveBeenCalled()
-    expect(clearStepUpToken).not.toHaveBeenCalled()
-    expect(redirect).toHaveBeenCalledExactlyOnceWith(buildHref({ error: 'unknown-outcome' }))
-  })
-
-  it.each([
+    ['no response', { error: new Error('fetch failed') }],
+    ['a 500', { error: { status: 500 }, response: { status: 500 } }],
+    ['a 503 without a body', { response: { status: 503 } }],
+    ['a 429', { error: { status: 429 }, response: { status: 429 } }],
+    ['no data', { response: { status: 200, ok: true } }],
     ['an error', { error: { status: 400 }, response: { status: 400 } }],
     ['both data and an error', { data, error: { status: 400 }, response: { status: 400 } }],
     [

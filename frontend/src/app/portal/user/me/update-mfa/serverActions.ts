@@ -31,7 +31,7 @@ export const generateOtp = async (flow: TotpMfaFlow) => {
     redirect(expiredHref, RedirectType.replace)
   }
 
-  const { data, error, response } = await initiateUpdateMultiFactorAuthentication({
+  const { data, error } = await initiateUpdateMultiFactorAuthentication({
     client: await createServerApiClient(),
     headers: { 'X-Step-Up-Token': stepUpToken },
   })
@@ -41,13 +41,8 @@ export const generateOtp = async (flow: TotpMfaFlow) => {
     redirect(expiredHref, RedirectType.replace)
   }
 
-  // Keep the cookie: clearing it re-renders the page, which would redirect before the error is seen.
-  // If the backend used the token, the next submit asks for a new one.
-  if (!response || response.status >= 500 || response.status === 429 || (response.ok && !data)) {
-    redirect(buildHref({ error: 'unknown-outcome' }))
-  }
-
-  // Rejected outright, so retrying with this token can never pass.
+  // The backend may have used the token, so it cannot be retried. Nothing changes until the code is
+  // verified, so the change was not made.
   if (!data || error) {
     await clearStepUpToken({ path })
     redirect(getConfirmIdentityPageHref({ returnTo: path, reason: 'failed' }), RedirectType.replace)

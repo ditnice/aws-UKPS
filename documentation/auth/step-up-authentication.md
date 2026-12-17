@@ -155,7 +155,9 @@ public async Task<ActionResult> ChangeEmail(
 8. **If the change takes two requests, consume the token in the first.** The authenticator app
    update in `IdentityAdministrationService` does this: the first request returns the
    authenticator secret, and the second only works with a code that came from it. Only do this
-   when the second request cannot succeed without the first. On the frontend, call `requireStepUp`
+   when the second request cannot succeed without the first. A secret that is never verified
+   changes nothing, but restore the token only when Cognito rejects the first request (`4xx`).
+   That call uses the no-retry client, so a rejection proves no earlier attempt created a secret. On the frontend, call `requireStepUp`
    only for the first step, as the token is used by the second.
 
 ### Response on failure
@@ -218,6 +220,8 @@ for an example):
    `isReauthenticationRequired(error)` is true, redirect to
    `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no
    response the token may be used and the change partly made, so use `reason: 'unknownOutcome'`.
+   If any failure is certain to have changed nothing, as with the first step of the authenticator
+   app update, use `reason: 'failed'`.
    If the change may have ended the user's session, as `change-password` does, show an error on the
    page instead and keep the cookie: clearing it re-renders the page, which would redirect.
    If the token may be used but retrying cannot help, such as a `404`, clear it and redirect away

@@ -80,17 +80,13 @@ vi.mock('@/components/Button/Button', () => ({
   ButtonGroup: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }))
 
-vi.mock('@/components/Placeholder/ErrorState', () => ({
-  ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
-}))
-
 vi.mock('@/components/Alert/Alert', () => ({
   Alert: () => <div data-testid="caution-alert" />,
 }))
 
 // ---- Helpers ---------------------------------------------------------------
 
-type SearchParams = { error?: string; verify?: string }
+type SearchParams = { verify?: string }
 
 // Async server components are just async functions: await them, then render the JSX.
 const renderPage = async (searchParams: SearchParams = {}) => {
@@ -170,46 +166,6 @@ describe('Setup MFA page', () => {
 
       expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
     })
-
-    it('does not render an error when there is no error param', async () => {
-      await renderPage()
-
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    })
-  })
-
-  describe('error handling', () => {
-    it('shows the unknown outcome message', async () => {
-      await renderPage({ error: 'unknown-outcome' })
-
-      expect(
-        screen.getByText(
-          'Something went wrong and we could not confirm whether a one-time passcode was generated. Please try again.',
-        ),
-      ).toHaveAttribute('role', 'alert')
-      expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo: buildUpdateUserMfaLink() })
-    })
-
-    it('falls back to a generic message for an unknown error code', async () => {
-      await renderPage({ error: 'something-unexpected' })
-
-      expect(screen.getByText('Something went wrong. Please try again.')).toHaveAttribute(
-        'role',
-        'alert',
-      )
-    })
-
-    it('still renders the generate form alongside the error', async () => {
-      await renderPage({ error: 'unknown-outcome' })
-
-      expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
-    })
-
-    it('continues to display the caution alert alongside an error', async () => {
-      await renderPage({ error: 'generate' })
-      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
-      expect(screen.getByRole('alert')).toBeInTheDocument()
-    })
   })
 
   describe('verify step (verify param present)', () => {
@@ -260,17 +216,6 @@ describe('Setup MFA page', () => {
 
       expect(redirectMock).toHaveBeenCalledTimes(1)
       expect(redirectMock).toHaveBeenCalledWith(buildUpdateUserMfaLink())
-    })
-
-    it('prioritises the verify step over an error param', async () => {
-      getOtpCookieDataMock.mockResolvedValue(setup)
-
-      await renderPage({ verify: '1', error: 'unknown-outcome' })
-
-      expect(screen.getByTestId('setup-mfa-form-wrapper')).toBeInTheDocument()
-
-      expect(screen.getByTestId('caution-alert')).toBeInTheDocument()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
     it('continues to display the caution alert on the verify step', async () => {

@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation'
 
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
-import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { buildMyDetailsHref } from '../../navigation'
@@ -12,14 +11,9 @@ import { generateOtp } from '../../update-mfa/serverActions'
 import SetupMfaFormWrapper from '../../update-mfa/SetupMfaFormWrapper'
 import { addBackupTotpMfaHref } from '../navigate'
 
-type SearchParams = { error?: string; verify?: string }
+type SearchParams = { verify?: string }
 type PageProps = {
   searchParams: Promise<SearchParams>
-}
-
-const errorMessages: Record<string, string> = {
-  'unknown-outcome':
-    'Something went wrong and we could not confirm whether a one-time passcode was generated. Please try again.',
 }
 
 const PageWrapper = ({ children }: React.PropsWithChildren) => {
@@ -35,7 +29,7 @@ const PageWrapper = ({ children }: React.PropsWithChildren) => {
 }
 
 const Page = async ({ searchParams }: PageProps) => {
-  const { error, verify } = await searchParams
+  const { verify } = await searchParams
 
   if (verify) {
     const setup = await getOtpCookieData()
@@ -65,9 +59,6 @@ const Page = async ({ searchParams }: PageProps) => {
         <br />
         If you cannot use your authentication device, you can use a code we send by text message.
       </p>
-      {error && (
-        <ErrorState>{errorMessages[error] ?? 'Something went wrong. Please try again.'}</ErrorState>
-      )}
       <form action={generateOtp.bind(null, 'add')}>
         <GenerateOtpButton />
       </form>

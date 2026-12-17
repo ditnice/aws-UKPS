@@ -26,7 +26,6 @@ describe('buildAddBackupMfaLink', () => {
 describe('buildAddBackupTotpMfaHref', () => {
   it.each([
     [{}, '/portal/user/me/add-mfa/totp'],
-    [{ error: 'unknown-outcome' }, '/portal/user/me/add-mfa/totp?error=unknown-outcome'],
     [{ verify: true }, '/portal/user/me/add-mfa/totp?verify=true'],
   ] as const)('builds %o', (params, expected) => {
     expect(buildAddBackupTotpMfaHref(params)).toBe(expected)
