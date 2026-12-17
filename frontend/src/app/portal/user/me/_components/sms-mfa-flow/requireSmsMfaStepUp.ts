@@ -4,7 +4,7 @@ import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { smsMfaFlowPaths, type SmsMfaFlow } from './flows'
 
-// Every step needs the token: it is kept until the code is verified.
+// Only entering the phone number needs the token: sending the code uses it up.
 export const requireSmsMfaStepUp = (flow: SmsMfaFlow) =>
   requireStepUp({ returnTo: smsMfaFlowPaths[flow].root })
 

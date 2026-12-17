@@ -290,7 +290,7 @@ public class MultiFactorAuthenticationControllerTests
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenSuccess_ShouldPassStepUpTokenAndReturn200()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenSuccess_ShouldReturn200()
     {
         MockVerifySmsUpdate(VerifySmsMfaUpdateResult.Ok());
         var command = new VerifySmsMultiFactorAuthenticationUpdateCommand { Code = "123456" };
@@ -303,13 +303,12 @@ public class MultiFactorAuthenticationControllerTests
             .VerifyUpdateSmsMultiFactorAuthentication(
                 AccessToken,
                 command.Code,
-                StepUpToken,
                 Arg.Any<CancellationToken>()
             );
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldReturn400WithStepUpTokenRetained()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldReturn400()
     {
         MockVerifySmsUpdate(
             VerifySmsMfaUpdateResult.Err(new VerifySmsMfaUpdateError.InvalidCode())
@@ -319,12 +318,16 @@ public class MultiFactorAuthenticationControllerTests
             new VerifySmsMultiFactorAuthenticationUpdateCommand { Code = "123456" }
         );
 
-        ProblemDetails problem = await ShouldRetainStepUpToken(response, HttpStatusCode.BadRequest);
-        problem.Title.ShouldBe("Invalid multi-factor authentication code.");
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem.ShouldNotBeNull().Title.ShouldBe("Invalid multi-factor authentication code.");
+        problem.Type.ShouldNotBe(ReauthenticationController.StepUpTokenRetainedProblemType);
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenTooManyRequests_ShouldReturn429WithStepUpTokenRetained()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenTooManyRequests_ShouldReturn429()
     {
         MockVerifySmsUpdate(
             VerifySmsMfaUpdateResult.Err(new VerifySmsMfaUpdateError.TooManyRequests())
@@ -334,26 +337,7 @@ public class MultiFactorAuthenticationControllerTests
             new VerifySmsMultiFactorAuthenticationUpdateCommand { Code = "123456" }
         );
 
-        await ShouldRetainStepUpToken(response, HttpStatusCode.TooManyRequests);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(StepUpToken)]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenReauthenticationRequired_ShouldReturn403(
-        string? stepUpToken
-    )
-    {
-        MockVerifySmsUpdate(
-            VerifySmsMfaUpdateResult.Err(new VerifySmsMfaUpdateError.ReauthenticationRequired())
-        );
-
-        var response = await SendVerifyUpdateSmsMultiFactorAuthenticationRequest(
-            new VerifySmsMultiFactorAuthenticationUpdateCommand { Code = "123456" },
-            stepUpToken
-        );
-
-        await ShouldRequireReauthentication(response);
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
     }
 
     private HttpClient CreateClient(bool devAuthenticationEnabled)
@@ -409,7 +393,6 @@ public class MultiFactorAuthenticationControllerTests
             .VerifyUpdateSmsMultiFactorAuthentication(
                 Arg.Any<string>(),
                 Arg.Any<string>(),
-                Arg.Any<string?>(),
                 Arg.Any<CancellationToken>()
             )
             .Returns(result);
@@ -508,11 +491,11 @@ public class MultiFactorAuthenticationControllerTests
     }
 
     private async Task<HttpResponseMessage> SendVerifyUpdateSmsMultiFactorAuthenticationRequest(
-        VerifySmsMultiFactorAuthenticationUpdateCommand command,
-        string? stepUpToken = StepUpToken
-    )
-    {
-        using var content = JsonContent.Create(command);
-        return await SendWithStepUpToken("sms/verify", content, stepUpToken);
-    }
+        VerifySmsMultiFactorAuthenticationUpdateCommand command
+    ) =>
+        await _client.PostAsJsonAsync(
+            new Uri($"/{ControllerPath}/sms/verify", UriKind.Relative),
+            command,
+            TestContext.Current.CancellationToken
+        );
 }

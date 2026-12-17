@@ -144,8 +144,8 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// <summary>
     /// Initiates an update of the phone number used for SMS multi-factor authentication.
     /// The caller must have just re-authenticated: send the step-up token from
-    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header. The token is kept,
-    /// so a code can be sent to another number with it, and used up by <c>POST /mfa/sms/verify</c>.
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header. The token is used
+    /// up, so sending a code to another number needs a new one.
     /// </summary>
     /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="command">The new phone number.</param>
@@ -155,10 +155,10 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// The step-up token is missing, wrong, expired or already used.
     /// </response>
     /// <response code="422">
-    /// The code could not be sent. The step-up token was kept, so retry with it.
+    /// The code could not be sent. The step-up token was restored, so retry with it.
     /// </response>
     /// <response code="429">
-    /// Too many codes have been requested. The step-up token was kept.
+    /// Too many codes have been requested. The step-up token was restored.
     /// </response>
     [HttpPost("sms/update", Name = nameof(InitiateUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -241,27 +241,19 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Verifies an update of the phone number used for SMS multi-factor authentication.
-    /// Send the step-up token used to start the update in the <c>X-Step-Up-Token</c> header.
+    /// No step-up token is needed: a new number can only be set via <c>sms/update</c>, which needs
+    /// one. Without a pending update this verifies the current number (accepted as low risk, see
+    /// <c>documentation/auth/step-up-authentication.md</c>).
     /// </summary>
-    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="command">The code sent to the new phone number.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
-    /// <response code="400">
-    /// The code is invalid or has expired. The step-up token was kept, so retry with it.
-    /// </response>
-    /// <response code="403">
-    /// The step-up token is missing, wrong, expired or already used.
-    /// </response>
-    /// <response code="429">
-    /// Too many attempts. The step-up token was kept.
-    /// </response>
+    /// <response code="400">The code is invalid or has expired.</response>
+    /// <response code="429">Too many attempts.</response>
     [HttpPost("sms/verify", Name = nameof(VerifyUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> VerifyUpdateSmsMultiFactorAuthentication(
-        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         [FromBody] VerifySmsMultiFactorAuthenticationUpdateCommand command,
         CancellationToken cancellationToken
     )
@@ -273,7 +265,6 @@ public class MultiFactorAuthenticationController : ControllerBase
             await _authorisationAdministrationService.VerifyUpdateSmsMultiFactorAuthentication(
                 accessToken,
                 command.Code,
-                stepUpToken,
                 cancellationToken
             );
 
@@ -281,17 +272,14 @@ public class MultiFactorAuthenticationController : ControllerBase
             () => (ActionResult)Ok(),
             err =>
                 err.Match<ActionResult>(
-                    reauthenticationRequired: _ => ReauthenticationRequired(),
                     invalidCode: _ =>
                         Problem(
-                            type: ReauthenticationController.StepUpTokenRetainedProblemType,
                             title: _invalidMfaSetupCode.Title,
                             detail: _invalidMfaSetupCode.Detail,
                             statusCode: StatusCodes.Status400BadRequest
                         ),
                     tooManyRequests: _ =>
                         Problem(
-                            type: ReauthenticationController.StepUpTokenRetainedProblemType,
                             title: "Too many requests.",
                             detail: "Too many attempts. Try again later.",
                             statusCode: StatusCodes.Status429TooManyRequests

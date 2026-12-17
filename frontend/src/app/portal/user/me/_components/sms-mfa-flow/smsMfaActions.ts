@@ -64,7 +64,7 @@ const getRequiredStepUpToken = async (flow: SmsMfaFlow) => {
   return { path, stepUpToken }
 }
 
-// Sending a code keeps the step-up token, so the user can send one to another number.
+// Sending a code uses the step-up token up, so sending one to another number needs a new one.
 export const sendSmsMfaCode = async (args: SendSmsMfaCodeArgs): Promise<SendSmsMfaCodeResult> => {
   const parsed = sendArgsSchema.safeParse(args)
   if (!parsed.success) {
@@ -96,10 +96,11 @@ export const sendSmsMfaCode = async (args: SendSmsMfaCodeArgs): Promise<SendSmsM
     return confirmIdentityAgain({ path, reason: 'unknownOutcome' })
   }
 
+  await clearStepUpToken({ path })
   redirect(smsMfaFlowPaths[flow].checkYourPhone)
 }
 
-// Verifying uses the step-up token up, unless the code is wrong.
+// No step-up token: only sendSmsMfaCode, which needs one, can set a new number.
 export const verifySmsMfaCode = async (
   args: VerifySmsMfaCodeArgs,
 ): Promise<VerifySmsMfaCodeResult> => {
@@ -107,28 +108,24 @@ export const verifySmsMfaCode = async (
   if (!parsed.success) {
     return { status: 'error' }
   }
-  const { flow, code } = parsed.data
-  const { path, stepUpToken } = await getRequiredStepUpToken(flow)
+  const { code } = parsed.data
 
-  const { error, response } = await verifyUpdateSmsMultiFactorAuthentication({
+  const { response } = await verifyUpdateSmsMultiFactorAuthentication({
     client: await createServerApiClient(),
     body: { code },
-    headers: { 'X-Step-Up-Token': stepUpToken },
   })
 
-  if (isReauthenticationRequired(error)) {
-    return confirmIdentityAgain({ path, reason: 'expired' })
+  if (response?.status === 400) {
+    return { status: 'invalidCode' }
   }
 
-  if (isStepUpTokenRetained(error)) {
-    return { status: response?.status === 429 ? 'tooManyRequests' : 'invalidCode' }
+  if (response?.status === 429) {
+    return { status: 'tooManyRequests' }
   }
 
-  // The number may have changed.
   if (!response?.ok) {
-    return confirmIdentityAgain({ path, reason: 'unknownOutcome' })
+    return { status: 'error' }
   }
 
-  await clearStepUpToken({ path })
   redirect(buildMyDetailsHref({ mfaUpdated: 'secondary' }), RedirectType.replace)
 }

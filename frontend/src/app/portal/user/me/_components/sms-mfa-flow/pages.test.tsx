@@ -42,20 +42,16 @@ describe.each([
 })
 
 describe.each([
-  ['update', 'Enter phone number', UpdateEnterPhoneNumber],
-  ['update', 'Check your phone', UpdateCheckYourPhone],
-  ['update', 'Request new code', UpdateRequestNewCode],
-  ['add', 'Enter phone number', AddEnterPhoneNumber],
-  ['add', 'Check your phone', AddCheckYourPhone],
-  ['add', 'Request new code', AddRequestNewCode],
-] as const)('the %s flow step "%s"', (flow, step, Page) => {
+  ['update', UpdateEnterPhoneNumber],
+  ['add', AddEnterPhoneNumber],
+] as const)('the %s flow phone number step', (flow, Page) => {
   it('requires step-up scoped to the flow root', async () => {
     render(await Page())
 
     expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({
       returnTo: smsMfaFlowPaths[flow].root,
     })
-    expect(screen.getByText(`${step}: ${flow}`)).toBeVisible()
+    expect(screen.getByText(`Enter phone number: ${flow}`)).toBeVisible()
   })
 
   it('renders nothing without step-up', async () => {
@@ -63,5 +59,20 @@ describe.each([
     vi.mocked(requireStepUp).mockRejectedValueOnce(redirected)
 
     await expect(Page()).rejects.toThrow(redirected)
+  })
+})
+
+// Sending the code used up the token, so later steps do not need it.
+describe.each([
+  ['update', 'Check your phone', UpdateCheckYourPhone],
+  ['update', 'Request new code', UpdateRequestNewCode],
+  ['add', 'Check your phone', AddCheckYourPhone],
+  ['add', 'Request new code', AddRequestNewCode],
+] as const)('the %s flow step "%s"', (flow, step, Page) => {
+  it('does not require step-up', () => {
+    render(Page())
+
+    expect(requireStepUp).not.toHaveBeenCalled()
+    expect(screen.getByText(`${step}: ${flow}`)).toBeVisible()
   })
 })

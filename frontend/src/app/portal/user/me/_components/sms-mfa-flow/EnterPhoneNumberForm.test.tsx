@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -109,6 +109,31 @@ describe('EnterPhoneNumberForm', () => {
     await submit()
 
     expect(await screen.findByText('Fallback error')).toBeVisible()
+  })
+
+  it('sends the code once when submitted again while sending', async () => {
+    let resolve: (result: { status: 'codeNotSent' }) => void = () => {}
+    vi.mocked(sendSmsMfaCode).mockReturnValue(
+      new Promise((r) => {
+        resolve = r
+      }),
+    )
+    const user = userEvent.setup()
+    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
+    await user.type(screen.getByLabelText(/Phone number/i), '07123456789')
+    const button = screen.getByRole('button', { name: 'Continue' })
+
+    await user.click(button)
+    await waitFor(() => {
+      expect(button).toBeDisabled()
+    })
+    // A disabled button ignores clicks, so submit the form directly (e.g. Enter in the field).
+    fireEvent.submit(screen.getByLabelText(/Phone number/i))
+    resolve({ status: 'codeNotSent' })
+
+    expect(await screen.findByText('Fallback error')).toBeVisible()
+    expect(sendSmsMfaCode).toHaveBeenCalledOnce()
+    expect(button).toBeEnabled()
   })
 
   it('lets the redirect after sending the code through', async () => {

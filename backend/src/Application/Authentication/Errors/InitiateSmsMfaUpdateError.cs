@@ -9,8 +9,8 @@ namespace UKPS.Api.Application.Authentication.Errors;
 public abstract record InitiateSmsMfaUpdateError
 {
     /// <summary>
-    /// The step-up token is missing, wrong, expired or already used, or could not be restored,
-    /// so the caller must re-authenticate.
+    /// The step-up token is missing, wrong, expired or already used, or could not be restored
+    /// after the code was not sent, so the caller must re-authenticate.
     /// </summary>
     public sealed record ReauthenticationRequired : InitiateSmsMfaUpdateError;
 

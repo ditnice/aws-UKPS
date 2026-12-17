@@ -376,42 +376,6 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task IsStepUpTokenValid_WhenValid_ShouldNotUseItUp()
-    {
-        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-
-        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeTrue();
-        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeTrue();
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
-    }
-
-    [Fact]
-    public async Task IsStepUpTokenValid_WhenWrongToken_ShouldFailAndBurnTheRealToken()
-    {
-        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-
-        (await _harness.Service.IsStepUpTokenValid("not-the-token", Ct)).ShouldBeFalse();
-        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
-    }
-
-    [Fact]
-    public async Task IsStepUpTokenValid_WhenConsumed_ShouldFail()
-    {
-        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
-
-        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public async Task IsStepUpTokenValid_WhenMissing_ShouldFail(string? token)
-    {
-        (await _harness.Service.IsStepUpTokenValid(token, Ct)).ShouldBeFalse();
-    }
-
-    [Fact]
     public async Task TryConsumeStepUpToken_WhenExpired_ShouldFail()
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();

@@ -83,9 +83,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
             .Returns(_consumedStepUpToken);
         _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(true);
-        _reauthenticationService
-            .IsStepUpTokenValid(StepUpToken, Arg.Any<CancellationToken>())
-            .Returns(true);
         _harness = CreateTestHarness();
     }
 
@@ -1648,7 +1645,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 ),
                 Ct
             );
-        await ShouldNotHaveConsumedStepUpToken();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Theory]
@@ -1690,7 +1687,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
     [Theory]
     [MemberData(nameof(SmsCodeNotSentExceptions))]
-    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCodeNotSent_ShouldKeepTheStepUpToken(
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCodeNotSent_ShouldRestoreTheStepUpToken(
         AmazonServiceException exception,
         Type expectedError
     )
@@ -1707,11 +1704,34 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeError().ShouldBeOfType(expectedError);
-        await ShouldNotHaveConsumedStepUpToken();
+        await ShouldHaveRestoredStepUpToken();
     }
 
     [Fact]
-    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenConnectionFails_ShouldKeepTheStepUpToken()
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCodeNotSentAndRestoreIsSkipped_ShouldReturnReauthenticationRequired()
+    {
+        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(false);
+        _harness
+            .Cognito.Mock.UpdateUserAttributesAsync(Arg.Any<UpdateUserAttributesRequest>(), Ct)
+            .ThrowsAsync(
+                new CodeDeliveryFailureException("failed")
+                {
+                    StatusCode = HttpStatusCode.BadRequest,
+                }
+            );
+
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            "+447123123123",
+            StepUpToken,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateSmsMfaUpdateError.ReauthenticationRequired>();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenConnectionFails_ShouldUseUpTheStepUpToken()
     {
         _harness
             .Cognito.Mock.UpdateUserAttributesAsync(Arg.Any<UpdateUserAttributesRequest>(), Ct)
@@ -1726,7 +1746,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             )
         );
 
-        await ShouldNotHaveConsumedStepUpToken();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -1736,12 +1756,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         string code = _harness.Cognito.ValidMfaCode;
         int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
-        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
-            accessToken,
-            code,
-            StepUpToken,
-            Ct
-        );
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(accessToken, code, Ct);
 
         await _harness
             .Cognito.Mock.Received(1)
@@ -1769,7 +1784,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             _harness.Cognito.ValidMfaCode,
-            StepUpToken,
             Ct
         );
 
@@ -1782,35 +1796,18 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldRestoreTheStepUpTokenAndNotSendEmail()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotSendEmail()
     {
         int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
         var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             "1234",
-            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType<VerifySmsMfaUpdateError.InvalidCode>();
-        await ShouldHaveRestoredStepUpToken();
         _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
-    }
-
-    [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCodeAndRestoreIsSkipped_ShouldReturnReauthenticationRequired()
-    {
-        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(false);
-
-        var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
-            "access_token",
-            "1234",
-            StepUpToken,
-            Ct
-        );
-
-        result.ShouldBeError().ShouldBeOfType<VerifySmsMfaUpdateError.ReauthenticationRequired>();
     }
 
     public static TheoryData<Exception, Type> VerifySmsRejections =>
@@ -1829,11 +1826,17 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 new TooManyFailedAttemptsException("attempts"),
                 typeof(VerifySmsMfaUpdateError.TooManyRequests)
             },
+            {
+                new InvalidParameterException("no pending update"),
+                typeof(VerifySmsMfaUpdateError.InvalidCode)
+            },
+            { new AliasExistsException("alias"), typeof(VerifySmsMfaUpdateError.InvalidCode) },
+            { new NotAuthorizedException("revoked"), typeof(VerifySmsMfaUpdateError.InvalidCode) },
         };
 
     [Theory]
     [MemberData(nameof(VerifySmsRejections))]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenCognitoRejects_ShouldMapErrorAndRestoreTheStepUpToken(
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenCognitoRejects_ShouldMapError(
         Exception exception,
         Type expectedError
     )
@@ -1845,63 +1848,26 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             _harness.Cognito.ValidMfaCode,
-            StepUpToken,
             Ct
         );
 
         result.ShouldBeError().ShouldBeOfType(expectedError);
-        await ShouldHaveRestoredStepUpToken();
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenUnexpectedCognitoError_ShouldRestoreTheStepUpTokenAndThrow()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenNonCognitoError_ShouldThrow()
     {
         _harness
             .Cognito.Mock.VerifyUserAttributeAsync(Arg.Any<VerifyUserAttributeRequest>(), Ct)
-            .ThrowsAsync(new NotAuthorizedException("revoked"));
+            .ThrowsAsync(new AmazonClientException("network"));
 
-        await Should.ThrowAsync<NotAuthorizedException>(() =>
+        await Should.ThrowAsync<AmazonClientException>(() =>
             _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
                 "access_token",
                 _harness.Cognito.ValidMfaCode,
-                StepUpToken,
                 Ct
             )
         );
-
-        await ShouldHaveRestoredStepUpToken();
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("rejected-token")]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenStepUpTokenRejected_ShouldNotCallCognito(
-        string? stepUpToken
-    )
-    {
-        var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
-            "access_token",
-            _harness.Cognito.ValidMfaCode,
-            stepUpToken,
-            Ct
-        );
-
-        result.ShouldBeError().ShouldBeOfType<VerifySmsMfaUpdateError.ReauthenticationRequired>();
-        _harness.Cognito.Mock.ReceivedCalls().ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenValidCode_ShouldUseUpTheStepUpToken()
-    {
-        var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
-            "access_token",
-            _harness.Cognito.ValidMfaCode,
-            StepUpToken,
-            Ct
-        );
-
-        result.IsOk.ShouldBeTrue();
-        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -1957,7 +1923,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             _harness.Cognito.ValidMfaCode,
-            StepUpToken,
             Ct
         );
 
@@ -2029,7 +1994,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             _harness.Cognito.ValidMfaCode,
-            StepUpToken,
             Ct
         );
 
@@ -2039,12 +2003,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     [Fact]
     public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
     {
-        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
-            "access_token",
-            "1234",
-            StepUpToken,
-            Ct
-        );
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication("access_token", "1234", Ct);
 
         await ShouldHaveNoMfaUpdatedAudits();
     }
@@ -2116,7 +2075,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
                 "access_token",
                 _harness.Cognito.ValidMfaCode,
-                StepUpToken,
                 Ct
             )
         );
@@ -2130,7 +2088,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
             "access_token",
             _harness.Cognito.ValidMfaCode,
-            StepUpToken,
             Ct
         );
 
@@ -2462,16 +2419,6 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await _reauthenticationService
             .DidNotReceive()
             .RestoreStepUpToken(Arg.Any<ConsumedStepUpToken>());
-    }
-
-    private async Task ShouldNotHaveConsumedStepUpToken()
-    {
-        await _reauthenticationService
-            .Received(1)
-            .IsStepUpTokenValid(StepUpToken, Arg.Any<CancellationToken>());
-        await _reauthenticationService
-            .DidNotReceive()
-            .TryConsumeStepUpToken(Arg.Any<string?>(), Arg.Any<CancellationToken>());
     }
 
     private async Task ShouldHaveRestoredStepUpToken() =>

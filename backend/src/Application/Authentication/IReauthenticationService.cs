@@ -53,12 +53,6 @@ public interface IReauthenticationService
     );
 
     /// <summary>
-    /// Checks the signed-in user's step-up token without using it up, for a step that keeps the
-    /// token for a later one. A wrong token still burns the stored one.
-    /// </summary>
-    Task<bool> IsStepUpTokenValid(string? stepUpToken, CancellationToken cancellationToken);
-
-    /// <summary>
     /// Puts back a step-up token this request consumed, for when the protected action failed
     /// without making its change (for example, Cognito refused the request). The token keeps
     /// its original expiry. Nothing is restored if another token has been issued since, even

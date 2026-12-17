@@ -485,10 +485,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        // Checked, not consumed, so the user can send a code to another number, and a concurrent
-        // send is not refused while this one is in flight. Safe because Cognito keeps the old
-        // number until the new one is verified, and verifying uses the token up.
-        if (!await _reauthenticationService.IsStepUpTokenValid(stepUpToken, cancellationToken))
+        // Verifying needs a code sent to the number given here, so the token is only needed now.
+        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
+            stepUpToken,
+            cancellationToken
+        );
+
+        if (consumed is null)
         {
             return InitiateSmsMfaUpdateResult.Err(
                 new InitiateSmsMfaUpdateError.ReauthenticationRequired()
@@ -502,15 +505,26 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
 
-        return sent.Match(
-            InitiateSmsMfaUpdateResult.Ok,
-            err =>
-                InitiateSmsMfaUpdateResult.Err(
+        return await sent.Match(
+            () => Task.FromResult(InitiateSmsMfaUpdateResult.Ok()),
+            async err =>
+            {
+                // No code sent, so the user can retry. Safe to restore as Cognito keeps the old
+                // number until the new one is verified.
+                if (!await _reauthenticationService.RestoreStepUpToken(consumed))
+                {
+                    return InitiateSmsMfaUpdateResult.Err(
+                        new InitiateSmsMfaUpdateError.ReauthenticationRequired()
+                    );
+                }
+
+                return InitiateSmsMfaUpdateResult.Err(
                     err.Match<InitiateSmsMfaUpdateError>(
                         codeDeliveryFailed: _ => new InitiateSmsMfaUpdateError.CodeDeliveryFailed(),
                         tooManyRequests: _ => new InitiateSmsMfaUpdateError.TooManyRequests()
                     )
-                )
+                );
+            }
         );
     }
 
@@ -525,39 +539,16 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     public async Task<VerifySmsMfaUpdateResult> VerifyUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string code,
-        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
-        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
-            stepUpToken,
-            cancellationToken
-        );
-
-        if (consumed is null)
-        {
-            return VerifySmsMfaUpdateResult.Err(
-                new VerifySmsMfaUpdateError.ReauthenticationRequired()
-            );
-        }
-
         try
         {
             await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ToVerifySmsMfaUpdateError(ex) is { } error)
         {
-            // Not verified, so the number did not change and the user can retry.
-            bool restored = await _reauthenticationService.RestoreStepUpToken(consumed);
-            VerifySmsMfaUpdateError? error = ToVerifySmsMfaUpdateError(ex);
-            if (error is null)
-            {
-                throw;
-            }
-
-            return VerifySmsMfaUpdateResult.Err(
-                restored ? error : new VerifySmsMfaUpdateError.ReauthenticationRequired()
-            );
+            return VerifySmsMfaUpdateResult.Err(error);
         }
 
         // Verified: phone changed in Cognito, so finish regardless of client cancel and always
@@ -582,6 +573,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 new VerifySmsMfaUpdateError.InvalidCode(),
             TooManyRequestsException or LimitExceededException or TooManyFailedAttemptsException =>
                 new VerifySmsMfaUpdateError.TooManyRequests(),
+            // E.g. no update pending or number already used by another account: nothing changed.
+            Amazon.CognitoIdentityProvider.AmazonCognitoIdentityProviderException =>
+                new VerifySmsMfaUpdateError.InvalidCode(),
             _ => null,
         };
 

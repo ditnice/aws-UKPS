@@ -112,9 +112,8 @@ public interface IIdentityAdministrationService
     /// otherwise, an error describing why the code could not be sent.
     /// </returns>
     /// <remarks>
-    /// The step-up token is restored afterwards, so the user can send a code to another number
-    /// without re-authenticating. It is used up by
-    /// <see cref="VerifyUpdateSmsMultiFactorAuthentication"/>.
+    /// Uses up the step-up token, restoring it only when no code was sent. Sending a code to
+    /// another number needs a new one.
     /// </remarks>
     Task<InitiateSmsMfaUpdateResult> InitiateUpdateSmsMultiFactorAuthentication(
         string accessToken,
@@ -144,7 +143,6 @@ public interface IIdentityAdministrationService
     /// </summary>
     /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="code">The verification code sent to the new phone number.</param>
-    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
     /// A successful result when the phone number has been changed; otherwise, an error
@@ -153,7 +151,6 @@ public interface IIdentityAdministrationService
     Task<VerifySmsMfaUpdateResult> VerifyUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string code,
-        string? stepUpToken,
         CancellationToken cancellationToken
     );
 

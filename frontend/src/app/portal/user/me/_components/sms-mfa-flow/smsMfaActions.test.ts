@@ -69,7 +69,7 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
   describe('sendSmsMfaCode', () => {
     const send = () => sendSmsMfaCode({ flow, phoneNumber: ' 07123456789 ' })
 
-    it('sends the code, keeps the token and moves on to check-your-phone', async () => {
+    it('sends the code, drops the used token and moves on to check-your-phone', async () => {
       await expect(send()).rejects.toThrow()
 
       expect(initiateUpdateSmsMultiFactorAuthentication).toHaveBeenCalledExactlyOnceWith({
@@ -77,7 +77,7 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
         body: { phoneNumber: '07123456789' },
         headers,
       })
-      expect(clearStepUpToken).not.toHaveBeenCalled()
+      expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
       expect(redirect).toHaveBeenCalledExactlyOnceWith(paths.checkYourPhone)
     })
 
@@ -141,41 +141,18 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
   describe('verifySmsMfaCode', () => {
     const verify = () => verifySmsMfaCode({ flow, code: '123 456' })
 
-    it('verifies the normalised code, drops the token and returns to manage details', async () => {
+    it('verifies the normalised code without a token and returns to manage details', async () => {
+      vi.mocked(getStepUpToken).mockResolvedValue(undefined)
+
       await expect(verify()).rejects.toThrow()
 
       expect(verifyUpdateSmsMultiFactorAuthentication).toHaveBeenCalledExactlyOnceWith({
         client,
         body: { code: '123456' },
-        headers,
       })
-      expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+      expect(clearStepUpToken).not.toHaveBeenCalled()
       expect(redirect).toHaveBeenCalledExactlyOnceWith(
         buildMyDetailsHref({ mfaUpdated: 'secondary' }),
-        RedirectType.replace,
-      )
-    })
-
-    it('asks the user to confirm their identity again when the token has gone', async () => {
-      vi.mocked(getStepUpToken).mockResolvedValue(undefined)
-
-      await expect(verify()).rejects.toThrow()
-
-      expect(verifyUpdateSmsMultiFactorAuthentication).not.toHaveBeenCalled()
-      expect(redirect).toHaveBeenCalledExactlyOnceWith(
-        confirmIdentityHref('expired'),
-        RedirectType.replace,
-      )
-    })
-
-    it('drops a rejected token and asks the user to confirm their identity again', async () => {
-      mockVerify(reauthenticationRequired)
-
-      await expect(verify()).rejects.toThrow()
-
-      expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
-      expect(redirect).toHaveBeenCalledExactlyOnceWith(
-        confirmIdentityHref('expired'),
         RedirectType.replace,
       )
     })
@@ -183,25 +160,21 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
     it.each([
       [400, 'invalidCode'],
       [429, 'tooManyRequests'],
-    ] as const)('keeps a token retained with a %i', async (status, expected) => {
-      mockVerify(retained(status))
+    ] as const)('returns the error for a %i', async (status, expected) => {
+      mockVerify({ error: { status }, response: { status } })
 
       await expect(verify()).resolves.toEqual({ status: expected })
 
-      expect(clearStepUpToken).not.toHaveBeenCalled()
       expect(redirect).not.toHaveBeenCalled()
     })
 
-    it.each(unknownOutcomes)('drops the token when the API returns %s', async (_, result) => {
+    it.each(unknownOutcomes)('returns an error when the API returns %s', async (_, result) => {
       mockVerify(result)
 
-      await expect(verify()).rejects.toThrow()
+      await expect(verify()).resolves.toEqual({ status: 'error' })
 
-      expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
-      expect(redirect).toHaveBeenCalledExactlyOnceWith(
-        confirmIdentityHref('unknownOutcome'),
-        RedirectType.replace,
-      )
+      expect(clearStepUpToken).not.toHaveBeenCalled()
+      expect(redirect).not.toHaveBeenCalled()
     })
   })
 })

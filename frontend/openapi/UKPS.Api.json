@@ -2032,7 +2032,7 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.\nThe caller must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header. The token is kept,\nso a code can be sent to another number with it, and used up by `POST /mfa/sms/verify`.",
+        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.\nThe caller must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header. The token is used\nup, so sending a code to another number needs a new one.",
         "operationId": "InitiateUpdateSmsMultiFactorAuthentication",
         "parameters": [
           {
@@ -2110,7 +2110,7 @@
             }
           },
           "422": {
-            "description": "The code could not be sent. The step-up token was kept, so retry with it.",
+            "description": "The code could not be sent. The step-up token was restored, so retry with it.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2130,7 +2130,7 @@
             }
           },
           "429": {
-            "description": "Too many codes have been requested. The step-up token was kept.",
+            "description": "Too many codes have been requested. The step-up token was restored.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2291,18 +2291,8 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.\nSend the step-up token used to start the update in the `X-Step-Up-Token` header.",
+        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.\nNo step-up token is needed: a new number can only be set via `sms/update`, which needs\none. Without a pending update this verifies the current number (accepted as low risk, see\n`documentation/auth/step-up-authentication.md`).",
         "operationId": "VerifyUpdateSmsMultiFactorAuthentication",
-        "parameters": [
-          {
-            "name": "X-Step-Up-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "description": "A token to monitor for cancellation requests.",
           "content": {
@@ -2329,27 +2319,7 @@
             "description": "OK"
           },
           "400": {
-            "description": "The code is invalid or has expired. The step-up token was kept, so retry with it.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The step-up token is missing, wrong, expired or already used.",
+            "description": "The code is invalid or has expired.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2369,7 +2339,7 @@
             }
           },
           "429": {
-            "description": "Too many attempts. The step-up token was kept.",
+            "description": "Too many attempts.",
             "content": {
               "text/plain": {
                 "schema": {
