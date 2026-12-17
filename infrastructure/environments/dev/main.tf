@@ -168,6 +168,12 @@ module "frontend_ecs_alerts" {
     # console.error, and fatal Postgres errors (such as a rejected password). "ERROR" and
     # "Exception" never appear in these logs. HTTP 5XX responses are covered by the module's
     # ALB alarm.
+    #
+    # When the frontend switches to the Pino logger for Next.js, its logs become JSON with a
+    # numeric level, and this pattern should change to { $.level >= 50 } (Pino error = 50,
+    # fatal = 60). A filter cannot mix JSON and text terms, so anything still written by plain
+    # console calls (such as Next.js's own ⨯ errors) would need routing through Pino or its own
+    # alarm.
     error-logs = {
       pattern           = "?\"⨯\" ?\"[Error]\" ?\"severity: 'FATAL'\""
       alarm_description = "Frontend ECS logs contain uncaught errors or fatal database errors"
