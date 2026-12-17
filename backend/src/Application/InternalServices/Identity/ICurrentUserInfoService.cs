@@ -20,4 +20,10 @@ public interface ICurrentUserInfoService
     /// </summary>
     /// <returns>The Cognito username of the current user.</returns>
     CognitoUsername GetCurrentCognitoUsername();
+
+    /// <summary>
+    /// When the current session was originally authenticated (the token's <c>auth_time</c>,
+    /// which survives refreshes), or <see langword="null"/> if the token does not say.
+    /// </summary>
+    DateTime? GetCurrentSessionAuthenticatedAt();
 }

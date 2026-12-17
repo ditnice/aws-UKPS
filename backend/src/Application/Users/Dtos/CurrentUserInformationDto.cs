@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users.Dtos;
@@ -13,22 +12,14 @@ public sealed record CurrentUserInformationDto : CompleteUserInformationDto
     /// <inheritdoc cref="CompleteUserInformationDto()"/>
     public CurrentUserInformationDto() { }
 
-    /// <inheritdoc cref="CompleteUserInformationDto(MfaMethod?, MfaMethod?, string, bool, UserInformationDto)"/>
+    /// <inheritdoc cref="CompleteUserInformationDto(MfaInformationDto, bool, UserInformationDto)"/>
     [SetsRequiredMembers]
     public CurrentUserInformationDto(
-        MfaMethod? mfaMethod,
-        MfaMethod? backupMfaMethod,
-        string mfaPhoneNumber,
+        MfaInformationDto mfaInformation,
         bool hasMultipleOrganisations,
         UserInformationDto userInformationDto
     )
-        : base(
-            mfaMethod,
-            backupMfaMethod,
-            mfaPhoneNumber,
-            hasMultipleOrganisations,
-            userInformationDto
-        ) { }
+        : base(mfaInformation, hasMultipleOrganisations, userInformationDto) { }
 
     /// <summary>
     /// Gets the approval body the user acts for in their selected organisation, if it is one.

@@ -35,8 +35,8 @@ export const statusLabels: Record<UserOrgStatus, string> = {
 export const statusTagColours: Record<UserOrgStatus, TagColour> = {
   Active: 'green',
   ApprovedPendingSignature: 'blue',
-  AwaitingSetup: 'purple',
-  Deactivated: 'orange',
+  AwaitingSetup: 'blue',
+  Deactivated: 'purple',
   Inactive: 'red',
   Rejected: 'red',
   RequestedAccess: 'yellow',

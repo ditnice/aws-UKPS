@@ -8,16 +8,7 @@ namespace UKPS.Api.Application.InternalServices.Identity;
 /// </summary>
 internal sealed record UserMfaDetails
 {
-    /// <summary>
-    /// The MFA method in use.
-    /// </summary>
-    public required MfaMethod MfaMethod { get; init; }
-
-    /// <summary>
-    /// The backup MFA method in use, when more than one method is enabled, or
-    /// <see langword="null"/> when there is no backup method.
-    /// </summary>
-    public MfaMethod? BackupMfaMethod { get; init; }
+    public required IReadOnlyList<MfaMethod> EnabledMethods { get; init; }
 
     /// <summary>
     /// The user's phone number, obfuscated for display (e.g. "+44******0123").

@@ -19,7 +19,7 @@ public enum OrganisationRegistrationAction
     ChangeScope = 2,
 
     /// <summary>Approve a rejected registration.</summary>
-    Overturn = 3,
+    OverturnRejection = 3,
 
     /// <summary>Take away an active organisation's access.</summary>
     RevokeAccess = 4,

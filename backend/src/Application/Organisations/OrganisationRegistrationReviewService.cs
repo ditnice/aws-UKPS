@@ -16,10 +16,6 @@ using RegistrationsResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Common.PaginatedResponseDto<UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationListItemDto>,
     UKPS.Api.Application.Organisations.Errors.GetOrganisationRegistrationsError
 >;
-using ScopesResult = UKPS.Api.Application.Common.Result<
-    System.Collections.Generic.IReadOnlyCollection<UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationType>,
-    UKPS.Api.Application.Organisations.Errors.GetOrganisationRegistrationsError
->;
 
 namespace UKPS.Api.Application.Organisations;
 
@@ -33,19 +29,6 @@ internal sealed class OrganisationRegistrationReviewService(
     ICurrentUserInfoService currentUserInfoService
 ) : IOrganisationRegistrationReviewService
 {
-    private static readonly (
-        RegistrationReviewAction Permitted,
-        OrganisationRegistrationAction Action
-    )[] _actions =
-    [
-        (RegistrationReviewAction.Approve, OrganisationRegistrationAction.Approve),
-        (RegistrationReviewAction.Reject, OrganisationRegistrationAction.Reject),
-        (RegistrationReviewAction.ChangeScope, OrganisationRegistrationAction.ChangeScope),
-        (RegistrationReviewAction.Overturn, OrganisationRegistrationAction.Overturn),
-        (RegistrationReviewAction.RevokeAccess, OrganisationRegistrationAction.RevokeAccess),
-        (RegistrationReviewAction.RestoreAccess, OrganisationRegistrationAction.RestoreAccess),
-    ];
-
     public async Task<RegistrationsResult> GetOrganisationRegistrations(
         GetOrganisationRegistrationsQueryDto query,
         CancellationToken cancellationToken
@@ -76,11 +59,6 @@ internal sealed class OrganisationRegistrationReviewService(
         );
     }
 
-    public ScopesResult GetVisibleScopes() =>
-        currentUserInfoService.GetCurrentUserInfo().ApprovalBody is { } body
-            ? ScopesResult.Ok([.. RegistrationReviewPolicy.GetVisibleTypes(body).Order()])
-            : ScopesResult.Err(new GetOrganisationRegistrationsError.NotAllowed());
-
     public async Task<RegistrationResult> GetOrganisationRegistration(
         int id,
         CancellationToken cancellationToken
@@ -100,17 +78,12 @@ internal sealed class OrganisationRegistrationReviewService(
         }
 
         OrganisationRegistrationType scope = GetScope(row);
-        RegistrationReviewAction permitted = GetPermittedActions(row, scope, body);
-
         return RegistrationResult.Ok(
             new OrganisationRegistrationReviewDto
             {
                 OrganisationName = row.OrganisationName,
                 Scope = scope,
-                PermittedActions =
-                [
-                    .. _actions.Where(a => permitted.HasFlag(a.Permitted)).Select(a => a.Action),
-                ],
+                PermittedActions = GetPermittedActions(row, scope, body),
                 ScopeChangeOptions = row.IsLatest
                     ?
                     [
@@ -143,64 +116,58 @@ internal sealed class OrganisationRegistrationReviewService(
         public DateTime SubmittedAt { get; init; }
     }
 
-    private IQueryable<RequestRow> GetVisibleRows(ApprovalBody body) =>
-        WhereScopeIn(
-            dbContext
-                .OrganisationRegistrationRequests.Where(r => r.Organisation!.ApprovalBody == null)
-                .Select(r => new RequestRow
-                {
-                    Id = r.Id,
-                    ChampionFullName = r.ChampionFullName,
-                    ChampionEmail = r.ChampionEmail,
-                    OrganisationName = r.Organisation!.OrganisationName,
-                    IsLatest = r.Status != RegistrationRequestStatus.Superseded,
-                    OrganisationType =
-                        r.Status == RegistrationRequestStatus.Superseded
-                            ? r.OrganisationType
-                            : r.Organisation.OrganisationType,
-                    AllowedPharmaceuticalEntity =
-                        r.Status == RegistrationRequestStatus.Superseded
-                            ? r.AllowedPharmaceuticalEntity
-                            : r.Organisation.AllowedPharmaceuticalEntity,
-                    Status =
-                        r.Status == RegistrationRequestStatus.Superseded
-                            ? UserOrgStatus.Rejected
-                            : r.Organisation.Status,
-                    SubmittedAt = r.CreatedAt,
-                }),
-            RegistrationReviewPolicy.GetVisibleTypes(body)
-        );
-
     // Pharma companies are matched on their entities; horizon scanning and strategic
     // organisations on their type alone, as OrganisationRegistrationTypeMapping.FromOrganisation
     // maps them. OrganisationRegistrationReviewServiceTests checks this against CanView.
-    private static IQueryable<RequestRow> WhereScopeIn(
-        IQueryable<RequestRow> rows,
-        IEnumerable<OrganisationRegistrationType> scopes
-    )
+    private IQueryable<RequestRow> GetVisibleRows(ApprovalBody body)
     {
-        (OrganisationType Type, PharmaceuticalEntity Entity)[] stored =
+        (OrganisationType Type, PharmaceuticalEntity Entity)[] visible =
         [
-            .. scopes.Select(OrganisationRegistrationTypeMapping.ToOrganisation),
+            .. RegistrationReviewPolicy
+                .GetVisibleTypes(body)
+                .Select(OrganisationRegistrationTypeMapping.ToOrganisation),
         ];
         PharmaceuticalEntity[] pharmaEntities =
         [
-            .. stored.Where(v => v.Type == OrganisationType.PharmaCompany).Select(v => v.Entity),
+            .. visible.Where(v => v.Type == OrganisationType.PharmaCompany).Select(v => v.Entity),
         ];
         OrganisationType[] otherTypes =
         [
-            .. stored
+            .. visible
                 .Where(v => v.Type != OrganisationType.PharmaCompany)
                 .Select(v => v.Type)
                 .Distinct(),
         ];
 
-        return rows.Where(r =>
-            (
-                r.OrganisationType == OrganisationType.PharmaCompany
-                && pharmaEntities.Contains(r.AllowedPharmaceuticalEntity)
-            ) || otherTypes.Contains(r.OrganisationType)
-        );
+        return dbContext
+            .OrganisationRegistrationRequests.Where(r => r.Organisation!.ApprovalBody == null)
+            .Select(r => new RequestRow
+            {
+                Id = r.Id,
+                ChampionFullName = r.ChampionFullName,
+                ChampionEmail = r.ChampionEmail,
+                OrganisationName = r.Organisation!.OrganisationName,
+                IsLatest = r.Status != RegistrationRequestStatus.Superseded,
+                OrganisationType =
+                    r.Status == RegistrationRequestStatus.Superseded
+                        ? r.OrganisationType
+                        : r.Organisation.OrganisationType,
+                AllowedPharmaceuticalEntity =
+                    r.Status == RegistrationRequestStatus.Superseded
+                        ? r.AllowedPharmaceuticalEntity
+                        : r.Organisation.AllowedPharmaceuticalEntity,
+                Status =
+                    r.Status == RegistrationRequestStatus.Superseded
+                        ? UserOrgStatus.Rejected
+                        : r.Organisation.Status,
+                SubmittedAt = r.CreatedAt,
+            })
+            .Where(r =>
+                (
+                    r.OrganisationType == OrganisationType.PharmaCompany
+                    && pharmaEntities.Contains(r.AllowedPharmaceuticalEntity)
+                ) || otherTypes.Contains(r.OrganisationType)
+            );
     }
 
     private static IQueryable<RequestRow> ApplyFilters(
@@ -211,11 +178,6 @@ internal sealed class OrganisationRegistrationReviewService(
         if (query.Status.Count > 0)
         {
             rows = rows.Where(r => query.Status.Contains(r.Status));
-        }
-
-        if (query.Scope.Count > 0)
-        {
-            rows = WhereScopeIn(rows, query.Scope);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))
@@ -318,21 +280,19 @@ internal sealed class OrganisationRegistrationReviewService(
             Scope = scope,
             Status = row.Status,
             SubmittedAt = row.SubmittedAt,
-            CanManage = GetPermittedActions(row, scope, body) != RegistrationReviewAction.None,
+            CanManage = GetPermittedActions(row, scope, body).Count > 0,
         };
     }
 
-    // Anything beyond viewing. Frozen requests allow nothing, and approval body organisations
-    // are filtered out of the rows.
-    private static RegistrationReviewAction GetPermittedActions(
+    // Frozen requests allow nothing, and approval body organisations are filtered out of the rows.
+    private static IReadOnlyCollection<OrganisationRegistrationAction> GetPermittedActions(
         RequestRow row,
         OrganisationRegistrationType scope,
         ApprovalBody body
     ) =>
         row.IsLatest
             ? RegistrationReviewPolicy.GetPermittedActions(body, scope, row.Status, null)
-                & ~RegistrationReviewAction.View
-            : RegistrationReviewAction.None;
+            : [];
 
     // Every visible row has a registration type: the filter only matches mapped ones.
     private static OrganisationRegistrationType GetScope(RequestRow row) =>

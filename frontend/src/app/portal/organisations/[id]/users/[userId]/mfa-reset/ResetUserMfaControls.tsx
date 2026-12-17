@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition } from 'react'
 
 import { Button, ButtonGroup } from '@/components/Button/Button'
@@ -16,25 +17,36 @@ export type ResetUserMfaControlsProps = {
 }
 
 const ResetUserMfaControls = ({ organisationId, userId }: ResetUserMfaControlsProps) => {
-  const [hasError, setHasError] = useState(false)
+  const [error, setError] = useState<'error' | 'unknownOutcome' | undefined>()
   const [isPending, startTransition] = useTransition()
 
   // The action redirects on success, which must happen inside a transition so Next.js handles it.
   const resetMfa = () => {
-    setHasError(false)
+    setError(undefined)
     startTransition(async () => {
-      const result = await resetUserMfaAction({ organisationId, userId })
-      if (result.status === 'error') {
-        setHasError(true)
+      try {
+        const result = await resetUserMfaAction({ organisationId, userId })
+        if (result.status === 'error') {
+          setError('error')
+        }
+      } catch (caughtError) {
+        unstable_rethrow(caughtError)
+        setError('unknownOutcome')
       }
     })
   }
 
   return (
     <>
-      {hasError && (
+      {error === 'error' && (
         <ErrorState data-testid="action-error">
           An error occurred when attempting to reset the user&apos;s authenticator.
+        </ErrorState>
+      )}
+      {error === 'unknownOutcome' && (
+        <ErrorState data-testid="action-unknown-outcome">
+          Something went wrong and the user&apos;s authenticator may have been reset. Try again to
+          make sure the reset is complete.
         </ErrorState>
       )}
       <ButtonGroup>

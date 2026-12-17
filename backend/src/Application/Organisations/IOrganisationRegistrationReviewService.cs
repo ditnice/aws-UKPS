@@ -30,20 +30,6 @@ public interface IOrganisationRegistrationReviewService
     );
 
     /// <summary>
-    /// Gets the registration types the caller's approval body can see, so its list can be
-    /// filtered by them.
-    /// </summary>
-    /// <returns>
-    /// The types, in the order they're declared, or
-    /// <see cref="GetOrganisationRegistrationsError.NotAllowed"/> when the caller isn't acting
-    /// for an approval body.
-    /// </returns>
-    Result<
-        IReadOnlyCollection<OrganisationRegistrationType>,
-        GetOrganisationRegistrationsError
-    > GetVisibleScopes();
-
-    /// <summary>
     /// Gets a registration request and what the caller's approval body may do with it.
     /// </summary>
     /// <param name="id">The registration request identifier.</param>

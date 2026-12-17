@@ -2,8 +2,8 @@
 
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
-**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), and the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)).
-**Proposed:** the endpoints for each action, the Manage screen, and the status changes they make.
+**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
+**Proposed:** revoking and restoring access, the screens, and the agreement and emails a decision sends.
 
 **Contents**
 
@@ -116,6 +116,8 @@ Members can only select an organisation while it is `active` (`UserOrgMembership
 
 **Manage** means view, approve, reject and change scope. Each body only views or acts on organisations whose scope it can see.
 
+Each decision is checked against the organisation as it stands when the decision is made. If two reviewers act on the same organisation at once, the second is refused when the first has changed what it allows.
+
 <br>
 
 ## Viewing registration requests
@@ -124,8 +126,7 @@ Members can only select an organisation while it is `active` (`UserOrgMembership
 
 Approval bodies work from a list of registration requests, one row per request, and act on one request at a time:
 
-- `GET /organisations/registrations` lists the requests the body can see, whatever their organisation's status, a page at a time. It can be searched by organisation name or champion name, filtered by status and by type, and sorted by when the request was made (the default, newest first); alphabetically by organisation name, champion name, champion email or status label; or by type, in the order horizon scanning, strategic reporting, preventative vaccines, treatment medicines, then both. Each row has the champion's name and email, the organisation's name, the type, the status, when the request was made, and whether the body can manage the request (`CanManage`), so the screen can show a Manage link or "Not applicable".
-- `GET /organisations/registrations/scopes` returns the types the body can see, so the list only offers those as type filters.
+- `GET /organisations/registrations` lists the requests the body can see, whatever their organisation's status, a page at a time. It can be searched by organisation name or champion name, filtered by status, and sorted by when the request was made (the default, newest first); alphabetically by organisation name, champion name, champion email or status label; or by type, in the order horizon scanning, strategic reporting, preventative vaccines, treatment medicines, then both. Each row has the champion's name and email, the organisation's name, the type, the status, when the request was made, and whether the body can manage the request (`CanManage`), so the screen can show a Manage link or "Not applicable".
 - `GET /organisations/registrations/{id}` returns one request's organisation name and type, what the body may do with it (`PermittedActions`) and, when it can change the scope, the scopes `CanChangeScope` allows (`ScopeChangeOptions`). The Manage page builds its options from these. It returns 404 when the request doesn't exist, or when the body can't see it.
 
 Each request is shown as it stands for its organisation:
@@ -204,7 +205,7 @@ There's no decisions table. As [Auditing](auditing.md#requests-record-their-own-
 | `status` | Always: `pending`, `approved`, `rejected`, or `superseded` once the organisation registers again after a rejection |
 | `organisation_type`, `allowed_pharmaceutical_entity` | Registered, and changed with the organisation's until the request is approved or superseded |
 | `approved_at`, `approved_by_user_id`, `approved_by_approval_body` | Approved: by the managing body, by a NICE overturn, or by NICE changing the scope of a rejected request |
-| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body`, `rejection_reason` | Rejected |
+| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body` | Rejected |
 
 Four check constraints apply:
 
@@ -225,7 +226,7 @@ Four check constraints apply:
 | NICE revokes access | `access_revoked` | `Status` | `Active` → `Removed` | NULL |
 | NICE restores access | `access_restored` | `Status` | `Removed` → `Active` | NULL |
 
-`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names. As for other organisation rows, `reason` isn't a copy of `rejection_reason`.
+`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names.
 
 <br>
 
@@ -238,7 +239,9 @@ Four check constraints apply:
 
 ## Not built yet
 
-- The endpoints and screens for every action above, the status changes they make, and their audit rows. Only [viewing](#viewing-registration-requests) is built, and the list's Manage link has no page yet.
+- Revoking and restoring access.
+- The screens for every action.
+- The agreement an approval sends, and the email a rejection sends. They come with signing.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.
 - Limiting horizon scanning and strategic users to their organisation's entities when they view records. The synthetic horizon scanning and strategic organisations are seeded with `both`.

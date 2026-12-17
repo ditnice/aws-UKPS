@@ -7,6 +7,7 @@ import {
   type CurrentUserInformationDto,
   type UserRole,
 } from '@/client/generated/types.gen'
+import { unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { notFoundError, redirect } from '@/test-utils/nextNavigation'
 
 import OrganisationOnboardUserPage from './page'
@@ -38,9 +39,7 @@ const currentUser: CurrentUserInformationDto = {
   userRole: 'Champion',
   status: 'Active',
   hasMultipleOrganisations: false,
-  mfaMethod: null,
-  mfaPhoneNumber: '',
-  backupMfaMethod: null,
+  mfaInformation: unknownMfaInformation,
   allowedPharmaceuticalEntity: PharmaceuticalEntity.BOTH,
   actions: [],
 }

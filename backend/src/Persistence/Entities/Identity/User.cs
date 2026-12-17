@@ -54,7 +54,9 @@ internal sealed partial class User
     /// password change. Stored truncated to whole seconds to match the precision of a JWT's
     /// <c>iat</c> claim.
     /// </summary>
-    public DateTime? TokensValidAfter { get; private set; }
+    public DateTime? TokensValidAfter { get; }
+
+    public UserStepUpToken? StepUpToken { get; }
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
     private PendingEmailChangeHandler PendingEmailHandler { get; set; } =
@@ -229,20 +231,6 @@ internal sealed partial class User
             organisation.LastActive = dateTime;
             membership.RecordActivity(Id, dateTime);
         }
-    }
-
-    /// <summary>
-    /// Ends every session authenticated up to now. Token timestamps only have whole-second
-    /// precision, so the cutoff is truncated and sessions authenticated in that same second are
-    /// also rejected.
-    /// </summary>
-    internal void RevokeIssuedTokens(DateTime dateTime)
-    {
-        TokensValidAfter = new DateTime(
-            dateTime.Ticks - (dateTime.Ticks % TimeSpan.TicksPerSecond),
-            DateTimeKind.Utc
-        );
-        UpdatedAt = dateTime;
     }
 
     /// <summary>

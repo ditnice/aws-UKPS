@@ -3,6 +3,14 @@ import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 export const createLinks = (me: UserOrganisationContext | undefined) => {
   if (!me) return []
 
+  const recordsLink =
+    me.organisationType === 'HorizonScanning'
+      ? { href: '/portal/all-records', label: 'View all records' }
+      : {
+          href: `/portal/organisations/${me.organisationId}/records`,
+          label: 'View and manage records',
+        }
+
   return [
     ...(me.approvalBody
       ? [
@@ -13,10 +21,7 @@ export const createLinks = (me: UserOrganisationContext | undefined) => {
         ]
       : []),
     ...(me.userRole === 'Super' ? [{ href: '/portal/worklist', label: 'Worklist' }] : []),
-    {
-      href: `/portal/organisations/${me.organisationId}/records`,
-      label: 'View and manage records',
-    },
+    recordsLink,
     ...(me.userRole === 'Standard'
       ? []
       : [

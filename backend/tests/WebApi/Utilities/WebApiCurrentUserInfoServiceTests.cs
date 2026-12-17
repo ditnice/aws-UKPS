@@ -172,6 +172,28 @@ public class WebApiCurrentUserInfoServiceTests
         Should.Throw<InvalidOperationException>(() => service.GetCurrentUserInfo());
     }
 
+    [Fact]
+    public void GetCurrentSessionAuthenticatedAt_ShouldReturnAuthTime_WhenClaimIsValid()
+    {
+        var service = CreateService(new Claim("auth_time", "1796299200"));
+
+        service
+            .GetCurrentSessionAuthenticatedAt()
+            .ShouldBe(new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("abc")]
+    public void GetCurrentSessionAuthenticatedAt_ShouldReturnNull_WhenClaimMissingOrInvalid(
+        string? claimValue
+    )
+    {
+        var service = CreateService(claimValue is null ? [] : [new Claim("auth_time", claimValue)]);
+
+        service.GetCurrentSessionAuthenticatedAt().ShouldBeNull();
+    }
+
     private WebApiCurrentUserInfoService CreateServiceWithoutParams(
         params string[] claimTypesToRemove
     )

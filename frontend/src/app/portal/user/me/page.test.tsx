@@ -92,22 +92,16 @@ describe('Me (direct invocation)', () => {
 
     await renderPage()
 
-    const changeMfaLinkFor = (method: string | null | undefined) => {
-      if (method === 'Sms') return buildUpdateUserSmsMfaLink()
-      if (method === 'AuthenticatorApp') return buildUpdateUserMfaLink()
-      return undefined
-    }
-
     expect(vi.mocked(UserAuthenticationDetails)).toHaveBeenCalledWith(
       {
         currentUser: exampleUser,
         actions: {
           changePassword: buildChangePasswordHref(),
           changeMfa: {
-            primary: changeMfaLinkFor(exampleUser.mfaMethod),
-            secondary: changeMfaLinkFor(exampleUser.backupMfaMethod),
+            primary: buildUpdateUserMfaLink(),
+            secondary: buildUpdateUserSmsMfaLink(),
           },
-          addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaMethod),
+          addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaInformation),
         },
       },
       undefined,

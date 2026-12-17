@@ -26,6 +26,13 @@ public abstract record ResetUserMfaError
     public sealed record CannotResetSelf(int UserId) : ResetUserMfaError;
 
     /// <summary>
+    /// Indicates that the step-up token is missing, wrong, expired or already used, so the caller
+    /// must re-authenticate. Nothing was changed.
+    /// </summary>
+    /// <param name="UserId">The identifier of the user whose MFA the caller attempted to reset.</param>
+    public sealed record ReauthenticationRequired(int UserId) : ResetUserMfaError;
+
+    /// <summary>
     /// Indicates that the user's MFA was reset but the recovery email could not be sent.
     /// </summary>
     /// <param name="UserId">The identifier of the user whose MFA was reset.</param>
@@ -35,6 +42,7 @@ public abstract record ResetUserMfaError
         Func<TResult> notAllowed,
         Func<TResult> userNotFound,
         Func<TResult> cannotResetSelf,
+        Func<TResult> reauthenticationRequired,
         Func<TResult> recoveryEmailNotSent
     )
     {
@@ -43,6 +51,7 @@ public abstract record ResetUserMfaError
             NotAllowed => notAllowed(),
             UserNotFound => userNotFound(),
             CannotResetSelf => cannotResetSelf(),
+            ReauthenticationRequired => reauthenticationRequired(),
             RecoveryEmailNotSent => recoveryEmailNotSent(),
             _ => throw new UnreachableException($"Unrecognised {nameof(ResetUserMfaError)}"),
         };

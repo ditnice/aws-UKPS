@@ -19,14 +19,6 @@ internal sealed class OnboardingHistory
 {
     private const int AgreementLinkDays = 14;
 
-    private static readonly string[] _rejectionReasons =
-    [
-        "The head office address could not be verified.",
-        "The organisation does not appear to develop the products it registered for.",
-        "The signing authority's details were incomplete.",
-        "This duplicates a registration we have already received.",
-    ];
-
     private readonly Organisation _organisation;
     private readonly OrganisationRegistrationType _finalScope;
     private readonly (OrganisationType Type, PharmaceuticalEntity Entity) _finalStored;
@@ -149,12 +141,11 @@ internal sealed class OnboardingHistory
     public OnboardingHistory Reject()
     {
         ApprovalBody body = RegistrationReviewPolicy.GetManagingBody(Scope);
-        User reviewer = Require(body, RegistrationReviewAction.Reject);
+        User reviewer = Require(body, OrganisationRegistrationAction.Reject);
         Latest.Status = RegistrationRequestStatus.Rejected;
         Latest.RejectedAt = _now;
         Latest.RejectedByUser = reviewer;
         Latest.RejectedByApprovalBody = body;
-        Latest.RejectionReason = _faker.PickRandom(_rejectionReasons);
         _organisation.Status = UserOrgStatus.Rejected;
         StatusAudit(
             IamEventType.RegistrationRejected,
@@ -169,15 +160,18 @@ internal sealed class OnboardingHistory
     public OnboardingHistory Approve()
     {
         ApprovalBody body = RegistrationReviewPolicy.GetManagingBody(Scope);
-        User reviewer = Require(body, RegistrationReviewAction.Approve);
+        User reviewer = Require(body, OrganisationRegistrationAction.Approve);
         ApproveLatest(IamEventType.RegistrationApproved, body, reviewer);
         return this;
     }
 
     /// <summary>NICE approves a rejected request, sending the agreement.</summary>
-    public OnboardingHistory Overturn()
+    public OnboardingHistory OverturnRejection()
     {
-        User reviewer = Require(ApprovalBody.Nice, RegistrationReviewAction.Overturn);
+        User reviewer = Require(
+            ApprovalBody.Nice,
+            OrganisationRegistrationAction.OverturnRejection
+        );
         ApproveLatest(IamEventType.RejectionOverturned, ApprovalBody.Nice, reviewer);
         return this;
     }
@@ -298,7 +292,7 @@ internal sealed class OnboardingHistory
     /// <summary>NICE revokes an active organisation's access.</summary>
     public OnboardingHistory RevokeAccess()
     {
-        User reviewer = Require(ApprovalBody.Nice, RegistrationReviewAction.RevokeAccess);
+        User reviewer = Require(ApprovalBody.Nice, OrganisationRegistrationAction.RevokeAccess);
         _organisation.Status = UserOrgStatus.Removed;
         StatusAudit(IamEventType.AccessRevoked, UserOrgStatus.Active, reviewer);
         return this;
@@ -307,7 +301,7 @@ internal sealed class OnboardingHistory
     /// <summary>NICE restores a removed organisation's access.</summary>
     public OnboardingHistory RestoreAccess()
     {
-        User reviewer = Require(ApprovalBody.Nice, RegistrationReviewAction.RestoreAccess);
+        User reviewer = Require(ApprovalBody.Nice, OrganisationRegistrationAction.RestoreAccess);
         _organisation.Status = UserOrgStatus.Active;
         StatusAudit(IamEventType.AccessRestored, UserOrgStatus.Removed, reviewer);
         return this;
@@ -411,12 +405,12 @@ internal sealed class OnboardingHistory
         return request;
     }
 
-    private User Require(ApprovalBody body, RegistrationReviewAction action)
+    private User Require(ApprovalBody body, OrganisationRegistrationAction action)
     {
         if (
             !RegistrationReviewPolicy
                 .GetPermittedActions(body, Scope, _organisation.Status, _organisation.ApprovalBody)
-                .HasFlag(action)
+                .Contains(action)
         )
         {
             throw Invalid($"{body} can't {action} while {_organisation.Status} as {Scope}");
