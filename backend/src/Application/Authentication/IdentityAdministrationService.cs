@@ -43,6 +43,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 {
     private readonly AppDbContext _appDbContext;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly SessionTracker _sessionTracker;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -56,6 +57,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     public IdentityAdministrationService(
         AppDbContext appDbContext,
         MfaAuditWriter mfaAuditWriter,
+        SessionTracker sessionTracker,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -69,6 +71,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         _appDbContext = appDbContext;
         _mfaAuditWriter = mfaAuditWriter;
+        _sessionTracker = sessionTracker;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -403,6 +406,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
+        await _sessionTracker.TrackPasswordChanged(userId, CancellationToken.None);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
