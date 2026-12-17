@@ -26,4 +26,16 @@ public class HealthCheckEndpointTests
 
         response.IsSuccessStatusCode.ShouldBeTrue();
     }
+
+    [Fact]
+    public async Task LivenessEndpoint_ShouldReturnSuccessfullyStatus()
+    {
+        var livenessUrl = new Uri("/health/live", UriKind.Relative);
+        HttpResponseMessage response = await _httpClient.GetAsync(
+            livenessUrl,
+            TestContext.Current.CancellationToken
+        );
+
+        response.IsSuccessStatusCode.ShouldBeTrue();
+    }
 }
