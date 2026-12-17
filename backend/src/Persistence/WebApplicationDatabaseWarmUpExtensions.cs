@@ -9,8 +9,13 @@ internal static partial class WebApplicationDatabaseWarmUpExtensions
     /// <summary>
     /// Builds the EF Core model and opens the first database connection before the app starts
     /// serving, so the first request after a deploy (a readiness check or a user) does not pay
-    /// for it. Best-effort: a failure is logged and startup carries on.
+    /// for it. Best-effort: a failure is logged as a Warning here and startup carries on.
     /// </summary>
+    /// <remarks>
+    /// A failure to connect is not silent: EF Core also logs it at Error level, which
+    /// raises the backend error-logs alarm. That is intended, since the app cannot serve
+    /// requests without the database.
+    /// </remarks>
     public static async Task WarmUpDatabase(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);

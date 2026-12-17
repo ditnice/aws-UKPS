@@ -57,10 +57,31 @@ module "alb" {
       port = var.frontend_container_port
     }
     backend = {
-      port              = var.backend_container_port
+      port = var.backend_container_port
+      # Liveness only, with no database check. ECS stops and replaces any task that fails this
+      # check, so checking the database here would make a database outage restart every task
+      # over and over, and a slow first connection could fail the 5 second probe. A task that
+      # loses the database stays in service; the backend error-logs alarm and the Aurora alarms
+      # report it. /health, which does check the database, is kept for the e2e stack.
       health_check_path = "/health/live"
     }
   }
+}
+
+# ALB - Alerts on the load balancer as a whole (per-service alarms are in the ECS alerts below)
+module "alb_alerts" {
+  source = "../../modules/cloudwatch/alb-alerts"
+
+  project          = local.project
+  environment      = local.environment
+  load_balancer_id = module.alb.alb_arn_suffix
+  sns_topic_arn    = module.sns.alb_alarms_topic_arn
+}
+
+# CloudWatch - Log alarm patterns and the backend logging settings they rely on, shared by every
+# environment
+module "log_alarm_patterns" {
+  source = "../../modules/cloudwatch/log-alarm-patterns"
 }
 
 module "route53" {
@@ -162,26 +183,7 @@ module "frontend_ecs_alerts" {
   desired_task_count = module.ecs_frontend.ecs_desired_count
   cluster_name       = module.ecs_frontend.cluster_name
   ecs_service_name   = module.ecs_frontend.service_name
-  log_pattern_alarms = {
-    # The frontend logs plain Node console output with no level prefix, so this matches the
-    # markers real failures leave: Next.js's uncaught error marker, Error objects printed by
-    # console.error ("Error: msg", "TypeError: msg", or "[Error: msg]" with no stack; a stack's
-    # "at ..." lines are separate events and do not match), and fatal Postgres errors (such as a
-    # rejected password). A console.error of a value that is not an Error (such as
-    # { error: response }) leaves no marker and is not caught. "ERROR" and
-    # "Exception" never appear in these logs. HTTP 5XX responses are covered by the module's
-    # ALB alarm.
-    #
-    # When the frontend switches to the Pino logger for Next.js, its logs become JSON with a
-    # numeric level, and this pattern should change to { $.level >= 50 } (Pino error = 50,
-    # fatal = 60). A filter cannot mix JSON and text terms, so anything still written by plain
-    # console calls (such as Next.js's own ⨯ errors) would need routing through Pino or its own
-    # alarm.
-    error-logs = {
-      pattern           = "?\"⨯\" ?\"Error:\" ?\"severity: 'FATAL'\""
-      alarm_description = "Frontend ECS logs contain uncaught errors or fatal database errors"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.frontend_log_pattern_alarms
 }
 
 
@@ -239,7 +241,7 @@ module "ecs_backend" {
   # Cognito has no PrivateLink endpoint. Confirm that app subnet routes provide
   # NAT or controlled egress before deploying this service.
   ecs_https_egress_cidr_blocks = ["0.0.0.0/0"]
-  container_environment = {
+  container_environment = merge(module.log_alarm_patterns.backend_logging_environment, {
     AWS__Region                        = var.region
     Cognito__Region                    = var.region
     Cognito__UserPoolId                = module.cognito.user_pool_id
@@ -253,13 +255,9 @@ module "ecs_backend" {
     Email__HelpDeskAddress             = var.qa_support_email
     Email__MaxResendSignUpLinkAttempts = "3"
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
-    # One JSON object per log entry, stack trace included, so the error alarm below can match
-    # on the level field. Scopes add the request's TraceId and RequestId to each entry.
-    Logging__Console__FormatterName                   = "json"
-    Logging__Console__FormatterOptions__IncludeScopes = "true"
-    Seeding__ReseedOnStartup                          = "false"
-    Hosting__HostUri                                  = "https://${module.alb.frontend_host_name}"
-  }
+    Seeding__ReseedOnStartup           = "false"
+    Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
+  })
   container_secrets = {
     Cognito__ClientSecret = "${module.cognito.client_secret_arn}:ClientSecret::"
     Database__Username    = "${module.aurora_backend.master_user_secret_arn}:username::"
@@ -285,22 +283,7 @@ module "backend_ecs_alerts" {
   desired_task_count = module.ecs_backend.ecs_desired_count
   cluster_name       = module.ecs_backend.cluster_name
   ecs_service_name   = module.ecs_backend.service_name
-  log_pattern_alarms = {
-    # The backend logs JSON (Logging__Console__FormatterName above), one event per log entry
-    # with the stack trace inside it, so this counts each Error or Critical entry once.
-    # Matching on text such as "Exception" counted every stack trace line and fired on
-    # expected, handled failures. HTTP 5XX responses are covered by the module's ALB alarm.
-    error-logs = {
-      pattern           = "{ $.LogLevel = \"Error\" || $.LogLevel = \"Critical\" }"
-      alarm_description = "Backend ECS logs contain Error or Critical entries"
-    }
-    # An exception that escapes Program.cs (such as a failed migration at startup) is written by
-    # the .NET runtime as plain text, not through the JSON logger, so the filter above misses it.
-    unhandled-exception-logs = {
-      pattern           = "\"Unhandled exception.\""
-      alarm_description = "Backend crashed with an unhandled exception"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.backend_log_pattern_alarms
 }
 
 resource "aws_db_subnet_group" "aurora" {
