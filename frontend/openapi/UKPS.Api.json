@@ -7560,17 +7560,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -7580,17 +7580,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -7600,17 +7600,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -7620,17 +7620,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -7640,17 +7640,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -12164,6 +12164,63 @@
           }
         },
         "description": "Command to verify a user's pending email address using a previously issued verification token."
+      },
+      "VerifyPendingEmailAddressErrorCode": {
+        "enum": [
+          "UserNotFound",
+          "Unauthorised",
+          "NoPendingEmail",
+          "EmailAlreadyVerified",
+          "InvalidVerificationToken",
+          "ConcurrentChangeDetected",
+          "PendingEmailExpired"
+        ],
+        "type": "string",
+        "description": "The reasons verifying a pending email address can fail."
+      },
+      "VerifyPendingEmailAddressProblemDetails": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "description": "The code identifying why verification failed.",
+            "$ref": "#/components/schemas/VerifyPendingEmailAddressErrorCode"
+          }
+        },
+        "description": "Problem details returned when verifying a pending email address fails."
       },
       "VerifySmsMultiFactorAuthenticationCommand": {
         "required": [

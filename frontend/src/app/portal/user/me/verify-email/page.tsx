@@ -6,6 +6,12 @@ import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { buildSignInHref } from '@/lib/auth/routing'
 
+const expiredLinkCodes = new Set([
+  'NoPendingEmail',
+  'PendingEmailExpired',
+  'InvalidVerificationToken',
+])
+
 type PageProps = {
   searchParams: Promise<{ verificationToken?: string }>
 }
@@ -29,6 +35,18 @@ const Page = async ({ searchParams }: PageProps) => {
     path: { userId: me.userId },
     body: { verificationToken },
   })
+
+  if (error?.code && expiredLinkCodes.has(error.code)) {
+    return (
+      <>
+        <PageHeader heading="This link has expired" />
+        <div>
+          <p>You can no longer use this link to update your email address.</p>
+          <p>Sign in to UK PharmaScan to submit a new request.</p>
+        </div>
+      </>
+    )
+  }
 
   if (error) {
     return (

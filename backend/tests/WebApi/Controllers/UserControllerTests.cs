@@ -891,6 +891,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ReadProblemCode(response)).ShouldBe("UserNotFound");
     }
 
     [Fact]
@@ -903,6 +904,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        (await ReadProblemCode(response)).ShouldBe("Unauthorised");
     }
 
     [Fact]
@@ -915,6 +917,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ReadProblemCode(response)).ShouldBe("NoPendingEmail");
     }
 
     [Fact]
@@ -927,6 +930,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ReadProblemCode(response)).ShouldBe("EmailAlreadyVerified");
     }
 
     [Fact]
@@ -939,6 +943,24 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ReadProblemCode(response)).ShouldBe("InvalidVerificationToken");
+    }
+
+    [Fact]
+    public async Task VerifyPendingEmailAddress_WhenFails_ShouldIncludeStandardProblemFields()
+    {
+        MockVerifyPendingEmailAddressResponse(
+            Result<VerifyPendingEmailAddressError>.Err(
+                new VerifyPendingEmailAddressError.InvalidTokenProvided()
+            )
+        );
+        HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
+        JsonNode body = JsonNode
+            .Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .ShouldNotBeNull();
+        body["traceId"].ShouldNotBeNull().GetValue<string>().ShouldNotBeNullOrEmpty();
+        body["type"].ShouldNotBeNull().GetValue<string>().ShouldNotBeNullOrEmpty();
+        body["code"].ShouldNotBeNull().GetValue<string>().ShouldBe("InvalidVerificationToken");
     }
 
     [Fact]
@@ -951,6 +973,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.Gone);
+        (await ReadProblemCode(response)).ShouldBe("PendingEmailExpired");
     }
 
     [Fact]
@@ -963,6 +986,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ReadProblemCode(response)).ShouldBe("ConcurrentChangeDetected");
     }
 
     [Fact]
@@ -1205,6 +1229,11 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
         problem.Title.ShouldBe("Last remaining champion");
         problem.Detail.ShouldBe("This action would leave an organisation without a champion user.");
     }
+
+    private static async Task<string?> ReadProblemCode(HttpResponseMessage response) =>
+        JsonNode
+            .Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            ?["code"]?.GetValue<string>();
 
     private async Task<HttpResponseMessage> SendVerifyPendingEmailAddressRequest(
         int userId = 1,
