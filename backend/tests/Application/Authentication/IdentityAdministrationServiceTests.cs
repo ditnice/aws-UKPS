@@ -1906,6 +1906,152 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
+    [Fact]
+    public async Task SetupSmsMfa_WhenValid_ShouldTrackThePasswordCheckForTheReturnedSession()
+    {
+        var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        string authenticationSession = await SetupSmsMfaAndGetSession(workEmail);
+
+        UserSession session = (
+            await _harness.GetUserSession(await GetUserId(userIdentityId))
+        ).ShouldNotBeNull();
+        session.SessionHash.ShouldBe(UserSession.Hash(authenticationSession));
+        session.PasswordCheckPassedAt.ShouldBe(_testTime);
+        session.MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SetupSmsMfa_WhenPasswordIsIncorrect_ShouldNotTrackAPasswordCheck()
+    {
+        var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+
+        await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        (await _harness.GetUserSession(await GetUserId(userIdentityId))).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenValidCode_ShouldTrackMfaCompleted()
+    {
+        var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+        string authenticationSession = await SetupSmsMfaAndGetSession(workEmail);
+
+        VerifySmsMultiFactorAuthenticationResult result =
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                new VerifySmsMultiFactorAuthenticationCommand
+                {
+                    WorkEmail = workEmail,
+                    Code = _harness.Cognito.ValidMfaCode,
+                    AuthenticationSession = authenticationSession,
+                },
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        UserSession session = (
+            await _harness.GetUserSession(await GetUserId(userIdentityId))
+        ).ShouldNotBeNull();
+        session.MfaCompletedAt.ShouldBe(_testTime);
+        session.SignedInWithCurrentPassword.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotTrackMfaCompleted()
+    {
+        var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+        string authenticationSession = await SetupSmsMfaAndGetSession(workEmail);
+
+        await _harness.Service.VerifySmsMultiFactorAuthentication(
+            new VerifySmsMultiFactorAuthenticationCommand
+            {
+                WorkEmail = workEmail,
+                Code = "9999",
+                AuthenticationSession = authenticationSession,
+            },
+            Ct
+        );
+
+        (await _harness.GetUserSession(await GetUserId(userIdentityId)))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenSuccessful_ShouldResetTheUserSession()
+    {
+        await _harness.Sessions.TrackPasswordChecked(_creator.Id, "session", Ct);
+        await _harness.Sessions.TrackMfaCompleted(_creator.Id, "session", Ct);
+
+        ChangePasswordResult result = await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = TestUserPassword,
+                NewPassword = "9U26=e6p9g[R",
+            },
+            StepUpToken,
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        UserSession session = (await _harness.GetUserSession(_creator.Id)).ShouldNotBeNull();
+        session.SessionHash.ShouldBeNull();
+        session.PasswordCheckPassedAt.ShouldBeNull();
+        session.MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldKeepTheUserSession()
+    {
+        await _harness.Sessions.TrackPasswordChecked(_creator.Id, "session", Ct);
+        await _harness.Sessions.TrackMfaCompleted(_creator.Id, "session", Ct);
+
+        await _harness.Service.ChangePassword(
+            "access_token",
+            new ChangePasswordCommand
+            {
+                CurrentPassword = "wrong-password",
+                NewPassword = "9U26=e6p9g[R",
+            },
+            StepUpToken,
+            Ct
+        );
+
+        (await _harness.GetUserSession(_creator.Id))
+            .ShouldNotBeNull()
+            .SignedInWithCurrentPassword.ShouldBeTrue();
+    }
+
+    private async Task<string> SetupSmsMfaAndGetSession(string workEmail)
+    {
+        SetupSmsMfaResult result = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+        return result.ShouldBeSuccess().AuthenticationSession;
+    }
+
+    private Task<int> GetUserId(CognitoUsername userIdentityId) =>
+        _harness
+            .GetClearedContext()
+            .Users.Where(x => x.CognitoUsername == userIdentityId)
+            .Select(x => x.Id)
+            .SingleAsync(Ct);
+
     private async Task ShouldHaveConsumedStepUpTokenWithoutRestoring()
     {
         await _reauthenticationService

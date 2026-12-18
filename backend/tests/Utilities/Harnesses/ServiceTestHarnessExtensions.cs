@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Persistence.Entities.Identity;
 
 namespace UKPS.Api.Tests.Utilities.Harnesses;
@@ -21,4 +22,13 @@ internal static class ServiceTestHarnessExtensions
             }
         );
     }
+
+    public static Task<UserSession?> GetUserSession(
+        this IServiceTestHarness serviceTestHarness,
+        int userId
+    ) =>
+        serviceTestHarness
+            .GetClearedContext()
+            .UserSessions.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.UserId == userId, TestContext.Current.CancellationToken);
 }
