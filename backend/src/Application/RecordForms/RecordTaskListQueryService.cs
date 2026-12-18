@@ -83,11 +83,28 @@ internal sealed class RecordTaskListQueryService(
                 RecordTitle = productDetail?.RecordTitle,
                 RecordType = form.Record.RecordType,
                 CanDiscard = CanDiscard(form, latest.HasSingleRevision),
+                RequiredChanges = await GetRequiredChangesAsync(form.Record.Id, cancellationToken),
                 Sections = form
                     .Model.Sections.Select(section => ToDto(section, answered, applicability))
                     .ToArray(),
             }
         );
+    }
+
+    /// <summary>
+    /// Returns the note attached to a QA review of a record when the most recent review rejected the record, otherwise null.
+    /// </summary>
+    private async Task<string?> GetRequiredChangesAsync(
+        int recordId,
+        CancellationToken cancellationToken
+    )
+    {
+        var latestReview = await dbContext
+            .QaReviews.AsNoTracking()
+            .SelectLatestQaReview(recordId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return latestReview?.Outcome == QaOutcome.Rejected ? latestReview.Note : null;
     }
 
     /// <summary>

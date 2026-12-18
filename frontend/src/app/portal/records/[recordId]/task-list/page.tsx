@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
+import { QaFeedbackAlert } from '@/app/portal/organisations/[id]/records/[recordId]/_components/QaFeedbackAlert'
 import { buildRecordHref } from '@/app/portal/organisations/[id]/records/[recordId]/_lib/recordLinks'
 import { RecordActionAlert } from '@/app/portal/organisations/[id]/records/_components/RecordActionAlert'
 import {
@@ -99,6 +100,9 @@ const RecordTaskListPage = async ({ params, searchParams }: RecordTaskListPagePr
   return (
     <>
       {action === 'draft-saved' && <RecordActionAlert action="draft-saved" />}
+      {taskList.requiredChanges && (
+        <QaFeedbackAlert variant="required" note={taskList.requiredChanges} />
+      )}
       <PageHeader
         backLink={
           <BackLink href={`/portal/organisations/${taskList.organisationId}/records`}>

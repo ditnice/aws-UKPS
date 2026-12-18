@@ -10386,7 +10386,8 @@
           "actions",
           "nextUpdateDue",
           "companyCode",
-          "recordTitle"
+          "recordTitle",
+          "requestedChanges"
         ],
         "type": "object",
         "properties": {
@@ -10452,6 +10453,13 @@
               "string"
             ],
             "description": "Gets the latest revision's record title; null when it has no product details."
+          },
+          "requestedChanges": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the requested changes of the latest QA review if approved with changes;\nnull if no requested changes."
           }
         },
         "description": "A record's status, permitted actions and identifying details, from its latest revision,\nwhatever its workflow status."
@@ -10888,6 +10896,7 @@
           "recordTitle",
           "recordType",
           "canDiscard",
+          "requiredChanges",
           "sections"
         ],
         "type": "object",
@@ -10927,6 +10936,13 @@
           "canDiscard": {
             "type": "boolean",
             "description": "Whether the caller may discard the record: it has never been submitted and their role\nallows it."
+          },
+          "requiredChanges": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the changes QA requires, when the latest review rejected the record; otherwise null."
           },
           "sections": {
             "type": "array",

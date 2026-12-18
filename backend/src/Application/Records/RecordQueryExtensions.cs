@@ -55,4 +55,27 @@ internal static class RecordQueryExtensions
                         ? x.Record.ReviewedAt.Value.AddMonths(6)
                     : null,
             });
+
+    /// <summary>
+    /// Projects the QA reviews of a record, across all its revisions, newest first. Callers take
+    /// the first one. "Newest" is the highest <c>Id</c>, not <c>ReviewedAt</c>, because a pending
+    /// review (a revision just submitted to QA) has no <c>ReviewedAt</c> yet and must count as the
+    /// newest.
+    /// </summary>
+    /// <param name="reviews">Every QA review in the table, unsorted, unfiltered.</param>
+    /// <param name="recordId">The record whose reviews to select.</param>
+    /// <returns>The record's QA reviews, newest first.</returns>
+    public static IQueryable<LatestQaReview> SelectLatestQaReview(
+        this IQueryable<QaReview> reviews,
+        int recordId
+    ) =>
+        reviews
+            .Where(r => r.Revision!.RecordId == recordId)
+            .OrderByDescending(r => r.Id)
+            .Select(r => new LatestQaReview
+            {
+                Outcome = r.Outcome,
+                Note = r.Note,
+                ReviewedAt = r.ReviewedAt,
+            });
 }
