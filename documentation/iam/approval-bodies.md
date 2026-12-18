@@ -3,7 +3,7 @@
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
 **Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
-**Proposed:** revoking and restoring access, the Manage screen, and the agreement an approval sends.
+**Proposed:** revoking and restoring access, the Manage screen, the agreement an approval sends, and emailing the managing body when an organisation registers.
 
 **Contents**
 
@@ -160,7 +160,7 @@ Organisations with no request, such as the approval bodies themselves, aren't li
 
 In every other status, nobody can change the scope.
 
-The champion is told the new organisation type when the scope changes before approval, including when NICE's change approves a rejected organisation. When a change moves a requested organisation to a different managing body, every enabled member of that body is told a request is awaiting their review.
+The champion is told the new organisation type when the scope changes before approval, including when NICE's change approves a rejected organisation. When a change moves a requested organisation to a different managing body, every enabled member of that body is told a request is awaiting their review, as they are when an organisation registers. When NICE changes an active organisation's scope, every enabled member of the organisation is told its new type.
 
 <br>
 
@@ -183,7 +183,7 @@ Neither changes any membership. Every member of a removed organisation loses acc
 
 A removed organisation still holds its name, because only `requested_access` and `rejected` don't. Nobody can register under it again; NICE restores it instead.
 
-Each change is an `access_revoked` or `access_restored` row in `organisation_audits` (see [How decisions are recorded](#how-decisions-are-recorded)). There's no request to link to, so `registration_request_id` is NULL.
+Each change is an `access_revoked` or `access_restored` row in `organisation_audits` (see [How decisions are recorded](#how-decisions-are-recorded)). There's no request to link to, so `registration_request_id` is NULL. No reason is asked for. Every enabled member of the organisation is told its access was removed or reinstated.
 
 <br>
 
@@ -235,7 +235,6 @@ Four check constraints apply:
 
 ## Open questions
 
-- **Is a reason asked for when revoking or restoring access?** If so, it would go in the audit row's `reason`, since there's no other column for it.
 - **Is the agreement resend** ([stage 5](lifecycle.md#stage-5-the-agreement-is-resent)) an approval body action, and if so whose? The designs show no actions while an organisation is pending signature.
 
 <br>
@@ -245,6 +244,7 @@ Four check constraints apply:
 - Revoking and restoring access.
 - The Manage screen for every action: the list's Manage link has no page yet.
 - The agreement an approval sends. It comes with signing.
+- Telling every enabled member of the managing body when an organisation registers or registers again.
 - Telling an active organisation that its scope has changed.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.
