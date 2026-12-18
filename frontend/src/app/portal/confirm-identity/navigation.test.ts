@@ -23,6 +23,18 @@ describe('confirm identity navigation', () => {
     },
   )
 
+  it.each([
+    'https://evil.example/portal/a',
+    '//evil.example/portal/a',
+    '/\\evil.example/portal/a',
+    '/auth/sign-in',
+    '/portal/x;Path=/',
+  ])('leaves out unsafe returnTo %s', (value) => {
+    const url = new URL(getConfirmIdentityPageHref({ returnTo: value }), 'http://localhost')
+
+    expect(url.searchParams.has('returnTo')).toBe(false)
+  })
+
   it('ignores an unknown reason', async () => {
     expect(
       await parseTypedPageParams({ searchParams: Promise.resolve({ returnTo, reason: 'other' }) }),
