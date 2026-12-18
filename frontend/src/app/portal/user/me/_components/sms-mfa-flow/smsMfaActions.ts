@@ -35,7 +35,7 @@ export type SendSmsMfaCodeArgs = z.input<typeof sendArgsSchema>
 export type VerifySmsMfaCodeArgs = z.input<typeof verifyArgsSchema>
 
 export type SendSmsMfaCodeResult = {
-  status: 'invalidPhoneNumber' | 'tooManyRequests' | 'codeNotSent' | 'error'
+  status: 'invalidPhoneNumber' | 'tooManyRequests' | 'error'
 }
 
 export type VerifySmsMfaCodeResult = { status: 'invalidCode' | 'tooManyRequests' | 'error' }
@@ -84,12 +84,17 @@ export const sendSmsMfaCode = async (args: SendSmsMfaCodeArgs): Promise<SendSmsM
   }
 
   if (isStepUpTokenRetained(error)) {
-    return { status: response?.status === 429 ? 'tooManyRequests' : 'codeNotSent' }
+    return { status: response?.status === 429 ? 'tooManyRequests' : 'error' }
   }
 
   // Checked before the token is used.
   if (response?.status === 400) {
     return { status: 'invalidPhoneNumber' }
+  }
+
+  // Cognito rejected the number after the token was used.
+  if (response?.status === 422) {
+    return confirmIdentityAgain({ path, reason: 'codeNotSent' })
   }
 
   if (!response?.ok) {

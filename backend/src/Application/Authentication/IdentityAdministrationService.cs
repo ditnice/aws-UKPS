@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Amazon.CognitoIdentityProvider.Model;
 using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
@@ -507,24 +508,27 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         return await sent.Match(
             () => Task.FromResult(InitiateSmsMfaUpdateResult.Ok()),
-            async err =>
-            {
-                // No code sent, so the user can retry. Safe to restore as Cognito keeps the old
-                // number until the new one is verified.
-                if (!await _reauthenticationService.RestoreStepUpToken(consumed))
-                {
-                    return InitiateSmsMfaUpdateResult.Err(
-                        new InitiateSmsMfaUpdateError.ReauthenticationRequired()
-                    );
-                }
-
-                return InitiateSmsMfaUpdateResult.Err(
-                    err.Match<InitiateSmsMfaUpdateError>(
-                        codeDeliveryFailed: _ => new InitiateSmsMfaUpdateError.CodeDeliveryFailed(),
-                        tooManyRequests: _ => new InitiateSmsMfaUpdateError.TooManyRequests()
-                    )
-                );
-            }
+            err =>
+                err.Match(
+                    // Other rejections may follow a staged update or won't succeed on retry, so the
+                    // token stays used.
+                    codeDeliveryFailed: _ =>
+                        Task.FromResult(
+                            InitiateSmsMfaUpdateResult.Err(
+                                new InitiateSmsMfaUpdateError.CodeDeliveryFailed()
+                            )
+                        ),
+                    // Throttled before Cognito did anything, and the client doesn't retry, so a
+                    // later attempt can succeed.
+                    tooManyRequests: async _ =>
+                        await _reauthenticationService.RestoreStepUpToken(consumed)
+                            ? InitiateSmsMfaUpdateResult.Err(
+                                new InitiateSmsMfaUpdateError.TooManyRequests()
+                            )
+                            : InitiateSmsMfaUpdateResult.Err(
+                                new InitiateSmsMfaUpdateError.ReauthenticationRequired()
+                            )
+                )
         );
     }
 
@@ -574,7 +578,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             TooManyRequestsException or LimitExceededException or TooManyFailedAttemptsException =>
                 new VerifySmsMfaUpdateError.TooManyRequests(),
             // E.g. no update pending or number already used by another account: nothing changed.
-            Amazon.CognitoIdentityProvider.AmazonCognitoIdentityProviderException =>
+            // Server errors propagate so an outage isn't reported as a wrong code.
+            Amazon.CognitoIdentityProvider.AmazonCognitoIdentityProviderException cognitoEx
+                when cognitoEx.StatusCode < HttpStatusCode.InternalServerError =>
                 new VerifySmsMfaUpdateError.InvalidCode(),
             _ => null,
         };

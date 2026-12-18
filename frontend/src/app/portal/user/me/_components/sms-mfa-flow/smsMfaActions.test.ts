@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
+import {
+  type ConfirmIdentityReason,
+  getConfirmIdentityPageHref,
+} from '@/app/portal/confirm-identity/navigation'
 import {
   initiateUpdateSmsMultiFactorAuthentication,
   verifyUpdateSmsMultiFactorAuthentication,
@@ -45,7 +48,6 @@ const unknownOutcomes = [
     'a 403 that is not about reauthentication',
     { error: { status: 403 }, response: { status: 403 } },
   ],
-  ['a 422 that does not retain the token', { error: { status: 422 }, response: { status: 422 } }],
 ] as const
 
 const mockInitiate = (result: object) =>
@@ -63,7 +65,7 @@ beforeEach(() => {
 describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
   const paths = smsMfaFlowPaths[flow]
   const path = paths.root
-  const confirmIdentityHref = (reason: 'expired' | 'unknownOutcome') =>
+  const confirmIdentityHref = (reason: ConfirmIdentityReason) =>
     getConfirmIdentityPageHref({ returnTo: path, reason })
 
   describe('sendSmsMfaCode', () => {
@@ -106,8 +108,8 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
     })
 
     it.each([
-      [422, 'codeNotSent'],
       [429, 'tooManyRequests'],
+      [422, 'error'],
     ] as const)('keeps a token retained with a %i', async (status, expected) => {
       mockInitiate(retained(status))
 
@@ -115,6 +117,18 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
 
       expect(clearStepUpToken).not.toHaveBeenCalled()
       expect(redirect).not.toHaveBeenCalled()
+    })
+
+    it('drops the used token and explains when the number is rejected after sending', async () => {
+      mockInitiate({ error: { status: 422 }, response: { status: 422 } })
+
+      await expect(send()).rejects.toThrow()
+
+      expect(clearStepUpToken).toHaveBeenCalledExactlyOnceWith({ path })
+      expect(redirect).toHaveBeenCalledExactlyOnceWith(
+        confirmIdentityHref('codeNotSent'),
+        RedirectType.replace,
+      )
     })
 
     it('keeps the token when the number is refused', async () => {

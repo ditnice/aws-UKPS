@@ -43,7 +43,7 @@ describe('EnterPhoneNumberForm', () => {
   })
 
   it('renews the session, then sends the code with the trimmed number', async () => {
-    vi.mocked(sendSmsMfaCode).mockResolvedValue({ status: 'codeNotSent' })
+    vi.mocked(sendSmsMfaCode).mockResolvedValue({ status: 'error' })
 
     await submit('  07123456789  ')
 
@@ -93,7 +93,6 @@ describe('EnterPhoneNumberForm', () => {
 
   it.each([
     ['tooManyRequests', errorMessages.tooManyMfaCodeRequests],
-    ['codeNotSent', 'Fallback error'],
     ['error', 'Fallback error'],
   ] as const)('shows an error when the result is %s', async (status, message) => {
     vi.mocked(sendSmsMfaCode).mockResolvedValue({ status })
@@ -112,7 +111,7 @@ describe('EnterPhoneNumberForm', () => {
   })
 
   it('sends the code once when submitted again while sending', async () => {
-    let resolve: (result: { status: 'codeNotSent' }) => void = () => {}
+    let resolve: (result: { status: 'error' }) => void = () => {}
     vi.mocked(sendSmsMfaCode).mockReturnValue(
       new Promise((r) => {
         resolve = r
@@ -129,7 +128,7 @@ describe('EnterPhoneNumberForm', () => {
     })
     // A disabled button ignores clicks, so submit the form directly (e.g. Enter in the field).
     fireEvent.submit(screen.getByLabelText(/Phone number/i))
-    resolve({ status: 'codeNotSent' })
+    resolve({ status: 'error' })
 
     expect(await screen.findByText('Fallback error')).toBeVisible()
     expect(sendSmsMfaCode).toHaveBeenCalledOnce()

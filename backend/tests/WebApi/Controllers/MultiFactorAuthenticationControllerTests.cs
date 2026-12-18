@@ -263,30 +263,38 @@ public class MultiFactorAuthenticationControllerTests
             );
     }
 
-    public static TheoryData<InitiateSmsMfaUpdateError, HttpStatusCode> RetainedInitiateSmsErrors =>
-        new()
-        {
-            {
-                new InitiateSmsMfaUpdateError.CodeDeliveryFailed(),
-                HttpStatusCode.UnprocessableEntity
-            },
-            { new InitiateSmsMfaUpdateError.TooManyRequests(), HttpStatusCode.TooManyRequests },
-        };
-
-    [Theory]
-    [MemberData(nameof(RetainedInitiateSmsErrors))]
-    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCodeNotSent_ShouldSayTheStepUpTokenWasRetained(
-        InitiateSmsMfaUpdateError error,
-        HttpStatusCode expectedStatusCode
-    )
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenThrottled_ShouldSayTheStepUpTokenWasRetained()
     {
-        MockInitiateSmsUpdate(InitiateSmsMfaUpdateResult.Err(error));
+        MockInitiateSmsUpdate(
+            InitiateSmsMfaUpdateResult.Err(new InitiateSmsMfaUpdateError.TooManyRequests())
+        );
 
         var response = await SendInitiateUpdateSmsMultiFactorAuthenticationRequest(
             new UpdateSmsMultiFactorAuthenticationCommand { PhoneNumber = "07123 123123" }
         );
 
-        await ShouldRetainStepUpToken(response, expectedStatusCode);
+        await ShouldRetainStepUpToken(response, HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCodeDeliveryFailed_ShouldNotSayTheStepUpTokenWasRetained()
+    {
+        MockInitiateSmsUpdate(
+            InitiateSmsMfaUpdateResult.Err(new InitiateSmsMfaUpdateError.CodeDeliveryFailed())
+        );
+
+        var response = await SendInitiateUpdateSmsMultiFactorAuthenticationRequest(
+            new UpdateSmsMultiFactorAuthenticationCommand { PhoneNumber = "07123 123123" }
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem
+            .ShouldNotBeNull()
+            .Type.ShouldNotBe(ReauthenticationController.StepUpTokenRetainedProblemType);
     }
 
     [Fact]

@@ -195,9 +195,8 @@ public class MultiFactorAuthenticationController : ControllerBase
                     reauthenticationRequired: _ => ReauthenticationRequired(),
                     codeDeliveryFailed: _ =>
                         Problem(
-                            type: ReauthenticationController.StepUpTokenRetainedProblemType,
                             title: "We could not request a new security code.",
-                            detail: "The step-up token was kept, so try again.",
+                            detail: "The step-up token was used, so confirm your identity again.",
                             statusCode: StatusCodes.Status422UnprocessableEntity
                         ),
                     tooManyRequests: _ =>

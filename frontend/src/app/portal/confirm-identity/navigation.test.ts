@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 const returnTo = '/portal/protected?tab=a&b=c'
 
 describe('confirm identity navigation', () => {
-  it.each(['expired', 'unknownOutcome', undefined] as const)(
+  it.each(['expired', 'unknownOutcome', 'codeNotSent', undefined] as const)(
     'round-trips returnTo with reason %s',
     async (reason) => {
       const url = new URL(getConfirmIdentityPageHref({ returnTo, reason }), 'http://localhost')
