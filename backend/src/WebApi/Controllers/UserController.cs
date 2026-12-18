@@ -392,7 +392,7 @@ public class UserController(IUserService userService) : ControllerBase
         return result.Match<ActionResult>(
             Ok,
             err =>
-                ProblemResult(
+                this.ProblemResult(
                     err.Match(
                         userNotFound: () =>
                             VerifyPendingEmailAddressProblemDetails.UserNotFound(userId),
@@ -580,24 +580,6 @@ public class UserController(IUserService userService) : ControllerBase
                 }
             )
         );
-
-    private ObjectResult ProblemResult(ProblemDetails problem)
-    {
-        ProblemDetails defaults = ProblemDetailsFactory.CreateProblemDetails(
-            HttpContext,
-            statusCode: problem.Status,
-            title: problem.Title,
-            detail: problem.Detail
-        );
-        problem.Type ??= defaults.Type;
-        problem.Instance ??= defaults.Instance;
-        foreach ((string key, object? value) in defaults.Extensions)
-        {
-            problem.Extensions.TryAdd(key, value);
-        }
-
-        return new ObjectResult(problem) { StatusCode = problem.Status };
-    }
 
     private ObjectResult UserNotFound() =>
         this.NotFoundProblem("The specified user could not be found.");
