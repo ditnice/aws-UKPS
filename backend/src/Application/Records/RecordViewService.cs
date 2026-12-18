@@ -240,7 +240,29 @@ internal sealed class RecordViewService(
             NextUpdateDue = record.NextUpdateDue,
             CompanyCode = productDetail?.CompanyCode,
             RecordTitle = productDetail?.RecordTitle,
+            RequestedChanges = await GetRequestedChangesAsync(record, cancellationToken),
         };
+    }
+
+    /// <summary>
+    /// Returns the note attached to a QA review of a record when the most recent review approved with requested changes, otherwise null.
+    /// </summary>
+    private async Task<string?> GetRequestedChangesAsync(
+        RecordHeader record,
+        CancellationToken cancellationToken
+    )
+    {
+        var latestReview = await dbContext
+            .QaReviews.AsNoTracking()
+            .SelectLatestQaReview(record.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return
+            latestReview?.Outcome == QaOutcome.ApprovedWithChanges
+            && record.RecordStatus == RecordStatus.Published
+            && record.ReviewedAt <= latestReview.ReviewedAt
+            ? latestReview.Note
+            : null;
     }
 
     /// <summary>
