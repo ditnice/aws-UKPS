@@ -12,10 +12,7 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
     /// </summary>
     public required VerifyPendingEmailAddressErrorCode Code { get; init; }
 
-    /// <summary>The user does not exist.</summary>
-    /// <param name="userId">The ID of the user that was not found.</param>
-    /// <returns>A 404 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails UserNotFound(int userId) =>
+    internal static VerifyPendingEmailAddressProblemDetails UserNotFound(int userId) =>
         new()
         {
             Code = VerifyPendingEmailAddressErrorCode.UserNotFound,
@@ -24,9 +21,7 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
             Detail = $"No user with ID {userId} exists.",
         };
 
-    /// <summary>The user has no pending email address awaiting verification.</summary>
-    /// <returns>A 409 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails NoPendingEmail() =>
+    internal static VerifyPendingEmailAddressProblemDetails NoPendingEmail() =>
         new()
         {
             Code = VerifyPendingEmailAddressErrorCode.NoPendingEmail,
@@ -35,9 +30,7 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
             Detail = "This user has no pending email address awaiting verification.",
         };
 
-    /// <summary>The pending email address has already been verified.</summary>
-    /// <returns>A 409 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails EmailAlreadyVerified() =>
+    internal static VerifyPendingEmailAddressProblemDetails EmailAlreadyVerified() =>
         new()
         {
             Code = VerifyPendingEmailAddressErrorCode.EmailAlreadyVerified,
@@ -46,9 +39,7 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
             Detail = "The pending email address has already been verified.",
         };
 
-    /// <summary>The verification token is invalid or has expired.</summary>
-    /// <returns>A 400 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails InvalidVerificationToken() =>
+    internal static VerifyPendingEmailAddressProblemDetails InvalidVerificationToken() =>
         new()
         {
             Code = VerifyPendingEmailAddressErrorCode.InvalidVerificationToken,
@@ -57,9 +48,7 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
             Detail = "The verification token provided is invalid or has expired.",
         };
 
-    /// <summary>A concurrent change to the user was detected.</summary>
-    /// <returns>A 409 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails ConcurrentChangeDetected() =>
+    internal static VerifyPendingEmailAddressProblemDetails ConcurrentChangeDetected() =>
         new()
         {
             Code = VerifyPendingEmailAddressErrorCode.ConcurrentChangeDetected,
@@ -69,9 +58,7 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
                 "A concurrent change was detected. Please try changing your email address again through the portal.",
         };
 
-    /// <summary>The pending email address has expired.</summary>
-    /// <returns>A 410 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails PendingEmailExpired() =>
+    internal static VerifyPendingEmailAddressProblemDetails PendingEmailExpired() =>
         new()
         {
             Code = VerifyPendingEmailAddressErrorCode.PendingEmailExpired,
