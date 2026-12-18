@@ -20,6 +20,7 @@ internal sealed class OrganisationStateMachine
                 x.On(Command.Approve, UserOrgStatus.ApprovedPendingSignature);
                 x.On(Command.Reject, UserOrgStatus.Rejected);
                 x.On(Command.ChangeScope, UserOrgStatus.RequestedAccess);
+                x.On(Command.Supersede, UserOrgStatus.Rejected);
             }
         );
 
@@ -30,6 +31,7 @@ internal sealed class OrganisationStateMachine
             {
                 x.On(Command.OverturnRejection, UserOrgStatus.ApprovedPendingSignature);
                 x.On(Command.ChangeScope, UserOrgStatus.ApprovedPendingSignature);
+                x.On(Command.Supersede, UserOrgStatus.Rejected);
             }
         );
 
@@ -42,5 +44,6 @@ internal sealed class OrganisationStateMachine
         Reject = 1,
         OverturnRejection = 2,
         ChangeScope = 3,
+        Supersede = 4,
     }
 }

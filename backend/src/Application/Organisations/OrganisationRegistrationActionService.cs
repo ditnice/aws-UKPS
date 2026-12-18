@@ -7,6 +7,7 @@ using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Configurations;
+using UKPS.Api.Persistence.Configurations.Identity;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using ActionOutcome = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError>;
@@ -17,9 +18,11 @@ using ScopeResult = UKPS.Api.Application.Common.Result<
 
 namespace UKPS.Api.Application.Organisations;
 
-// Each action locks the organisation, then checks RegistrationReviewPolicy against it as it now
-// stands. So two decisions on one organisation are made one after the other, and the second is
-// refused if the first changed what it allows.
+// Each action locks the organisation, and every other with its name, then checks
+// RegistrationReviewPolicy against it as it now stands. So two decisions on organisations sharing a
+// name are made one after the other, and the second is refused if the first changed what it allows.
+// Approving an organisation supersedes the latest request of each other organisation with its name,
+// as only one of them can hold it.
 // A request is found as the review list shows it: by the organisation's scope while it is the
 // latest, or its own once superseded, when nothing can be done with it.
 // Emails are sent once the decision is committed, so nobody hears of one that was rolled back.
@@ -158,11 +161,11 @@ internal sealed class OrganisationRegistrationActionService(
             cancellationToken
         );
 
-        Organisation? organisation = await LockOrganisationOf(id, cancellationToken);
-        if (organisation is null)
+        if (await LockOrganisationsNamedAs(id, cancellationToken) is not { } locked)
         {
             return ActionOutcome.Err(new OrganisationRegistrationActionError.NotFound());
         }
+        (Organisation organisation, List<Organisation> namesakes) = locked;
         OrganisationRegistrationRequest request =
             await dbContext.OrganisationRegistrationRequests.SingleAsync(
                 r => r.Id == id,
@@ -185,31 +188,82 @@ internal sealed class OrganisationRegistrationActionService(
             reviewer.Id,
             dateTimeProvider.GetUtcNow()
         );
+        UserOrgStatus before = organisation.Status;
         if (apply(target) is not { } notice)
         {
             return ActionOutcome.Err(new OrganisationRegistrationActionError.NotPermitted());
         }
+        List<OrganisationRegistrationRequest> supersededPending =
+            organisation.Status == UserOrgStatus.ApprovedPendingSignature
+            && before != UserOrgStatus.ApprovedPendingSignature
+                ? await SupersedeNamesakes(namesakes, target, cancellationToken)
+                : [];
 
-        try
-        {
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
-        // Approving makes the organisation hold its name, which another may hold already.
-        catch (DbUpdateException updateException)
-            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        if (!await TrySave(cancellationToken))
         {
             return ActionOutcome.Err(
                 new OrganisationRegistrationActionError.OrganisationNameConflict()
             );
         }
         await transaction.CommitAsync(cancellationToken);
-        await Send(notice, request, cancellationToken);
+        await Send(notice, request, supersededPending, cancellationToken);
         return ActionOutcome.Ok();
+    }
+
+    // False when approving would make the organisation hold a name another holds already.
+    private async Task<bool> TrySave(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException updateException)
+            when (ConstraintExceptions.IsUniqueOrganisationNameException(updateException))
+        {
+            return false;
+        }
+    }
+
+    // Returns the requests that were pending, whose champions haven't heard of a decision yet.
+    // The namesakes that hold the name already make the approval fail when it is saved.
+    private async Task<List<OrganisationRegistrationRequest>> SupersedeNamesakes(
+        List<Organisation> namesakes,
+        ActionTarget target,
+        CancellationToken cancellationToken
+    )
+    {
+        int[] ids =
+        [
+            .. namesakes
+                .Where(o => OrganisationNameRules.NonNameHoldingStatuses.Contains(o.Status))
+                .Select(o => o.Id),
+        ];
+        List<OrganisationRegistrationRequest> latest = await dbContext
+            .OrganisationRegistrationRequests.Where(r =>
+                ids.Contains(r.OrganisationId) && r.Status != RegistrationRequestStatus.Superseded
+            )
+            .ToListAsync(cancellationToken);
+
+        List<OrganisationRegistrationRequest> wasPending = [];
+        foreach (OrganisationRegistrationRequest request in latest)
+        {
+            bool pending = request.Status == RegistrationRequestStatus.Pending;
+            Organisation organisation = namesakes.Single(o => o.Id == request.OrganisationId);
+            if (
+                organisation.TrySupersede(request, target.ReviewerId, target.Now).Success && pending
+            )
+            {
+                wasPending.Add(request);
+            }
+        }
+        return wasPending;
     }
 
     private async Task Send(
         Notice notice,
         OrganisationRegistrationRequest request,
+        List<OrganisationRegistrationRequest> supersededPending,
         CancellationToken cancellationToken
     )
     {
@@ -245,6 +299,29 @@ internal sealed class OrganisationRegistrationActionService(
                 })
             );
         }
+        // A champion who also made the approved request has just heard it was approved.
+        commands.AddRange(
+            supersededPending
+                .Where(superseded =>
+                    !string.Equals(
+                        superseded.ChampionEmail,
+                        request.ChampionEmail,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                .Select(superseded => new SendEmailCommand
+                {
+                    PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(
+                        superseded.Id
+                    ),
+                    RecipientAddress = superseded.ChampionEmail,
+                    Email = new OrganisationRegistrationRejectedEmail(),
+                    RelatedEntity = new(
+                        EmailRelatedEntityType.OrganisationRegistration,
+                        superseded.Id
+                    ),
+                })
+        );
         if (commands.Count > 0)
         {
             await emailService.SendEmails(commands, cancellationToken);
@@ -295,12 +372,14 @@ internal sealed class OrganisationRegistrationActionService(
             : ScopeResult.Err(new OrganisationRegistrationActionError.NotPermitted());
     }
 
-    // Held until the transaction ends. Not composed into a larger query, which would move the
-    // lock into a subquery.
-    private async Task<Organisation?> LockOrganisationOf(
-        int requestId,
-        CancellationToken cancellationToken
-    )
+    // The request's organisation, and every other with its name. Locked in id order, so two
+    // actions on organisations sharing a name wait for each other rather than deadlock. Held until
+    // the transaction ends. Not composed into a larger query, which would move the lock into a
+    // subquery.
+    private async Task<(
+        Organisation Organisation,
+        List<Organisation> Namesakes
+    )?> LockOrganisationsNamedAs(int requestId, CancellationToken cancellationToken)
     {
         int? organisationId = await dbContext
             .OrganisationRegistrationRequests.Where(r => r.Id == requestId)
@@ -313,10 +392,18 @@ internal sealed class OrganisationRegistrationActionService(
 
         List<Organisation> locked = await dbContext
             .Organisations.FromSql(
-                $"SELECT * FROM ukps.organisations WHERE id = {organisationId} FOR UPDATE"
+                $"""
+                SELECT * FROM ukps.organisations
+                WHERE normalised_organisation_name = (
+                    SELECT normalised_organisation_name FROM ukps.organisations WHERE id = {organisationId}
+                )
+                ORDER BY id
+                FOR UPDATE
+                """
             )
             .ToListAsync(cancellationToken);
-        return locked.Single();
+        Organisation organisation = locked.Single(o => o.Id == organisationId);
+        return (organisation, [.. locked.Where(o => o != organisation)]);
     }
 
     private sealed record ActionTarget(
@@ -329,6 +416,6 @@ internal sealed class OrganisationRegistrationActionService(
     );
 
     // Who to tell about a decision: the champion, and the body now managing the request when a
-    // scope change hands it to another body.
+    // scope change hands it to another body. Champions of superseded requests are told apart.
     private sealed record Notice(IReadOnlyList<IEmail> ToChampion, ApprovalBody? ToBody = null);
 }

@@ -9,7 +9,8 @@ namespace UKPS.Api.Persistence.Configurations.Identity;
 /// <remarks>
 /// Only an approved organisation holds its name. Registrations awaiting review may share a name,
 /// so a registration made in another organisation's name cannot block the genuine one: the
-/// reviewer approves the genuine registration. A rejected organisation does not hold its name.
+/// reviewer approves the genuine registration, and the others with its name are superseded. A
+/// rejected organisation does not hold its name.
 /// </remarks>
 internal static class OrganisationNameRules
 {

@@ -16,8 +16,9 @@ public enum RegistrationRequestStatus
     Rejected = 2,
 
     /// <summary>
-    /// Rejected, then the organisation registered again. Frozen: still visible, but nobody can
-    /// act on it.
+    /// Replaced: rejected, then the organisation registered again; or, rejected or pending, when
+    /// another organisation with the same name was approved. Frozen: still visible, but nobody
+    /// can act on it.
     /// </summary>
     Superseded = 3,
 }
