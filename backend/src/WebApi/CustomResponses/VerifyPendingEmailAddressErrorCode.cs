@@ -9,17 +9,17 @@ public enum VerifyPendingEmailAddressErrorCode
     UserNotFound = 0,
 
     /// <summary>The user has no pending email address awaiting verification.</summary>
-    NoPendingEmail = 2,
+    NoPendingEmail = 1,
 
     /// <summary>The pending email address has already been verified.</summary>
-    EmailAlreadyVerified = 3,
+    EmailAlreadyVerified = 2,
 
     /// <summary>The verification token is invalid or has expired.</summary>
-    InvalidVerificationToken = 4,
+    InvalidVerificationToken = 3,
 
     /// <summary>A concurrent change to the user was detected.</summary>
-    ConcurrentChangeDetected = 5,
+    ConcurrentChangeDetected = 4,
 
     /// <summary>The pending email address has expired.</summary>
-    PendingEmailExpired = 6,
+    PendingEmailExpired = 5,
 }

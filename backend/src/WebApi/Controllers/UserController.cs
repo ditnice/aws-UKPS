@@ -393,7 +393,7 @@ public class UserController(IUserService userService) : ControllerBase
             Ok,
             err =>
                 ProblemResult(
-                    err.Match<ProblemDetails>(
+                    err.Match(
                         userNotFound: () =>
                             VerifyPendingEmailAddressProblemDetails.UserNotFound(userId),
                         // Conceal inaccessible users using the same response as missing users (ADR-004).
