@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -793,7 +794,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
         // A server error leaves the outcome unknown, so it propagates and the token stays consumed.
         catch (AmazonCognitoIdentityProviderException ex)
-            when (ex.ErrorType == Amazon.Runtime.ErrorType.Sender)
+            when (ex.StatusCode < HttpStatusCode.InternalServerError)
         {
             return SendSmsVerificationCodeResult.Err(
                 new SendSmsVerificationCodeError.CodeDeliveryFailed()
