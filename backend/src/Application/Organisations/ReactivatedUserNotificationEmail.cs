@@ -1,11 +1,13 @@
 using System.Net;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Organisations;
 
 internal class ReactivatedUserNotificationEmail : IEmail
 {
     public string Subject => "UKPS Membership Reactivated";
+    public EmailTemplateType Template => EmailTemplateType.AccountReactivated;
     public required string OrganisationName { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)

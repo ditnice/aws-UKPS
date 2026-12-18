@@ -22,10 +22,11 @@ public sealed class DataSeederInMemoryTests
     {
         SeedingDataPayload payload = DataSeederInMemory.BuildPayload(new SeedingOptions());
 
-        payload.Organisations.Count.ShouldBe(53);
-        payload.Users.Count.ShouldBe(848);
-        payload.Memberships.Count.ShouldBe(857); // Plus the three dev users and six E2E subjects
-        payload.Records.Count.ShouldBe(572); // 500 synthetic records and 72 discarded ones
+        // 53 synthetic, the three approval bodies and 14 new registrations
+        payload.Organisations.Count.ShouldBe(70);
+        payload.Users.Count.ShouldBe(896);
+        payload.Memberships.Count.ShouldBe(905); // Plus the three dev users and six E2E subjects
+        payload.Records.Count.ShouldBe(586); // 500 synthetic records and 86 discarded ones
     }
 
     [Theory]
@@ -174,7 +175,7 @@ public sealed class DataSeederInMemoryTests
     [Theory]
     [InlineData("Standard", UserRole.Standard)]
     [InlineData("champion", UserRole.Champion)]
-    public void BuildPayload_WhenSeedUsersJsonHasNonSuperRole_ShouldAddPharmaUserToFourPharmaOrganisations(
+    public void BuildPayload_WhenSeedUsersJsonHasNonSuperRole_ShouldAddPharmaUserToFourPharmaOrganisationsAndTheApprovalBodies(
         string role,
         UserRole expectedRole
     )
@@ -207,14 +208,20 @@ public sealed class DataSeederInMemoryTests
             .ToArray();
         expectedOrganisations.Length.ShouldBe(4);
         expectedOrganisations.ShouldAllBe(o => o.Status == UserOrgStatus.Active);
+        Organisation[] approvalBodies =
+        [
+            .. payload.Organisations.Where(o => o.ApprovalBody is not null),
+        ];
+        approvalBodies
+            .Select(o => o.ApprovalBody)
+            .ShouldBe([ApprovalBody.Nice, ApprovalBody.Jcvi, ApprovalBody.Abpi]);
 
         UserOrgMembership[] memberships = payload
             .Memberships.Where(m => ReferenceEquals(m.User, user))
             .ToArray();
-        memberships.Select(m => m.Organisation).ShouldBe(expectedOrganisations);
-        memberships.ShouldNotContain(m =>
-            ReferenceEquals(m.Organisation, payload.Organisations.Last())
-        );
+        memberships
+            .Select(m => m.Organisation)
+            .ShouldBe([.. expectedOrganisations, .. approvalBodies]);
         foreach (UserOrgMembership membership in memberships)
         {
             membership.UserRole.ShouldBe(expectedRole);

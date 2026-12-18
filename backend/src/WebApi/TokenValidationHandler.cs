@@ -98,6 +98,10 @@ internal class TokenValidationHandler : ITokenValidationHandler
         identity?.AddClaim(
             new Claim(UkpsClaimTypes.OrganisationType, $"{organisation.OrganisationType}")
         );
+        if (organisation.ApprovalBody is { } approvalBody)
+        {
+            identity?.AddClaim(new Claim(UkpsClaimTypes.ApprovalBody, $"{approvalBody}"));
+        }
 
         foreach (
             UserOrgMembership selectable in user.UserOrgMemberships!.Where(x => x.IsSelectable())

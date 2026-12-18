@@ -7,6 +7,14 @@ export const maxRecordTextareaLength = 20000
 export const errorMessages = {
   // Authentication
   incorrectMfaCode: 'The code is incorrect',
+  incorrectPassword: 'The password you entered is incorrect',
+  mfaRequiredToConfirmIdentity:
+    'You need to set up two-factor authentication before you can confirm your identity.',
+  mfaCodeRequestFailed: 'We could not request a new security code. Try again later.',
+  mfaCodeVerificationFailed: 'We could not verify your authentication code. Try again later.',
+  tooManyInvalidMfaCodes:
+    'The security code was not accepted. Enter your password again to continue.',
+  tooManyIdentityAttempts: 'Too many attempts. Please try again later.',
 
   // Required
   organisationNameRequired: 'Enter the organisation name',
@@ -73,7 +81,14 @@ export const errorMessages = {
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
 
+  // Resetting password
+  confirmationCodeRequired: 'Enter the confirmation code',
+
   //Changing password
   currentPasswordRequired: 'Enter your current password',
   newPasswordRequired: 'Enter your new password',
+  tooManyChangePasswordAttempts: 'Too many password change requests. Please try again later.',
+  changePasswordFailed: 'Unable to change your password. Please try again later.',
+  changePasswordOutcomeUnknown:
+    'Something went wrong and your password may have been changed. Try signing in with your new password before trying again.',
 } as const

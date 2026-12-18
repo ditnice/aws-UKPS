@@ -2,7 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { NextRequest, NextResponse } from 'next/server'
 
 import { getServerEnv } from '@/env/server'
-import { csrfCookieName } from '@/lib/auth/cookies'
+import { accessTokenCookieName, csrfCookieName } from '@/lib/auth/cookies'
 import {
   buildRenewSessionHref,
   sessionRenewedMarker,
@@ -37,7 +37,7 @@ async function authorisePortalRequest(req: NextRequest, env: ReturnType<typeof g
     COGNITO_ISSUER: cognitoIssuer,
     COGNITO_CLIENT_ID: cognitoClientId,
   } = env
-  const accessToken = req.cookies.get('access_token')?.value
+  const accessToken = req.cookies.get(accessTokenCookieName)?.value
   const path = `${req.nextUrl.pathname}${req.nextUrl.search}`
   const returnTo = withoutSessionRenewedMarker(path)
   const renewalAttempted = req.nextUrl.searchParams.has(sessionRenewedMarker)

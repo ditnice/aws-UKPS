@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
@@ -152,6 +153,30 @@ builder.Services.AddOpenApi(options =>
             return Task.CompletedTask;
         }
     );
+
+    // The step-up token is nullable in the actions so that a missing one gets the
+    // re-authentication 403 rather than a model validation 400, but callers must send it.
+    options.AddOperationTransformer(
+        (operation, context, cancellationToken) =>
+        {
+            foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
+            {
+                if (
+                    parameter.In == ParameterLocation.Header
+                    && string.Equals(
+                        parameter.Name,
+                        ReauthenticationController.StepUpTokenHeader,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    parameter.Required = true;
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+    );
 });
 
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
@@ -179,12 +204,18 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// Readiness: checks the database. Used by the e2e stack to wait for a migrated database.
 app.MapHealthChecks("/health");
+
+// Liveness: runs no checks, so the load balancer's 5 second probe never waits on the first
+// database connection and EF model build of a freshly started task.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 
 if (!OpenApiDocumentGeneration.IsRunning)
 {
     await app.SeedData();
     await app.MigrateDatabase();
+    await app.WarmUpDatabase();
 }
 
 await app.RunAsync();

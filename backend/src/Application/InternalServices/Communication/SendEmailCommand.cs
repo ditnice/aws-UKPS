@@ -20,4 +20,9 @@ public sealed record SendEmailCommand
     /// Gets the email message to send.
     /// </summary>
     public required IEmail Email { get; init; }
+
+    /// <summary>
+    /// Gets the entity the email is about, recorded in the email audit.
+    /// </summary>
+    public EmailRelatedEntity? RelatedEntity { get; init; }
 }

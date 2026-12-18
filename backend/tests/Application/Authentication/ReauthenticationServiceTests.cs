@@ -677,7 +677,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)
         ).ShouldNotBeNull();
 
-        await _harness.Service.RestoreStepUpToken(consumed);
+        (await _harness.Service.RestoreStepUpToken(consumed)).ShouldBeTrue();
 
         (await ReloadStepUpToken()).ShouldNotBeNull().ExpiresAt.ShouldBe(dto.ExpiresAt.UtcDateTime);
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
@@ -692,7 +692,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         ).ShouldNotBeNull();
         StepUpTokenDto second = (await CompleteWithValidCode()).ShouldBeSuccess();
 
-        await _harness.Service.RestoreStepUpToken(consumed);
+        (await _harness.Service.RestoreStepUpToken(consumed)).ShouldBeFalse();
 
         (await _harness.Service.TryConsumeStepUpToken(second.StepUpToken, Ct)).ShouldNotBeNull();
     }
@@ -706,7 +706,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         ).ShouldNotBeNull();
         await Context.RevokeIssuedTokens(_user.Id, _testTime, Ct);
 
-        await _harness.Service.RestoreStepUpToken(consumed);
+        (await _harness.Service.RestoreStepUpToken(consumed)).ShouldBeFalse();
 
         (await ReloadStepUpToken()).ShouldBeNull();
     }
@@ -722,7 +722,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         StepUpTokenDto second = (await CompleteWithValidCode()).ShouldBeSuccess();
         (await _harness.Service.TryConsumeStepUpToken(second.StepUpToken, Ct)).ShouldNotBeNull();
 
-        await _harness.Service.RestoreStepUpToken(consumed);
+        (await _harness.Service.RestoreStepUpToken(consumed)).ShouldBeFalse();
 
         (await _harness.Service.TryConsumeStepUpToken(first.StepUpToken, Ct)).ShouldBeNull();
     }

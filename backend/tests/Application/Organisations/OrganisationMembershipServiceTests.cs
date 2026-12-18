@@ -2,6 +2,7 @@ using Bogus;
 using Microsoft.EntityFrameworkCore;
 using Shouldly;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Organisations.Dtos;
@@ -419,7 +420,14 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
-        _harness.Emails.Sent.Single().ShouldBeOfType<DeactivatedUserNotificationEmail>();
+        SendEmailCommand command = _harness.Emails.SentCommands.Single();
+        command.Email.ShouldBeOfType<DeactivatedUserNotificationEmail>();
+        command.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(
+                EmailRelatedEntityType.Organisation,
+                userOrgMembership.OrganisationId
+            )
+        );
     }
 
     [Fact]
@@ -717,10 +725,15 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
-        var email = _harness
-            .Emails.Sent.Single()
-            .ShouldBeOfType<ReactivatedUserNotificationEmail>();
+        SendEmailCommand command = _harness.Emails.SentCommands.Single();
+        var email = command.Email.ShouldBeOfType<ReactivatedUserNotificationEmail>();
         email.OrganisationName.ShouldBe(userOrgMembership.Organisation!.OrganisationName);
+        command.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(
+                EmailRelatedEntityType.Organisation,
+                userOrgMembership.OrganisationId
+            )
+        );
     }
 
     [Fact]

@@ -214,6 +214,10 @@ internal sealed class OrganisationMembershipService(
                     {
                         OrganisationName = membership.Organisation!.OrganisationName,
                     },
+                    RelatedEntity = new(
+                        EmailRelatedEntityType.Organisation,
+                        membership.OrganisationId
+                    ),
                 },
                 cancellationToken
             );
@@ -251,6 +255,7 @@ internal sealed class OrganisationMembershipService(
                 {
                     OrganisationName = membership.Organisation!.OrganisationName,
                 },
+                RelatedEntity = new(EmailRelatedEntityType.Organisation, membership.OrganisationId),
             },
             cancellationToken
         );

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EnterPhoneNumberForm } from './EnterPhoneNumberForm'
+import { smsMfaFlowPaths } from './flows'
 
 const { pushMock, initiateMock, buildMyDetailsHrefMock } = vi.hoisted(() => ({
   pushMock: vi.fn(),
@@ -41,19 +42,6 @@ vi.mock('@/components/Placeholder/ErrorState', () => ({
   ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
 
-const storage = {
-  useStore: vi.fn(),
-  set: vi.fn(),
-  clear: vi.fn(),
-  getSnapshot: vi.fn(),
-}
-
-const paths = {
-  enterPhoneNumber: '/enter',
-  checkYourPhone: '/check',
-  requestNewCode: '/request-new',
-}
-
 const copy = {
   heading: 'Enter your phone number',
   intro: 'Intro copy',
@@ -70,7 +58,7 @@ describe('EnterPhoneNumberForm', () => {
     initiateMock.mockResolvedValue({ data: {}, error: undefined, response: { status: 200 } })
     const user = userEvent.setup()
 
-    render(<EnterPhoneNumberForm storage={storage as never} paths={paths} copy={copy} />)
+    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
 
     expect(screen.getByRole('heading', { name: 'Enter your phone number' })).toBeInTheDocument()
     expect(screen.getByText('Intro copy')).toBeInTheDocument()
@@ -85,8 +73,7 @@ describe('EnterPhoneNumberForm', () => {
         credentials: 'include',
       })
     })
-    expect(storage.set).toHaveBeenCalledWith({ phoneNumber: '07123456789' })
-    expect(pushMock).toHaveBeenCalledWith('/check')
+    expect(pushMock).toHaveBeenCalledWith(smsMfaFlowPaths.update.checkYourPhone)
   })
 
   it('maps 400 errors to the phone number field', async () => {
@@ -97,7 +84,7 @@ describe('EnterPhoneNumberForm', () => {
     })
     const user = userEvent.setup()
 
-    render(<EnterPhoneNumberForm storage={storage as never} paths={paths} copy={copy} />)
+    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
 
     await user.type(screen.getByLabelText(/Phone number/i), '07123456789')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
@@ -109,7 +96,6 @@ describe('EnterPhoneNumberForm', () => {
         ),
       ).toBeInTheDocument()
     })
-    expect(storage.set).not.toHaveBeenCalled()
     expect(pushMock).not.toHaveBeenCalled()
   })
 
@@ -117,7 +103,7 @@ describe('EnterPhoneNumberForm', () => {
     initiateMock.mockRejectedValue(new Error('network'))
     const user = userEvent.setup()
 
-    render(<EnterPhoneNumberForm storage={storage as never} paths={paths} copy={copy} />)
+    render(<EnterPhoneNumberForm flow="update" copy={copy} />)
 
     await user.type(screen.getByLabelText(/Phone number/i), '07123456789')
     await user.click(screen.getByRole('button', { name: 'Continue' }))

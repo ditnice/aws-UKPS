@@ -1,3 +1,4 @@
+import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
 import { Alert } from '@/components/Alert/Alert'
@@ -31,7 +32,9 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
   })
 
   const smsLink = buildUpdateUserSmsMfaLink()
-  const authAppLink = buildUpdateUserMfaLink()
+  const authAppLink = getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() })
+  const changePasswordHref = buildChangePasswordHref()
+  const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
 
   return (
     <>
@@ -66,7 +69,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
           <UserAuthenticationDetails
             currentUser={me}
             actions={{
-              changePassword: buildChangePasswordHref(),
+              changePassword: confirmIdentityHref,
               changeMfa: {
                 primary: authAppLink,
                 secondary: smsLink,

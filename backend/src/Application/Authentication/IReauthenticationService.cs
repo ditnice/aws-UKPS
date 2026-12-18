@@ -40,9 +40,8 @@ public interface IReauthenticationService
     /// <paramref name="stepUpToken"/> matches.
     /// </summary>
     /// <remarks>
-    /// This updates the user's row directly, which changes its row version. Call it before
-    /// loading the user for the protected change, or a tracked copy loaded earlier will fail
-    /// its own save with a concurrency conflict.
+    /// Call it after any checks that have no side effects and immediately before the first change,
+    /// so a refused request does not cost the user their token.
     /// </remarks>
     /// <returns>
     /// Proof of consumption if the token matched and had not expired; otherwise
@@ -59,11 +58,12 @@ public interface IReauthenticationService
     /// its original expiry. Nothing is restored if another token has been issued since, even
     /// if that token has itself been consumed.
     /// </summary>
+    /// <returns>Whether the token was restored.</returns>
     /// <remarks>
     /// This always runs to completion, even if the request has been cancelled: otherwise a
     /// failed action would still cost the user their token.
     /// </remarks>
-    Task RestoreStepUpToken(ConsumedStepUpToken consumed);
+    Task<bool> RestoreStepUpToken(ConsumedStepUpToken consumed);
 
     /// <summary>
     /// Clears a step-up token this action consumed (and restored), for an action that keeps the

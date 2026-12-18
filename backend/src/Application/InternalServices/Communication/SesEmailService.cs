@@ -8,15 +8,18 @@ internal sealed partial class SesEmailService : IEmailService
 {
     private readonly IAmazonSimpleEmailServiceV2 _ses;
     private readonly EmailOptions _configuration;
+    private readonly EmailAuditWriter _auditWriter;
     private readonly ILogger<SesEmailService> _logger;
 
     public SesEmailService(
         IAmazonSimpleEmailServiceV2 ses,
         IOptions<EmailOptions> configuration,
+        EmailAuditWriter auditWriter,
         ILogger<SesEmailService> logger
     )
     {
         _ses = ses;
+        _auditWriter = auditWriter;
         _logger = logger;
         _configuration = configuration.Value;
     }
@@ -60,9 +63,10 @@ internal sealed partial class SesEmailService : IEmailService
             },
         };
 
+        SendEmailResponse response;
         try
         {
-            SendEmailResponse response = await _ses.SendEmailAsync(request, cancellationToken);
+            response = await _ses.SendEmailAsync(request, cancellationToken);
             LogSuccessfulEmailSent(command.PersonIdentifier, response.MessageId);
         }
         catch (Exception ex)
@@ -70,9 +74,11 @@ internal sealed partial class SesEmailService : IEmailService
             LogEmailSendError(command.PersonIdentifier, command.Email.Subject, ex);
             throw;
         }
+
+        await _auditWriter.WriteSentEmail(command, response.MessageId);
     }
 
-    // Required by IEmailService. Emails are only batched when queued; the queue processir
+    // Required by IEmailService. Emails are only batched when queued; the queue processor
     // send them through SES one at a time.
     public async Task SendEmails(
         IReadOnlyCollection<SendEmailCommand> commands,

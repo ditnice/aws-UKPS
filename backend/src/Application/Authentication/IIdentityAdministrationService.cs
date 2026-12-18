@@ -1,5 +1,8 @@
 global using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
-global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto;
+global using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto,
+    UKPS.Api.Application.Authentication.Errors.InitiateMultiFactorAuthenticationUpdateError
+>;
 global using SendSmsVerificationCodeResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.SendSmsVerificationCodeError>;
 global using VerifyMultiFactorAuthenticationUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.VerifyMultiFactorAuthenticationUpdateError>;
 using UKPS.Api.Application.Authentication.Dtos;
@@ -75,6 +78,7 @@ public interface IIdentityAdministrationService
     /// A valid access token identifying the authenticated user whose MFA
     /// configuration is to be updated.
     /// </param>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">
     /// A token that can be used to cancel the asynchronous operation.
     /// </param>
@@ -89,14 +93,14 @@ public interface IIdentityAdministrationService
     /// </exception>
     Task<InitiateUpdateMultiFactorAuthenticationResult> InitiateUpdateMultiFactorAuthentication(
         string accessToken,
+        string? stepUpToken,
         CancellationToken cancellationToken
     );
 
     /// <summary>
     /// Initiates an update of the phone number used for SMS multi-factor authentication
-    /// for the user identified by the supplied access token.
+    /// for the current user.
     /// </summary>
-    /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="phoneNumber">The new phone number to use.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
@@ -104,7 +108,6 @@ public interface IIdentityAdministrationService
     /// otherwise, an error describing why the code could not be sent.
     /// </returns>
     Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
-        string accessToken,
         string phoneNumber,
         CancellationToken cancellationToken
     );
@@ -143,6 +146,7 @@ public interface IIdentityAdministrationService
     /// </summary>
     /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="command">The user's current password and the new password.</param>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>
     /// A successful result when the password has been changed; otherwise, an error
@@ -151,6 +155,7 @@ public interface IIdentityAdministrationService
     Task<ChangePasswordResult> ChangePassword(
         string accessToken,
         ChangePasswordCommand command,
+        string? stepUpToken,
         CancellationToken cancellationToken
     );
 

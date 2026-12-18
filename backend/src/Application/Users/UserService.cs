@@ -49,6 +49,7 @@ internal partial class UserService(
     IOrganisationAuthoriser organisationAuthoriser,
     IDateTimeProvider timeProvider,
     IIdentityService identityService,
+    IReauthenticationService reauthenticationService,
     CurrentDbUserEntityService currentDbUserEntityService,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
@@ -79,7 +80,7 @@ internal partial class UserService(
 
         var mfaInformation = await GetUserMfaInformation(user, cancellationToken);
 
-        // The current user's email and role come from the session token claims,
+        // The current user's email, role and approval body come from the session token claims,
         // as those are what the backend authorises against.
         var userInformationDto = MapUserToUserInformationDto(
             membership,
@@ -94,7 +95,10 @@ internal partial class UserService(
             mfaInformation,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
-        );
+        )
+        {
+            ApprovalBody = currentUser.ApprovalBody,
+        };
     }
 
     private async Task<MfaInformationDto> GetUserMfaInformation(
@@ -1131,6 +1135,7 @@ internal partial class UserService(
 
     public async Task<Result<ResetUserMfaError>> ResetUserMfa(
         int userId,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
@@ -1156,6 +1161,18 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.CannotResetSelf(userId));
         }
 
+        // Keep this after the checks and before the first change. The token is then never used up by
+        // a refused request, and never needs restoring, which would let it be used on another user.
+        if (
+            await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
+            is null
+        )
+        {
+            return Result<ResetUserMfaError>.Err(
+                new ResetUserMfaError.ReauthenticationRequired(userId)
+            );
+        }
+
         // The old device may be lost or compromised, so every existing session must end. Cognito's
         // global sign-out revokes the refresh tokens, but access tokens it has already issued stay
         // valid until they expire, so record a cutoff that token validation enforces. This is done
@@ -1169,6 +1186,7 @@ internal partial class UserService(
 
         if (!cognitoUserExists)
         {
+            LogMfaResetCognitoUserNotFound(userId);
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
         }
 
@@ -1513,6 +1531,12 @@ internal partial class UserService(
         Message = "Failed to send the MFA recovery email for user {UserId} after resetting their MFA."
     )]
     private partial void LogRecoveryEmailFailed(Exception ex, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "Could not reset MFA for user {UserId}: they exist in the database but not in Cognito."
+    )]
+    private partial void LogMfaResetCognitoUserNotFound(int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,

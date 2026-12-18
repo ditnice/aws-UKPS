@@ -77,6 +77,13 @@ internal sealed class DataSeederInMemory : IDataSeeder
             organisation.Status = UserOrgStatus.Active;
         }
 
+        // They can also act for each approval body, to review registrations.
+        Organisation[] nonSuperOrganisations =
+        [
+            .. pharmaOrganisations,
+            .. organisations.Where(o => o.ApprovalBody is not null),
+        ];
+
         List<User> users = payload.Users.ToList();
         List<UserOrgMembership> memberships = payload.Memberships.ToList();
 
@@ -87,7 +94,7 @@ internal sealed class DataSeederInMemory : IDataSeeder
                 memberships,
                 configuredUser,
                 superUserOrganisation: organisations[0],
-                pharmaOrganisations
+                nonSuperOrganisations
             );
         }
 
@@ -104,7 +111,7 @@ internal sealed class DataSeederInMemory : IDataSeeder
         List<UserOrgMembership> memberships,
         SeedUser configuredUser,
         Organisation superUserOrganisation,
-        IReadOnlyList<Organisation> pharmaOrganisations
+        IReadOnlyList<Organisation> nonSuperOrganisations
     )
     {
         User[] matchingUsers = users.Where(u => MatchesConfiguredUser(u, configuredUser)).ToArray();
@@ -138,7 +145,7 @@ internal sealed class DataSeederInMemory : IDataSeeder
         users.Add(user);
 
         IEnumerable<Organisation> userOrganisations =
-            role == UserRole.Super ? [superUserOrganisation] : pharmaOrganisations;
+            role == UserRole.Super ? [superUserOrganisation] : nonSuperOrganisations;
         memberships.AddRange(
             userOrganisations.Select(organisation => CreateMembership(user, role, organisation))
         );
