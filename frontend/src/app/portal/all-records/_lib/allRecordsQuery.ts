@@ -24,6 +24,7 @@ type Filter = (
 ) & { label: string }
 
 export type AllRecordsSearchParams = {
+  action?: string
   search?: string
   displayStatus?: string | string[]
   lastUpdated?: string

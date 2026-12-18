@@ -18,7 +18,7 @@ import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { buildMyDetailsHref } from '../../navigation'
 
-import { EnterPhoneNumberCopy, SmsMfaFlowPaths, SmsMfaPhoneNumberStore } from './types'
+import { smsMfaFlowPaths, type SmsMfaFlow } from './flows'
 
 const phoneSchema = z.object({
   phoneNumber: z
@@ -31,12 +31,15 @@ const phoneSchema = z.object({
 type FormValues = z.input<typeof phoneSchema>
 
 type EnterPhoneNumberFormProps = {
-  storage: SmsMfaPhoneNumberStore
-  paths: SmsMfaFlowPaths
-  copy: EnterPhoneNumberCopy
+  flow: SmsMfaFlow
+  copy: {
+    heading: string
+    intro: string
+    submitErrorFallback: string
+  }
 }
 
-export function EnterPhoneNumberForm({ storage, paths, copy }: EnterPhoneNumberFormProps) {
+export const EnterPhoneNumberForm = ({ flow, copy }: EnterPhoneNumberFormProps) => {
   const router = useRouter()
   const [submitError, setSubmitError] = useState<string | null>(null)
 
@@ -55,8 +58,7 @@ export function EnterPhoneNumberForm({ storage, paths, copy }: EnterPhoneNumberF
         })
 
         if (!result.error) {
-          storage.set({ phoneNumber })
-          router.push(paths.checkYourPhone)
+          router.push(smsMfaFlowPaths[flow].checkYourPhone)
           return
         }
 

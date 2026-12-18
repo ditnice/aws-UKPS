@@ -32,6 +32,12 @@ public class ReauthenticationController : ControllerBase
     public const string ReauthenticationRequiredProblemType =
         "urn:ukps:problem:reauthentication-required";
 
+    /// <summary>
+    /// The <c>ProblemDetails.Type</c> a protected endpoint returns when it failed but restored
+    /// the step-up token, so the frontend keeps it and the user can retry without re-authenticating.
+    /// </summary>
+    public const string StepUpTokenRetainedProblemType = "urn:ukps:problem:step-up-token-retained";
+
     private readonly IReauthenticationService _reauthenticationService;
 
     /// <summary>

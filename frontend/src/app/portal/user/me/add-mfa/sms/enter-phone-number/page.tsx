@@ -1,17 +1,11 @@
 'use client'
 
 import { EnterPhoneNumberForm } from '../../../_components/sms-mfa-flow/EnterPhoneNumberForm'
-import { addSmsMfaStorage } from '../_lib/addSmsMfaStorage'
 
 export default function EnterPhoneNumber() {
   return (
     <EnterPhoneNumberForm
-      storage={addSmsMfaStorage}
-      paths={{
-        enterPhoneNumber: '/portal/user/me/add-mfa/sms/enter-phone-number',
-        checkYourPhone: '/portal/user/me/add-mfa/sms/check-your-phone',
-        requestNewCode: '/portal/user/me/add-mfa/sms/request-new-code',
-      }}
+      flow="add"
       copy={{
         heading: 'Enter your phone number',
         intro:

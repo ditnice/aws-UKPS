@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Records;
 
 internal class RecordArchivedNotificationEmail : IEmail
 {
     public string Subject => "UKPS Record Archived";
+    public EmailTemplateType Template => EmailTemplateType.RecordArchived;
     public required int RecordId { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)

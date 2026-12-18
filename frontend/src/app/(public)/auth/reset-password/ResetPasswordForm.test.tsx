@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { errorMessages } from '@/lib/form/errorMessages'
 import FormLevelErrors from '@/lib/form/FormLevelErrors'
 
 import { resetPasswordAction } from './resetPasswordAction'
@@ -141,7 +142,18 @@ describe('ResetPasswordForm', () => {
       await submitWithEmail('not-an-email')
 
       await waitFor(() => expect(screen.getByLabelText('Email address')).toBeInvalid())
-      expect(screen.getByText('Enter a valid email address')).toBeInTheDocument()
+      expect(
+        screen.getByText('Enter an email address in the correct format, like name@example.com'),
+      ).toBeInTheDocument()
+      expect(mockAction).not.toHaveBeenCalled()
+    })
+
+    it('asks for an email address when the field is empty', async () => {
+      const { user, submitButton } = setup()
+
+      await user.click(submitButton())
+
+      expect(await screen.findByText(errorMessages.personalEmailRequired)).toBeInTheDocument()
       expect(mockAction).not.toHaveBeenCalled()
     })
 
@@ -149,19 +161,19 @@ describe('ResetPasswordForm', () => {
       const { user, emailInput, submitButton, submitWithEmail } = setup()
 
       await submitWithEmail('not-an-email')
-      expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument()
+      expect(await screen.findByText(errorMessages.emailFormat)).toBeInTheDocument()
 
       await user.clear(emailInput())
       await user.type(emailInput(), 'test@example.com')
       await user.tab()
 
-      expect(screen.getByText('Enter a valid email address')).toBeInTheDocument()
+      expect(screen.getByText(errorMessages.emailFormat)).toBeInTheDocument()
       expect(mockAction).not.toHaveBeenCalled()
 
       await user.click(submitButton())
 
       await waitFor(() => expect(mockAction).toHaveBeenCalledOnce())
-      expect(screen.queryByText('Enter a valid email address')).not.toBeInTheDocument()
+      expect(screen.queryByText(errorMessages.emailFormat)).not.toBeInTheDocument()
     })
 
     it("turns off the browser's own validation so the field shows its error instead", () => {

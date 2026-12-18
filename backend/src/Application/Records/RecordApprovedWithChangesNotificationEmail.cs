@@ -1,11 +1,13 @@
 using System.Net;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Records;
 
 internal class RecordApprovedWithChangesNotificationEmail : IEmail
 {
     public string Subject => "UKPS Record Approved With Requested Changes";
+    public EmailTemplateType Template => EmailTemplateType.RecordApprovedWithChanges;
     public required int RecordId { get; init; }
     public required string RequestedChanges { get; init; }
 

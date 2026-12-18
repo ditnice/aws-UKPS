@@ -214,7 +214,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             : null;
     }
 
-    public async Task RestoreStepUpToken(ConsumedStepUpToken consumed)
+    public async Task<bool> RestoreStepUpToken(ConsumedStepUpToken consumed)
     {
         ArgumentNullException.ThrowIfNull(consumed);
 
@@ -239,7 +239,10 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         if (restored == 0)
         {
             LogStepUpTokenRestoreSkipped();
+            return false;
         }
+
+        return true;
     }
 
     public async Task ClearStepUpToken(ConsumedStepUpToken consumed)

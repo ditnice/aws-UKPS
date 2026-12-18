@@ -1,10 +1,12 @@
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Users;
 
 internal class UserSignUpRequestEmail : IEmail
 {
     public string Subject => "UKPS Sign Up Request";
+    public EmailTemplateType Template => EmailTemplateType.AccountSetupInvitedByChampion;
     public required Uri Link { get; init; }
 
     public string GetHtmlContent(EmailContextData contextData)

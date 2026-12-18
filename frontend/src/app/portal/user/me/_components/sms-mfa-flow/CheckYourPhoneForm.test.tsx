@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { CheckYourPhoneForm } from './CheckYourPhoneForm'
+import { getChangePhoneNumberHref, smsMfaFlowPaths } from './flows'
 
 const { pushMock, verifyMock, buildMyDetailsHrefMock } = vi.hoisted(() => ({
   pushMock: vi.fn(),
@@ -10,7 +11,8 @@ const { pushMock, verifyMock, buildMyDetailsHrefMock } = vi.hoisted(() => ({
   buildMyDetailsHrefMock: vi.fn(),
 }))
 
-vi.mock('next/navigation', () => ({
+vi.mock('next/navigation', async () => ({
+  ...(await import('@/test-utils/nextNavigation')),
   useRouter: () => ({ push: pushMock }),
 }))
 
@@ -41,36 +43,26 @@ vi.mock('@/components/Placeholder/ErrorState', () => ({
   ErrorState: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
 
-const storage = {
-  useStore: vi.fn(),
-  set: vi.fn(),
-  clear: vi.fn(),
-  getSnapshot: vi.fn(),
-}
-
-const paths = {
-  enterPhoneNumber: '/enter',
-  checkYourPhone: '/check',
-  requestNewCode: '/request-new',
-}
-
 describe('CheckYourPhoneForm', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     buildMyDetailsHrefMock.mockReturnValue('/my-details?mfaUpdated=secondary')
   })
 
-  it('verifies code, clears storage, and redirects to manage details', async () => {
+  it('verifies code and redirects to manage details', async () => {
     verifyMock.mockResolvedValue({ data: {}, error: undefined, response: { status: 200 } })
     const user = userEvent.setup()
 
-    render(<CheckYourPhoneForm storage={storage as never} paths={paths} />)
+    render(<CheckYourPhoneForm flow="update" />)
 
     expect(screen.getByRole('heading', { name: 'Check your phone' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/enter')
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
+      'href',
+      getChangePhoneNumberHref('update'),
+    )
     expect(screen.getByRole('link', { name: 'Not received text message?' })).toHaveAttribute(
       'href',
-      '/request-new',
+      smsMfaFlowPaths.update.requestNewCode,
     )
 
     await user.type(screen.getByLabelText(/Security code/i), '123456')
@@ -82,7 +74,6 @@ describe('CheckYourPhoneForm', () => {
         credentials: 'include',
       })
     })
-    expect(storage.clear).toHaveBeenCalled()
     expect(buildMyDetailsHrefMock).toHaveBeenCalledWith({ mfaUpdated: 'secondary' })
     expect(pushMock).toHaveBeenCalledWith('/my-details?mfaUpdated=secondary')
   })
@@ -95,7 +86,7 @@ describe('CheckYourPhoneForm', () => {
     })
     const user = userEvent.setup()
 
-    render(<CheckYourPhoneForm storage={storage as never} paths={paths} />)
+    render(<CheckYourPhoneForm flow="update" />)
 
     await user.type(screen.getByLabelText(/Security code/i), '123456')
     await user.click(screen.getByRole('button', { name: 'Continue' }))
@@ -103,7 +94,6 @@ describe('CheckYourPhoneForm', () => {
     await waitFor(() => {
       expect(screen.getByText('The code is incorrect')).toBeInTheDocument()
     })
-    expect(storage.clear).not.toHaveBeenCalled()
     expect(pushMock).not.toHaveBeenCalled()
   })
 })

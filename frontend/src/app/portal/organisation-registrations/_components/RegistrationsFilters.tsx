@@ -7,11 +7,7 @@ import type { OrganisationRegistrationType } from '@/client/generated'
 import { FilterByInput } from '@/components/FilterByInput/FilterByInput'
 import { useUpdateSearchParams } from '@/lib/search-and-filter/useUpdateSearchParams'
 
-import {
-  organisationTypeLabels,
-  registrationStatusLabels,
-  registrationStatuses,
-} from '../_lib/labels'
+import { scopeLabels, registrationStatusLabels, registrationStatuses } from '../_lib/labels'
 import { getActiveFilters, RegistrationsQuery } from '../_lib/registrationsQuery'
 
 import type { SubmitEvent } from 'react'
@@ -19,10 +15,10 @@ import type { SubmitEvent } from 'react'
 type RegistrationsFiltersProps = {
   query: RegistrationsQuery
   /** The organisation types the approval body can see. */
-  organisationTypes: readonly OrganisationRegistrationType[]
+  scopes: readonly OrganisationRegistrationType[]
 }
 
-const RegistrationsFilters = ({ query, organisationTypes }: RegistrationsFiltersProps) => {
+const RegistrationsFilters = ({ query, scopes }: RegistrationsFiltersProps) => {
   const activeFilterCount = getActiveFilters(query).length
   const updateParams = useUpdateSearchParams()
 
@@ -40,11 +36,7 @@ const RegistrationsFilters = ({ query, organisationTypes }: RegistrationsFilters
     })
   }
 
-  const handleMultiChanged = (
-    key: 'status' | 'organisationType',
-    value: string,
-    isSelected: boolean,
-  ) => {
+  const handleMultiChanged = (key: 'status' | 'scope', value: string, isSelected: boolean) => {
     updateParams((params) => {
       const selected = params.getAll(key)
       const next = isSelected
@@ -66,12 +58,12 @@ const RegistrationsFilters = ({ query, organisationTypes }: RegistrationsFilters
         name="search"
         buttonLabel="Search"
         inputProps={{
-          placeholder: 'Enter request identifier',
+          placeholder: 'Enter organisation or champion user name',
           defaultValue: query.search ?? '',
         }}
       ></FilterByInput>
       <FilterOptionsGroup
-        heading="Record status"
+        heading="Registration status"
         id="record-status-filter"
         options={registrationStatuses}
         labels={registrationStatusLabels}
@@ -81,10 +73,10 @@ const RegistrationsFilters = ({ query, organisationTypes }: RegistrationsFilters
       <FilterOptionsGroup
         heading="Organisation type"
         id="organisation-type-filter"
-        options={organisationTypes}
-        labels={organisationTypeLabels}
-        isSelected={(type) => query.organisationType?.includes(type) ?? false}
-        onChanged={(type, isSelected) => handleMultiChanged('organisationType', type, isSelected)}
+        options={scopes}
+        labels={scopeLabels}
+        isSelected={(type) => query.scope?.includes(type) ?? false}
+        onChanged={(type, isSelected) => handleMultiChanged('scope', type, isSelected)}
       />
     </FilterPanel>
   )

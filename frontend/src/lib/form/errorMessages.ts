@@ -81,6 +81,9 @@ export const errorMessages = {
 
   genericWithRetry: 'An unexpected error occurred. Please try again.',
 
+  // Resetting password
+  confirmationCodeRequired: 'Enter the confirmation code',
+
   //Changing password
   currentPasswordRequired: 'Enter your current password',
   newPasswordRequired: 'Enter your new password',

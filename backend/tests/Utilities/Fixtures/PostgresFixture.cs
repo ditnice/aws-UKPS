@@ -39,7 +39,12 @@ public sealed class PostgresFixture : IAsyncLifetime
             {
                 DbAdapter = DbAdapter.Postgres,
                 SchemasToInclude = ["ukps"],
-                TablesToIgnore = [new Table("ukps", "__EFMigrationsHistory")],
+                // email_templates is seeded by migrations, so it survives a reset.
+                TablesToIgnore =
+                [
+                    new Table("ukps", "__EFMigrationsHistory"),
+                    new Table("ukps", "email_templates"),
+                ],
                 WithReseed = true,
             }
         );

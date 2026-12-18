@@ -2,7 +2,10 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getUsersMe } from '@/client/generated'
-import type { OrganisationType } from '@/client/generated/types.gen'
+import type { MfaInformationDto, OrganisationType } from '@/client/generated/types.gen'
+import { getMfaMethodUsed } from '@/lib/auth/mfaMethodUsedCookie'
+import { hasNoPrimaryMfaFlag } from '@/lib/auth/noPrimaryMfaFlagCookie'
+import { navigationState } from '@/test-utils/nextNavigation'
 
 import { AllRecordsFetch } from './_components/AllRecordsFetch'
 import AllRecordsPage from './page'
@@ -21,6 +24,22 @@ vi.mock('@/client/server-api', () => ({
 }))
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+
+vi.mock('@/lib/auth/noPrimaryMfaFlagCookie', () => ({
+  hasNoPrimaryMfaFlag: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/clearNoPrimaryMfaFlagCookieAction', () => ({
+  clearNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/mfaMethodUsedCookie', () => ({
+  getMfaMethodUsed: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/clearMfaMethodUsedCookieAction', () => ({
+  clearMfaMethodUsedCookieAction: vi.fn(),
+}))
 
 vi.mock('@/app/portal/components/_components/TableAndFiltersGrid', () => ({
   TableAndFiltersGrid: ({
@@ -58,9 +77,22 @@ vi.mock('./_components/AllRecordsTable', () => ({
   default: () => <div data-testid="all-records-table" />,
 }))
 
-function mockCurrentUser(organisationType: OrganisationType) {
+const authAppMfaInformation: MfaInformationDto = {
+  authApp: { $type: 'set', updatedAt: null },
+  sms: { $type: 'notEnabled' },
+}
+
+const smsOnlyMfaInformation: MfaInformationDto = {
+  authApp: { $type: 'notEnabled' },
+  sms: { $type: 'set', updatedAt: null, phoneNumber: '07700900000' },
+}
+
+function mockCurrentUser(
+  organisationType: OrganisationType,
+  mfaInformation: MfaInformationDto = authAppMfaInformation,
+) {
   vi.mocked(getUsersMe).mockResolvedValue({
-    data: { userId: 1, organisationType },
+    data: { userId: 1, organisationType, mfaInformation },
     error: undefined,
   } as never)
 }
@@ -72,6 +104,8 @@ async function renderPage(searchParams: Record<string, string | string[]> = {}) 
 beforeEach(() => {
   vi.clearAllMocks()
   mockCurrentUser('HorizonScanning')
+  vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(false)
+  vi.mocked(getMfaMethodUsed).mockResolvedValue(undefined)
 })
 
 describe('AllRecordsPage', () => {
@@ -114,6 +148,27 @@ describe('AllRecordsPage', () => {
       'There was a problem retrieving the current user.',
     )
     expect(AllRecordsFetch).not.toHaveBeenCalled()
+  })
+
+  it('shows a record action alert on the all records landing page', async () => {
+    navigationState.searchParams = new URLSearchParams({ action: 'mfa-setup-complete' })
+
+    await renderPage({ action: 'mfa-setup-complete' })
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Two-factor authentication setup complete' }),
+    ).toBeVisible()
+  })
+
+  it('shows the set up primary MFA alert on the all records landing page', async () => {
+    mockCurrentUser('HorizonScanning', smsOnlyMfaInformation)
+    vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
+
+    await renderPage()
+
+    expect(
+      screen.getByRole('heading', { name: 'Set up your primary authenticator method' }),
+    ).toBeVisible()
   })
 
   it('passes the parsed query to the fetch, defaulting to the newest update first', async () => {

@@ -1,6 +1,8 @@
 using Amazon.SimpleEmailV2;
 using Amazon.SimpleEmailV2.Model;
 using Bogus;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -8,13 +10,19 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Users;
+using UKPS.Api.Persistence.Entities.Email;
 using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Enums;
+using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.Harnesses;
+using UKPS.Api.Tests.Utilities.MockInternalServices;
 
 namespace UKPS.Api.Tests.Application.InternalServices.Communication;
 
-public class EmailServiceTests
+[Collection(DatabaseCollection.Name)]
+public class EmailServiceTests : DatabaseTestBase
 {
     private readonly EmailQueueProcessor _processor;
     private readonly IEmailService _sut;
@@ -25,16 +33,28 @@ public class EmailServiceTests
 
     private readonly string _fromAddress = "examplefromaddress@email.com";
     private readonly string _helpDeskAddress = "examplehelpdesk@email.com";
+    private readonly string _sesMessageId = "123";
+    private readonly DateTime _currentTime = new(2026, 12, 7, 9, 30, 0, DateTimeKind.Utc);
 
     private readonly SendEmailCommand _validEmailCommand = new SendEmailCommandFaker().Generate();
 
-    public EmailServiceTests()
+    public EmailServiceTests(PostgresFixture fixture)
+        : base(fixture)
     {
         _mockAwsSqs = new MockAwsSimpleQueueServer();
         _mockEmailService = Substitute.For<IAmazonSimpleEmailServiceV2>();
         _mockEmailService
             .SendEmailAsync(Arg.Any<SendEmailRequest>(), Arg.Any<CancellationToken>())
-            .Returns(new SendEmailResponse() { MessageId = "123" });
+            .Returns(new SendEmailResponse() { MessageId = _sesMessageId });
+
+        (_processor, _sut) = CreateServices();
+    }
+
+    private (EmailQueueProcessor Processor, IEmailService Sut) CreateServices(
+        string? testingEmailAddress = null,
+        params IInterceptor[] interceptors
+    )
+    {
         var serviceCollection = new ServiceCollection()
             .AddSingleton(_ =>
                 Options.Create(
@@ -43,17 +63,22 @@ public class EmailServiceTests
                         FromAddress = _fromAddress,
                         HelpDeskAddress = _helpDeskAddress,
                         QueueUrl = "https://sqs.us-east-1.amazonaws.com/123456789012/my-queue",
+                        TestingEmailAddress = testingEmailAddress,
                     }
                 )
             )
             .AddEmailServices()
             .AddTransient(_ => _mockEmailService)
             .AddSingleton(_ => _mockAwsSqs.Mock)
+            .AddScoped(_ => Fixture.CreateContext(interceptors))
+            .AddSingleton<IDateTimeProvider>(new FakeDateTimeProvider(_currentTime))
             .AddLogging(x => x.AddProvider(Logs));
 
         var serviceProvider = serviceCollection.BuildServiceProvider();
-        _processor = serviceProvider.GetRequiredService<EmailQueueProcessor>();
-        _sut = serviceProvider.GetRequiredService<IEmailService>();
+        return (
+            serviceProvider.GetRequiredService<EmailQueueProcessor>(),
+            serviceProvider.GetRequiredService<IEmailService>()
+        );
     }
 
     [Fact]
@@ -141,6 +166,100 @@ public class EmailServiceTests
         _mockAwsSqs.Messages.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task SendEmail_OnSuccess_ShouldAuditTheSentEmail()
+    {
+        SendEmailCommand command = _validEmailCommand with
+        {
+            RelatedEntity = new EmailRelatedEntity(EmailRelatedEntityType.Organisation, 42),
+        };
+
+        await _sut.SendEmail(command, TestContext.Current.CancellationToken);
+        await _processor.ProcessEmailQueue(TestContext.Current.CancellationToken);
+
+        EmailAudit audit = (
+            await Context.EmailAudits.ToListAsync(TestContext.Current.CancellationToken)
+        ).ShouldHaveSingleItem();
+        audit.TemplateId.ShouldBe((int)EmailTemplateType.AccountSetupInvitedByChampion);
+        audit.RecipientIdentifier.ShouldBe(command.PersonIdentifier.ToString());
+        audit.SesMessageId.ShouldBe(_sesMessageId);
+        audit.SentAt.ShouldBe(_currentTime);
+        audit.RelatedEntityType.ShouldBe(EmailRelatedEntityType.Organisation);
+        audit.RelatedEntityId.ShouldBe(42);
+    }
+
+    [Fact]
+    public async Task SendEmail_WhenShutdownStartsAfterSesAcceptsTheEmail_ShouldStillAuditAndDelete()
+    {
+        using var shutdown = new CancellationTokenSource();
+        _mockEmailService
+            .SendEmailAsync(Arg.Any<SendEmailRequest>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                shutdown.Cancel();
+                return new SendEmailResponse() { MessageId = _sesMessageId };
+            });
+
+        await _sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
+        await _processor.ProcessEmailQueue(shutdown.Token);
+
+        (await Context.EmailAudits.CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
+        await _mockAwsSqs
+            .Mock.Received(1)
+            .DeleteMessageAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Is<CancellationToken>(t => !t.IsCancellationRequested)
+            );
+    }
+
+    [Fact]
+    public async Task SendEmail_WithTestingAddress_ShouldOnlyAuditTheRecipient()
+    {
+        (EmailQueueProcessor processor, IEmailService sut) = CreateServices(
+            testingEmailAddress: "testing@email.com"
+        );
+
+        await sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
+        await processor.ProcessEmailQueue(TestContext.Current.CancellationToken);
+
+        EmailAudit audit = (
+            await Context.EmailAudits.ToListAsync(TestContext.Current.CancellationToken)
+        ).ShouldHaveSingleItem();
+        audit.RecipientIdentifier.ShouldBe(_validEmailCommand.PersonIdentifier.ToString());
+    }
+
+    [Fact]
+    public async Task SendEmail_OnExceptionFromService_ShouldNotAudit()
+    {
+        _mockEmailService
+            .SendEmailAsync(Arg.Any<SendEmailRequest>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException("Test Exception"));
+
+        await _sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
+        await _processor.ProcessEmailQueue(TestContext.Current.CancellationToken);
+
+        (await Context.EmailAudits.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SendEmail_WhenAuditFails_ShouldStillDeleteTheMessageAndLogTheFailure()
+    {
+        (EmailQueueProcessor processor, IEmailService sut) = CreateServices(
+            interceptors: new FailingSaveChangesInterceptor()
+        );
+
+        await sut.SendEmail(_validEmailCommand, TestContext.Current.CancellationToken);
+        await processor.ProcessEmailQueue(TestContext.Current.CancellationToken);
+
+        _mockAwsSqs.DeletedMessages.Count().ShouldBe(1);
+        (await Context.EmailAudits.AnyAsync(TestContext.Current.CancellationToken)).ShouldBeFalse();
+        Logs.Entries.ShouldContain(e =>
+            e.LogLevel == LogLevel.Error && e.Message.Contains("could not be audited")
+        );
+        AssertUserEmailNotLogged(_validEmailCommand.RecipientAddress);
+    }
+
     private void AssertUserEmailNotLogged(string userEmail)
     {
         foreach (var logMessage in Logs.Entries)
@@ -163,6 +282,16 @@ public class EmailServiceTests
                 x => x.Email,
                 f => new UserSignUpRequestEmail() { Link = new Uri(f.Internet.Url()) }
             );
+            Ignore(x => x.RelatedEntity);
         }
+    }
+
+    private sealed class FailingSaveChangesInterceptor : SaveChangesInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) => throw new DbUpdateException("Simulated audit failure.");
     }
 }

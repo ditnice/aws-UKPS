@@ -18,7 +18,7 @@ export const RegistrationsFetch = async ({ query, children }: RegistrationsFetch
     query: {
       Search: query.search,
       Status: query.status,
-      Scope: query.organisationType,
+      Scope: query.scope,
       Page: query.page,
       PageSize: query.pageSize,
       SortBy: query.sortBy,
