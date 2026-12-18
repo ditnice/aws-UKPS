@@ -35,10 +35,6 @@ internal static class EmailTemplateCatalogue
         new(EmailTemplateType.SignUserAgreement, "Sign user agreement email"),
         new(EmailTemplateType.OrganisationAccessRemoved, "Organisation access removed"),
         new(EmailTemplateType.OrganisationAccessReinstated, "Organisation access reinstated"),
-        new(
-            EmailTemplateType.ChampionNotifiedUserAgreementShared,
-            "Champion user notified of user agreement being shared"
-        ),
         new(EmailTemplateType.UserAgreementSigned, "User agreement signed"),
         new(EmailTemplateType.ChampionAccountSetup, "Account setup – Champion user"),
         // Users

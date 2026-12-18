@@ -171,272 +171,265 @@ namespace UKPS.Api.Persistence.Migrations
                         new
                         {
                             Id = 10,
-                            Description = "Champion user notified of user agreement being shared",
-                            IsArchived = false,
-                            Title = "ChampionNotifiedUserAgreementShared"
-                        },
-                        new
-                        {
-                            Id = 11,
                             Description = "User agreement signed",
                             IsArchived = false,
                             Title = "UserAgreementSigned"
                         },
                         new
                         {
-                            Id = 12,
+                            Id = 11,
                             Description = "Account setup – Champion user",
                             IsArchived = false,
                             Title = "ChampionAccountSetup"
                         },
                         new
                         {
-                            Id = 13,
+                            Id = 12,
                             Description = "Account setup confirmation – Invited by a champion user",
                             IsArchived = false,
                             Title = "AccountSetupInvitedByChampion"
                         },
                         new
                         {
-                            Id = 14,
+                            Id = 13,
                             Description = "Account setup confirmation – Approved by champion user",
                             IsArchived = false,
                             Title = "AccountSetupApprovedByChampion"
                         },
                         new
                         {
-                            Id = 15,
+                            Id = 14,
                             Description = "Request to access UKPS submitted",
                             IsArchived = false,
                             Title = "AccessRequestSubmitted"
                         },
                         new
                         {
-                            Id = 16,
+                            Id = 15,
                             Description = "User rejection email",
                             IsArchived = false,
                             Title = "UserRegistrationRejected"
                         },
                         new
                         {
-                            Id = 17,
+                            Id = 16,
                             Description = "Champion user created",
                             IsArchived = false,
                             Title = "ChampionRoleGranted"
                         },
                         new
                         {
-                            Id = 18,
+                            Id = 17,
                             Description = "Champion user role revoked",
                             IsArchived = false,
                             Title = "ChampionRoleRevoked"
                         },
                         new
                         {
-                            Id = 19,
+                            Id = 18,
                             Description = "Account activated",
                             IsArchived = false,
                             Title = "AccountActivated"
                         },
                         new
                         {
-                            Id = 20,
+                            Id = 19,
                             Description = "Account deactivated",
                             IsArchived = false,
                             Title = "AccountDeactivated"
                         },
                         new
                         {
-                            Id = 21,
+                            Id = 20,
                             Description = "Account reactivated",
                             IsArchived = false,
                             Title = "AccountReactivated"
                         },
                         new
                         {
-                            Id = 22,
+                            Id = 21,
                             Description = "Account removed",
                             IsArchived = false,
                             Title = "AccountRemoved"
                         },
                         new
                         {
-                            Id = 23,
+                            Id = 22,
                             Description = "Added to organisation - Invited by a champion user",
                             IsArchived = false,
                             Title = "AddedToOrganisationInvitedByChampion"
                         },
                         new
                         {
-                            Id = 24,
+                            Id = 23,
                             Description = "Added to organisation - Approved by champion user",
                             IsArchived = false,
                             Title = "AddedToOrganisationApprovedByChampion"
                         },
                         new
                         {
-                            Id = 25,
+                            Id = 24,
                             Description = "Record archival warning email – 90 days",
                             IsArchived = false,
                             Title = "RecordArchivalWarning90Days"
                         },
                         new
                         {
-                            Id = 26,
+                            Id = 25,
                             Description = "Record archival warning email – Inactivity",
                             IsArchived = false,
                             Title = "RecordArchivalWarningInactivity"
                         },
                         new
                         {
-                            Id = 27,
+                            Id = 26,
                             Description = "Archival email",
                             IsArchived = false,
                             Title = "RecordArchived"
                         },
                         new
                         {
-                            Id = 28,
+                            Id = 27,
                             Description = "Record discarded",
                             IsArchived = false,
                             Title = "RecordDiscarded"
                         },
                         new
                         {
-                            Id = 29,
+                            Id = 28,
                             Description = "Record discarded warning",
                             IsArchived = false,
                             Title = "RecordDiscardedWarning"
                         },
                         new
                         {
-                            Id = 30,
+                            Id = 29,
                             Description = "Record on hold email",
                             IsArchived = false,
                             Title = "RecordOnHold"
                         },
                         new
                         {
-                            Id = 31,
+                            Id = 30,
                             Description = "Record on hold reminder",
                             IsArchived = false,
                             Title = "RecordOnHoldReminder"
                         },
                         new
                         {
-                            Id = 32,
+                            Id = 31,
                             Description = "Information confirmed as current",
                             IsArchived = false,
                             Title = "RecordConfirmedAsCurrent"
                         },
                         new
                         {
-                            Id = 33,
+                            Id = 32,
                             Description = "Update record email",
                             IsArchived = false,
                             Title = "RecordUpdateReminder"
                         },
                         new
                         {
-                            Id = 34,
+                            Id = 33,
                             Description = "Vaccine update record reminder",
                             IsArchived = false,
                             Title = "VaccineRecordUpdateReminder"
                         },
                         new
                         {
-                            Id = 35,
+                            Id = 34,
                             Description = "Record submission email",
                             IsArchived = false,
                             Title = "RecordSubmitted"
                         },
                         new
                         {
-                            Id = 36,
+                            Id = 35,
                             Description = "Record approval email",
                             IsArchived = false,
                             Title = "RecordApproved"
                         },
                         new
                         {
-                            Id = 37,
+                            Id = 36,
                             Description = "Record rejection email",
                             IsArchived = false,
                             Title = "RecordRejected"
                         },
                         new
                         {
-                            Id = 38,
+                            Id = 37,
                             Description = "Record approved with requested changes",
                             IsArchived = false,
                             Title = "RecordApprovedWithChanges"
                         },
                         new
                         {
-                            Id = 39,
+                            Id = 38,
                             Description = "Service readiness becomes mandatory",
                             IsArchived = false,
                             Title = "ServiceReadinessMandatory"
                         },
                         new
                         {
-                            Id = 40,
+                            Id = 39,
                             Description = "Confirm email change",
                             IsArchived = false,
                             Title = "ConfirmEmailChange"
                         },
                         new
                         {
-                            Id = 41,
+                            Id = 40,
                             Description = "Email changed successfully",
                             IsArchived = false,
                             Title = "EmailChanged"
                         },
                         new
                         {
-                            Id = 42,
+                            Id = 41,
                             Description = "Password reset successful",
                             IsArchived = false,
                             Title = "PasswordChanged"
                         },
                         new
                         {
-                            Id = 43,
+                            Id = 42,
                             Description = "Password reset",
                             IsArchived = false,
                             Title = "PasswordReset"
                         },
                         new
                         {
-                            Id = 44,
+                            Id = 43,
                             Description = "MFA added",
                             IsArchived = false,
                             Title = "MfaAdded"
                         },
                         new
                         {
-                            Id = 45,
+                            Id = 44,
                             Description = "MFA recovery",
                             IsArchived = false,
                             Title = "MfaRecovery"
                         },
                         new
                         {
-                            Id = 46,
+                            Id = 45,
                             Description = "MFA updated",
                             IsArchived = false,
                             Title = "MfaUpdated"
                         },
                         new
                         {
-                            Id = 47,
+                            Id = 46,
                             Description = "Phone number changed",
                             IsArchived = false,
                             Title = "PhoneNumberChanged"
                         },
                         new
                         {
-                            Id = 48,
+                            Id = 47,
                             Description = "Company code updated",
                             IsArchived = false,
                             Title = "CompanyCodeUpdated"

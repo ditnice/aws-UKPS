@@ -37,7 +37,7 @@ public sealed class OrganisationRegistrationApprovedEmailTests
             "<p>Thank you for your request to register for UK PharmaScan. Your request has been approved and the user agreement has been shared with your organisation's signing authority.</p>"
         );
         html.ShouldContain(
-            "<p>You will be notified once your signing authority has signed the user agreement.</p>"
+            "<p>You will be notified once your signing authority has signed the user agreement and provided with details on how to set up your account.</p>"
         );
     }
 
