@@ -39,6 +39,11 @@ public static class WebApiTestConfigurations
         {
             builder.UseSetting(key, value);
         }
+
+        builder.UseSetting(
+            $"{EmailOptions.SectionName}:{nameof(EmailOptions.ListenerEnabled)}",
+            $"{false}"
+        );
     }
 
     private static readonly (string Key, string Value)[] RequiredOptionValues =
