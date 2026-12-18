@@ -84,4 +84,8 @@ export const errorMessages = {
   //Changing password
   currentPasswordRequired: 'Enter your current password',
   newPasswordRequired: 'Enter your new password',
+  tooManyChangePasswordAttempts: 'Too many password change requests. Please try again later.',
+  changePasswordFailed: 'Unable to change your password. Please try again later.',
+  changePasswordOutcomeUnknown:
+    'Something went wrong and your password may have been changed. Try signing in with your new password before trying again.',
 } as const

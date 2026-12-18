@@ -2,8 +2,8 @@
 
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
-**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
-**Proposed:** revoking and restoring access, the screens, and the agreement and emails a decision sends.
+**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
+**Proposed:** revoking and restoring access, the Manage screen, and the agreement and emails a decision sends.
 
 **Contents**
 
@@ -126,7 +126,8 @@ Each decision is checked against the organisation as it stands when the decision
 
 Approval bodies work from a list of registration requests, one row per request, and act on one request at a time:
 
-- `GET /organisations/registrations` lists the requests the body can see, whatever their organisation's status, a page at a time. It can be searched by organisation name or champion name, filtered by status, and sorted by when the request was made (the default, newest first); alphabetically by organisation name, champion name, champion email or status label; or by type, in the order horizon scanning, strategic reporting, preventative vaccines, treatment medicines, then both. Each row has the champion's name and email, the organisation's name, the type, the status, when the request was made, and whether the body can manage the request (`CanManage`), so the screen can show a Manage link or "Not applicable".
+- `GET /organisations/registrations` lists the requests the body can see, whatever their organisation's status, a page at a time. It can be searched by organisation name or champion name, filtered by status and by type, and sorted by when the request was made (the default, newest first); alphabetically by organisation name, champion name, champion email or status label; or by type, in the order horizon scanning, strategic reporting, preventative vaccines, treatment medicines, then both. Each row has the champion's name and email, the organisation's name, the type, the status, when the request was made, and whether the body can manage the request (`CanManage`), so the screen can show a Manage link or "Not applicable".
+- `GET /organisations/registrations/scopes` returns the types the body can see, so the list only offers those as type filters.
 - `GET /organisations/registrations/{id}` returns one request's organisation name and type, what the body may do with it (`PermittedActions`) and, when it can change the scope, the scopes `CanChangeScope` allows (`ScopeChangeOptions`). The Manage page builds its options from these. It returns 404 when the request doesn't exist, or when the body can't see it.
 
 Each request is shown as it stands for its organisation:
@@ -240,7 +241,7 @@ Four check constraints apply:
 ## Not built yet
 
 - Revoking and restoring access.
-- The screens for every action.
+- The Manage screen for every action: the list's Manage link has no page yet.
 - The agreement an approval sends, and the email a rejection sends. They come with signing.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.

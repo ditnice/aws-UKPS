@@ -16,6 +16,10 @@ using RegistrationsResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Common.PaginatedResponseDto<UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationListItemDto>,
     UKPS.Api.Application.Organisations.Errors.GetOrganisationRegistrationsError
 >;
+using ScopesResult = UKPS.Api.Application.Common.Result<
+    System.Collections.Generic.IReadOnlyCollection<UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationType>,
+    UKPS.Api.Application.Organisations.Errors.GetOrganisationRegistrationsError
+>;
 
 namespace UKPS.Api.Application.Organisations;
 
@@ -58,6 +62,11 @@ internal sealed class OrganisationRegistrationReviewService(
             }
         );
     }
+
+    public ScopesResult GetVisibleScopes() =>
+        currentUserInfoService.GetCurrentUserInfo().ApprovalBody is { } body
+            ? ScopesResult.Ok([.. RegistrationReviewPolicy.GetVisibleTypes(body).Order()])
+            : ScopesResult.Err(new GetOrganisationRegistrationsError.NotAllowed());
 
     public async Task<RegistrationResult> GetOrganisationRegistration(
         int id,
@@ -116,58 +125,64 @@ internal sealed class OrganisationRegistrationReviewService(
         public DateTime SubmittedAt { get; init; }
     }
 
+    private IQueryable<RequestRow> GetVisibleRows(ApprovalBody body) =>
+        WhereScopeIn(
+            dbContext
+                .OrganisationRegistrationRequests.Where(r => r.Organisation!.ApprovalBody == null)
+                .Select(r => new RequestRow
+                {
+                    Id = r.Id,
+                    ChampionFullName = r.ChampionFullName,
+                    ChampionEmail = r.ChampionEmail,
+                    OrganisationName = r.Organisation!.OrganisationName,
+                    IsLatest = r.Status != RegistrationRequestStatus.Superseded,
+                    OrganisationType =
+                        r.Status == RegistrationRequestStatus.Superseded
+                            ? r.OrganisationType
+                            : r.Organisation.OrganisationType,
+                    AllowedPharmaceuticalEntity =
+                        r.Status == RegistrationRequestStatus.Superseded
+                            ? r.AllowedPharmaceuticalEntity
+                            : r.Organisation.AllowedPharmaceuticalEntity,
+                    Status =
+                        r.Status == RegistrationRequestStatus.Superseded
+                            ? UserOrgStatus.Rejected
+                            : r.Organisation.Status,
+                    SubmittedAt = r.CreatedAt,
+                }),
+            RegistrationReviewPolicy.GetVisibleTypes(body)
+        );
+
     // Pharma companies are matched on their entities; horizon scanning and strategic
     // organisations on their type alone, as OrganisationRegistrationTypeMapping.FromOrganisation
     // maps them. OrganisationRegistrationReviewServiceTests checks this against CanView.
-    private IQueryable<RequestRow> GetVisibleRows(ApprovalBody body)
+    private static IQueryable<RequestRow> WhereScopeIn(
+        IQueryable<RequestRow> rows,
+        IEnumerable<OrganisationRegistrationType> scopes
+    )
     {
-        (OrganisationType Type, PharmaceuticalEntity Entity)[] visible =
+        (OrganisationType Type, PharmaceuticalEntity Entity)[] stored =
         [
-            .. RegistrationReviewPolicy
-                .GetVisibleTypes(body)
-                .Select(OrganisationRegistrationTypeMapping.ToOrganisation),
+            .. scopes.Select(OrganisationRegistrationTypeMapping.ToOrganisation),
         ];
         PharmaceuticalEntity[] pharmaEntities =
         [
-            .. visible.Where(v => v.Type == OrganisationType.PharmaCompany).Select(v => v.Entity),
+            .. stored.Where(v => v.Type == OrganisationType.PharmaCompany).Select(v => v.Entity),
         ];
         OrganisationType[] otherTypes =
         [
-            .. visible
+            .. stored
                 .Where(v => v.Type != OrganisationType.PharmaCompany)
                 .Select(v => v.Type)
                 .Distinct(),
         ];
 
-        return dbContext
-            .OrganisationRegistrationRequests.Where(r => r.Organisation!.ApprovalBody == null)
-            .Select(r => new RequestRow
-            {
-                Id = r.Id,
-                ChampionFullName = r.ChampionFullName,
-                ChampionEmail = r.ChampionEmail,
-                OrganisationName = r.Organisation!.OrganisationName,
-                IsLatest = r.Status != RegistrationRequestStatus.Superseded,
-                OrganisationType =
-                    r.Status == RegistrationRequestStatus.Superseded
-                        ? r.OrganisationType
-                        : r.Organisation.OrganisationType,
-                AllowedPharmaceuticalEntity =
-                    r.Status == RegistrationRequestStatus.Superseded
-                        ? r.AllowedPharmaceuticalEntity
-                        : r.Organisation.AllowedPharmaceuticalEntity,
-                Status =
-                    r.Status == RegistrationRequestStatus.Superseded
-                        ? UserOrgStatus.Rejected
-                        : r.Organisation.Status,
-                SubmittedAt = r.CreatedAt,
-            })
-            .Where(r =>
-                (
-                    r.OrganisationType == OrganisationType.PharmaCompany
-                    && pharmaEntities.Contains(r.AllowedPharmaceuticalEntity)
-                ) || otherTypes.Contains(r.OrganisationType)
-            );
+        return rows.Where(r =>
+            (
+                r.OrganisationType == OrganisationType.PharmaCompany
+                && pharmaEntities.Contains(r.AllowedPharmaceuticalEntity)
+            ) || otherTypes.Contains(r.OrganisationType)
+        );
     }
 
     private static IQueryable<RequestRow> ApplyFilters(
@@ -178,6 +193,11 @@ internal sealed class OrganisationRegistrationReviewService(
         if (query.Status.Count > 0)
         {
             rows = rows.Where(r => query.Status.Contains(r.Status));
+        }
+
+        if (query.Scope.Count > 0)
+        {
+            rows = WhereScopeIn(rows, query.Scope);
         }
 
         if (!string.IsNullOrWhiteSpace(query.Search))

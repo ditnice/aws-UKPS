@@ -10,8 +10,8 @@ using UKPS.Api.WebApi.CustomResponses;
 namespace UKPS.Api.WebApi.Controllers;
 
 /// <summary>
-/// Lets approval bodies see the registration requests they review, and what they may do with
-/// each.
+/// Lets approval bodies see the registration requests they review, what they may do with each,
+/// and do it.
 /// </summary>
 /// <param name="registrationReviewService">Service used to retrieve the requests.</param>
 /// <param name="registrationActionService">Service used to act on the requests.</param>
@@ -68,6 +68,35 @@ public class OrganisationRegistrationReviewController(
                 }
         );
     }
+
+    /// <summary>
+    /// Gets the registration types the caller's approval body can see, which its list of
+    /// requests can be filtered by.
+    /// </summary>
+    /// <returns>The registration types.</returns>
+    /// <response code="200">Returns the types.</response>
+    /// <response code="403">The caller isn't acting for an approval body.</response>
+    [HttpGet("scopes", Name = nameof(GetOrganisationRegistrationScopes))]
+    [ProducesResponseType<IReadOnlyCollection<OrganisationRegistrationType>>(
+        StatusCodes.Status200OK
+    )]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public ActionResult<
+        IReadOnlyCollection<OrganisationRegistrationType>
+    > GetOrganisationRegistrationScopes() =>
+        registrationReviewService
+            .GetVisibleScopes()
+            .Match<ActionResult<IReadOnlyCollection<OrganisationRegistrationType>>>(
+                scopes => Ok(scopes),
+                error =>
+                    error switch
+                    {
+                        GetOrganisationRegistrationsError.NotAllowed => NotAnApprovalBody(),
+                        _ => throw new UnreachableException(
+                            "Unhandled GetOrganisationRegistrationsError variant."
+                        ),
+                    }
+            );
 
     /// <summary>
     /// Gets a registration request and what the caller's approval body may do with it.

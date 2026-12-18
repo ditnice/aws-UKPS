@@ -38,17 +38,22 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     /// </remarks>
     internal static readonly TimeSpan _refreshTimeout = TimeSpan.FromSeconds(10);
 
+    internal const string NoRetryClientKey = "cognito-no-retry";
+
     private readonly IAmazonCognitoIdentityProvider _cognito;
+    private readonly IAmazonCognitoIdentityProvider _cognitoWithoutRetries;
     private readonly IOptions<CognitoOptions> _options;
     private readonly ILogger<CognitoIdentityService> _logger;
 
     public CognitoIdentityService(
         IAmazonCognitoIdentityProvider cognito,
+        [FromKeyedServices(NoRetryClientKey)] IAmazonCognitoIdentityProvider cognitoWithoutRetries,
         IOptions<CognitoOptions> options,
         ILogger<CognitoIdentityService> logger
     )
     {
         _cognito = cognito;
+        _cognitoWithoutRetries = cognitoWithoutRetries;
         _options = options;
         _logger = logger;
     }
@@ -94,7 +99,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
         try
         {
-            await _cognito.AdminSetUserPasswordAsync(request, cancellationToken);
+            await _cognitoWithoutRetries.AdminSetUserPasswordAsync(request, cancellationToken);
         }
         catch (InvalidPasswordException)
         {
@@ -841,7 +846,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     {
         try
         {
-            await _cognito.ChangePasswordAsync(
+            // If a successful response is lost, a retry fails as an incorrect current password.
+            await _cognitoWithoutRetries.ChangePasswordAsync(
                 new ChangePasswordRequest
                 {
                     AccessToken = accessToken,

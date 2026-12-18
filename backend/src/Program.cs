@@ -152,6 +152,30 @@ builder.Services.AddOpenApi(options =>
             return Task.CompletedTask;
         }
     );
+
+    // The step-up token is nullable in the actions so that a missing one gets the
+    // re-authentication 403 rather than a model validation 400, but callers must send it.
+    options.AddOperationTransformer(
+        (operation, context, cancellationToken) =>
+        {
+            foreach (var parameter in operation.Parameters?.OfType<OpenApiParameter>() ?? [])
+            {
+                if (
+                    parameter.In == ParameterLocation.Header
+                    && string.Equals(
+                        parameter.Name,
+                        ReauthenticationController.StepUpTokenHeader,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    parameter.Required = true;
+                }
+            }
+
+            return Task.CompletedTask;
+        }
+    );
 });
 
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
