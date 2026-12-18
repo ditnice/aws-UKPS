@@ -3,7 +3,7 @@
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
 **Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
-**Proposed:** revoking and restoring access, the Manage screen, and the agreement and emails a decision sends.
+**Proposed:** revoking and restoring access, the Manage screen, and the agreement an approval sends.
 
 **Contents**
 
@@ -160,6 +160,8 @@ Organisations with no request, such as the approval bodies themselves, aren't li
 
 In every other status, nobody can change the scope.
 
+The champion is told the new organisation type when the scope changes before approval, including when NICE's change approves a rejected organisation. When a change moves a requested organisation to a different managing body, every enabled member of that body is told a request is awaiting their review.
+
 <br>
 
 ## Overturning a rejection
@@ -242,7 +244,8 @@ Four check constraints apply:
 
 - Revoking and restoring access.
 - The Manage screen for every action: the list's Manage link has no page yet.
-- The agreement an approval sends, and the email a rejection sends. They come with signing.
+- The agreement an approval sends. It comes with signing.
+- Telling an active organisation that its scope has changed.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.
 - Limiting horizon scanning and strategic users to their organisation's entities when they view records. The synthetic horizon scanning and strategic organisations are seeded with `both`.

@@ -179,7 +179,7 @@ No agreement is written yet.
 
 ## Stage 2: Reviewer rejects the registration
 
-**Built**, except the email.
+**Built.**
 
 The reviewer decides Acme doesn't meet the criteria and rejects the registration (6 January, 14:00). No reason is asked for. The organisation becomes rejected. No agreement exists yet, so nothing is closed.
 
@@ -248,7 +248,7 @@ Every answered column is written, even when unchanged. Only the changed ones get
 
 ## Stage 4: Reviewer approves, and the agreement is sent
 
-**Built**, except the agreement and the email: the `terms_acceptances` row, its `terms_requested` row and the email to Jane are proposed.
+**Built**, except the agreement: the `terms_acceptances` row, its `terms_requested` row and the email to Jane are proposed.
 
 The reviewer approves the latest request (13 January, 11:00). The organisation moves to approved, pending signature, and an agreement is created from the request and sent to Jane to sign, with a link that expires.
 
@@ -283,7 +283,7 @@ The signatory is copied from the request, so each agreement records who it was a
 | 6 | 42 | `registration_approved` | 15 | 2027-01-13 11:00 | `Status` | `RequestedAccess` | `ApprovedPendingSignature` | 2 | NULL | NULL | NULL |
 | 7 | 42 | `terms_requested` | 15 | 2027-01-13 11:00 | NULL | NULL | NULL | NULL | 101 | NULL | NULL |
 
-**Emails:** Jane receives the agreement link.
+**Emails:** Jo is told the registration was approved. Jane receives the agreement link.
 
 <br>
 
