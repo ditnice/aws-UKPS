@@ -2032,9 +2032,20 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.",
+        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.\nThe caller must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header. The token is used\nup, so sending a code to another number needs a new one.",
         "operationId": "InitiateUpdateSmsMultiFactorAuthentication",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
           "content": {
             "application/json": {
               "schema": {
@@ -2059,7 +2070,47 @@
             "description": "OK"
           },
           "400": {
-            "description": "Bad Request",
+            "description": "The phone number is invalid. The step-up token was not used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The code could not be sent. The step-up token was restored, so retry with it.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2079,7 +2130,7 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "Too many codes have been requested. The step-up token was restored.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2240,9 +2291,10 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.",
+        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.\nNo step-up token is needed: a new number can only be set via `sms/update`, which needs\none. Without a pending update this verifies the current number (accepted as low risk, see\n`documentation/auth/step-up-authentication.md`).",
         "operationId": "VerifyUpdateSmsMultiFactorAuthentication",
         "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
           "content": {
             "application/json": {
               "schema": {
@@ -2267,7 +2319,27 @@
             "description": "OK"
           },
           "400": {
-            "description": "Bad Request",
+            "description": "The code is invalid or has expired.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts.",
             "content": {
               "text/plain": {
                 "schema": {
