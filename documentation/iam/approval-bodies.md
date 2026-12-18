@@ -3,7 +3,7 @@
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
 **Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
-**Proposed:** revoking and restoring access, the Manage screen, the agreement an approval sends, and emailing the managing body when an organisation registers.
+**Proposed:** revoking and restoring access, the Manage screen, and the agreement an approval sends.
 
 **Contents**
 
@@ -244,7 +244,6 @@ Four check constraints apply:
 - Revoking and restoring access.
 - The Manage screen for every action: the list's Manage link has no page yet.
 - The agreement an approval sends. It comes with signing.
-- Telling every enabled member of the managing body when an organisation registers or registers again.
 - Telling an active organisation that its scope has changed.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.

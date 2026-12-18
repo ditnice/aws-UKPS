@@ -64,6 +64,33 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
+    private async Task<Organisation> AddApprovalBody(ApprovalBody body)
+    {
+        Organisation organisation = new OrganisationFaker()
+            .RuleFor(o => o.Status, _ => UserOrgStatus.Active)
+            .RuleFor(o => o.ApprovalBody, _ => body)
+            .Generate();
+        return await AddEntity(organisation, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<User> AddMember(Organisation organisation, UserOrgMembershipStatus status)
+    {
+        User user = await AddEntity(
+            new UserFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
+        await AddEntity(
+            new UserOrgMembershipFaker()
+                .RuleFor(m => m.UserId, _ => user.Id)
+                .RuleFor(m => m.OrganisationId, _ => organisation.Id)
+                .RuleFor(m => m.UserRole, _ => UserRole.Standard)
+                .RuleFor(m => m.Status, _ => status)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
+        return user;
+    }
+
     [Fact]
     public async Task RegisterOrganisation_NewName_CreatesOrganisationAwaitingReview()
     {
@@ -159,6 +186,49 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         sent.Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
         sent.RelatedEntity.ShouldBe(
             new EmailRelatedEntity(EmailRelatedEntityType.OrganisationRegistration, request.Id)
+        );
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_EmailsTheEnabledMembersOfTheManagingBody()
+    {
+        Organisation jcvi = await AddApprovalBody(ApprovalBody.Jcvi);
+        User active = await AddMember(jcvi, UserOrgMembershipStatus.Active);
+        User inactive = await AddMember(jcvi, UserOrgMembershipStatus.Inactive);
+        await AddMember(jcvi, UserOrgMembershipStatus.Deactivated);
+        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationType: OrganisationRegistrationType.PreventativeVaccines)
+        );
+
+        result.ShouldBeSuccess();
+        OrganisationRegistrationRequest request = await _harness
+            .GetClearedContext()
+            .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        List<SendEmailCommand> sent = [.. _harness.Emails.SentCommands];
+        sent.Where(c => c.Email is OrganisationRegistrationReceivedEmail)
+            .ShouldHaveSingleItem()
+            .RecipientAddress.ShouldBe("jo.bloggs@acme.example");
+        sent.Where(c => c.Email is OrganisationAwaitingApprovalEmail)
+            .Select(c => (c.PersonIdentifier, c.RecipientAddress))
+            .ShouldBe(
+                [
+                    (
+                        PersonIdentifier.FromCognitoUsername(active.CognitoUsername),
+                        active.WorkEmail
+                    ),
+                    (
+                        PersonIdentifier.FromCognitoUsername(inactive.CognitoUsername),
+                        inactive.WorkEmail
+                    ),
+                ],
+                ignoreOrder: true
+            );
+        sent.Count.ShouldBe(3);
+        sent.ShouldAllBe(c =>
+            c.RelatedEntity
+            == new EmailRelatedEntity(EmailRelatedEntityType.OrganisationRegistration, request.Id)
         );
     }
 
