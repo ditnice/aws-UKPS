@@ -15,7 +15,7 @@
   }
 
   @include media-queries.mq($from: md) {
-    @include layout.container;
+    @include layout.page-container;
     display: flex;
     gap: utils.rem(spacing.$medium);
   }

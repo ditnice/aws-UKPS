@@ -1,0 +1,7 @@
+.clamped {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  -webkit-line-clamp: var(--show-more-lines);
+  line-clamp: var(--show-more-lines);
+  overflow: hidden;
+}

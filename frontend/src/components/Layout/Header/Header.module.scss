@@ -106,7 +106,7 @@
 
 @include media-queries.mq($from: md) {
   .container {
-    @include layout.container;
+    @include layout.page-container;
     align-items: center;
     flex-direction: row;
     justify-content: space-between;
