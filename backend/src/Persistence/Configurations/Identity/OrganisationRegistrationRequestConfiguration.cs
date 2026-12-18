@@ -66,13 +66,15 @@ internal sealed class OrganisationRegistrationRequestConfiguration
             "(rejected_at IS NULL) = (rejected_by_approval_body IS NULL)"
         );
         // Pending has no decision. Approved has an approval, and may keep an overturned
-        // rejection. Rejected and superseded have a rejection only.
+        // rejection. Rejected has a rejection only. Superseded has no approval, and keeps a
+        // rejection if it had one.
         tableBuilder.HasCheckConstraint(
             ConstraintNames.RegistrationRequestStatusMatchesDecision,
             $"""
             (status = {Pending} AND approved_at IS NULL AND rejected_at IS NULL)
             OR (status = {Approved} AND approved_at IS NOT NULL)
-            OR (status IN ({Rejected}, {Superseded}) AND approved_at IS NULL AND rejected_at IS NOT NULL)
+            OR (status = {Rejected} AND approved_at IS NULL AND rejected_at IS NOT NULL)
+            OR (status = {Superseded} AND approved_at IS NULL)
             """
         );
     }

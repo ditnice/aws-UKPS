@@ -150,13 +150,19 @@ public class RegistrationApprovalBodyConstraintTests : DatabaseTestBase
         );
     }
 
-    [Fact]
-    public async Task SaveChangesAsync_SupersededRejection_Saves()
+    // A request is superseded after a rejection, or while pending when a namesake is approved.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SaveChangesAsync_Superseded_Saves(bool rejected)
     {
         OrganisationRegistrationRequest request = await AddPendingRequest();
         request.Status = RegistrationRequestStatus.Superseded;
-        request.RejectedAt = _rejectedAt;
-        request.RejectedByApprovalBody = ApprovalBody.Abpi;
+        if (rejected)
+        {
+            request.RejectedAt = _rejectedAt;
+            request.RejectedByApprovalBody = ApprovalBody.Abpi;
+        }
 
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -175,7 +181,6 @@ public class RegistrationApprovalBodyConstraintTests : DatabaseTestBase
     [InlineData(RegistrationRequestStatus.Approved, false, true)]
     [InlineData(RegistrationRequestStatus.Rejected, false, false)]
     [InlineData(RegistrationRequestStatus.Rejected, true, true)]
-    [InlineData(RegistrationRequestStatus.Superseded, false, false)]
     [InlineData(RegistrationRequestStatus.Superseded, true, true)]
     public async Task SaveChangesAsync_StatusNotMatchingDecision_ThrowsDbUpdateException(
         RegistrationRequestStatus status,

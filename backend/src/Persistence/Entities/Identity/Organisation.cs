@@ -92,6 +92,28 @@ internal sealed class Organisation
     }
 
     /// <summary>
+    /// Closes <paramref name="request"/>, the latest request, because another organisation with
+    /// the same name was approved. The organisation becomes rejected, and nobody can act on the
+    /// request again.
+    /// </summary>
+    internal StateMachineTransitionResult<UserOrgStatus> TrySupersede(
+        OrganisationRegistrationRequest request,
+        int reviewerId,
+        DateTime now
+    )
+    {
+        StateMachineTransitionResult<UserOrgStatus> result = TryTransition(
+            OrganisationStateMachine.Command.Supersede
+        );
+        if (result.Success)
+        {
+            request.Supersede();
+            AddStatusAudit(IamEventType.RegistrationSuperseded, result, request, reviewerId, now);
+        }
+        return result;
+    }
+
+    /// <summary>
     /// Changes the scope to <paramref name="to"/>. The request's scope changes with it until the
     /// request is approved. Changing a rejected organisation's scope approves its request.
     /// </summary>
