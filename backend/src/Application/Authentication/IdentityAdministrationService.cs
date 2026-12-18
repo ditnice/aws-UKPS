@@ -567,7 +567,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         return await EnableSmsMfaAndRestartAsync(
-            cognitoUsername,
+            userRecord.ResultingUser,
             e164Number!,
             command.Password,
             cancellationToken
@@ -613,12 +613,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
 #pragma warning disable CA1031
     private async Task<SetupSmsMfaResult> EnableSmsMfaAndRestartAsync(
-        CognitoUsername cognitoUsername,
+        User user,
         string e164Number,
         string password,
         CancellationToken cancellationToken
     )
     {
+        CognitoUsername cognitoUsername = user.CognitoUsername;
         try
         {
             await _identityService.SetUserPhoneNumber(
@@ -638,10 +639,17 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
 
-            if (restartResult.IsErr)
+            if (!restartResult.TryGetSuccessValue(out SmsMultiFactorAuthenticationSetupDto? setup))
             {
                 await RevertSmsMfaPreferenceAsync(cognitoUsername);
+                return restartResult;
             }
+
+            await _sessionTracker.TrackPasswordChecked(
+                user.Id,
+                setup.AuthenticationSession,
+                cancellationToken
+            );
 
             return restartResult;
         }
@@ -940,6 +948,11 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         userRecord.ResultingUser.RecordSignIn(now);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        await _sessionTracker.TrackMfaCompleted(
+            userRecord.ResultingUser.Id,
+            command.AuthenticationSession,
+            CancellationToken.None
+        );
         // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
         // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
         // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.

@@ -145,6 +145,12 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
+        await _sessionTracker.TrackMfaCompleted(
+            user.Id,
+            command.AuthenticationSession,
+            CancellationToken.None
+        );
+
         // Verified: authenticator registered in Cognito, so finish regardless of client cancel.
         // Audit only once Cognito confirms the MFA preference.
         if (await ApplyTotpMfaPreferenceAsync(user.CognitoUsername, CancellationToken.None))
@@ -184,6 +190,16 @@ internal partial class LoginService : ILoginService
             command.MfaMethod,
             cancellationToken
         );
+
+        if (result.IsOk)
+        {
+            // Cognito has issued credentials, so track regardless of client cancel.
+            await _sessionTracker.TrackMfaCompleted(
+                lookupResult.User.Id,
+                command.AuthenticationSession,
+                CancellationToken.None
+            );
+        }
 
         return await HandlePostAuthentication(result, lookupResult, cancellationToken);
     }

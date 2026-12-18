@@ -63,9 +63,6 @@ internal sealed class SessionTracker(
     public Task TrackPasswordChanged(int userId, CancellationToken cancellationToken) =>
         Reset(userId, cancellationToken);
 
-    public Task TrackPasswordReset(int userId, CancellationToken cancellationToken) =>
-        Reset(userId, cancellationToken);
-
     private async Task Reset(int userId, CancellationToken cancellationToken)
     {
         await using AppDbContext context = await dbContextFactory.CreateDbContextAsync(
