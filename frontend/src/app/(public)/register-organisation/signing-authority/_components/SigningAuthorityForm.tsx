@@ -15,6 +15,7 @@ import {
   useRegistrationAnswers,
   type RegistrationAnswers,
 } from '../../_lib/registrationAnswers'
+import { useFocusLinkedField } from '../../_lib/useFocusLinkedField'
 
 import type { ChangeEvent } from 'react'
 
@@ -44,6 +45,7 @@ function SigningAuthorityFields({
   saved: RegistrationAnswers
 }) {
   const router = useRouter()
+  useFocusLinkedField()
   const form = useForm({
     defaultValues: {
       signingAuthorityName: saved.signingAuthorityName ?? '',
