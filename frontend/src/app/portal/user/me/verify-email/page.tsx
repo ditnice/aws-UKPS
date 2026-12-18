@@ -1,12 +1,16 @@
 import { notFound, redirect } from 'next/navigation'
 
-import { getUsersMe, verifyPendingEmailAddress } from '@/client/generated'
+import {
+  getUsersMe,
+  verifyPendingEmailAddress,
+  VerifyPendingEmailAddressErrorCode,
+} from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { buildSignInHref } from '@/lib/auth/routing'
 
-const expiredLinkCodes = new Set([
+const expiredLinkCodes: ReadonlySet<string> = new Set<VerifyPendingEmailAddressErrorCode>([
   'NoPendingEmail',
   'PendingEmailExpired',
   'InvalidVerificationToken',
