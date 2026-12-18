@@ -94,7 +94,7 @@ function YourDetailsFields({
               }
               spellCheck={false}
               value={field.state.value}
-              width="two-thirds"
+              width="one-third"
             />
           )
         }}
