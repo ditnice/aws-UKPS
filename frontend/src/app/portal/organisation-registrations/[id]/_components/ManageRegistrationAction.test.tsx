@@ -188,7 +188,7 @@ describe('ManageRegistrationActions', () => {
   it.each([
     ['Approve registration request', 'approve'],
     ['Reject registration request', 'reject'],
-    ['Change organisation type', 'change-organisation-type'],
+    ['Change organisation type', 'change-type'],
     ['Revoke organisation access', 'revoke-access'],
     ['Restore organisation access', 'restore-access'],
   ])('redirects to the correct page when "%s" is selected', async (label, route) => {

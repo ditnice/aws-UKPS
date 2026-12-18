@@ -41,7 +41,7 @@ export default function ManageRegistrationActions({ registrationId, permittedAct
     {
       action: 'ChangeScope',
       label: 'Change organisation type',
-      route: `${baseRoute}/change-organisation-type`,
+      route: `${baseRoute}/change-type`,
     },
     {
       action: 'RevokeAccess',
