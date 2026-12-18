@@ -368,14 +368,12 @@ public class UserController(IUserService userService) : ControllerBase
     /// <returns>An empty 200 response when the pending email address has been verified.</returns>
     /// <response code="200">The pending email address was verified successfully.</response>
     /// <response code="400">The verification token provided is invalid.</response>
-    /// <response code="403">The caller is not authorised to verify the email address for this user.</response>
-    /// <response code="404">The user does not exist.</response>
+    /// <response code="404">The user does not exist or is not accessible to the caller (ADR-004).</response>
     /// <response code="409">The user has no pending email address, or the pending email address has already been verified.</response>
     /// <response code="410">The pending email address has expired and can no longer be verified.</response>
     [HttpPost("{userId:int}/email/verify", Name = nameof(VerifyPendingEmailAddress))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<VerifyPendingEmailAddressProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<VerifyPendingEmailAddressProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<VerifyPendingEmailAddressProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<VerifyPendingEmailAddressProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<VerifyPendingEmailAddressProblemDetails>(StatusCodes.Status410Gone)]
@@ -395,10 +393,12 @@ public class UserController(IUserService userService) : ControllerBase
             Ok,
             err =>
                 ProblemResult(
-                    err.Match(
+                    err.Match<ProblemDetails>(
                         userNotFound: () =>
                             VerifyPendingEmailAddressProblemDetails.UserNotFound(userId),
-                        unauthorised: VerifyPendingEmailAddressProblemDetails.Unauthorised,
+                        // Conceal inaccessible users using the same response as missing users (ADR-004).
+                        unauthorised: () =>
+                            VerifyPendingEmailAddressProblemDetails.UserNotFound(userId),
                         noPendingEmailToVerified: VerifyPendingEmailAddressProblemDetails.NoPendingEmail,
                         emailAlreadyVerified: VerifyPendingEmailAddressProblemDetails.EmailAlreadyVerified,
                         invalidTokenProvided: VerifyPendingEmailAddressProblemDetails.InvalidVerificationToken,

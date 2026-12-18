@@ -895,7 +895,7 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
-    public async Task VerifyPendingEmailAddress_WhenUnauthorised_ShouldReturn403()
+    public async Task VerifyPendingEmailAddress_WhenUnauthorised_ShouldReturn404()
     {
         MockVerifyPendingEmailAddressResponse(
             Result<VerifyPendingEmailAddressError>.Err(
@@ -903,8 +903,8 @@ public class UserControllerTests : IClassFixture<WebApplicationFactory<Program>>
             )
         );
         HttpResponseMessage response = await SendVerifyPendingEmailAddressRequest();
-        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
-        (await ReadProblemCode(response)).ShouldBe("Unauthorised");
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ReadProblemCode(response)).ShouldBe("UserNotFound");
     }
 
     [Fact]

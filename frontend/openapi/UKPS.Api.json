@@ -7575,28 +7575,8 @@
               }
             }
           },
-          "403": {
-            "description": "The caller is not authorised to verify the email address for this user.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
-                }
-              }
-            }
-          },
           "404": {
-            "description": "The user does not exist.",
+            "description": "The user does not exist or is not accessible to the caller (ADR-004).",
             "content": {
               "text/plain": {
                 "schema": {
@@ -12168,7 +12148,6 @@
       "VerifyPendingEmailAddressErrorCode": {
         "enum": [
           "UserNotFound",
-          "Unauthorised",
           "NoPendingEmail",
           "EmailAlreadyVerified",
           "InvalidVerificationToken",

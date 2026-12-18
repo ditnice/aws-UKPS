@@ -24,17 +24,6 @@ public sealed class VerifyPendingEmailAddressProblemDetails : ProblemDetails
             Detail = $"No user with ID {userId} exists.",
         };
 
-    /// <summary>The caller may not verify the email address for this user.</summary>
-    /// <returns>A 403 problem.</returns>
-    public static VerifyPendingEmailAddressProblemDetails Unauthorised() =>
-        new()
-        {
-            Code = VerifyPendingEmailAddressErrorCode.Unauthorised,
-            Status = StatusCodes.Status403Forbidden,
-            Title = "Unauthorised",
-            Detail = "You are not authorised to verify the email address for this user.",
-        };
-
     /// <summary>The user has no pending email address awaiting verification.</summary>
     /// <returns>A 409 problem.</returns>
     public static VerifyPendingEmailAddressProblemDetails NoPendingEmail() =>

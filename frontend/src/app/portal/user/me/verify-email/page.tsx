@@ -36,7 +36,7 @@ const Page = async ({ searchParams }: PageProps) => {
     body: { verificationToken },
   })
 
-  if (error?.code && expiredLinkCodes.has(error.code)) {
+  if (error && 'code' in error && error.code && expiredLinkCodes.has(error.code)) {
     return (
       <>
         <PageHeader heading="This link has expired" />

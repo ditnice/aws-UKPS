@@ -8,9 +8,6 @@ public enum VerifyPendingEmailAddressErrorCode
     /// <summary>The user does not exist.</summary>
     UserNotFound = 0,
 
-    /// <summary>The caller may not verify the email address for this user.</summary>
-    Unauthorised = 1,
-
     /// <summary>The user has no pending email address awaiting verification.</summary>
     NoPendingEmail = 2,
 
