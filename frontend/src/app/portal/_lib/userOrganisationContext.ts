@@ -2,6 +2,7 @@ import { unstable_rethrow } from 'next/navigation'
 import 'server-only'
 
 import {
+  type ApprovalBody,
   AuthenticationFailCode,
   getUsersMe,
   type UserRole,
@@ -15,6 +16,8 @@ export type UserOrganisationContext = {
   hasMultipleOrganisations: boolean
   userRole: UserRole
   organisationType: OrganisationType
+  /** Set when the selected organisation is an approval body. */
+  approvalBody?: ApprovalBody
 }
 
 const organisationSelectionFailCodes: ReadonlySet<AuthenticationFailCode | null | undefined> =
@@ -44,6 +47,7 @@ export async function getUserOrganisationContext(): Promise<UserOrganisationCont
           hasMultipleOrganisations: data.hasMultipleOrganisations,
           userRole: data.userRole,
           organisationType: data.organisationType,
+          approvalBody: data.approvalBody ?? undefined,
         }
       : undefined
   } catch (error) {

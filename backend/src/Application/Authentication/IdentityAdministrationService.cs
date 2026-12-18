@@ -498,12 +498,12 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        SendSmsVerificationCodeResult sent =
-            await _identityService.UpdateUserPhoneNumberWithAccessToken(
-                accessToken,
-                phoneNumber,
-                cancellationToken
-            );
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        SendSmsVerificationCodeResult sent = await _identityService.InitiateUserPhoneNumberChange(
+            currentUser.CognitoUsername,
+            phoneNumber,
+            cancellationToken
+        );
 
         return await sent.Match(
             () => Task.FromResult(InitiateSmsMfaUpdateResult.Ok()),

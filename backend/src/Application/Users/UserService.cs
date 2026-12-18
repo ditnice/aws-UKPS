@@ -80,7 +80,7 @@ internal partial class UserService(
 
         var mfaInformation = await GetUserMfaInformation(user, cancellationToken);
 
-        // The current user's email and role come from the session token claims,
+        // The current user's email, role and approval body come from the session token claims,
         // as those are what the backend authorises against.
         var userInformationDto = MapUserToUserInformationDto(
             membership,
@@ -95,7 +95,10 @@ internal partial class UserService(
             mfaInformation,
             user.HasMultipleSelectableOrganisations(),
             userInformationDto
-        );
+        )
+        {
+            ApprovalBody = currentUser.ApprovalBody,
+        };
     }
 
     private async Task<MfaInformationDto> GetUserMfaInformation(

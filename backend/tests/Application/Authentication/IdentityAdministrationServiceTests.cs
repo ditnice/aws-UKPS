@@ -1623,13 +1623,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallUpdateUserAttributesAsync()
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallAdminUpdateUserAttributesForCurrentUser()
     {
-        const string accessToken = "access_token";
         const string phoneNumber = "+447123123123";
 
         var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
-            accessToken,
+            "access_token",
             phoneNumber,
             StepUpToken,
             Ct
@@ -1638,9 +1637,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         result.IsOk.ShouldBeTrue();
         await _harness
             .Cognito.Mock.Received(1)
-            .UpdateUserAttributesAsync(
-                Arg.Is<UpdateUserAttributesRequest>(r =>
-                    r.AccessToken == accessToken
+            .AdminUpdateUserAttributesAsync(
+                Arg.Is<AdminUpdateUserAttributesRequest>(r =>
+                    r.Username == _creator.CognitoUsername.Value
+                    && r.UserAttributes.Count == 1
                     && r.UserAttributes.Any(a => a.Name == "phone_number" && a.Value == phoneNumber)
                 ),
                 Ct
@@ -1693,7 +1693,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     )
     {
         _harness
-            .Cognito.Mock.UpdateUserAttributesAsync(Arg.Any<UpdateUserAttributesRequest>(), Ct)
+            .Cognito.Mock.AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Ct
+            )
             .ThrowsAsync(exception);
 
         var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
@@ -1712,7 +1715,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     {
         _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(false);
         _harness
-            .Cognito.Mock.UpdateUserAttributesAsync(Arg.Any<UpdateUserAttributesRequest>(), Ct)
+            .Cognito.Mock.AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Ct
+            )
             .ThrowsAsync(
                 new CodeDeliveryFailureException("failed")
                 {
@@ -1734,7 +1740,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenConnectionFails_ShouldUseUpTheStepUpToken()
     {
         _harness
-            .Cognito.Mock.UpdateUserAttributesAsync(Arg.Any<UpdateUserAttributesRequest>(), Ct)
+            .Cognito.Mock.AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Ct
+            )
             .ThrowsAsync(new HttpRequestException("connection reset"));
 
         await Should.ThrowAsync<HttpRequestException>(() =>

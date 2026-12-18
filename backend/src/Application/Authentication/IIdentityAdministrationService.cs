@@ -101,7 +101,7 @@ public interface IIdentityAdministrationService
 
     /// <summary>
     /// Initiates an update of the phone number used for SMS multi-factor authentication
-    /// for the user identified by the supplied access token.
+    /// for the current user.
     /// </summary>
     /// <param name="accessToken">A valid access token identifying the authenticated user.</param>
     /// <param name="phoneNumber">The new phone number to use.</param>
