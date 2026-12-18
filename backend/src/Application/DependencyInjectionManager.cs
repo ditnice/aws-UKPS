@@ -41,6 +41,10 @@ internal static class DependencyInjectionManager
             IOrganisationRegistrationReviewService,
             OrganisationRegistrationReviewService
         >();
+        services.TryAddScoped<
+            IOrganisationRegistrationActionService,
+            OrganisationRegistrationActionService
+        >();
         services.TryAddScoped<RecordNotificationSender>();
         services.TryAddScoped<IQaReviewService, QaReviewService>();
         services.TryAddScoped<IUserRegistrationService, UserRegistrationService>();

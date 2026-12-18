@@ -2,8 +2,8 @@
 
 Who reviews organisation registrations, what each reviewer can see and do at each stage of an organisation's life, and how each decision is recorded.
 
-**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), and the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)).
-**Proposed:** the endpoints for each action, the Manage screen, and the status changes they make.
+**Built:** the data model, the permission rules (`RegistrationReviewPolicy`), the endpoints and screen that list registration requests for each body ([Viewing registration requests](#viewing-registration-requests)), and approving, rejecting, overturning a rejection and changing the scope.
+**Proposed:** revoking and restoring access, the Manage screen, the agreement an approval sends, and emailing the managing body when an organisation registers.
 
 **Contents**
 
@@ -116,6 +116,8 @@ Members can only select an organisation while it is `active` (`UserOrgMembership
 
 **Manage** means view, approve, reject and change scope. Each body only views or acts on organisations whose scope it can see.
 
+Each decision is checked against the organisation as it stands when the decision is made. If two reviewers act on the same organisation at once, the second is refused when the first has changed what it allows.
+
 <br>
 
 ## Viewing registration requests
@@ -158,6 +160,8 @@ Organisations with no request, such as the approval bodies themselves, aren't li
 
 In every other status, nobody can change the scope.
 
+The champion is told the new organisation type when the scope changes before approval, including when NICE's change approves a rejected organisation. When a change moves a requested organisation to a different managing body, every enabled member of that body is told a request is awaiting their review, as they are when an organisation registers. When NICE changes an active organisation's scope, every enabled member of the organisation is told its new type.
+
 <br>
 
 ## Overturning a rejection
@@ -179,7 +183,7 @@ Neither changes any membership. Every member of a removed organisation loses acc
 
 A removed organisation still holds its name, because only `requested_access` and `rejected` don't. Nobody can register under it again; NICE restores it instead.
 
-Each change is an `access_revoked` or `access_restored` row in `organisation_audits` (see [How decisions are recorded](#how-decisions-are-recorded)). There's no request to link to, so `registration_request_id` is NULL.
+Each change is an `access_revoked` or `access_restored` row in `organisation_audits` (see [How decisions are recorded](#how-decisions-are-recorded)). There's no request to link to, so `registration_request_id` is NULL. No reason is asked for. Every enabled member of the organisation is told its access was removed or reinstated.
 
 <br>
 
@@ -204,7 +208,7 @@ There's no decisions table. As [Auditing](auditing.md#requests-record-their-own-
 | `status` | Always: `pending`, `approved`, `rejected`, or `superseded` once the organisation registers again after a rejection |
 | `organisation_type`, `allowed_pharmaceutical_entity` | Registered, and changed with the organisation's until the request is approved or superseded |
 | `approved_at`, `approved_by_user_id`, `approved_by_approval_body` | Approved: by the managing body, by a NICE overturn, or by NICE changing the scope of a rejected request |
-| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body`, `rejection_reason` | Rejected |
+| `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body` | Rejected |
 
 Four check constraints apply:
 
@@ -225,20 +229,23 @@ Four check constraints apply:
 | NICE revokes access | `access_revoked` | `Status` | `Active` → `Removed` | NULL |
 | NICE restores access | `access_restored` | `Status` | `Removed` → `Active` | NULL |
 
-`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names. As for other organisation rows, `reason` isn't a copy of `rejection_reason`.
+`Scope` isn't a property. It's the registration type that `organisation_type` and `allowed_pharmaceutical_entity` map to together, so one row says "vaccines to medicines and vaccines" rather than two `field_updated` rows that have to be read together. The values are `OrganisationRegistrationType` member names.
 
 <br>
 
 ## Open questions
 
-- **Is a reason asked for when revoking or restoring access?** If so, it would go in the audit row's `reason`, since there's no other column for it.
 - **Is the agreement resend** ([stage 5](lifecycle.md#stage-5-the-agreement-is-resent)) an approval body action, and if so whose? The designs show no actions while an organisation is pending signature.
 
 <br>
 
 ## Not built yet
 
-- The endpoints and screens for every action above, the status changes they make, and their audit rows. Only [viewing](#viewing-registration-requests) is built, and the list's Manage link has no page yet.
+- Revoking and restoring access.
+- The Manage screen for every action: the list's Manage link has no page yet.
+- The agreement an approval sends. It comes with signing.
+- Telling every enabled member of the managing body when an organisation registers or registers again.
+- Telling an active organisation that its scope has changed.
 - Signing moving the organisation to `awaiting_setup`, and the champion's setup moving it to `active`.
 - Creating the three organisations in staging and production.
 - Limiting horizon scanning and strategic users to their organisation's entities when they view records. The synthetic horizon scanning and strategic organisations are seeded with `both`.

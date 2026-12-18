@@ -19,14 +19,6 @@ internal sealed class OnboardingHistory
 {
     private const int AgreementLinkDays = 14;
 
-    private static readonly string[] _rejectionReasons =
-    [
-        "The head office address could not be verified.",
-        "The organisation does not appear to develop the products it registered for.",
-        "The signing authority's details were incomplete.",
-        "This duplicates a registration we have already received.",
-    ];
-
     private readonly Organisation _organisation;
     private readonly OrganisationRegistrationType _finalScope;
     private readonly (OrganisationType Type, PharmaceuticalEntity Entity) _finalStored;
@@ -154,7 +146,6 @@ internal sealed class OnboardingHistory
         Latest.RejectedAt = _now;
         Latest.RejectedByUser = reviewer;
         Latest.RejectedByApprovalBody = body;
-        Latest.RejectionReason = _faker.PickRandom(_rejectionReasons);
         _organisation.Status = UserOrgStatus.Rejected;
         StatusAudit(
             IamEventType.RegistrationRejected,

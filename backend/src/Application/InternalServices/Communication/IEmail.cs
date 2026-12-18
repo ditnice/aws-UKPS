@@ -46,6 +46,16 @@ namespace UKPS.Api.Application.InternalServices.Communication;
     typeof(OrganisationRegistrationReceivedEmail),
     "OrganisationRegistrationReceivedEmail"
 )]
+[JsonDerivedType(
+    typeof(OrganisationRegistrationApprovedEmail),
+    "OrganisationRegistrationApprovedEmail"
+)]
+[JsonDerivedType(
+    typeof(OrganisationRegistrationRejectedEmail),
+    "OrganisationRegistrationRejectedEmail"
+)]
+[JsonDerivedType(typeof(OrganisationAwaitingApprovalEmail), "OrganisationAwaitingApprovalEmail")]
+[JsonDerivedType(typeof(OrganisationTypeChangedEmail), "OrganisationTypeChangedEmail")]
 public interface IEmail
 {
     /// <summary>
