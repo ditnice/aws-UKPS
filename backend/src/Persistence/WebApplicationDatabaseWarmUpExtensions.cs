@@ -13,6 +13,15 @@ internal static partial class WebApplicationDatabaseWarmUpExtensions
     {
         ArgumentNullException.ThrowIfNull(app);
 
+        DatabaseOptions settings =
+            app.Configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>()
+            ?? new DatabaseOptions();
+
+        if (!settings.WarmUpOnStartup)
+        {
+            return;
+        }
+
         ILogger logger = app
             .Services.GetRequiredService<ILoggerFactory>()
             .CreateLogger(typeof(WebApplicationDatabaseWarmUpExtensions));

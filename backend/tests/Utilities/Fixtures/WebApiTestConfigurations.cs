@@ -18,6 +18,10 @@ public static class WebApiTestConfigurations
             reseedOnStartup: false,
             migrateOnStartup: false
         );
+        builder.UseSetting(
+            $"{DatabaseOptions.SectionName}:{nameof(DatabaseOptions.WarmUpOnStartup)}",
+            $"{false}"
+        );
     }
 
     public static void ConfigureWithDatabase(this IWebHostBuilder builder, string connectionString)
