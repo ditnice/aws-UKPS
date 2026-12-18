@@ -228,21 +228,8 @@ internal sealed class OrganisationRegistrationActionService(
             .ToList();
         if (notice.ToBody is { } body)
         {
-            var members = await dbContext
-                .UserOrgMemberships.Where(m =>
-                    m.Organisation!.ApprovalBody == body
-                    && UserOrgMembership.EnabledStatuses.Contains(m.Status)
-                )
-                .Select(m => new { m.User!.CognitoUsername, m.User.WorkEmail })
-                .ToListAsync(cancellationToken);
             commands.AddRange(
-                members.Select(member => new SendEmailCommand
-                {
-                    PersonIdentifier = member.CognitoUsername,
-                    RecipientAddress = member.WorkEmail,
-                    Email = new OrganisationAwaitingApprovalEmail(),
-                    RelatedEntity = related,
-                })
+                await AwaitingApprovalEmails.For(dbContext, body, request.Id, cancellationToken)
             );
         }
         if (commands.Count > 0)

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
@@ -63,7 +64,7 @@ internal sealed class OrganisationRegistrationService(
         // The organisation is saved awaiting review, so it does not hold the name and cannot clash
         // with the unique index; a clash is only possible when an organisation is approved.
         await dbContext.SaveChangesAsync(cancellationToken);
-        await SendReceivedEmail(request, cancellationToken);
+        await SendEmails(request, command.OrganisationType, cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();
     }
@@ -180,20 +181,32 @@ internal sealed class OrganisationRegistrationService(
             NewValue = newValue,
         };
 
-    private Task SendReceivedEmail(
+    // The champion is told the request was received, and the body that manages its scope that
+    // it is awaiting their review.
+    private async Task SendEmails(
         OrganisationRegistrationRequest request,
+        OrganisationRegistrationType scope,
         CancellationToken cancellationToken
-    ) =>
-        emailService.SendEmail(
-            new()
+    )
+    {
+        List<SendEmailCommand> commands = await AwaitingApprovalEmails.For(
+            dbContext,
+            RegistrationReviewPolicy.GetManagingBody(scope),
+            request.Id,
+            cancellationToken
+        );
+        commands.Insert(
+            0,
+            new SendEmailCommand
             {
                 PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
                 RecipientAddress = request.ChampionEmail,
                 Email = new OrganisationRegistrationReceivedEmail(),
                 RelatedEntity = new(EmailRelatedEntityType.OrganisationRegistration, request.Id),
-            },
-            cancellationToken
+            }
         );
+        await emailService.SendEmails(commands, cancellationToken);
+    }
 
     private static OrganisationRegistrationRequest NewRequest(
         RegisterOrganisationCommandDto command,
