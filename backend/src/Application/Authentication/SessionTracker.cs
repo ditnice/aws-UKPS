@@ -6,18 +6,27 @@ using UKPS.Api.Persistence.Entities.Identity;
 namespace UKPS.Api.Application.Authentication;
 
 // Own context so unrelated pending changes on the request's context are never saved with it.
-internal sealed class SessionTracker(
-    IDbContextFactory<AppDbContext> dbContextFactory,
-    IDateTimeProvider dateTimeProvider
-)
+internal sealed class SessionTracker
 {
+    private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
+    private readonly IDateTimeProvider _dateTimeProvider;
+
+    public SessionTracker(
+        IDbContextFactory<AppDbContext> dbContextFactory,
+        IDateTimeProvider dateTimeProvider
+    )
+    {
+        _dbContextFactory = dbContextFactory;
+        _dateTimeProvider = dateTimeProvider;
+    }
+
     public async Task TrackPasswordChecked(
         int userId,
         string authenticationSession,
         CancellationToken cancellationToken
     )
     {
-        await using AppDbContext context = await dbContextFactory.CreateDbContextAsync(
+        await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
             cancellationToken
         );
         UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
@@ -30,7 +39,7 @@ internal sealed class SessionTracker(
             context.UserSessions.Add(session);
         }
 
-        session.MarkPasswordChecked(authenticationSession, dateTimeProvider.GetUtcNow());
+        session.MarkPasswordChecked(authenticationSession, _dateTimeProvider.GetUtcNow());
         await context.SaveChangesAsync(cancellationToken);
     }
 
@@ -41,7 +50,7 @@ internal sealed class SessionTracker(
         CancellationToken cancellationToken
     )
     {
-        await using AppDbContext context = await dbContextFactory.CreateDbContextAsync(
+        await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
             cancellationToken
         );
         UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
@@ -50,7 +59,7 @@ internal sealed class SessionTracker(
         );
         if (
             session is null
-            || !session.MarkMfaCompleted(authenticationSession, dateTimeProvider.GetUtcNow())
+            || !session.MarkMfaCompleted(authenticationSession, _dateTimeProvider.GetUtcNow())
         )
         {
             return false;
@@ -65,7 +74,7 @@ internal sealed class SessionTracker(
 
     private async Task Reset(int userId, CancellationToken cancellationToken)
     {
-        await using AppDbContext context = await dbContextFactory.CreateDbContextAsync(
+        await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
             cancellationToken
         );
         UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
