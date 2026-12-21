@@ -9,7 +9,7 @@ import {
 import { AllRecordsItemDto, PaginatedResponseDtoOfAllRecordsItemDto } from '@/client/generated'
 import { ShowMore } from '@/components/ShowMore/ShowMore'
 import { Tag } from '@/components/Tag/Tag'
-import { formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
+import { estimatedDateSuffix, formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
 
 import { AllRecordsQuery, convertQueryToSearchParams } from '../_lib/allRecordsQuery'
 import { allRecordsTableHeaders } from '../_lib/labels'
@@ -53,8 +53,17 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
           )
         case 'generic-names':
           return <span>{item.genericNames.join(', ')}</span>
-        case 'uk-licence-date':
-          return <span className={styles.nowrap}>{formatLicenceDate(item.ukLicenceDate)}</span>
+        case 'uk-licence-date': {
+          const text = formatLicenceDate(item.ukLicenceDate)
+          const isEstimated = text.endsWith(estimatedDateSuffix)
+          const date = isEstimated ? text.slice(0, -estimatedDateSuffix.length) : text
+          return (
+            <>
+              <span className={styles.nowrap}>{date}</span>
+              {isEstimated && estimatedDateSuffix}
+            </>
+          )
+        }
         case 'last-updated':
           return <span className={styles.nowrap}>{formatLastUpdated(item.lastUpdatedAt)}</span>
         case 'status':
