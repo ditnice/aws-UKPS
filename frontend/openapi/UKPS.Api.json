@@ -8025,57 +8025,37 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is not authorised to verify the email address for this user.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
           },
           "404": {
-            "description": "The user does not exist.",
+            "description": "The user does not exist or is not accessible to the caller (ADR-004).",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -8085,17 +8065,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -8105,17 +8085,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -12649,6 +12629,62 @@
           }
         },
         "description": "Command to verify a user's pending email address using a previously issued verification token."
+      },
+      "VerifyPendingEmailAddressErrorCode": {
+        "enum": [
+          "UserNotFound",
+          "NoPendingEmail",
+          "EmailAlreadyVerified",
+          "InvalidVerificationToken",
+          "ConcurrentChangeDetected",
+          "PendingEmailExpired"
+        ],
+        "type": "string",
+        "description": "The reasons verifying a pending email address can fail."
+      },
+      "VerifyPendingEmailAddressProblemDetails": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "description": "The code identifying why verification failed.",
+            "$ref": "#/components/schemas/VerifyPendingEmailAddressErrorCode"
+          }
+        },
+        "description": "Problem details returned when verifying a pending email address fails."
       },
       "VerifySmsMultiFactorAuthenticationCommand": {
         "required": [

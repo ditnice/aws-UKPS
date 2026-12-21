@@ -57,10 +57,28 @@ module "alb" {
       port = var.frontend_container_port
     }
     backend = {
-      port              = var.backend_container_port
+      port = var.backend_container_port
+      # Liveness only, with no database check. Why is explained where /health/live is mapped,
+      # in backend/src/Program.cs.
       health_check_path = "/health/live"
     }
   }
+}
+
+# ALB - Alerts on the load balancer as a whole (per-service alarms are in the ECS alerts below)
+module "alb_alerts" {
+  source = "../../modules/cloudwatch/alb-alerts"
+
+  project          = local.project
+  environment      = local.environment
+  load_balancer_id = module.alb.alb_arn_suffix
+  sns_topic_arn    = module.sns.alb_alarms_topic_arn
+}
+
+# CloudWatch - Log alarm patterns and the backend logging settings they rely on, shared by every
+# environment
+module "log_alarm_patterns" {
+  source = "../../modules/cloudwatch/log-alarm-patterns"
 }
 
 module "route53" {
@@ -162,23 +180,7 @@ module "frontend_ecs_alerts" {
   desired_task_count = module.ecs_frontend.ecs_desired_count
   cluster_name       = module.ecs_frontend.cluster_name
   ecs_service_name   = module.ecs_frontend.service_name
-  log_pattern_alarms = {
-    # The frontend logs plain Node console output with no level prefix, so this matches the
-    # markers real failures leave: Next.js's uncaught error marker, Error objects printed by
-    # console.error, and fatal Postgres errors (such as a rejected password). "ERROR" and
-    # "Exception" never appear in these logs. HTTP 5XX responses are covered by the module's
-    # ALB alarm.
-    #
-    # When the frontend switches to the Pino logger for Next.js, its logs become JSON with a
-    # numeric level, and this pattern should change to { $.level >= 50 } (Pino error = 50,
-    # fatal = 60). A filter cannot mix JSON and text terms, so anything still written by plain
-    # console calls (such as Next.js's own ⨯ errors) would need routing through Pino or its own
-    # alarm.
-    error-logs = {
-      pattern           = "?\"⨯\" ?\"[Error]\" ?\"severity: 'FATAL'\""
-      alarm_description = "Frontend ECS logs contain uncaught errors or fatal database errors"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.frontend_log_pattern_alarms
 }
 
 
@@ -236,7 +238,7 @@ module "ecs_backend" {
   # Cognito has no PrivateLink endpoint. Confirm that app subnet routes provide
   # NAT or controlled egress before deploying this service.
   ecs_https_egress_cidr_blocks = ["0.0.0.0/0"]
-  container_environment = {
+  container_environment = merge(module.log_alarm_patterns.backend_logging_environment, {
     AWS__Region                        = var.region
     Cognito__Region                    = var.region
     Cognito__UserPoolId                = module.cognito.user_pool_id
@@ -252,7 +254,7 @@ module "ecs_backend" {
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
     Seeding__ReseedOnStartup           = "false"
     Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
-  }
+  })
   container_secrets = {
     Cognito__ClientSecret = "${module.cognito.client_secret_arn}:ClientSecret::"
     Database__Username    = "${module.aurora_backend.master_user_secret_arn}:username::"
@@ -278,15 +280,7 @@ module "backend_ecs_alerts" {
   desired_task_count = module.ecs_backend.ecs_desired_count
   cluster_name       = module.ecs_backend.cluster_name
   ecs_service_name   = module.ecs_backend.service_name
-  log_pattern_alarms = {
-    # Matches the level prefix of the .NET console logger (fail: = Error, crit: = Critical),
-    # once per log entry. Matching on "Exception" counted every stack trace line and fired on
-    # expected, handled failures. HTTP 5XX responses are covered by the module's ALB alarm.
-    error-logs = {
-      pattern           = "?\"fail:\" ?\"crit:\""
-      alarm_description = "Backend ECS logs contain Error or Critical entries"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.backend_log_pattern_alarms
 }
 
 resource "aws_db_subnet_group" "aurora" {
