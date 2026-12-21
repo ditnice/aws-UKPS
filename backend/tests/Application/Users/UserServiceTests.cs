@@ -178,6 +178,33 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData(ApprovalBody.Jcvi)]
+    public async Task GetCurrentUser_ShouldReturnTheApprovalBodyFromTheSessionClaims(
+        ApprovalBody? approvalBody
+    )
+    {
+        (User user, UserOrgMembership[] memberships) = await AddUserWithManyMemberships(
+            1,
+            organisationStatus: UserOrgStatus.Active
+        );
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                OrganisationId = memberships[0].OrganisationId,
+                CognitoUsername = user.CognitoUsername,
+                ApprovalBody = approvalBody,
+            }
+        );
+
+        CurrentUserInformationDto result = await Service.GetCurrentUser(
+            TestContext.Current.CancellationToken
+        );
+
+        result.ApprovalBody.ShouldBe(approvalBody);
+    }
+
+    [Theory]
     [InlineData(
         "SMS_MFA",
         typeof(MfaInformationDto.AuthAppMfaInformationNotEnabled),

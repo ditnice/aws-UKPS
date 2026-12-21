@@ -26,7 +26,7 @@ export function ApplicationLayout({
       <div className={styles.contentWrapper}>
         <Header skipLinkId="content-start" links={links} headerExtension={headerExtension} />
         <Main className={styles.mainContent} id="content-start">
-          <Container>{children}</Container>
+          <Container className={styles.container}>{children}</Container>
         </Main>
         <Footer showLogos={showFooterLogos} />
       </div>

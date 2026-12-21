@@ -5,6 +5,7 @@ import { useActionState } from 'react'
 import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { errorMessages } from '@/lib/form/errorMessages'
 import FormLevelErrors from '@/lib/form/FormLevelErrors'
 
 import { confirmResetPasswordAction } from './confirmResetPasswordAction'
@@ -197,6 +198,16 @@ describe('ConfirmResetPasswordForm', () => {
   })
 
   describe('submitting', () => {
+    it('asks for the confirmation code and new password when they are empty', async () => {
+      const { user } = setup()
+
+      await user.click(screen.getByRole('button', { name: /Reset password/i }))
+
+      expect(await screen.findByText(errorMessages.confirmationCodeRequired)).toBeInTheDocument()
+      expect(screen.getByText(errorMessages.newPasswordRequired)).toBeInTheDocument()
+      expect(mockAction).not.toHaveBeenCalled()
+    })
+
     it('shows client validation errors without calling the action', async () => {
       const { user } = setup()
 

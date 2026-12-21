@@ -596,6 +596,114 @@ public class OrganisationRegistrationReviewServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetOrganisationRegistrations_ShouldFilterByScopeWithEarlierRequestsByTheirOwn()
+    {
+        (Organisation reRegistered, OrganisationRegistrationRequest medicines) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
+        OrganisationRegistrationRequest superseded = await AddSuperseded(
+            reRegistered,
+            _now.AddDays(-7),
+            PharmaceuticalEntity.Vaccines
+        );
+        (_, OrganisationRegistrationRequest strategic) = await AddRegistration(
+            PharmaceuticalEntity.Both,
+            UserOrgStatus.Active,
+            type: OrganisationType.Strategic
+        );
+        await AddRegistration(PharmaceuticalEntity.Both, UserOrgStatus.Active);
+        await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.Active,
+            type: OrganisationType.HorizonScanning
+        );
+
+        var page = await GetAll(
+            new GetOrganisationRegistrationsQueryDto
+            {
+                Scope =
+                [
+                    OrganisationRegistrationType.TreatmentMedicines,
+                    OrganisationRegistrationType.PreventativeVaccines,
+                    OrganisationRegistrationType.StrategicReporting,
+                ],
+            }
+        );
+
+        page.Items.Select(x => x.Id)
+            .ShouldBe([medicines.Id, superseded.Id, strategic.Id], ignoreOrder: true);
+        page.TotalCount.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task GetOrganisationRegistrations_ForAScopeTheBodyCannotSee_ShouldReturnNothing()
+    {
+        await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            type: OrganisationType.HorizonScanning
+        );
+        ActAs(ApprovalBody.Jcvi);
+
+        var page = await GetAll(
+            new GetOrganisationRegistrationsQueryDto
+            {
+                Scope = [OrganisationRegistrationType.HorizonScanning],
+            }
+        );
+
+        page.Items.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void GetVisibleScopes_WhenCallerIsNotAnApprovalBody_ShouldReturnNotAllowed()
+    {
+        _harness.UpdateCurrentUser(x => x with { ApprovalBody = null });
+
+        Service
+            .GetVisibleScopes()
+            .ShouldBeError()
+            .ShouldBeOfType<GetOrganisationRegistrationsError.NotAllowed>();
+    }
+
+    [Theory]
+    [InlineData(
+        ApprovalBody.Abpi,
+        new[]
+        {
+            OrganisationRegistrationType.TreatmentMedicines,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines,
+        }
+    )]
+    [InlineData(
+        ApprovalBody.Jcvi,
+        new[]
+        {
+            OrganisationRegistrationType.PreventativeVaccines,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines,
+        }
+    )]
+    [InlineData(
+        ApprovalBody.Nice,
+        new[]
+        {
+            OrganisationRegistrationType.TreatmentMedicines,
+            OrganisationRegistrationType.PreventativeVaccines,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines,
+            OrganisationRegistrationType.HorizonScanning,
+            OrganisationRegistrationType.StrategicReporting,
+        }
+    )]
+    public void GetVisibleScopes_ShouldReturnTheScopesTheBodyCanSeeInDeclarationOrder(
+        ApprovalBody body,
+        OrganisationRegistrationType[] expected
+    )
+    {
+        ActAs(body);
+
+        Service.GetVisibleScopes().ShouldBeSuccess().ShouldBe(expected);
+    }
+
+    [Fact]
     public async Task GetOrganisationRegistrations_ShouldPage()
     {
         for (int i = 0; i < 5; i++)

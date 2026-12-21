@@ -22,6 +22,12 @@ public sealed record GetOrganisationRegistrationsQueryDto
     public ICollection<UserOrgStatus> Status { get; init; } = [];
 
     /// <summary>
+    /// Gets or initialises the registration types to include. When empty, all the body can see
+    /// are returned.
+    /// </summary>
+    public ICollection<OrganisationRegistrationType> Scope { get; init; } = [];
+
+    /// <summary>
     /// Gets or initialises the 1-based page number.
     /// </summary>
     [Range(1, int.MaxValue, ErrorMessage = "Page cannot be less than 1.")]
