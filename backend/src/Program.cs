@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using Npgsql;
 using Scalar.AspNetCore;
 using UKPS.Api.Application;
 using UKPS.Api.Application.Authentication;
@@ -26,13 +27,17 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.ConfigureAwsSecrets();
 
-builder.Services.AddDbContextFactory<AppDbContext>(options =>
-    options
-        .UseNpgsql(
-            DatabaseConnectionStringFactory.GetConnectionString(builder.Configuration),
-            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "ukps")
-        )
-        .UseSnakeCaseNamingConvention()
+// One data source for the app, so a password read from Secrets Manager is refreshed in one place.
+builder.Services.AddSingleton(_ => DatabaseDataSourceFactory.Create(builder.Configuration));
+
+builder.Services.AddDbContextFactory<AppDbContext>(
+    (services, options) =>
+        options
+            .UseNpgsql(
+                services.GetRequiredService<NpgsqlDataSource>(),
+                npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "ukps")
+            )
+            .UseSnakeCaseNamingConvention()
 );
 
 // Add services to the container.

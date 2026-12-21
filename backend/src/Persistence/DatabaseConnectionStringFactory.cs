@@ -21,7 +21,10 @@ internal static class DatabaseConnectionStringFactory
         EnsureConfigured(settings.Host, nameof(DatabaseOptions.Host));
         EnsureConfigured(settings.Name, nameof(DatabaseOptions.Name));
         EnsureConfigured(settings.Username, nameof(DatabaseOptions.Username));
-        EnsureConfigured(settings.Password, nameof(DatabaseOptions.Password));
+        if (!settings.UseIamAuthentication)
+        {
+            EnsureConfigured(settings.Password, nameof(DatabaseOptions.Password));
+        }
         EnsureConfigured(settings.RootCertificate, nameof(DatabaseOptions.RootCertificate));
 
         return new NpgsqlConnectionStringBuilder
@@ -30,10 +33,31 @@ internal static class DatabaseConnectionStringFactory
             Port = settings.Port ?? 5432,
             Database = settings.Name,
             Username = settings.Username,
-            Password = settings.Password,
+            // Left out with IAM authentication: see DatabaseDataSourceFactory.
+            Password = settings.UseIamAuthentication ? null : settings.Password,
             SslMode = SslMode.VerifyFull,
             RootCertificate = settings.RootCertificate,
         }.ConnectionString;
+    }
+
+    /// <summary>
+    /// Whether the app signs in with IAM database authentication. A full connection string (as in
+    /// local development and tests) takes precedence, and carries its own password.
+    /// </summary>
+    public static bool UsesIamAuthentication(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("DefaultConnection")))
+        {
+            return false;
+        }
+
+        return configuration
+                .GetSection(DatabaseOptions.SectionName)
+                .Get<DatabaseOptions>()
+                ?.UseIamAuthentication
+            ?? false;
     }
 
     private static void EnsureConfigured(string? value, string settingName)

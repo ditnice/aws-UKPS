@@ -65,6 +65,45 @@ describe('getPayloadEnv', () => {
     ).toBe(url)
   })
 
+  it('reads the password from Secrets Manager when DATABASE_PASSWORD_SECRET_ARN is set', () => {
+    const passwordSecretArn = 'arn:aws:secretsmanager:eu-west-2:123456789012:secret:rds!cluster-abc'
+    expect(
+      getPayloadEnv({
+        ...splitDatabase,
+        DATABASE_PASSWORD: '',
+        DATABASE_PASSWORD_SECRET_ARN: passwordSecretArn,
+        PAYLOAD_SECRET: 'test-secret',
+      }),
+    ).toEqual({
+      connectionString: '',
+      secret: 'test-secret',
+      secretsManagerDatabase: {
+        host: 'db.example.test',
+        port: 5432,
+        database: 'example/name',
+        user: 'user+name',
+        passwordSecretArn,
+      },
+    })
+  })
+
+  it('prefers DATABASE_URL over DATABASE_PASSWORD_SECRET_ARN', () => {
+    const url = 'postgres://db.example.test/other'
+    const settings = getPayloadEnv({
+      ...splitDatabase,
+      DATABASE_PASSWORD_SECRET_ARN: 'arn:aws:secretsmanager:eu-west-2:123456789012:secret:x',
+      DATABASE_URL: url,
+    })
+    expect(settings.connectionString).toBe(url)
+    expect(settings.secretsManagerDatabase).toBeUndefined()
+  })
+
+  it('rejects a DATABASE_PASSWORD_SECRET_ARN that is not a Secrets Manager ARN', () => {
+    expect(() =>
+      getPayloadEnv({ ...splitDatabase, DATABASE_PASSWORD_SECRET_ARN: 'not-an-arn' }),
+    ).toThrow('DATABASE_PASSWORD_SECRET_ARN: Must be a Secrets Manager secret ARN')
+  })
+
   it('escapes split database fields and preserves verify-full TLS', () => {
     expect(getPayloadEnv(splitDatabase).connectionString).toBe(
       'postgres://user%2Bname:a%40b%3Ac@db.example.test:5432/example%2Fname?sslmode=verify-full',
