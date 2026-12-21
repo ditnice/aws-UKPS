@@ -1,3 +1,4 @@
+import clsx from 'clsx'
 import Link from 'next/link'
 
 import { ApplicationTableWithPagination } from '@/app/portal/organisations/[id]/_components/ApplicationTable'
@@ -6,6 +7,7 @@ import {
   recordStatusTagColours,
 } from '@/app/portal/organisations/[id]/records/labels'
 import { AllRecordsItemDto, PaginatedResponseDtoOfAllRecordsItemDto } from '@/client/generated'
+import { ShowMore } from '@/components/ShowMore/ShowMore'
 import { Tag } from '@/components/Tag/Tag'
 import { formatDateAnswer } from '@/lib/dynamic-form/answerDisplay'
 
@@ -42,20 +44,26 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
           // TODO(URP-777): the record page this links to does not exist yet.
           return <Link href={`/portal/all-records/${item.id}`}>{item.id}</Link>
         case 'company':
-          return <>{item.organisationName}</>
+          return <span>{item.organisationName}</span>
         case 'indication':
-          return <>{item.indication}</>
+          return (
+            <ShowMore visuallyHiddenText={`indication for record ${item.id}`}>
+              <span className={clsx(styles.wrap, styles.indication)}>{item.indication}</span>
+            </ShowMore>
+          )
         case 'generic-names':
-          return <>{item.genericNames.join(', ')}</>
+          return <span>{item.genericNames.join(', ')}</span>
         case 'uk-licence-date':
-          return <>{formatLicenceDate(item.ukLicenceDate)}</>
+          return <span className={styles.nowrap}>{formatLicenceDate(item.ukLicenceDate)}</span>
         case 'last-updated':
-          return <>{formatLastUpdated(item.lastUpdatedAt)}</>
+          return <span className={styles.nowrap}>{formatLastUpdated(item.lastUpdatedAt)}</span>
         case 'status':
           return (
-            <Tag colour={recordStatusTagColours[item.displayStatus]}>
-              {recordStatusLabels[item.displayStatus]}
-            </Tag>
+            <span className={styles.nowrap}>
+              <Tag colour={recordStatusTagColours[item.displayStatus]}>
+                {recordStatusLabels[item.displayStatus]}
+              </Tag>
+            </span>
           )
         case 'actions':
           // TODO(URP-778): the timeline page does not exist yet, so this 404s for now.

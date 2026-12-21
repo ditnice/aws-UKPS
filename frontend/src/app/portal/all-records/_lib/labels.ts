@@ -55,7 +55,7 @@ export const allRecordsTableHeaders: AllRecordsTableHeader[] = [
   { key: 'generic-names', label: 'Generic names', sortColumn: 'GenericNames' },
   {
     key: 'uk-licence-date',
-    label: 'Estimated UK licensing date',
+    label: 'UK licensing date',
     sortColumn: 'UkLicenceDate',
   },
   { key: 'last-updated', label: 'Last updated', sortColumn: 'LastUpdated' },

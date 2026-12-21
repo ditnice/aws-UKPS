@@ -1,1 +1,10 @@
+@use '@nice-digital/nds-core/scss/layout';
+@use '@nice-digital/nds-core/scss/utils';
+
 @forward '@nice-digital/nds-core/scss/layout';
+
+/// The NDS container, widened when the page uses PageWidth (see ApplicationLayout.module.scss).
+@mixin page-container {
+  @include layout.container;
+  max-width: var(--page-max-width, #{utils.rem(layout.$container-max-width)});
+}

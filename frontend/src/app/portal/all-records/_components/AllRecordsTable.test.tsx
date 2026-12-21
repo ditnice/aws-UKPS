@@ -38,7 +38,7 @@ describe('AllRecordsTable', () => {
         'Company',
         'Indication',
         'Generic names',
-        'Estimated UK licensing date',
+        'UK licensing date',
         'Last updated',
         'Status',
         'Action',

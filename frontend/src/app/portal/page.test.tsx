@@ -9,7 +9,8 @@ const { mockGetUsersMe, mockCreateServerApiClient, mockRedirect } = vi.hoisted((
   mockRedirect: vi.fn(),
 }))
 
-vi.mock('@/client/generated', () => ({
+vi.mock('@/client/generated', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/client/generated')>()),
   getUsersMe: mockGetUsersMe,
 }))
 
