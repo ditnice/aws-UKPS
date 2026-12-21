@@ -1796,8 +1796,18 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.",
+        "summary": "Initiates the process of updating the authenticated user's multi-factor authentication settings.\nThe caller must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header.",
         "operationId": "InitiateUpdateMultiFactorAuthentication",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1815,6 +1825,46 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MultiFactorAuthenticationUpdateDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The authenticator app could not be set up. The step-up token was kept, so retry with it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3295,6 +3345,17 @@
             }
           },
           {
+            "name": "Scope",
+            "in": "query",
+            "description": "Gets or initialises the registration types to include. When empty, all the body can see\nare returned.",
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/OrganisationRegistrationType"
+              }
+            }
+          },
+          {
             "name": "Page",
             "in": "query",
             "description": "Gets or initialises the 1-based page number.",
@@ -3370,6 +3431,106 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/registrations/scopes": {
+      "get": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Gets the registration types the caller's approval body can see, which its list of\nrequests can be filtered by.",
+        "operationId": "GetOrganisationRegistrationScopes",
+        "responses": {
+          "200": {
+            "description": "Returns the types.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganisationRegistrationType"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganisationRegistrationType"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrganisationRegistrationType"
+                  }
                 }
               }
             }
@@ -7399,57 +7560,37 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The caller is not authorised to verify the email address for this user.",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
           },
           "404": {
-            "description": "The user does not exist.",
+            "description": "The user does not exist or is not accessible to the caller (ADR-004).",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -7459,17 +7600,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -7479,17 +7620,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
+                  "$ref": "#/components/schemas/VerifyPendingEmailAddressProblemDetails"
                 }
               }
             }
@@ -8324,6 +8465,15 @@
         },
         "description": "A record as shown in a row of the all records list."
       },
+      "ApprovalBody": {
+        "enum": [
+          "Nice",
+          "Jcvi",
+          "Abpi",
+          null
+        ],
+        "type": "string"
+      },
       "AuthenticationFailCode": {
         "enum": [
           "NoDbUserExistsWithUsername",
@@ -8679,6 +8829,17 @@
         ],
         "type": "object",
         "properties": {
+          "approvalBody": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the approval body the user acts for in their selected organisation, if it is one.",
+                "$ref": "#/components/schemas/ApprovalBody"
+              }
+            ]
+          },
           "mfaInformation": {
             "description": "Gets the user's MFA information.",
             "$ref": "#/components/schemas/MfaInformationDto"
@@ -11983,6 +12144,62 @@
           }
         },
         "description": "Command to verify a user's pending email address using a previously issued verification token."
+      },
+      "VerifyPendingEmailAddressErrorCode": {
+        "enum": [
+          "UserNotFound",
+          "NoPendingEmail",
+          "EmailAlreadyVerified",
+          "InvalidVerificationToken",
+          "ConcurrentChangeDetected",
+          "PendingEmailExpired"
+        ],
+        "type": "string",
+        "description": "The reasons verifying a pending email address can fail."
+      },
+      "VerifyPendingEmailAddressProblemDetails": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "description": "The code identifying why verification failed.",
+            "$ref": "#/components/schemas/VerifyPendingEmailAddressErrorCode"
+          }
+        },
+        "description": "Problem details returned when verifying a pending email address fails."
       },
       "VerifySmsMultiFactorAuthenticationCommand": {
         "required": [

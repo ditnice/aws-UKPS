@@ -87,21 +87,46 @@ describe('RegistrationAnswersSummary', () => {
     ['organisation type', '/register-organisation/organisation-type'],
     ['organisation name', '/register-organisation/organisation-name'],
     ['head office address', '/register-organisation/head-office-address'],
-    ['head office email address', '/register-organisation/head-office-contact-details'],
-    ['head office phone number', '/register-organisation/head-office-contact-details'],
-    ['signing authority full name', '/register-organisation/signing-authority'],
-    ['signing authority role', '/register-organisation/signing-authority'],
-    ['signing authority email address', '/register-organisation/signing-authority'],
-    ['your full name', '/register-organisation/your-details'],
-    ['your email address', '/register-organisation/your-details'],
-    ['your phone number', '/register-organisation/your-details'],
-  ])('links to change the %s and come back', (changeText, path) => {
+    [
+      'head office email address',
+      '/register-organisation/head-office-contact-details',
+      '#headOfficeEmail',
+    ],
+    [
+      'head office phone number',
+      '/register-organisation/head-office-contact-details',
+      '#headOfficePhone',
+    ],
+    [
+      'signing authority full name',
+      '/register-organisation/signing-authority',
+      '#signingAuthorityName',
+    ],
+    ['signing authority role', '/register-organisation/signing-authority', '#signingAuthorityRole'],
+    [
+      'signing authority email address',
+      '/register-organisation/signing-authority',
+      '#signingAuthorityEmail',
+    ],
+    ['your full name', '/register-organisation/your-details', '#championFullName'],
+    ['your email address', '/register-organisation/your-details', '#championEmail'],
+    ['your phone number', '/register-organisation/your-details', '#championPhone'],
+  ])('links to change the %s and come back', (changeText, path, fragment = '') => {
     renderWith(answers)
 
     expect(screen.getByRole('link', { name: `Change ${changeText}` })).toHaveAttribute(
       'href',
-      `${path}?returnTo=check-your-answers`,
+      `${path}?returnTo=check-your-answers${fragment}`,
     )
+  })
+
+  it('gives every Change link its own destination', () => {
+    renderWith(answers)
+
+    const hrefs = screen
+      .getAllByRole('link', { name: /^Change / })
+      .map((link) => link.getAttribute('href'))
+    expect(new Set(hrefs).size).toBe(hrefs.length)
   })
 
   it('shows answers not yet given', () => {
@@ -176,11 +201,11 @@ describe('RegistrationAnswersSummary', () => {
     expect(problemLinks()).toEqual([
       [
         'Enter the head office phone number',
-        '/register-organisation/head-office-contact-details?returnTo=check-your-answers',
+        '/register-organisation/head-office-contact-details?returnTo=check-your-answers#headOfficePhone',
       ],
       [
         'Enter your email address',
-        '/register-organisation/your-details?returnTo=check-your-answers',
+        '/register-organisation/your-details?returnTo=check-your-answers#championEmail',
       ],
     ])
     expect(registerOrganisation).not.toHaveBeenCalled()

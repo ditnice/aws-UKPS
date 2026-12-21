@@ -1,10 +1,12 @@
 minimumReleaseAge: 10080 # 7 days
 
 # Force patched versions of transitive deps flagged by `trivy fs` for known
-# vulns, until Drizzle Kit and Payload's Lexical dependencies no longer require
-# the affected versions.
+# vulns, until upstream packages (Drizzle Kit, Payload's Lexical and Monaco
+# dependencies, Hey API) no longer require the affected versions.
 overrides:
   '@esbuild-kit/core-utils>esbuild': ^0.25.0 # GHSA-67mh-4wv8-2f99, via drizzle-kit (pins ~0.18.20)
+  cross-spawn: ^7.1.2 # CVE-2026-137197, CVE-2026-137198, CVE-2026-137199, via @hey-api/shared (pins 7.0.6), cross-env and eslint
+  dompurify: ^3.5.1 # CVE-2026-140391, CVE-2026-144292, via monaco-editor (pins 3.4.17) from @payloadcms/ui
   happy-dom: ^21.0.4 # CVE-2026-115895, CVE-2026-118660, via @lexical/headless (^20.9.0) and vitest
 
 allowBuilds:

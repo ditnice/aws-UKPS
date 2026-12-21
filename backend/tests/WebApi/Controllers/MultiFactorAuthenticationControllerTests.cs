@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -15,7 +16,12 @@ using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.MockInternalServices;
+using UKPS.Api.WebApi.Controllers;
 using UKPS.Api.WebApi.InternalServices.Authentication;
+using InitiateUpdateMultiFactorAuthenticationResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.MultiFactorAuthenticationUpdateDto,
+    UKPS.Api.Application.Authentication.Errors.InitiateMultiFactorAuthenticationUpdateError
+>;
 using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
@@ -30,11 +36,13 @@ public class MultiFactorAuthenticationControllerTests
 {
     private const string ControllerPath = "mfa";
     private const string AccessToken = "access-token";
+    private const string StepUpToken = "the-token";
 
     private readonly DateTime _currentDateTime = new(2024, 6, 1, 12, 0, 0, DateTimeKind.Utc);
     private readonly IIdentityAdministrationService _mockedAuthorisationService =
         Substitute.For<IIdentityAdministrationService>();
     private readonly ILoginService _mockedLoginService = Substitute.For<ILoginService>();
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
 
     private readonly AuthenticationCredentialsDto _validAuthenticationCredentials = new()
@@ -47,31 +55,8 @@ public class MultiFactorAuthenticationControllerTests
     {
         ArgumentNullException.ThrowIfNull(factory);
 
-        var accessTokenProviderMock = Substitute.For<IAccessTokenProvider>();
-        accessTokenProviderMock.GetAccessTokenAsync().Returns(AccessToken);
-
-        _client = factory
-            .WithWebHostBuilder(builder =>
-            {
-                builder.ConfigureServices(services =>
-                {
-                    services.RemoveAll<ILoginService>();
-                    services.RemoveAll<IIdentityAdministrationService>();
-                    services.AddSingleton(_mockedLoginService);
-                    services.AddSingleton(_mockedAuthorisationService);
-                    services.AddSingleton<IDateTimeProvider>(
-                        new FakeDateTimeProvider(_currentDateTime)
-                    );
-                    services.AddSingleton(_ => accessTokenProviderMock);
-                });
-                builder.ConfigureNoDatabase();
-                builder.UseSetting("AWS:LoadSecrets", $"{false}");
-                builder.UseSetting(
-                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
-                    $"{true}"
-                );
-            })
-            .CreateClient();
+        _factory = factory;
+        _client = CreateClient(devAuthenticationEnabled: true);
 
         _mockedLoginService
             .RefreshAuthenticationToken(
@@ -102,15 +87,77 @@ public class MultiFactorAuthenticationControllerTests
                 "otpauth://totp/MyApp:test@example.com?secret=JBSWY3DPEHPK3PXP&issuer=MyApp"
             ),
         };
-        _mockedAuthorisationService
-            .InitiateUpdateMultiFactorAuthentication(AccessToken, Arg.Any<CancellationToken>())
-            .Returns(expectedValues);
+        MockInitiateUpdate(InitiateUpdateMultiFactorAuthenticationResult.Ok(expectedValues));
         var response = await SendInitiateUpdateMultiFactorAuthenticationRequest();
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var content = await response.Content.ReadFromJsonAsync<MultiFactorAuthenticationUpdateDto>(
             TestContext.Current.CancellationToken
         );
         content.ShouldBe(expectedValues);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(StepUpToken)]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenReauthenticationRequired_ShouldPassTheHeaderAndReturn403(
+        string? stepUpToken
+    )
+    {
+        MockInitiateUpdate(
+            InitiateUpdateMultiFactorAuthenticationResult.Err(
+                new InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+            )
+        );
+
+        var response = await SendInitiateUpdateMultiFactorAuthenticationRequest(stepUpToken);
+
+        await ShouldRequireReauthentication(response);
+        await _mockedAuthorisationService
+            .Received(1)
+            .InitiateUpdateMultiFactorAuthentication(
+                AccessToken,
+                stepUpToken,
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenSetupRejected_ShouldReturn422WithStepUpTokenRetained()
+    {
+        MockInitiateUpdate(
+            InitiateUpdateMultiFactorAuthenticationResult.Err(
+                new InitiateMultiFactorAuthenticationUpdateError.SetupRejected()
+            )
+        );
+
+        var response = await SendInitiateUpdateMultiFactorAuthenticationRequest(StepUpToken);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem
+            .ShouldNotBeNull()
+            .Type.ShouldBe(ReauthenticationController.StepUpTokenRetainedProblemType);
+    }
+
+    [Theory]
+    [InlineData("update")]
+    [InlineData("sms/update")]
+    public async Task InitiateUpdate_WhenNotAuthenticated_ShouldReturn401AndNotCallService(
+        string path
+    )
+    {
+        using HttpClient client = CreateClient(devAuthenticationEnabled: false);
+
+        var response = await client.PostAsJsonAsync(
+            new Uri($"/{ControllerPath}/{path}", UriKind.Relative),
+            new UpdateSmsMultiFactorAuthenticationCommand { PhoneNumber = "07123 123123" },
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _mockedAuthorisationService.ReceivedCalls().ShouldBeEmpty();
     }
 
     [Fact]
@@ -163,7 +210,6 @@ public class MultiFactorAuthenticationControllerTests
             .DidNotReceive()
             .InitiateUpdateSmsMultiFactorAuthentication(
                 Arg.Any<string>(),
-                Arg.Any<string>(),
                 Arg.Any<CancellationToken>()
             );
     }
@@ -173,7 +219,6 @@ public class MultiFactorAuthenticationControllerTests
     {
         _mockedAuthorisationService
             .InitiateUpdateSmsMultiFactorAuthentication(
-                AccessToken,
                 Arg.Any<string>(),
                 Arg.Any<CancellationToken>()
             )
@@ -190,7 +235,6 @@ public class MultiFactorAuthenticationControllerTests
         await _mockedAuthorisationService
             .Received(1)
             .InitiateUpdateSmsMultiFactorAuthentication(
-                AccessToken,
                 "+447123123123",
                 Arg.Any<CancellationToken>()
             );
@@ -237,6 +281,55 @@ public class MultiFactorAuthenticationControllerTests
         body.ShouldContain("Invalid multi-factor authentication code.");
     }
 
+    private HttpClient CreateClient(bool devAuthenticationEnabled)
+    {
+        var accessTokenProviderMock = Substitute.For<IAccessTokenProvider>();
+        accessTokenProviderMock.GetAccessTokenAsync().Returns(AccessToken);
+
+        return _factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<ILoginService>();
+                    services.RemoveAll<IIdentityAdministrationService>();
+                    services.AddSingleton(_mockedLoginService);
+                    services.AddSingleton(_mockedAuthorisationService);
+                    services.AddSingleton<IDateTimeProvider>(
+                        new FakeDateTimeProvider(_currentDateTime)
+                    );
+                    services.AddSingleton(_ => accessTokenProviderMock);
+                });
+                builder.ConfigureNoDatabase();
+                builder.UseSetting("AWS:LoadSecrets", $"{false}");
+                builder.UseSetting(
+                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
+                    $"{devAuthenticationEnabled}"
+                );
+            })
+            .CreateClient();
+    }
+
+    private void MockInitiateUpdate(InitiateUpdateMultiFactorAuthenticationResult result) =>
+        _mockedAuthorisationService
+            .InitiateUpdateMultiFactorAuthentication(
+                Arg.Any<string>(),
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(result);
+
+    private static async Task ShouldRequireReauthentication(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem
+            .ShouldNotBeNull()
+            .Type.ShouldBe(ReauthenticationController.ReauthenticationRequiredProblemType);
+    }
+
     private void MockVerifyMultiFactorAuthenticationUpdate(
         VerifyMultiFactorAuthenticationUpdateResult expectedValues
     )
@@ -250,14 +343,33 @@ public class MultiFactorAuthenticationControllerTests
             .Returns(expectedValues);
     }
 
-    private async Task<HttpResponseMessage> SendInitiateUpdateMultiFactorAuthenticationRequest()
+    private async Task<HttpResponseMessage> SendInitiateUpdateMultiFactorAuthenticationRequest(
+        string? stepUpToken = StepUpToken
+    )
     {
         using var content = new StringContent(string.Empty);
-        return await _client.PostAsync(
-            new Uri($"/{ControllerPath}/update", UriKind.Relative),
-            content,
-            TestContext.Current.CancellationToken
-        );
+        return await SendWithStepUpToken("update", content, stepUpToken);
+    }
+
+    private async Task<HttpResponseMessage> SendWithStepUpToken(
+        string path,
+        HttpContent content,
+        string? stepUpToken
+    )
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            new Uri($"/{ControllerPath}/{path}", UriKind.Relative)
+        )
+        {
+            Content = content,
+        };
+        if (stepUpToken is not null)
+        {
+            request.Headers.Add(ReauthenticationController.StepUpTokenHeader, stepUpToken);
+        }
+
+        return await _client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private Task<HttpResponseMessage> SendVerifyMultiFactorAuthenticationUpdateRequest(

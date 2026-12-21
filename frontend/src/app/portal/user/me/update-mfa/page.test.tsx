@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
+
+import { buildUpdateUserMfaLink } from './navigate'
 import Page from './page'
 
 vi.mock('server-only', () => ({}))
@@ -28,7 +31,9 @@ vi.mock('./mfaHelpers', () => ({
   getOtpCookieData: getOtpCookieDataMock,
 }))
 
-vi.mock('./generateOtpAction', () => ({
+vi.mock('@/lib/auth/step-up/stepUpToken', () => ({ requireStepUp: vi.fn() }))
+
+vi.mock('./serverActions', () => ({
   generateOtp: generateOtpMock,
 }))
 
@@ -104,6 +109,15 @@ describe('Setup MFA page', () => {
   })
 
   describe('initial step (no verify param)', () => {
+    it('requires step-up', async () => {
+      const redirected = new Error('redirected')
+      vi.mocked(requireStepUp).mockRejectedValueOnce(redirected)
+
+      await expect(renderPage()).rejects.toThrow(redirected)
+
+      expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo: buildUpdateUserMfaLink() })
+    })
+
     it('renders the page header with heading and back link to My Details', async () => {
       await renderPage()
 
@@ -165,14 +179,13 @@ describe('Setup MFA page', () => {
   })
 
   describe('error handling', () => {
-    it('shows the specific message for a known error code', async () => {
-      await renderPage({ error: 'generate-failed' })
+    it('shows the setup failed message', async () => {
+      await renderPage({ error: 'setup-failed' })
 
       expect(
-        screen.getByText(
-          'We could not generate a one-time passcode. Please try again, and contact support if the problem continues.',
-        ),
+        screen.getByText('We could not set up your authenticator app. Please try again.'),
       ).toHaveAttribute('role', 'alert')
+      expect(requireStepUp).toHaveBeenCalledExactlyOnceWith({ returnTo: buildUpdateUserMfaLink() })
     })
 
     it('falls back to a generic message for an unknown error code', async () => {
@@ -185,7 +198,7 @@ describe('Setup MFA page', () => {
     })
 
     it('still renders the generate form alongside the error', async () => {
-      await renderPage({ error: 'generate-failed' })
+      await renderPage({ error: 'setup-failed' })
 
       expect(screen.getByRole('button', { name: 'Confirm' })).toBeInTheDocument()
     })
@@ -209,6 +222,14 @@ describe('Setup MFA page', () => {
       expect(wrapper).toHaveAttribute('data-redirect-on-success', '/my-details?mfaUpdated=primary')
       expect(wrapper).toHaveAttribute('data-setup', JSON.stringify(setup))
       expect(buildMyDetailsHrefMock).toHaveBeenCalledWith({ mfaUpdated: 'primary' })
+    })
+
+    it('does not require step-up, as the token is already used', async () => {
+      getOtpCookieDataMock.mockResolvedValue(setup)
+
+      await renderPage({ verify: 'true' })
+
+      expect(requireStepUp).not.toHaveBeenCalled()
     })
 
     it('keeps the page header and back link', async () => {
@@ -236,13 +257,13 @@ describe('Setup MFA page', () => {
       await expect(renderPage({ verify: '1' })).rejects.toThrow('NEXT_REDIRECT')
 
       expect(redirectMock).toHaveBeenCalledTimes(1)
-      expect(redirectMock).toHaveBeenCalledWith('?')
+      expect(redirectMock).toHaveBeenCalledWith(buildUpdateUserMfaLink())
     })
 
     it('prioritises the verify step over an error param', async () => {
       getOtpCookieDataMock.mockResolvedValue(setup)
 
-      await renderPage({ verify: '1', error: 'generate-failed' })
+      await renderPage({ verify: '1', error: 'setup-failed' })
 
       expect(screen.getByTestId('setup-mfa-form-wrapper')).toBeInTheDocument()
 

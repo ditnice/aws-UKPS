@@ -6,10 +6,9 @@ import { errorMessages } from '@/lib/form/errorMessages'
 
 import EnterPhoneNumber from './page'
 
-const { mockPush, mockInitiateUpdateSmsMfa, mockStorageSet } = vi.hoisted(() => ({
+const { mockPush, mockInitiateUpdateSmsMfa } = vi.hoisted(() => ({
   mockPush: vi.fn(),
   mockInitiateUpdateSmsMfa: vi.fn(),
-  mockStorageSet: vi.fn(),
 }))
 
 vi.mock('next/navigation', () => ({
@@ -20,12 +19,6 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/client/generated/sdk.gen', () => ({
   initiateUpdateSmsMultiFactorAuthentication: mockInitiateUpdateSmsMfa,
-}))
-
-vi.mock('../_lib/changeSmsMfaStorage', () => ({
-  changeSmsMfaStorage: {
-    set: mockStorageSet,
-  },
 }))
 
 vi.mock('../../navigation', () => ({
@@ -131,7 +124,6 @@ describe('Enter phone number page', () => {
       renderPage()
 
       expect(mockInitiateUpdateSmsMfa).not.toHaveBeenCalled()
-      expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -155,7 +147,6 @@ describe('Enter phone number page', () => {
       expect(await screen.findByText(errorMessages.personalPhoneRequired)).toBeInTheDocument()
 
       expect(mockInitiateUpdateSmsMfa).not.toHaveBeenCalled()
-      expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -181,7 +172,6 @@ describe('Enter phone number page', () => {
         expect(await screen.findByText(errorMessages.phoneFormat)).toBeInTheDocument()
 
         expect(mockInitiateUpdateSmsMfa).not.toHaveBeenCalled()
-        expect(mockStorageSet).not.toHaveBeenCalled()
         expect(mockPush).not.toHaveBeenCalled()
       },
     )
@@ -266,26 +256,7 @@ describe('Enter phone number page', () => {
           },
           credentials: 'include',
         })
-
-        expect(mockStorageSet).toHaveBeenCalledWith({
-          phoneNumber: VALID_PHONE_NUMBER,
-        })
       })
-    })
-
-    it('stores the phone number following a successful submission', async () => {
-      const { user, phoneInput, continueButton } = renderPage()
-
-      await user.type(phoneInput, VALID_PHONE_NUMBER)
-      await user.click(continueButton)
-
-      await waitFor(() => {
-        expect(mockStorageSet).toHaveBeenCalledWith({
-          phoneNumber: VALID_PHONE_NUMBER,
-        })
-      })
-
-      expect(mockStorageSet).toHaveBeenCalledTimes(1)
     })
 
     it('navigates to the check your phone page following a successful submission', async () => {
@@ -334,7 +305,6 @@ describe('Enter phone number page', () => {
 
       expect(screen.queryByText(GENERIC_ERROR)).not.toBeInTheDocument()
 
-      expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -357,7 +327,6 @@ describe('Enter phone number page', () => {
 
       expect(await screen.findByText(errorDetail)).toBeInTheDocument()
 
-      expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -376,7 +345,6 @@ describe('Enter phone number page', () => {
 
       expect(await screen.findByText(GENERIC_ERROR)).toBeInTheDocument()
 
-      expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -390,7 +358,6 @@ describe('Enter phone number page', () => {
 
       expect(await screen.findByText(GENERIC_ERROR)).toBeInTheDocument()
 
-      expect(mockStorageSet).not.toHaveBeenCalled()
       expect(mockPush).not.toHaveBeenCalled()
     })
 
@@ -421,10 +388,6 @@ describe('Enter phone number page', () => {
 
       await waitFor(() => {
         expect(mockInitiateUpdateSmsMfa).toHaveBeenCalledTimes(2)
-
-        expect(mockStorageSet).toHaveBeenCalledWith({
-          phoneNumber: VALID_PHONE_NUMBER,
-        })
 
         expect(mockPush).toHaveBeenCalledWith('/portal/user/me/update-sms-mfa/check-your-phone')
 

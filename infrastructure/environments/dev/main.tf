@@ -58,8 +58,27 @@ module "alb" {
     }
     backend = {
       port = var.backend_container_port
+      # Liveness only, with no database check. Why is explained where /health/live is mapped,
+      # in backend/src/Program.cs.
+      health_check_path = "/health/live"
     }
   }
+}
+
+# ALB - Alerts on the load balancer as a whole (per-service alarms are in the ECS alerts below)
+module "alb_alerts" {
+  source = "../../modules/cloudwatch/alb-alerts"
+
+  project          = local.project
+  environment      = local.environment
+  load_balancer_id = module.alb.alb_arn_suffix
+  sns_topic_arn    = module.sns.alb_alarms_topic_arn
+}
+
+# CloudWatch - Log alarm patterns and the backend logging settings they rely on, shared by every
+# environment
+module "log_alarm_patterns" {
+  source = "../../modules/cloudwatch/log-alarm-patterns"
 }
 
 module "route53" {
@@ -161,25 +180,7 @@ module "frontend_ecs_alerts" {
   desired_task_count = module.ecs_frontend.ecs_desired_count
   cluster_name       = module.ecs_frontend.cluster_name
   ecs_service_name   = module.ecs_frontend.service_name
-  log_pattern_alarms = {
-    error-logs = {
-      pattern           = "\"ERROR\""
-      alarm_description = "Frontend ECS logs contain ERROR entries"
-    }
-    exception-logs = {
-      pattern           = "\"Exception\""
-      alarm_description = "Frontend ECS logs contain Exception entries"
-    }
-    http-5xx = {
-      pattern             = "{ $.statusCode >= 500 }"
-      threshold           = 5
-      evaluation_periods  = 2
-      datapoints_to_alarm = 2
-      period              = 60
-      statistic           = "Sum"
-      alarm_description   = "Frontend ECS logs contain repeated HTTP 5XX responses"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.frontend_log_pattern_alarms
 }
 
 
@@ -237,7 +238,7 @@ module "ecs_backend" {
   # Cognito has no PrivateLink endpoint. Confirm that app subnet routes provide
   # NAT or controlled egress before deploying this service.
   ecs_https_egress_cidr_blocks = ["0.0.0.0/0"]
-  container_environment = {
+  container_environment = merge(module.log_alarm_patterns.backend_logging_environment, {
     AWS__Region                        = var.region
     Cognito__Region                    = var.region
     Cognito__UserPoolId                = module.cognito.user_pool_id
@@ -253,7 +254,7 @@ module "ecs_backend" {
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
     Seeding__ReseedOnStartup           = "false"
     Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
-  }
+  })
   container_secrets = {
     Cognito__ClientSecret = "${module.cognito.client_secret_arn}:ClientSecret::"
     Database__Username    = "${module.aurora_backend.master_user_secret_arn}:username::"
@@ -279,25 +280,7 @@ module "backend_ecs_alerts" {
   desired_task_count = module.ecs_backend.ecs_desired_count
   cluster_name       = module.ecs_backend.cluster_name
   ecs_service_name   = module.ecs_backend.service_name
-  log_pattern_alarms = {
-    error-logs = {
-      pattern           = "\"ERROR\""
-      alarm_description = "Backend ECS logs contain ERROR entries"
-    }
-    exception-logs = {
-      pattern           = "\"Exception\""
-      alarm_description = "Backend ECS logs contain Exception entries"
-    }
-    http-5xx = {
-      pattern             = "{ $.statusCode >= 500 }"
-      threshold           = 5
-      evaluation_periods  = 2
-      datapoints_to_alarm = 2
-      period              = 60
-      statistic           = "Sum"
-      alarm_description   = "Backend ECS logs contain repeated HTTP 5XX responses"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.backend_log_pattern_alarms
 }
 
 resource "aws_db_subnet_group" "aurora" {

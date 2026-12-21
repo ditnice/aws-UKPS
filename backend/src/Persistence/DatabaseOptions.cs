@@ -6,6 +6,7 @@ internal sealed record DatabaseOptions : IAppOptions
 {
     public static string SectionName => "Database";
     public bool MigrateOnStartup { get; init; }
+    public bool WarmUpOnStartup { get; init; } = true;
     public string? Host { get; init; }
     public string? Name { get; init; }
     public string? Password { get; init; }
