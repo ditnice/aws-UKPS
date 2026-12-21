@@ -10,6 +10,7 @@ using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using ActionOutcome = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError>;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 using ScopeResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationType,
     UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError
@@ -23,12 +24,14 @@ namespace UKPS.Api.Application.Organisations;
 // A request is found as the review list shows it: by the organisation's scope while it is the
 // latest, or its own once superseded, when nothing can be done with it.
 // Emails are sent once the decision is committed, so nobody hears of one that was rolled back.
-internal sealed class OrganisationRegistrationActionService(
+// A failure to send them is logged, not thrown: the decision stands either way.
+internal sealed partial class OrganisationRegistrationActionService(
     AppDbContext dbContext,
     ICurrentUserInfoService currentUserInfoService,
     CurrentDbUserEntityService currentDbUserEntityService,
     IDateTimeProvider dateTimeProvider,
-    IEmailService emailService
+    IEmailService emailService,
+    ILogger<OrganisationRegistrationActionService> logger
 ) : IOrganisationRegistrationActionService
 {
     public Task<ActionOutcome> Approve(int id, CancellationToken cancellationToken) =>
@@ -113,7 +116,14 @@ internal sealed class OrganisationRegistrationActionService(
                 organisation.ApprovalBody
             )
             || !organisation
-                .TryChangeScope(target.Request, to, target.Body, target.ReviewerId, target.Now)
+                .TryChangeScope(
+                    target.Request,
+                    OrganisationRegistrationTypeMapping.ToScope(target.Scope),
+                    OrganisationRegistrationTypeMapping.ToScope(to),
+                    target.Body,
+                    target.ReviewerId,
+                    target.Now
+                )
                 .Success
         )
         {
@@ -154,6 +164,9 @@ internal sealed class OrganisationRegistrationActionService(
             return ActionOutcome.Err(new OrganisationRegistrationActionError.NotAllowed());
         }
 
+        // Loaded before the organisation is locked, to keep the lock short.
+        User reviewer = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
+
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             cancellationToken
         );
@@ -176,7 +189,6 @@ internal sealed class OrganisationRegistrationActionService(
         }
         permitted.TryGetSuccessValue(out OrganisationRegistrationType currentScope);
 
-        User reviewer = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
         var target = new ActionTarget(
             organisation,
             request,
@@ -203,15 +215,27 @@ internal sealed class OrganisationRegistrationActionService(
             );
         }
         await transaction.CommitAsync(cancellationToken);
-        await Send(notice, request, cancellationToken);
+        await Send(notice, request);
         return ActionOutcome.Ok();
     }
 
-    private async Task Send(
-        Notice notice,
-        OrganisationRegistrationRequest request,
-        CancellationToken cancellationToken
-    )
+    // Runs after the decision is committed, so it isn't cancelled with the request and a failure
+    // is logged rather than thrown.
+    private async Task Send(Notice notice, OrganisationRegistrationRequest request)
+    {
+        try
+        {
+            await SendUnguarded(notice, request);
+        }
+#pragma warning disable CA1031 // Do not catch general exception types
+        catch (Exception ex)
+        {
+            LogNoticeFailed(ex, request.Id);
+        }
+#pragma warning restore CA1031 // Do not catch general exception types
+    }
+
+    private async Task SendUnguarded(Notice notice, OrganisationRegistrationRequest request)
     {
         var related = new EmailRelatedEntity(
             EmailRelatedEntityType.OrganisationRegistration,
@@ -234,7 +258,7 @@ internal sealed class OrganisationRegistrationActionService(
                     && UserOrgMembership.EnabledStatuses.Contains(m.Status)
                 )
                 .Select(m => new { m.User!.CognitoUsername, m.User.WorkEmail })
-                .ToListAsync(cancellationToken);
+                .ToListAsync(CancellationToken.None);
             commands.AddRange(
                 members.Select(member => new SendEmailCommand
                 {
@@ -247,9 +271,15 @@ internal sealed class OrganisationRegistrationActionService(
         }
         if (commands.Count > 0)
         {
-            await emailService.SendEmails(commands, cancellationToken);
+            await emailService.SendEmails(commands, CancellationToken.None);
         }
     }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Emails for the decision on registration request {RequestId} could not be sent."
+    )]
+    private partial void LogNoticeFailed(Exception ex, int requestId);
 
     // The organisation's current scope, when the body can see the request and take the action.
     private static ScopeResult CheckPermitted(
