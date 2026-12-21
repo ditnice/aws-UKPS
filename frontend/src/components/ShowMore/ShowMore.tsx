@@ -12,9 +12,17 @@ import type { ComponentPropsWithoutRef, CSSProperties, ReactNode } from 'react'
 export type ShowMoreProps = ComponentPropsWithoutRef<'div'> & {
   children: ReactNode
   lines?: number
+  /** Tells the buttons apart for screen readers when a page has several, e.g. "for record 123". */
+  visuallyHiddenText?: string
 }
 
-export function ShowMore({ children, className, lines = 6, ...rest }: ShowMoreProps) {
+export function ShowMore({
+  children,
+  className,
+  lines = 6,
+  visuallyHiddenText,
+  ...rest
+}: ShowMoreProps) {
   const [isExpanded, setIsExpanded] = useState(false)
   const [isOverflowing, setIsOverflowing] = useState(false)
   const textRef = useRef<HTMLDivElement>(null)
@@ -54,6 +62,12 @@ export function ShowMore({ children, className, lines = 6, ...rest }: ShowMorePr
           onClick={() => setIsExpanded(!isExpanded)}
         >
           {isExpanded ? 'Show less' : 'Show more'}
+          {visuallyHiddenText && (
+            <>
+              {' '}
+              <span className="visually-hidden">{visuallyHiddenText}</span>
+            </>
+          )}
         </Button>
       )}
     </div>

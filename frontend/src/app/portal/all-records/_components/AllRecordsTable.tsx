@@ -47,14 +47,14 @@ const AllRecordsTable = ({ data, query }: AllRecordsTableProps) => (
           return <span>{item.organisationName}</span>
         case 'indication':
           return (
-            <ShowMore>
+            <ShowMore visuallyHiddenText={`indication for record ${item.id}`}>
               <span className={clsx(styles.wrap, styles.indication)}>{item.indication}</span>
             </ShowMore>
           )
         case 'generic-names':
           return <span>{item.genericNames.join(', ')}</span>
         case 'uk-licence-date':
-          return <>{formatLicenceDate(item.ukLicenceDate)}</>
+          return <span className={styles.nowrap}>{formatLicenceDate(item.ukLicenceDate)}</span>
         case 'last-updated':
           return <span className={styles.nowrap}>{formatLastUpdated(item.lastUpdatedAt)}</span>
         case 'status':

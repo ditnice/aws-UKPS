@@ -55,6 +55,17 @@ describe('ShowMore', () => {
     expect(button).toHaveAttribute('aria-controls', screen.getByText('Long text').id)
   })
 
+  it('adds the visually hidden text to the button name', async () => {
+    setHeights(120, 40)
+    render(<ShowMore visuallyHiddenText="indication for record 123">Long text</ShowMore>)
+
+    await user.click(screen.getByRole('button', { name: 'Show more indication for record 123' }))
+
+    expect(
+      screen.getByRole('button', { name: 'Show less indication for record 123' }),
+    ).toBeInTheDocument()
+  })
+
   it('passes the number of lines to the clamp', () => {
     setHeights(120, 40)
 

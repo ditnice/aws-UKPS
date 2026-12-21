@@ -23,7 +23,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const headerExtension = me?.hasMultipleOrganisations ? (
     <OrganisationSwitcher organisationName={me.organisationName} />
   ) : undefined
-  // Horizon Scanning pages are wide, starting with the home page, so the rest follow.
+  // Horizon Scanning pages are wide, starting with the home page, so the rest follow. This is the
+  // only place the width depends on who is signed in; a page that is always wide uses PageWidth.
   const pageWidth =
     me?.organisationType === OrganisationType.HORIZON_SCANNING ? 'three-quarters' : undefined
 

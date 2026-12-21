@@ -18,7 +18,7 @@ $logo-gap: spacing.$medium;
 }
 
 .container {
-  @include layout.container;
+  @include layout.page-container;
   display: flex;
   flex-direction: column;
   gap: utils.rem(spacing.$large);

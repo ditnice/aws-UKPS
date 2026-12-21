@@ -21,7 +21,10 @@ export function ApplicationLayout({
   links: NavLinkItem[]
   headerExtension?: ReactElement
   showFooterLogos?: boolean
-  /** The width every page gets by default. A PageWidth inside a page overrides it. */
+  /**
+   * The width every page gets by default, chosen from the user (see the portal layout). A page that
+   * needs its own width whoever is viewing it uses PageWidth, which overrides this.
+   */
   pageWidth?: PageWidthOption
   children: ReactNode
 }) {
