@@ -175,7 +175,11 @@ resource "aws_cognito_user_pool_client" "backend" {
   enable_propagate_additional_user_context_data = true
   prevent_user_existence_errors                 = "ENABLED"
   explicit_auth_flows                           = ["ALLOW_ADMIN_USER_PASSWORD_AUTH"]
-  # Cognito requires every app client to be able to write the pool's required attributes, so email must stay here.
+  # TODO: remove "email" from write_attributes at a later date.
+  # It is only here because Cognito rejects app clients that cannot write the pool's required attributes,
+  # and email is required. Users' access tokens can therefore change email without step-up (verification
+  # of the new address is still enforced). Removing it needs a pool where email is not required, which
+  # means recreating the pool.
   write_attributes = ["email", "custom:no_client_write"]
 
   access_token_validity  = 15
