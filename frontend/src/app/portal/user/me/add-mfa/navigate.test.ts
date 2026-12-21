@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { MfaInformationDto } from '@/client/generated'
 import { fakeAuthAppSet, fakeSmsSet } from '@/test-utils/mfaInformation'
 
-import { buildAddBackupMfaLink } from './navigate'
+import { buildAddBackupMfaLink, buildAddBackupTotpMfaHref } from './navigate'
 
 describe('buildAddBackupMfaLink', () => {
   it.each<[string, MfaInformationDto, string | undefined]>([
     [
       'SMS when only an authenticator app is set up',
       { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } },
-      '/portal/user/me/add-mfa/sms/enter-phone-number',
+      '/portal/user/me/add-mfa/sms',
     ],
     [
       'TOTP when only SMS is set up',
@@ -20,5 +20,15 @@ describe('buildAddBackupMfaLink', () => {
     ['nothing when both are set up', { authApp: fakeAuthAppSet(), sms: fakeSmsSet() }, undefined],
   ])('links to %s', (_, mfaInformation, expected) => {
     expect(buildAddBackupMfaLink(mfaInformation)).toBe(expected)
+  })
+})
+
+describe('buildAddBackupTotpMfaHref', () => {
+  it.each([
+    [{}, '/portal/user/me/add-mfa/totp'],
+    [{ error: 'setup-failed' }, '/portal/user/me/add-mfa/totp?error=setup-failed'],
+    [{ verify: true }, '/portal/user/me/add-mfa/totp?verify=true'],
+  ] as const)('builds %o', (params, expected) => {
+    expect(buildAddBackupTotpMfaHref(params)).toBe(expected)
   })
 })

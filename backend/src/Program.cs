@@ -1,8 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using Npgsql;
 using Scalar.AspNetCore;
 using UKPS.Api.Application;
 using UKPS.Api.Application.Authentication;
@@ -25,13 +27,17 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.ConfigureAwsSecrets();
 
-builder.Services.AddDbContextFactory<AppDbContext>(options =>
-    options
-        .UseNpgsql(
-            DatabaseConnectionStringFactory.GetConnectionString(builder.Configuration),
-            npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "ukps")
-        )
-        .UseSnakeCaseNamingConvention()
+// One data source for the app, so a password read from Secrets Manager is refreshed in one place.
+builder.Services.AddSingleton(_ => DatabaseDataSourceFactory.Create(builder.Configuration));
+
+builder.Services.AddDbContextFactory<AppDbContext>(
+    (services, options) =>
+        options
+            .UseNpgsql(
+                services.GetRequiredService<NpgsqlDataSource>(),
+                npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", "ukps")
+            )
+            .UseSnakeCaseNamingConvention()
 );
 
 // Add services to the container.
@@ -203,12 +209,22 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// Readiness: checks the database. Used by the e2e stack to wait for a migrated database.
 app.MapHealthChecks("/health");
+
+// Liveness: runs no checks, used by the load balancer health check (the backend target in each
+// infrastructure environment's alb module). ECS replaces any task that fails it, so checking the
+// database here would restart every task over and over during a database outage, and a slow
+// first connection could fail the 5 second probe. A task that loses the database stays in
+// service; the backend error-logs alarm and the Aurora alarms report it. The first connection is
+// made before the app listens, by WarmUpDatabase below.
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 
 if (!OpenApiDocumentGeneration.IsRunning)
 {
     await app.SeedData();
     await app.MigrateDatabase();
+    await app.WarmUpDatabase();
 }
 
 await app.RunAsync();

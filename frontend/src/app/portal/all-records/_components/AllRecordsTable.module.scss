@@ -10,3 +10,16 @@
 .actions li + li {
   margin-top: utils.rem(spacing.$small);
 }
+
+.indication {
+  display: block; // a span is inline, which ignores min inline size
+  min-inline-size: 12rem; // wide enough to take fewer lines
+}
+
+.nowrap {
+  white-space: nowrap; // dates and the status tag stay whole
+}
+
+.wrap {
+  overflow-wrap: anywhere; // unlike break-word, this also lowers the column's minimum width, so the table can shrink to fit
+}

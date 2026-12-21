@@ -27,7 +27,7 @@ const abpiTypes: OrganisationRegistrationType[] = [
 const query: RegistrationsQuery = {
   search: 'acme',
   status: ['RequestedAccess'],
-  organisationType: ['TreatmentMedicines'],
+  scope: ['TreatmentMedicines'],
   page: 3,
   pageSize: 25,
   sortBy: 'OrganisationName',
@@ -35,9 +35,9 @@ const query: RegistrationsQuery = {
 }
 
 // The filters read the current URL, so it must match the query the page would have parsed from it.
-function renderFilters(filtersQuery: RegistrationsQuery, organisationTypes = abpiTypes) {
+function renderFilters(filtersQuery: RegistrationsQuery, scopes = abpiTypes) {
   navigationState.searchParams = convertQueryToSearchParams(filtersQuery)
-  return render(<RegistrationsFilters query={filtersQuery} organisationTypes={organisationTypes} />)
+  return render(<RegistrationsFilters query={filtersQuery} scopes={scopes} />)
 }
 
 function lastNavigation() {
@@ -53,14 +53,14 @@ describe('RegistrationsFilters', () => {
   it('shows the search box with its placeholder', () => {
     renderFilters({})
 
-    expect(searchBox()).toHaveAttribute('placeholder', 'Enter request identifier')
+    expect(searchBox()).toHaveAttribute('placeholder', 'Enter organisation or champion user name')
     expect(searchBox()).toHaveValue('')
   })
 
   it('offers every organisation status in the record status filter, alphabetically', () => {
     renderFilters({})
 
-    const group = screen.getByRole('group', { name: 'Record status' })
+    const group = screen.getByRole('group', { name: 'Registration status' })
     expect(
       within(group)
         .getAllByRole('checkbox')
@@ -102,7 +102,7 @@ describe('RegistrationsFilters', () => {
 
     const params = lastNavigation()
     expect(params.getAll('status')).toEqual(['RequestedAccess', 'Rejected'])
-    expect(params.getAll('organisationType')).toEqual(['TreatmentMedicines'])
+    expect(params.getAll('scope')).toEqual(['TreatmentMedicines'])
     expect(params.get('search')).toBe('acme')
     expect(params.get('sortBy')).toBe('OrganisationName')
     expect(params.get('page')).toBe('1')
@@ -113,7 +113,7 @@ describe('RegistrationsFilters', () => {
 
     await user.click(screen.getByRole('checkbox', { name: 'Treatment medicines' }))
 
-    expect(lastNavigation().getAll('organisationType')).toEqual([])
+    expect(lastNavigation().getAll('scope')).toEqual([])
   })
 
   it('trims the search text', async () => {

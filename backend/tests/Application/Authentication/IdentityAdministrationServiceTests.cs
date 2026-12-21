@@ -1,5 +1,7 @@
+using System.Net;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
+using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -26,6 +28,7 @@ using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.Harnesses;
 using ChangePasswordResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.ChangePasswordError>;
+using InitiateSmsMfaUpdateResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Authentication.Errors.InitiateSmsMfaUpdateError>;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
     System.Guid,
     UKPS.Api.Application.Authentication.Errors.ResendSetupTokenError
@@ -80,6 +83,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         _reauthenticationService
             .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
             .Returns(_consumedStepUpToken);
+        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(true);
         _harness = CreateTestHarness();
     }
 
@@ -1357,7 +1361,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     public async Task InitiateUpdateMultiFactorAuthentication_ShouldCallAssociateSoftwareTokenAsync()
     {
         var exampleAccessToken = "access_token";
-        _ = await _harness.Service.InitiateUpdateMultiFactorAuthentication(exampleAccessToken, Ct);
+        _ = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            exampleAccessToken,
+            StepUpToken,
+            Ct
+        );
 
         await _harness
             .Cognito.Mock.Received(1)
@@ -1365,6 +1373,138 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
                 Arg.Is<AssociateSoftwareTokenRequest>(r => r.AccessToken == exampleAccessToken),
                 Ct
             );
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rejected-token")]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenStepUpTokenRejected_ShouldNotCallCognito(
+        string? stepUpToken
+    )
+    {
+        var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            "access_token",
+            stepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired>();
+        _harness.Cognito.Mock.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    public static TheoryData<AmazonServiceException> ThrottlingExceptions =>
+        new()
+        {
+            new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest },
+            new LimitExceededException("limit") { StatusCode = HttpStatusCode.BadRequest },
+        };
+
+    [Theory]
+    [MemberData(nameof(ThrottlingExceptions))]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoThrottles_ShouldRestoreTheStepUpTokenAndReturnSetupRejected(
+        AmazonServiceException exception
+    )
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(exception);
+
+        var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            "access_token",
+            StepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.SetupRejected>();
+        await ShouldHaveRestoredStepUpToken();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoThrottlesAndRestoreIsSkipped_ShouldReturnReauthenticationRequired()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(
+                new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest }
+            );
+        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(false);
+
+        var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
+            "access_token",
+            StepUpToken,
+            Ct
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired>();
+        await ShouldHaveRestoredStepUpToken();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoRejectsPermanently_ShouldKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(
+                new NotAuthorizedException("revoked") { StatusCode = HttpStatusCode.BadRequest }
+            );
+
+        await Should.ThrowAsync<NotAuthorizedException>(() =>
+            _harness.Service.InitiateUpdateMultiFactorAuthentication(
+                "access_token",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenCognitoErrors_ShouldKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(
+                new InternalErrorException("unavailable")
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                }
+            );
+
+        await Should.ThrowAsync<InternalErrorException>(() =>
+            _harness.Service.InitiateUpdateMultiFactorAuthentication(
+                "access_token",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateMultiFactorAuthentication_WhenConnectionFails_ShouldKeepTheStepUpTokenUsed()
+    {
+        _harness
+            .Cognito.Mock.AssociateSoftwareTokenAsync(Arg.Any<AssociateSoftwareTokenRequest>(), Ct)
+            .ThrowsAsync(new HttpRequestException("connection reset"));
+
+        await Should.ThrowAsync<HttpRequestException>(() =>
+            _harness.Service.InitiateUpdateMultiFactorAuthentication(
+                "access_token",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -1378,10 +1518,11 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         var exampleAccessToken = "access_token";
         var result = await _harness.Service.InitiateUpdateMultiFactorAuthentication(
             exampleAccessToken,
+            StepUpToken,
             Ct
         );
 
-        result.OtpAuthUri.AbsoluteUri.ShouldContain($"secret={secret}");
+        result.ShouldBeSuccess().OtpAuthUri.AbsoluteUri.ShouldContain($"secret={secret}");
     }
 
     [Fact]
@@ -1483,26 +1624,152 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallUpdateUserAttributesAsync()
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_ShouldCallAdminUpdateUserAttributesForCurrentUser()
     {
-        const string accessToken = "access_token";
         const string phoneNumber = "+447123123123";
 
-        await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
-            accessToken,
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            "access_token",
             phoneNumber,
+            StepUpToken,
             Ct
         );
 
+        result.IsOk.ShouldBeTrue();
         await _harness
             .Cognito.Mock.Received(1)
-            .UpdateUserAttributesAsync(
-                Arg.Is<UpdateUserAttributesRequest>(r =>
-                    r.AccessToken == accessToken
+            .AdminUpdateUserAttributesAsync(
+                Arg.Is<AdminUpdateUserAttributesRequest>(r =>
+                    r.Username == _creator.CognitoUsername.Value
+                    && r.UserAttributes.Count == 1
                     && r.UserAttributes.Any(a => a.Name == "phone_number" && a.Value == phoneNumber)
                 ),
                 Ct
             );
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("rejected-token")]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenStepUpTokenRejected_ShouldNotCallCognito(
+        string? stepUpToken
+    )
+    {
+        var result = await _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            "+447123123123",
+            stepUpToken,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateSmsMfaUpdateError.ReauthenticationRequired>();
+        _harness.Cognito.Mock.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    public static TheoryData<AmazonServiceException> SmsThrottledExceptions =>
+        new()
+        {
+            new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest },
+            new LimitExceededException("limit") { StatusCode = HttpStatusCode.BadRequest },
+        };
+
+    [Theory]
+    [MemberData(nameof(SmsThrottledExceptions))]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenThrottled_ShouldRestoreTheStepUpToken(
+        AmazonServiceException exception
+    )
+    {
+        MockAdminUpdateUserAttributesThrows(exception);
+
+        var result = await InitiateUpdateSmsMultiFactorAuthentication();
+
+        result.ShouldBeError().ShouldBeOfType<InitiateSmsMfaUpdateError.TooManyRequests>();
+        await ShouldHaveRestoredStepUpToken();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenThrottledAndRestoreIsSkipped_ShouldReturnReauthenticationRequired()
+    {
+        _reauthenticationService.RestoreStepUpToken(_consumedStepUpToken).Returns(false);
+        MockAdminUpdateUserAttributesThrows(
+            new TooManyRequestsException("throttled") { StatusCode = HttpStatusCode.BadRequest }
+        );
+
+        var result = await InitiateUpdateSmsMultiFactorAuthentication();
+
+        result.ShouldBeError().ShouldBeOfType<InitiateSmsMfaUpdateError.ReauthenticationRequired>();
+    }
+
+    public static TheoryData<AmazonServiceException> SmsRejectedExceptions =>
+        new()
+        {
+            new CodeDeliveryFailureException("failed") { StatusCode = HttpStatusCode.BadRequest },
+            new InvalidParameterException("invalid") { StatusCode = HttpStatusCode.BadRequest },
+        };
+
+    [Theory]
+    [MemberData(nameof(SmsRejectedExceptions))]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenRejected_ShouldUseUpTheStepUpToken(
+        AmazonServiceException exception
+    )
+    {
+        MockAdminUpdateUserAttributesThrows(exception);
+
+        var result = await InitiateUpdateSmsMultiFactorAuthentication();
+
+        result.ShouldBeError().ShouldBeOfType<InitiateSmsMfaUpdateError.CodeDeliveryFailed>();
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenCognitoServerError_ShouldUseUpTheStepUpToken()
+    {
+        MockAdminUpdateUserAttributesThrows(
+            new InternalErrorException("error") { StatusCode = HttpStatusCode.InternalServerError }
+        );
+
+        await Should.ThrowAsync<InternalErrorException>(InitiateUpdateSmsMultiFactorAuthentication);
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    private void MockAdminUpdateUserAttributesThrows(Exception exception) =>
+        _harness
+            .Cognito.Mock.AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Ct
+            )
+            .ThrowsAsync(exception);
+
+    private Task<InitiateSmsMfaUpdateResult> InitiateUpdateSmsMultiFactorAuthentication() =>
+        _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            "+447123123123",
+            StepUpToken,
+            Ct
+        );
+
+    [Fact]
+    public async Task InitiateUpdateSmsMultiFactorAuthentication_WhenConnectionFails_ShouldUseUpTheStepUpToken()
+    {
+        _harness
+            .Cognito.Mock.AdminUpdateUserAttributesAsync(
+                Arg.Any<AdminUpdateUserAttributesRequest>(),
+                Ct
+            )
+            .ThrowsAsync(new HttpRequestException("connection reset"));
+
+        await Should.ThrowAsync<HttpRequestException>(() =>
+            _harness.Service.InitiateUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                "+447123123123",
+                StepUpToken,
+                Ct
+            )
+        );
+
+        await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
     [Fact]
@@ -1552,19 +1819,99 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldThrowCodeMismatchExceptionAndNotSendEmail()
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotSendEmail()
     {
         int emailsSentSoFar = _harness.Emails.SentCommands.Count;
 
-        await Should.ThrowAsync<CodeMismatchException>(async () =>
-            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+        var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            "1234",
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<VerifySmsMfaUpdateError.InvalidCode>();
+        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
+    }
+
+    public static TheoryData<Exception, Type> VerifySmsRejections =>
+        new()
+        {
+            { new ExpiredCodeException("expired"), typeof(VerifySmsMfaUpdateError.InvalidCode) },
+            {
+                new LimitExceededException("limit"),
+                typeof(VerifySmsMfaUpdateError.TooManyRequests)
+            },
+            {
+                new TooManyRequestsException("throttled"),
+                typeof(VerifySmsMfaUpdateError.TooManyRequests)
+            },
+            {
+                new TooManyFailedAttemptsException("attempts"),
+                typeof(VerifySmsMfaUpdateError.TooManyRequests)
+            },
+            {
+                new InvalidParameterException("no pending update"),
+                typeof(VerifySmsMfaUpdateError.InvalidCode)
+            },
+            { new AliasExistsException("alias"), typeof(VerifySmsMfaUpdateError.InvalidCode) },
+            { new NotAuthorizedException("revoked"), typeof(VerifySmsMfaUpdateError.InvalidCode) },
+        };
+
+    [Theory]
+    [MemberData(nameof(VerifySmsRejections))]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenCognitoRejects_ShouldMapError(
+        Exception exception,
+        Type expectedError
+    )
+    {
+        _harness
+            .Cognito.Mock.VerifyUserAttributeAsync(Arg.Any<VerifyUserAttributeRequest>(), Ct)
+            .ThrowsAsync(exception);
+
+        var result = await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+            "access_token",
+            _harness.Cognito.ValidMfaCode,
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType(expectedError);
+    }
+
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenCognitoServerError_ShouldThrow()
+    {
+        _harness
+            .Cognito.Mock.VerifyUserAttributeAsync(Arg.Any<VerifyUserAttributeRequest>(), Ct)
+            .ThrowsAsync(
+                new InternalErrorException("error")
+                {
+                    StatusCode = HttpStatusCode.InternalServerError,
+                }
+            );
+
+        await Should.ThrowAsync<InternalErrorException>(() =>
+            _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
                 "access_token",
-                "1234",
+                _harness.Cognito.ValidMfaCode,
                 Ct
             )
         );
+    }
 
-        _harness.Emails.SentCommands.Count.ShouldBe(emailsSentSoFar);
+    [Fact]
+    public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenNonCognitoError_ShouldThrow()
+    {
+        _harness
+            .Cognito.Mock.VerifyUserAttributeAsync(Arg.Any<VerifyUserAttributeRequest>(), Ct)
+            .ThrowsAsync(new AmazonClientException("network"));
+
+        await Should.ThrowAsync<AmazonClientException>(() =>
+            _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
+                "access_token",
+                _harness.Cognito.ValidMfaCode,
+                Ct
+            )
+        );
     }
 
     [Fact]
@@ -1700,13 +2047,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     [Fact]
     public async Task VerifyUpdateSmsMultiFactorAuthentication_WhenInvalidCode_ShouldNotAddMfaUpdatedAudit()
     {
-        await Should.ThrowAsync<CodeMismatchException>(async () =>
-            await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication(
-                "access_token",
-                "1234",
-                Ct
-            )
-        );
+        await _harness.Service.VerifyUpdateSmsMultiFactorAuthentication("access_token", "1234", Ct);
 
         await ShouldHaveNoMfaUpdatedAudits();
     }

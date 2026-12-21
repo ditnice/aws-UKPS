@@ -123,8 +123,8 @@ internal interface IIdentityService
     /// <returns><c>false</c> when the user does not exist in the identity provider.</returns>
     Task<bool> ResetUserMfa(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
 
-    Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
-        string accessToken,
+    Task<SendSmsVerificationCodeResult> InitiateUserPhoneNumberChange(
+        CognitoUsername cognitoUsername,
         string phoneNumber,
         CancellationToken cancellationToken
     );

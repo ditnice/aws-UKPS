@@ -2,6 +2,10 @@ locals {
   project      = "ukps"
   environment  = "test"
   service_name = "ukps-service"
+
+  # The database user the backend API connects as, created by the AddBackendAppDatabaseRole
+  # migration. Migrations and seeding run as the master user in the migrator Lambda.
+  backend_db_app_user = "ukps_backend_app"
 }
 
 module "networking" {
@@ -58,8 +62,27 @@ module "alb" {
     }
     backend = {
       port = var.backend_container_port
+      # Liveness only, with no database check. Why is explained where /health/live is mapped,
+      # in backend/src/Program.cs.
+      health_check_path = "/health/live"
     }
   }
+}
+
+# ALB - Alerts on the load balancer as a whole (per-service alarms are in the ECS alerts below)
+module "alb_alerts" {
+  source = "../../modules/cloudwatch/alb-alerts"
+
+  project          = local.project
+  environment      = local.environment
+  load_balancer_id = module.alb.alb_arn_suffix
+  sns_topic_arn    = module.sns.alb_alarms_topic_arn
+}
+
+# CloudWatch - Log alarm patterns and the backend logging settings they rely on, shared by every
+# environment
+module "log_alarm_patterns" {
+  source = "../../modules/cloudwatch/log-alarm-patterns"
 }
 
 module "route53" {
@@ -125,24 +148,28 @@ module "ecs_frontend" {
   ecs_egress_cidr_blocks            = [module.networking.vpc_cidr]
   ecs_https_egress_cidr_blocks      = ["0.0.0.0/0"]
   container_environment = {
-    BACKEND_API_BASE_URL   = "https://${module.alb.backend_host_name}"
-    COGNITO_CLIENT_ID      = module.cognito.app_client_id
-    COGNITO_ISSUER         = module.cognito.user_pool_issuer
-    DATABASE_HOST          = module.aurora_frontend.cluster_endpoint
-    DATABASE_NAME          = module.aurora_frontend.database_name
-    DATABASE_PORT          = tostring(module.aurora_frontend.port)
-    FRONTEND_PUBLIC_ORIGIN = "https://${module.alb.frontend_host_name}"
-    QA_SUPPORT_EMAIL       = var.qa_support_email
-    ROBOTS_NOINDEX         = "true"
+    BACKEND_API_BASE_URL         = "https://${module.alb.backend_host_name}"
+    COGNITO_CLIENT_ID            = module.cognito.app_client_id
+    COGNITO_ISSUER               = module.cognito.user_pool_issuer
+    DATABASE_HOST                = module.aurora_frontend.cluster_endpoint
+    DATABASE_NAME                = module.aurora_frontend.database_name
+    DATABASE_PORT                = tostring(module.aurora_frontend.port)
+    DATABASE_PASSWORD_SECRET_ARN = module.aurora_frontend.master_user_secret_arn
+    FRONTEND_PUBLIC_ORIGIN       = "https://${module.alb.frontend_host_name}"
+    QA_SUPPORT_EMAIL             = var.qa_support_email
+    ROBOTS_NOINDEX               = "true"
   }
+  # The database password is not injected here: the app reads it from the secret named in its
+  # environment and refreshes it, so RDS's 7-day password rotation needs no restart.
   container_secrets = {
-    DATABASE_PASSWORD = "${module.aurora_frontend.master_user_secret_arn}:password::"
     DATABASE_USERNAME = "${module.aurora_frontend.master_user_secret_arn}:username::"
     PAYLOAD_SECRET    = aws_secretsmanager_secret.frontend_payload_secret.arn
   }
 
   attach_execution_role_policy = true
   execution_role_policy_json   = data.aws_iam_policy_document.frontend_secrets.json
+  attach_task_role_policy      = true
+  task_role_policy_json        = data.aws_iam_policy_document.frontend_task.json
 
   depends_on = [aws_secretsmanager_secret_version.frontend_payload_secret]
 }
@@ -161,25 +188,7 @@ module "frontend_ecs_alerts" {
   desired_task_count = module.ecs_frontend.ecs_desired_count
   cluster_name       = module.ecs_frontend.cluster_name
   ecs_service_name   = module.ecs_frontend.service_name
-  log_pattern_alarms = {
-    error-logs = {
-      pattern           = "\"ERROR\""
-      alarm_description = "Frontend ECS logs contain ERROR entries"
-    }
-    exception-logs = {
-      pattern           = "\"Exception\""
-      alarm_description = "Frontend ECS logs contain Exception entries"
-    }
-    http-5xx = {
-      pattern             = "{ $.statusCode >= 500 }"
-      threshold           = 5
-      evaluation_periods  = 2
-      datapoints_to_alarm = 2
-      period              = 60
-      statistic           = "Sum"
-      alarm_description   = "Frontend ECS logs contain repeated HTTP 5XX responses"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.frontend_log_pattern_alarms
 }
 
 
@@ -237,7 +246,7 @@ module "ecs_backend" {
   # Cognito has no PrivateLink endpoint. Confirm that app subnet routes provide
   # NAT or controlled egress before deploying this service.
   ecs_https_egress_cidr_blocks = ["0.0.0.0/0"]
-  container_environment = {
+  container_environment = merge(module.log_alarm_patterns.backend_logging_environment, {
     AWS__Region                        = var.region
     Cognito__Region                    = var.region
     Cognito__UserPoolId                = module.cognito.user_pool_id
@@ -246,6 +255,8 @@ module "ecs_backend" {
     Database__MigrateOnStartup         = "false"
     Database__Name                     = module.aurora_backend.database_name
     Database__Port                     = tostring(module.aurora_backend.port)
+    Database__UseIamAuthentication     = "true"
+    Database__Username                 = local.backend_db_app_user
     DevAuthentication__UserRole        = "Super"
     Email__FromAddress                 = module.ses.from_email_address
     Email__HelpDeskAddress             = var.qa_support_email
@@ -253,11 +264,11 @@ module "ecs_backend" {
     Email__QueueUrl                    = module.sqs_email_backend.queue_url
     Seeding__ReseedOnStartup           = "false"
     Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
-  }
+  })
+  # No database password: the app signs in with IAM authentication, so RDS's rotation of the
+  # master password does not affect it.
   container_secrets = {
     Cognito__ClientSecret = "${module.cognito.client_secret_arn}:ClientSecret::"
-    Database__Username    = "${module.aurora_backend.master_user_secret_arn}:username::"
-    Database__Password    = "${module.aurora_backend.master_user_secret_arn}:password::"
   }
   attach_execution_role_policy = true
   execution_role_policy_json   = data.aws_iam_policy_document.backend_cognito_secret.json
@@ -279,25 +290,7 @@ module "backend_ecs_alerts" {
   desired_task_count = module.ecs_backend.ecs_desired_count
   cluster_name       = module.ecs_backend.cluster_name
   ecs_service_name   = module.ecs_backend.service_name
-  log_pattern_alarms = {
-    error-logs = {
-      pattern           = "\"ERROR\""
-      alarm_description = "Backend ECS logs contain ERROR entries"
-    }
-    exception-logs = {
-      pattern           = "\"Exception\""
-      alarm_description = "Backend ECS logs contain Exception entries"
-    }
-    http-5xx = {
-      pattern             = "{ $.statusCode >= 500 }"
-      threshold           = 5
-      evaluation_periods  = 2
-      datapoints_to_alarm = 2
-      period              = 60
-      statistic           = "Sum"
-      alarm_description   = "Backend ECS logs contain repeated HTTP 5XX responses"
-    }
-  }
+  log_pattern_alarms = module.log_alarm_patterns.backend_log_pattern_alarms
 }
 
 resource "aws_db_subnet_group" "aurora" {

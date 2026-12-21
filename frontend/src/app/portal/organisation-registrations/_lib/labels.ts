@@ -27,7 +27,7 @@ export const registrationStatuses: readonly RegistrationStatus[] = [...organisat
   (a, b) => registrationStatusLabels[a].localeCompare(registrationStatusLabels[b], 'en-GB'),
 )
 
-export const organisationTypeLabels: Record<OrganisationRegistrationType, string> = {
+export const scopeLabels: Record<OrganisationRegistrationType, string> = {
   TreatmentMedicines: 'Treatment medicines',
   PreventativeVaccines: 'Preventative vaccines',
   TreatmentMedicinesAndPreventativeVaccines: 'Treatment medicines and preventative vaccines',
@@ -36,13 +36,7 @@ export const organisationTypeLabels: Record<OrganisationRegistrationType, string
 }
 
 export type RegistrationsTableHeaderKey =
-  | 'email'
-  | 'champion'
-  | 'organisation'
-  | 'organisation-type'
-  | 'registration-requested'
-  | 'status'
-  | 'action'
+  'email' | 'champion' | 'organisation' | 'organisation-type' | 'status' | 'action'
 export type RegistrationsTableHeader = {
   key: RegistrationsTableHeaderKey
   label: string
@@ -53,7 +47,6 @@ export const registrationsTableHeaders: RegistrationsTableHeader[] = [
   { key: 'champion', label: 'Champion user name', sortColumn: 'ChampionFullName' },
   { key: 'organisation', label: 'Organisation', sortColumn: 'OrganisationName' },
   { key: 'organisation-type', label: 'Organisation type', sortColumn: 'OrganisationType' },
-  { key: 'registration-requested', label: 'Registration requested', sortColumn: 'SubmittedAt' },
   { key: 'status', label: 'Registration status', sortColumn: 'Status' },
   { key: 'action', label: 'Action', sortColumn: null },
 ] as const

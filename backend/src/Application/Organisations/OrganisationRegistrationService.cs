@@ -190,6 +190,7 @@ internal sealed class OrganisationRegistrationService(
                 PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
                 RecipientAddress = request.ChampionEmail,
                 Email = new OrganisationRegistrationReceivedEmail(),
+                RelatedEntity = new(EmailRelatedEntityType.OrganisationRegistration, request.Id),
             },
             cancellationToken
         );

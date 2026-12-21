@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.InternalServices.Authorisation;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
@@ -9,6 +10,7 @@ using UKPS.Api.Persistence.Configurations;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using ActionOutcome = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError>;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 using ScopeResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationType,
     UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError
@@ -21,11 +23,15 @@ namespace UKPS.Api.Application.Organisations;
 // refused if the first changed what it allows.
 // A request is found as the review list shows it: by the organisation's scope while it is the
 // latest, or its own once superseded, when nothing can be done with it.
-internal sealed class OrganisationRegistrationActionService(
+// Emails are sent once the decision is committed, so nobody hears of one that was rolled back.
+// A failure to send them is logged, not thrown: the decision stands either way.
+internal sealed partial class OrganisationRegistrationActionService(
     AppDbContext dbContext,
     ICurrentUserInfoService currentUserInfoService,
     CurrentDbUserEntityService currentDbUserEntityService,
-    IDateTimeProvider dateTimeProvider
+    IDateTimeProvider dateTimeProvider,
+    IEmailService emailService,
+    ILogger<OrganisationRegistrationActionService> logger
 ) : IOrganisationRegistrationActionService
 {
     public Task<ActionOutcome> Approve(int id, CancellationToken cancellationToken) =>
@@ -40,7 +46,9 @@ internal sealed class OrganisationRegistrationActionService(
                         target.ReviewerId,
                         target.Now
                     )
-                    .Success,
+                    .Success
+                    ? new Notice([new OrganisationRegistrationApprovedEmail()])
+                    : null,
             cancellationToken
         );
 
@@ -56,7 +64,9 @@ internal sealed class OrganisationRegistrationActionService(
                         target.ReviewerId,
                         target.Now
                     )
-                    .Success,
+                    .Success
+                    ? new Notice([new OrganisationRegistrationRejectedEmail()])
+                    : null,
             cancellationToken
         );
 
@@ -72,7 +82,9 @@ internal sealed class OrganisationRegistrationActionService(
                         target.ReviewerId,
                         target.Now
                     )
-                    .Success,
+                    .Success
+                    ? new Notice([new OrganisationRegistrationApprovedEmail()])
+                    : null,
             cancellationToken
         );
 
@@ -86,32 +98,64 @@ internal sealed class OrganisationRegistrationActionService(
         return Act(
             id,
             OrganisationRegistrationAction.ChangeScope,
-            target =>
-                RegistrationReviewPolicy.CanChangeScope(
-                    target.Body,
-                    target.Scope,
-                    target.Organisation.Status,
-                    to,
-                    target.Organisation.ApprovalBody
-                )
-                && target
-                    .Organisation.TryChangeScope(
-                        target.Request,
-                        to,
-                        target.Body,
-                        target.ReviewerId,
-                        target.Now
-                    )
-                    .Success,
+            target => ChangeScopeOf(target, to),
             cancellationToken
         );
     }
 
-    // apply makes the change, and returns false when the organisation can't make it.
+    private static Notice? ChangeScopeOf(ActionTarget target, OrganisationRegistrationType to)
+    {
+        Organisation organisation = target.Organisation;
+        UserOrgStatus before = organisation.Status;
+        if (
+            !RegistrationReviewPolicy.CanChangeScope(
+                target.Body,
+                target.Scope,
+                before,
+                to,
+                organisation.ApprovalBody
+            )
+            || !organisation
+                .TryChangeScope(
+                    target.Request,
+                    OrganisationRegistrationTypeMapping.ToScope(target.Scope),
+                    OrganisationRegistrationTypeMapping.ToScope(to),
+                    target.Body,
+                    target.ReviewerId,
+                    target.Now
+                )
+                .Success
+        )
+        {
+            return null;
+        }
+
+        var typeChanged = new OrganisationTypeChangedEmail { OrganisationType = to };
+        ApprovalBody managingBody = RegistrationReviewPolicy.GetManagingBody(to);
+        return before switch
+        {
+            // A request handed to another body is new to that body.
+            UserOrgStatus.RequestedAccess => new Notice(
+                [typeChanged],
+                managingBody == RegistrationReviewPolicy.GetManagingBody(target.Scope)
+                    ? null
+                    : managingBody
+            ),
+            UserOrgStatus.Rejected => new Notice([
+                typeChanged,
+                new OrganisationRegistrationApprovedEmail(),
+            ]),
+            // The post-registration type change email isn't built yet.
+            _ => new Notice([]),
+        };
+    }
+
+    // apply makes the change and says who to tell, or returns null when the organisation can't
+    // make it.
     private async Task<ActionOutcome> Act(
         int id,
         OrganisationRegistrationAction action,
-        Func<ActionTarget, bool> apply,
+        Func<ActionTarget, Notice?> apply,
         CancellationToken cancellationToken
     )
     {
@@ -119,6 +163,9 @@ internal sealed class OrganisationRegistrationActionService(
         {
             return ActionOutcome.Err(new OrganisationRegistrationActionError.NotAllowed());
         }
+
+        // Loaded before the organisation is locked, to keep the lock short.
+        User reviewer = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             cancellationToken
@@ -142,7 +189,6 @@ internal sealed class OrganisationRegistrationActionService(
         }
         permitted.TryGetSuccessValue(out OrganisationRegistrationType currentScope);
 
-        User reviewer = await currentDbUserEntityService.GetCurrentUser(cancellationToken);
         var target = new ActionTarget(
             organisation,
             request,
@@ -151,7 +197,7 @@ internal sealed class OrganisationRegistrationActionService(
             reviewer.Id,
             dateTimeProvider.GetUtcNow()
         );
-        if (!apply(target))
+        if (apply(target) is not { } notice)
         {
             return ActionOutcome.Err(new OrganisationRegistrationActionError.NotPermitted());
         }
@@ -169,8 +215,71 @@ internal sealed class OrganisationRegistrationActionService(
             );
         }
         await transaction.CommitAsync(cancellationToken);
+        await Send(notice, request);
         return ActionOutcome.Ok();
     }
+
+    // Runs after the decision is committed, so it isn't cancelled with the request and a failure
+    // is logged rather than thrown.
+    private async Task Send(Notice notice, OrganisationRegistrationRequest request)
+    {
+        try
+        {
+            await SendUnguarded(notice, request);
+        }
+#pragma warning disable CA1031 // Do not catch general exception types
+        catch (Exception ex)
+        {
+            LogNoticeFailed(ex, request.Id);
+        }
+#pragma warning restore CA1031 // Do not catch general exception types
+    }
+
+    private async Task SendUnguarded(Notice notice, OrganisationRegistrationRequest request)
+    {
+        var related = new EmailRelatedEntity(
+            EmailRelatedEntityType.OrganisationRegistration,
+            request.Id
+        );
+        List<SendEmailCommand> commands = notice
+            .ToChampion.Select(email => new SendEmailCommand
+            {
+                PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
+                RecipientAddress = request.ChampionEmail,
+                Email = email,
+                RelatedEntity = related,
+            })
+            .ToList();
+        if (notice.ToBody is { } body)
+        {
+            var members = await dbContext
+                .UserOrgMemberships.Where(m =>
+                    m.Organisation!.ApprovalBody == body
+                    && UserOrgMembership.EnabledStatuses.Contains(m.Status)
+                )
+                .Select(m => new { m.User!.CognitoUsername, m.User.WorkEmail })
+                .ToListAsync(CancellationToken.None);
+            commands.AddRange(
+                members.Select(member => new SendEmailCommand
+                {
+                    PersonIdentifier = member.CognitoUsername,
+                    RecipientAddress = member.WorkEmail,
+                    Email = new OrganisationAwaitingApprovalEmail(),
+                    RelatedEntity = related,
+                })
+            );
+        }
+        if (commands.Count > 0)
+        {
+            await emailService.SendEmails(commands, CancellationToken.None);
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Emails for the decision on registration request {RequestId} could not be sent."
+    )]
+    private partial void LogNoticeFailed(Exception ex, int requestId);
 
     // The organisation's current scope, when the body can see the request and take the action.
     private static ScopeResult CheckPermitted(
@@ -248,4 +357,8 @@ internal sealed class OrganisationRegistrationActionService(
         int ReviewerId,
         DateTime Now
     );
+
+    // Who to tell about a decision: the champion, and the body now managing the request when a
+    // scope change hands it to another body.
+    private sealed record Notice(IReadOnlyList<IEmail> ToChampion, ApprovalBody? ToBody = null);
 }

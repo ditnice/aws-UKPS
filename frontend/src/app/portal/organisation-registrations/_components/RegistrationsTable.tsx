@@ -6,20 +6,13 @@ import { PaginatedResponseDtoOfOrganisationRegistrationListItemDto } from '@/cli
 import { BreakableEmail } from '@/components/BreakableEmail/BreakableEmail'
 import { Tag } from '@/components/Tag/Tag'
 
-import {
-  organisationTypeLabels,
-  registrationsTableHeaders,
-  registrationStatusLabels,
-} from '../_lib/labels'
+import { scopeLabels, registrationsTableHeaders, registrationStatusLabels } from '../_lib/labels'
 import { convertQueryToSearchParams, RegistrationsQuery } from '../_lib/registrationsQuery'
 
 type RegistrationsTableProps = {
   data: PaginatedResponseDtoOfOrganisationRegistrationListItemDto
   query: RegistrationsQuery
 }
-
-const formatSubmittedAt = (submittedAt: string) =>
-  new Intl.DateTimeFormat('en-GB').format(new Date(submittedAt))
 
 const RegistrationsTable = ({ data, query }: RegistrationsTableProps) => (
   <ApplicationTableWithPagination
@@ -39,9 +32,7 @@ const RegistrationsTable = ({ data, query }: RegistrationsTableProps) => (
         case 'organisation':
           return <>{item.organisationName}</>
         case 'organisation-type':
-          return <>{organisationTypeLabels[item.scope]}</>
-        case 'registration-requested':
-          return <>{formatSubmittedAt(item.submittedAt)}</>
+          return <>{scopeLabels[item.scope]}</>
         case 'status':
           return (
             <Tag colour={statusTagColours[item.status]}>

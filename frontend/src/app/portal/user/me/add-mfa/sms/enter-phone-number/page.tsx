@@ -1,17 +1,14 @@
-'use client'
-
 import { EnterPhoneNumberForm } from '../../../_components/sms-mfa-flow/EnterPhoneNumberForm'
-import { addSmsMfaStorage } from '../_lib/addSmsMfaStorage'
+import { requireSmsMfaStepUp } from '../../../_components/sms-mfa-flow/requireSmsMfaStepUp'
 
-export default function EnterPhoneNumber() {
+export const dynamic = 'force-dynamic'
+
+const EnterPhoneNumber = async () => {
+  await requireSmsMfaStepUp('add')
+
   return (
     <EnterPhoneNumberForm
-      storage={addSmsMfaStorage}
-      paths={{
-        enterPhoneNumber: '/portal/user/me/add-mfa/sms/enter-phone-number',
-        checkYourPhone: '/portal/user/me/add-mfa/sms/check-your-phone',
-        requestNewCode: '/portal/user/me/add-mfa/sms/request-new-code',
-      }}
+      flow="add"
       copy={{
         heading: 'Enter your phone number',
         intro:
@@ -21,3 +18,5 @@ export default function EnterPhoneNumber() {
     />
   )
 }
+
+export default EnterPhoneNumber

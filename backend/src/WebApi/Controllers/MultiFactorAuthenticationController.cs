@@ -1,4 +1,3 @@
-using Amazon.CognitoIdentityProvider;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UKPS.Api.Application.Authentication;
@@ -53,7 +52,10 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Initiates the process of updating the authenticated user's multi-factor authentication settings.
+    /// The caller must have just re-authenticated: send the step-up token from
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header.
     /// </summary>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
     /// <param name="cancellationToken">
     /// A token to monitor for cancellation requests.
     /// </param>
@@ -61,9 +63,18 @@ public class MultiFactorAuthenticationController : ControllerBase
     /// An <see cref="ActionResult"/> containing a <see cref="MultiFactorAuthenticationUpdateDto"/>
     /// with the details required to configure multi-factor authentication.
     /// </returns>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired or already used.
+    /// </response>
+    /// <response code="422">
+    /// The authenticator app could not be set up. The step-up token was kept, so retry with it.
+    /// </response>
     [HttpPost("update", Name = nameof(InitiateUpdateMultiFactorAuthentication))]
     [ProducesResponseType<MultiFactorAuthenticationUpdateDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult> InitiateUpdateMultiFactorAuthentication(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
@@ -71,10 +82,24 @@ public class MultiFactorAuthenticationController : ControllerBase
         InitiateUpdateMultiFactorAuthenticationResult result =
             await _authorisationAdministrationService.InitiateUpdateMultiFactorAuthentication(
                 accessToken,
+                stepUpToken,
                 cancellationToken
             );
 
-        return Ok(result);
+        return result.Match<ActionResult>(
+            Ok,
+            err =>
+                err.Match(
+                    reauthenticationRequired: _ => ReauthenticationRequired(),
+                    setupRejected: _ =>
+                        Problem(
+                            type: ReauthenticationController.StepUpTokenRetainedProblemType,
+                            title: "Authenticator app setup failed.",
+                            detail: "The step-up token was kept, so try again.",
+                            statusCode: StatusCodes.Status422UnprocessableEntity
+                        )
+                )
+        );
     }
 
     /// <summary>
@@ -118,12 +143,31 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Initiates an update of the phone number used for SMS multi-factor authentication.
+    /// The caller must have just re-authenticated: send the step-up token from
+    /// <c>POST /reauthenticate/verify</c> in the <c>X-Step-Up-Token</c> header. The token is used
+    /// up, so sending a code to another number needs a new one.
     /// </summary>
+    /// <param name="stepUpToken">The step-up token from re-authentication.</param>
+    /// <param name="command">The new phone number.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <response code="400">The phone number is invalid. The step-up token was not used.</response>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired or already used.
+    /// </response>
+    /// <response code="422">
+    /// The code could not be sent. The step-up token was restored, so retry with it.
+    /// </response>
+    /// <response code="429">
+    /// Too many codes have been requested. The step-up token was restored.
+    /// </response>
     [HttpPost("sms/update", Name = nameof(InitiateUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> InitiateUpdateSmsMultiFactorAuthentication(
+        [FromHeader(Name = ReauthenticationController.StepUpTokenHeader)] string? stepUpToken,
         [FromBody] UpdateSmsMultiFactorAuthenticationCommand command,
         CancellationToken cancellationToken
     )
@@ -136,10 +180,11 @@ public class MultiFactorAuthenticationController : ControllerBase
         }
 
         string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
-        var result =
+        InitiateSmsMfaUpdateResult result =
             await _authorisationAdministrationService.InitiateUpdateSmsMultiFactorAuthentication(
                 accessToken,
                 e164Number!,
+                stepUpToken,
                 cancellationToken
             );
 
@@ -147,8 +192,20 @@ public class MultiFactorAuthenticationController : ControllerBase
             () => (ActionResult)Ok(),
             err =>
                 err.Match<ActionResult>(
-                    _ => BadRequest("We could not request a new security code."),
-                    _ => StatusCode(StatusCodes.Status429TooManyRequests)
+                    reauthenticationRequired: _ => ReauthenticationRequired(),
+                    codeDeliveryFailed: _ =>
+                        Problem(
+                            title: "We could not request a new security code.",
+                            detail: "The step-up token was used, so confirm your identity again.",
+                            statusCode: StatusCodes.Status422UnprocessableEntity
+                        ),
+                    tooManyRequests: _ =>
+                        Problem(
+                            type: ReauthenticationController.StepUpTokenRetainedProblemType,
+                            title: "Too many requests.",
+                            detail: "Too many security codes have been requested. Try again later.",
+                            statusCode: StatusCodes.Status429TooManyRequests
+                        )
                 )
         );
     }
@@ -183,10 +240,18 @@ public class MultiFactorAuthenticationController : ControllerBase
 
     /// <summary>
     /// Verifies an update of the phone number used for SMS multi-factor authentication.
+    /// No step-up token is needed: a new number can only be set via <c>sms/update</c>, which needs
+    /// one. Without a pending update this verifies the current number (accepted as low risk, see
+    /// <c>documentation/auth/step-up-authentication.md</c>).
     /// </summary>
+    /// <param name="command">The code sent to the new phone number.</param>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <response code="400">The code is invalid or has expired.</response>
+    /// <response code="429">Too many attempts.</response>
     [HttpPost("sms/verify", Name = nameof(VerifyUpdateSmsMultiFactorAuthentication))]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
     public async Task<ActionResult> VerifyUpdateSmsMultiFactorAuthentication(
         [FromBody] VerifySmsMultiFactorAuthenticationUpdateCommand command,
         CancellationToken cancellationToken
@@ -195,18 +260,38 @@ public class MultiFactorAuthenticationController : ControllerBase
         ArgumentNullException.ThrowIfNull(command);
 
         string accessToken = await _accessTokenProvider.GetAccessTokenAsync();
-        try
-        {
+        VerifySmsMfaUpdateResult result =
             await _authorisationAdministrationService.VerifyUpdateSmsMultiFactorAuthentication(
                 accessToken,
                 command.Code,
                 cancellationToken
             );
-            return Ok();
-        }
-        catch (AmazonCognitoIdentityProviderException)
-        {
-            return BadRequest(_invalidMfaSetupCode);
-        }
+
+        return result.Match(
+            () => (ActionResult)Ok(),
+            err =>
+                err.Match<ActionResult>(
+                    invalidCode: _ =>
+                        Problem(
+                            title: _invalidMfaSetupCode.Title,
+                            detail: _invalidMfaSetupCode.Detail,
+                            statusCode: StatusCodes.Status400BadRequest
+                        ),
+                    tooManyRequests: _ =>
+                        Problem(
+                            title: "Too many requests.",
+                            detail: "Too many attempts. Try again later.",
+                            statusCode: StatusCodes.Status429TooManyRequests
+                        )
+                )
+        );
     }
+
+    private ObjectResult ReauthenticationRequired() =>
+        Problem(
+            type: ReauthenticationController.ReauthenticationRequiredProblemType,
+            title: "Re-authentication required.",
+            detail: "Confirm your password and authentication code, then try again.",
+            statusCode: StatusCodes.Status403Forbidden
+        );
 }

@@ -12,7 +12,7 @@ import type { RegistrationsQuery } from './registrationsQuery'
 const query: RegistrationsQuery = {
   search: 'acme & co',
   status: ['RequestedAccess', 'AwaitingSetup'],
-  organisationType: ['HorizonScanning'],
+  scope: ['HorizonScanning'],
   page: 3,
   pageSize: 25,
   sortBy: 'ChampionEmail',
@@ -24,7 +24,7 @@ describe('registrations query parsing', () => {
     expect(parseQueryFromSearchParams({})).toEqual({
       search: undefined,
       status: [],
-      organisationType: [],
+      scope: [],
       page: 1,
       pageSize: 10,
       sortBy: 'SubmittedAt',
@@ -47,13 +47,13 @@ describe('registrations query parsing', () => {
     expect(
       parseQueryFromSearchParams({
         status: ['Inactive', 'Deactivated', 'Removed', 'unknown'],
-        organisationType: ['horizonScanning', 'StrategicReporting'],
+        scope: ['horizonScanning', 'StrategicReporting'],
         sortBy: 'unknown',
         sortDirection: 'ascending',
       }),
     ).toMatchObject({
       status: ['Removed'],
-      organisationType: ['StrategicReporting'],
+      scope: ['StrategicReporting'],
       sortBy: 'SubmittedAt',
       sortDirection: 'Descending',
     })

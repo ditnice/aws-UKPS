@@ -1,10 +1,16 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
@@ -127,10 +133,12 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         );
         ActAs(ApprovalBody.Abpi);
         (await Approve(request.Id)).ShouldBeSuccess();
+        _harness.Emails.Clear();
 
         var result = await Approve(request.Id);
 
         result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
     [Fact]
@@ -153,7 +161,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task Approve_ShouldApproveTheRequestAndAuditIt()
+    public async Task Approve_ShouldApproveTheRequestAuditItAndEmailTheChampion()
     {
         (Organisation organisation, OrganisationRegistrationRequest request) =
             await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
@@ -177,6 +185,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.ApprovedPendingSignature),
             request.Id
         );
+        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
     }
 
     [Fact]
@@ -202,10 +211,11 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             .ShouldBeOfType<OrganisationRegistrationActionError.OrganisationNameConflict>();
         (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
         (await Audits(organisation)).ShouldBeEmpty();
+        _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task Reject_ShouldRejectTheRequestAndAuditIt()
+    public async Task Reject_ShouldRejectTheRequestAuditItAndEmailTheChampion()
     {
         (Organisation organisation, OrganisationRegistrationRequest request) =
             await AddRegistration(PharmaceuticalEntity.Vaccines, UserOrgStatus.RequestedAccess);
@@ -228,6 +238,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.Rejected),
             request.Id
         );
+        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationRejectedEmail));
     }
 
     [Fact]
@@ -253,6 +264,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.ApprovedPendingSignature),
             request.Id
         );
+        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
     }
 
     [Fact]
@@ -324,6 +336,15 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.ApprovedPendingSignature),
             request.Id
         );
+        ShouldHaveEmailedTheChampion(
+            request,
+            typeof(OrganisationTypeChangedEmail),
+            typeof(OrganisationRegistrationApprovedEmail)
+        );
+        _harness
+            .Emails.Sent.First()
+            .ShouldBeOfType<OrganisationTypeChangedEmail>()
+            .OrganisationType.ShouldBe(OrganisationRegistrationType.HorizonScanning);
     }
 
     [Fact]
@@ -352,6 +373,74 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines),
             requestId: null
         );
+        _harness.Emails.SentCommands.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhenHandedToAnotherBody_ShouldEmailTheChampionAndThatBodysEnabledMembers()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Vaccines,
+            UserOrgStatus.RequestedAccess
+        );
+        Organisation abpi = await AddApprovalBody(ApprovalBody.Abpi);
+        User active = await AddMember(abpi, UserOrgMembershipStatus.Active);
+        User inactive = await AddMember(abpi, UserOrgMembershipStatus.Inactive);
+        await AddMember(abpi, UserOrgMembershipStatus.Deactivated);
+        await AddMember(await AddApprovalBody(ApprovalBody.Jcvi), UserOrgMembershipStatus.Active);
+        ActAs(ApprovalBody.Jcvi);
+
+        var result = await ChangeScope(
+            request.Id,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+        );
+
+        result.ShouldBeSuccess();
+        List<SendEmailCommand> sent = [.. _harness.Emails.SentCommands];
+        SendEmailCommand toChampion = sent.Where(c => c.Email is OrganisationTypeChangedEmail)
+            .ShouldHaveSingleItem();
+        toChampion.RecipientAddress.ShouldBe(request.ChampionEmail);
+        toChampion
+            .Email.ShouldBeOfType<OrganisationTypeChangedEmail>()
+            .OrganisationType.ShouldBe(
+                OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+            );
+        sent.Where(c => c.Email is OrganisationAwaitingApprovalEmail)
+            .Select(c => (c.PersonIdentifier, c.RecipientAddress))
+            .ShouldBe(
+                [
+                    (
+                        PersonIdentifier.FromCognitoUsername(active.CognitoUsername),
+                        active.WorkEmail
+                    ),
+                    (
+                        PersonIdentifier.FromCognitoUsername(inactive.CognitoUsername),
+                        inactive.WorkEmail
+                    ),
+                ],
+                ignoreOrder: true
+            );
+        sent.Count.ShouldBe(3);
+        sent.ShouldAllBe(c => c.RelatedEntity == RegistrationEntity(request));
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhenStillManagedByTheSameBody_ShouldOnlyEmailTheChampion()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess
+        );
+        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await ChangeScope(
+            request.Id,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+        );
+
+        result.ShouldBeSuccess();
+        ShouldHaveEmailedTheChampion(request, typeof(OrganisationTypeChangedEmail));
     }
 
     [Theory]
@@ -371,6 +460,86 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             PharmaceuticalEntity.Medicines
         );
         (await Audits(organisation)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Approve_WhileAnotherDecisionHoldsTheOrganisation_ShouldWaitAndCheckItsOutcome()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Abpi);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        // Another reviewer's decision locks the organisation, as the service does.
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction otherDecision =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        Organisation held = (
+            await otherContext
+                .Organisations.FromSql(
+                    $"SELECT * FROM ukps.organisations WHERE id = {organisation.Id} FOR UPDATE"
+                )
+                .ToListAsync(cancellationToken)
+        ).Single();
+
+        Task<Result<OrganisationRegistrationActionError>> approving = Approve(request.Id);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        approving.IsCompleted.ShouldBeFalse();
+
+        held.Status = UserOrgStatus.Rejected;
+        await otherContext.SaveChangesAsync(cancellationToken);
+        await otherDecision.CommitAsync(cancellationToken);
+        var result = await approving;
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.Rejected);
+        (await Audits(organisation)).ShouldBeEmpty();
+        _harness.Emails.SentCommands.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Approve_WhenTheEmailsCannotBeQueued_ShouldKeepTheDecisionAndLogTheFailure()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Abpi);
+        _harness
+            .Emails.Mock.SendEmails(
+                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InvalidOperationException());
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.ApprovedPendingSignature);
+        (await Audits(organisation)).ShouldHaveSingleItem();
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == LogLevel.Error
+            && string.Equals(
+                e.CategoryName,
+                typeof(OrganisationRegistrationActionService).FullName,
+                StringComparison.Ordinal
+            )
+            && e.Exception is InvalidOperationException
+        );
+    }
+
+    [Fact]
+    public async Task Approve_ShouldNotLetTheCallerCancelTheEmailsOnceDecided()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess
+        );
+        ActAs(ApprovalBody.Abpi);
+
+        (await Approve(request.Id)).ShouldBeSuccess();
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmails(Arg.Any<IReadOnlyCollection<SendEmailCommand>>(), CancellationToken.None);
     }
 
     public static TheoryData<OrganisationRegistrationAction> Actions() =>
@@ -415,6 +584,49 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             new ChangeOrganisationRegistrationScopeCommand { Scope = to },
             TestContext.Current.CancellationToken
         );
+
+    private void ShouldHaveEmailedTheChampion(
+        OrganisationRegistrationRequest request,
+        params Type[] emailTypes
+    )
+    {
+        IReadOnlyCollection<SendEmailCommand> sent = _harness.Emails.SentCommands;
+        sent.Select(c => c.Email.GetType()).ShouldBe(emailTypes);
+        sent.ShouldAllBe(c =>
+            c.RecipientAddress == request.ChampionEmail
+            && c.PersonIdentifier == PersonIdentifier.FromOrganisationRegistrationId(request.Id)
+            && c.RelatedEntity == RegistrationEntity(request)
+        );
+    }
+
+    private static EmailRelatedEntity RegistrationEntity(OrganisationRegistrationRequest request) =>
+        new(EmailRelatedEntityType.OrganisationRegistration, request.Id);
+
+    private Task<Organisation> AddApprovalBody(ApprovalBody body)
+    {
+        Organisation organisation = _organisationFaker.Generate();
+        organisation.Status = UserOrgStatus.Active;
+        organisation.ApprovalBody = body;
+        return AddEntity(organisation, TestContext.Current.CancellationToken);
+    }
+
+    private async Task<User> AddMember(Organisation organisation, UserOrgMembershipStatus status)
+    {
+        User user = await AddEntity(
+            new UserFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
+        await AddEntity(
+            new UserOrgMembershipFaker()
+                .RuleFor(m => m.UserId, _ => user.Id)
+                .RuleFor(m => m.OrganisationId, _ => organisation.Id)
+                .RuleFor(m => m.UserRole, _ => UserRole.Standard)
+                .RuleFor(m => m.Status, _ => status)
+                .Generate(),
+            TestContext.Current.CancellationToken
+        );
+        return user;
+    }
 
     private void ActAs(ApprovalBody body) =>
         _harness.UpdateCurrentUser(x => x with { ApprovalBody = body });

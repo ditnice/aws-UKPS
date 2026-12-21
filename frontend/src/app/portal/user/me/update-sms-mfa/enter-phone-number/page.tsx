@@ -1,20 +1,17 @@
-'use client'
-
 import { NewAuthenticationAlert } from '../../_components/NewAuthenticationAlert'
 import { EnterPhoneNumberForm } from '../../_components/sms-mfa-flow/EnterPhoneNumberForm'
-import { changeSmsMfaStorage } from '../_lib/changeSmsMfaStorage'
+import { requireSmsMfaStepUp } from '../../_components/sms-mfa-flow/requireSmsMfaStepUp'
 
-export default function EnterPhoneNumber() {
+export const dynamic = 'force-dynamic'
+
+const EnterPhoneNumber = async () => {
+  await requireSmsMfaStepUp('update')
+
   return (
     <>
       <NewAuthenticationAlert />
       <EnterPhoneNumberForm
-        storage={changeSmsMfaStorage}
-        paths={{
-          enterPhoneNumber: '/portal/user/me/update-sms-mfa/enter-phone-number',
-          checkYourPhone: '/portal/user/me/update-sms-mfa/check-your-phone',
-          requestNewCode: '/portal/user/me/update-sms-mfa/request-new-code',
-        }}
+        flow="update"
         copy={{
           heading: 'Change phone number',
           intro:
@@ -25,3 +22,5 @@ export default function EnterPhoneNumber() {
     </>
   )
 }
+
+export default EnterPhoneNumber

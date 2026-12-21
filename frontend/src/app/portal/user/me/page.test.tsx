@@ -101,8 +101,8 @@ describe('Me (direct invocation)', () => {
         actions: {
           changePassword: confirmIdentityHref,
           changeMfa: {
-            primary: buildUpdateUserMfaLink(),
-            secondary: buildUpdateUserSmsMfaLink(),
+            primary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() }),
+            secondary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserSmsMfaLink() }),
           },
           addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaInformation),
         },

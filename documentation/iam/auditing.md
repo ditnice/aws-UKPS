@@ -11,7 +11,6 @@ What `user_audits` and `organisation_audits` record for each onboarding and acce
 - [Requests record their own decisions](#requests-record-their-own-decisions)
 - [Anonymisation](#anonymisation)
 - [Other audit tables](#other-audit-tables)
-- [Open questions](#open-questions)
 
 ## What is audited today
 
@@ -161,13 +160,6 @@ Points to note:
 | --- | --- | --- |
 | `record_field_audit` | Record content changes | Same column conventions, separate domain |
 | `report_audits` | Report runs | Separate domain |
-| `email_audits` | Email sends | Never written today; sends are only logged. If it's used, IAM audits don't need to repeat that an email was sent |
+| `email_audits` | Email sends | IAM audits don't repeat that an email was sent |
 
 <br>
-
-## Open questions
-
-- **What emails does registration send?** A confirmation to the champion and a notification to reviewers are both undecided.
-- **Is `information_requested` wanted?** A reviewer asking for more information before deciding.
-- **How long are audit rows kept**, and are registration requests and agreements anonymised when the champion is removed, or when an organisation is removed?
-- **Should `email_audits` be written?** It would give one place to see what each person was sent.

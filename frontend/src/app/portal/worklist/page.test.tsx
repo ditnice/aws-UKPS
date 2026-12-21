@@ -2,7 +2,9 @@ import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getUsersMe } from '@/client/generated'
-import type { UserRole } from '@/client/generated/types.gen'
+import type { MfaInformationDto, UserRole } from '@/client/generated/types.gen'
+import { getMfaMethodUsed } from '@/lib/auth/mfaMethodUsedCookie'
+import { hasNoPrimaryMfaFlag } from '@/lib/auth/noPrimaryMfaFlagCookie'
 import { navigationState } from '@/test-utils/nextNavigation'
 
 import { WorklistFetch } from './_components/WorklistFetch'
@@ -22,6 +24,22 @@ vi.mock('@/client/server-api', () => ({
 }))
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+
+vi.mock('@/lib/auth/noPrimaryMfaFlagCookie', () => ({
+  hasNoPrimaryMfaFlag: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/clearNoPrimaryMfaFlagCookieAction', () => ({
+  clearNoPrimaryMfaFlagCookieAction: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/mfaMethodUsedCookie', () => ({
+  getMfaMethodUsed: vi.fn(),
+}))
+
+vi.mock('@/lib/auth/clearMfaMethodUsedCookieAction', () => ({
+  clearMfaMethodUsedCookieAction: vi.fn(),
+}))
 
 vi.mock('@/app/portal/components/_components/TableAndFiltersGrid', () => ({
   TableAndFiltersGrid: ({
@@ -59,9 +77,22 @@ vi.mock('./_components/WorklistTable', () => ({
   default: () => <div data-testid="worklist-table" />,
 }))
 
-function mockCurrentUser(userRole: UserRole) {
+const authAppMfaInformation: MfaInformationDto = {
+  authApp: { $type: 'set', updatedAt: null },
+  sms: { $type: 'notEnabled' },
+}
+
+const smsOnlyMfaInformation: MfaInformationDto = {
+  authApp: { $type: 'notEnabled' },
+  sms: { $type: 'set', updatedAt: null, phoneNumber: '07700900000' },
+}
+
+function mockCurrentUser(
+  userRole: UserRole,
+  mfaInformation: MfaInformationDto = authAppMfaInformation,
+) {
   vi.mocked(getUsersMe).mockResolvedValue({
-    data: { userId: 1, userRole },
+    data: { userId: 1, userRole, mfaInformation },
     error: undefined,
   } as never)
 }
@@ -73,6 +104,8 @@ async function renderPage(searchParams: Record<string, string> = {}) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockCurrentUser('Super')
+  vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(false)
+  vi.mocked(getMfaMethodUsed).mockResolvedValue(undefined)
 })
 
 describe('QaWorklistPage', () => {
@@ -141,13 +174,44 @@ describe('QaWorklistPage', () => {
   it.each([
     ['no action', {}],
     ['an unknown action', { action: 'banana' }],
-    ['an action from another page', { action: 'discarded' }],
   ])('shows no banner with %s', async (_, searchParams) => {
     navigationState.searchParams = new URLSearchParams(searchParams)
 
     await renderPage(searchParams)
 
     expect(screen.queryByRole('heading', { level: 3 })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['discarded', 'Record successfully discarded'],
+    ['submitted', 'Record submitted for QA review'],
+    ['draft-saved', 'Draft record saved'],
+    ['mfa-setup-complete', 'Two-factor authentication setup complete'],
+  ])('shows the %s record action banner on the worklist landing page', async (action, heading) => {
+    navigationState.searchParams = new URLSearchParams({ action })
+
+    await renderPage({ action })
+
+    expect(screen.getByRole('heading', { level: 3, name: heading })).toBeVisible()
+  })
+
+  it('shows the set up primary MFA alert on the worklist landing page', async () => {
+    mockCurrentUser('Super', smsOnlyMfaInformation)
+    vi.mocked(hasNoPrimaryMfaFlag).mockResolvedValue(true)
+
+    await renderPage()
+
+    expect(
+      screen.getByRole('heading', { name: 'Set up your primary authenticator method' }),
+    ).toBeVisible()
+  })
+
+  it('shows the SMS sign-in alert on the worklist landing page', async () => {
+    vi.mocked(getMfaMethodUsed).mockResolvedValue('Sms')
+
+    await renderPage()
+
+    expect(screen.getByRole('heading', { name: 'Update your authentication device' })).toBeVisible()
   })
 
   it('does not let the action change the worklist query', async () => {

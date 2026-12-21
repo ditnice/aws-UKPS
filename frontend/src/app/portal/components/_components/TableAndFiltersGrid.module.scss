@@ -1,0 +1,18 @@
+@use '@/styles/layout';
+@use '@/styles/media-queries';
+@use '@/styles/utils';
+
+// A quarter of the standard container. The filters stop growing at this width, so on a page
+// widened by PageWidth only the table gets wider.
+$filters-width: min(25%, #{utils.rem(layout.$container-max-width * 0.25)});
+
+@include media-queries.mq($from: lg) {
+  // Two selectors each, to beat the grid's own width for the item (a single attribute selector).
+  .filters[data-g] {
+    --grid-item-width: #{$filters-width};
+  }
+
+  .table[data-g] {
+    --grid-item-width: calc(100% - #{$filters-width});
+  }
+}

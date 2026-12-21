@@ -131,7 +131,7 @@ Each table shows one row per database row written, with every column.
 
 Enum columns store integers, but the tables show the member name in snake_case (for example `status` `requested_access` = 0). Audit values are text, so audit rows show them exactly as stored (see [Auditing](auditing.md#column-conventions)).
 
-Email sends are listed under each stage. Only Cognito and the application log record them today: `email_audits` exists, but nothing writes to it.
+Email sends are listed under each stage. Each email sent is recorded in `email_audits`, with its template, who it went to, and the organisation, registration request or record it's about.
 
 <br>
 
@@ -173,13 +173,13 @@ No agreement is written yet.
 
 `updated_by` is NULL because nobody is signed in. A single `created` row stands for every value on the new row, as `record_field_audit` does for a new record.
 
-**Emails (proposed):** none decided. A confirmation to Jo and a notification to the reviewers are both [open questions](auditing.md#open-questions).
+**Emails:** Jo is told the registration was received. Proposed: every enabled member of the managing body is told a request is awaiting their review.
 
 <br>
 
 ## Stage 2: Reviewer rejects the registration
 
-**Built**, except the email.
+**Built.**
 
 The reviewer decides Acme doesn't meet the criteria and rejects the registration (6 January, 14:00). No reason is asked for. The organisation becomes rejected. No agreement exists yet, so nothing is closed.
 
@@ -244,11 +244,13 @@ Every answered column is written, even when unchanged. Only the changed ones get
 | 4 | 42 | `field_updated` | NULL | 2027-01-11 09:30 | `OrganisationName` | `Acme pharma ltd` | `Acme Pharma Ltd` | 2 | NULL | NULL | NULL |
 | 5 | 42 | `field_updated` | NULL | 2027-01-11 09:30 | `HeadOfficeAddress` | `1 High Street`<br>`London`<br>`SW1A 1AA` | `2 Market Square`<br>`Leeds`<br>`LS1 1AA` | 2 | NULL | NULL | NULL |
 
+**Emails:** as [stage 1](#stage-1-organisation-registers).
+
 <br>
 
 ## Stage 4: Reviewer approves, and the agreement is sent
 
-**Built**, except the agreement and the email: the `terms_acceptances` row, its `terms_requested` row and the email to Jane are proposed.
+**Built**, except the agreement: the `terms_acceptances` row, its `terms_requested` row and the email to Jane are proposed.
 
 The reviewer approves the latest request (13 January, 11:00). The organisation moves to approved, pending signature, and an agreement is created from the request and sent to Jane to sign, with a link that expires.
 
@@ -283,7 +285,7 @@ The signatory is copied from the request, so each agreement records who it was a
 | 6 | 42 | `registration_approved` | 15 | 2027-01-13 11:00 | `Status` | `RequestedAccess` | `ApprovedPendingSignature` | 2 | NULL | NULL | NULL |
 | 7 | 42 | `terms_requested` | 15 | 2027-01-13 11:00 | NULL | NULL | NULL | NULL | 101 | NULL | NULL |
 
-**Emails:** Jane receives the agreement link.
+**Emails:** Jo is told the registration was approved. Jane receives the agreement link.
 
 <br>
 
@@ -292,6 +294,8 @@ The signatory is copied from the request, so each agreement records who it was a
 **Proposed.** How expiry is recorded is deferred, and will be designed separately.
 
 If Jane needs a new link, resending inserts a new agreement row from the same request, with a new `link_expires_at` and another `terms_requested` audit row. A new row keeps one link, one expiry and one signature per row, as the setup tokens do (see [ADR-001](../ADR/ADR-001-stale-setup-token-after-resend.md)). There's no limit on resends.
+
+**Emails:** Jane receives the new agreement link.
 
 The rest of this walkthrough assumes Jane signs the first link.
 
@@ -365,7 +369,7 @@ The name, email and phone come from the approved request. Pending email columns 
 
 `updated_by` is NULL, although the onboarding record's `created_by_user_id` is the reviewer. `CreateInitialisedUser` uses one ID for both today, so it needs a separate, nullable audit actor (TODO in code). The membership should also be created as `champion`: changing the role afterwards would add a `role_changed` row.
 
-**Emails:** Jo receives the account setup link.
+**Emails:** Jane is told the agreement was signed. Jo receives the account setup link.
 
 <br>
 
@@ -506,7 +510,7 @@ Removing a user also anonymises them:
 - approved `user_registration_requests`
 - `old_value` and `new_value` on that user's audit rows for personal fields (`UserAuditFieldPaths.PersonalFields`)
 
-It also deletes their `user_onboarding_records` row and their Cognito user. The `deleted` row is written before the audit history is anonymised, and it has no field values, so nothing in it needs anonymising. Whether a removed champion's `organisation_registration_requests` rows are anonymised too is an [open question](auditing.md#open-questions).
+It also deletes their `user_onboarding_records` row and their Cognito user. The `deleted` row is written before the audit history is anonymised, and it has no field values, so nothing in it needs anonymising. Whether a removed champion's `organisation_registration_requests` rows are anonymised too is an [open question](auditing.md#anonymisation).
 
 **Emails:** deactivation and reactivation each send a notice. Removal sends none.
 
@@ -536,7 +540,6 @@ Only the user can change their own details, so `updated_by` is always them. `org
 ## Gotchas index
 
 - **User audit rows are written by the `User` and `UserOrgMembership` methods**, which take the acting user's ID. Setting a membership's status or role directly skips the audit. [Stages 7-11](#stage-7-champion-sets-up-their-account)
-- **`email_audits` is never written.** Email sends are only logged. [Conventions](#reading-the-tables)
 - **Each registration attempt is its own request row, but the organisation row is reused.** A rejected organisation is reopened, including taking the new capitalisation of its name. The old details survive only in `organisation_audits`. [Stage 3](#stage-3-rejected-organisation-requests-access-again)
 - **There is no agreement until a request is approved**, so rejecting closes nothing. [Stage 2](#stage-2-reviewer-rejects-the-registration)
 - **The signatory is copied onto each agreement**, and `signed_name` records what the signer typed, which can differ. [Stages 4](#stage-4-reviewer-approves-and-the-agreement-is-sent) and [6](#stage-6-signing-authority-signs-and-the-champion-is-invited)

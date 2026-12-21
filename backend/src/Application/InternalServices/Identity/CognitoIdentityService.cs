@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -412,11 +413,17 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         CancellationToken cancellationToken
     )
     {
-        var request = sessionIdentifier.Match(
-            onSession: static x => new AssociateSoftwareTokenRequest { Session = x.Value },
-            onToken: static x => new AssociateSoftwareTokenRequest { AccessToken = x.Value }
+        // Without retries, a rejection proves no earlier attempt created a secret, so callers can
+        // give back a step-up token.
+        var (client, request) = sessionIdentifier.Match(
+            onSession: x => (_cognito, new AssociateSoftwareTokenRequest { Session = x.Value }),
+            onToken: x =>
+                (
+                    _cognitoWithoutRetries,
+                    new AssociateSoftwareTokenRequest { AccessToken = x.Value }
+                )
         );
-        var associateResponse = await _cognito.AssociateSoftwareTokenAsync(
+        var associateResponse = await client.AssociateSoftwareTokenAsync(
             request,
             cancellationToken
         );
@@ -753,18 +760,22 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
-    public async Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
-        string accessToken,
+    public async Task<SendSmsVerificationCodeResult> InitiateUserPhoneNumberChange(
+        CognitoUsername cognitoUsername,
         string phoneNumber,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            await _cognito.UpdateUserAttributesAsync(
-                new UpdateUserAttributesRequest
+            // Admin API so the app client needn't allow writing phone_number, which would let an
+            // access token change it directly and bypass step-up. Without retries, a rejection
+            // proves no earlier attempt sent a code, so the caller can give back the step-up token.
+            await _cognitoWithoutRetries.AdminUpdateUserAttributesAsync(
+                new AdminUpdateUserAttributesRequest
                 {
-                    AccessToken = accessToken,
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
                     UserAttributes =
                     [
                         new AttributeType { Name = "phone_number", Value = phoneNumber },
@@ -781,7 +792,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 new SendSmsVerificationCodeError.TooManyRequests()
             );
         }
-        catch (AmazonCognitoIdentityProviderException)
+        // A server error leaves the outcome unknown, so it propagates and the token stays consumed.
+        catch (AmazonCognitoIdentityProviderException ex)
+            when (ex.StatusCode < HttpStatusCode.InternalServerError)
         {
             return SendSmsVerificationCodeResult.Err(
                 new SendSmsVerificationCodeError.CodeDeliveryFailed()
@@ -861,7 +874,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         {
             // Cognito also raises this for a revoked or expired access token, so log the
             // message to tell that apart from an incorrect current password.
-            LogCognitoChangePasswordNotAuthorized(ex.Message, ex);
+            LogCognitoChangePasswordNotAuthorized(ex.Message);
             return ChangePasswordResult.Err(new ChangePasswordError.IncorrectCurrentPassword());
         }
         catch (Exception ex) when (ex is InvalidPasswordException or InvalidParameterException)
@@ -1186,7 +1199,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
         catch (NotAuthorizedException ex)
         {
-            LogCognitoAuthenticationFailed(ex.Message, ex);
+            LogCognitoAuthenticationFailed(ex.Message);
             return InitiatedAuthenticationResult.Err(
                 new InitiateAuthenticationError.Unauthorised()
             );
@@ -1248,14 +1261,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
     )]
     private partial void LogCognitoRefreshUnavailable(string message, Exception? exception);
 
+    // A wrong username or password is an expected user error, so no stack trace is logged. It
+    // stays at Warning because failed sign-ins are security events worth filtering for.
     [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito authentication failed: {Message}")]
-    private partial void LogCognitoAuthenticationFailed(string message, Exception exception);
+    private partial void LogCognitoAuthenticationFailed(string message);
 
     [LoggerMessage(
         Level = LogLevel.Warning,
         Message = "Cognito rejected password change as not authorised: {Message}"
     )]
-    private partial void LogCognitoChangePasswordNotAuthorized(string message, Exception exception);
+    private partial void LogCognitoChangePasswordNotAuthorized(string message);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

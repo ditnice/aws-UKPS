@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 
-import { getUsersMe } from '@/client/generated'
+import { getUsersMe, OrganisationType } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
@@ -24,17 +24,25 @@ export default async function PortalDashboard({ searchParams }: PortalDashboardP
     return <ErrorState>Unable to load the data for the current user.</ErrorState>
   }
 
-  if (me.userRole === 'Super' && !action) {
+  if (action) {
+    if (me.userRole === 'Super') {
+      return redirect(`/portal/worklist?action=${action}`)
+    }
+
+    if (me.organisationType === OrganisationType.HORIZON_SCANNING) {
+      return redirect(`/portal/all-records?action=${action}`)
+    }
+
+    return redirect(buildRecordActionHref(me.organisationId, action))
+  }
+
+  if (me.userRole === 'Super') {
     return redirect('/portal/worklist')
   }
 
-  if (me.organisationType === 'HorizonScanning' && !action) {
+  if (me.organisationType === OrganisationType.HORIZON_SCANNING) {
     return redirect('/portal/all-records')
   }
 
-  return redirect(
-    action
-      ? buildRecordActionHref(me.organisationId, action)
-      : `/portal/organisations/${me.organisationId}/records`,
-  )
+  return redirect(`/portal/organisations/${me.organisationId}/records`)
 }

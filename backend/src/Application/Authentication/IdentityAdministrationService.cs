@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Amazon.CognitoIdentityProvider.Model;
 using Amazon.Runtime;
 using Microsoft.EntityFrameworkCore;
@@ -429,30 +430,105 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
     public async Task<InitiateUpdateMultiFactorAuthenticationResult> InitiateUpdateMultiFactorAuthentication(
         string accessToken,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
-        CurrentUser currentUserInfo = _currentUserInfoService.GetCurrentUserInfo();
-        AssociateSoftwareTokenResult result = await _identityService.AssociateSoftwareToken(
-            new SessionIdentifier.AccessToken(accessToken),
+        // Verifying needs a code from the secret returned here, so the token is only needed now.
+        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
+            stepUpToken,
             cancellationToken
         );
-        return new MultiFactorAuthenticationUpdateDto()
+
+        if (consumed is null)
         {
-            OtpAuthUri = new OptAuthUri(currentUserInfo.Email, result.Secret).ToUri(),
-        };
+            return InitiateUpdateMultiFactorAuthenticationResult.Err(
+                new InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+            );
+        }
+
+        CurrentUser currentUserInfo = _currentUserInfoService.GetCurrentUserInfo();
+        AssociateSoftwareTokenResult result;
+        try
+        {
+            result = await _identityService.AssociateSoftwareToken(
+                new SessionIdentifier.AccessToken(accessToken),
+                cancellationToken
+            );
+        }
+        catch (AmazonServiceException ex)
+            when (ex is TooManyRequestsException or LimitExceededException)
+        {
+            // Throttled, so no secret was created and a retry can succeed. Other rejections (e.g. a
+            // revoked access token) won't go away on retry, so they bubble up with the token used.
+            LogAuthenticatorSetupRejected(ex);
+            // Restore is skipped if the user re-authenticated elsewhere or sessions were revoked.
+            return await _reauthenticationService.RestoreStepUpToken(consumed)
+                ? InitiateUpdateMultiFactorAuthenticationResult.Err(
+                    new InitiateMultiFactorAuthenticationUpdateError.SetupRejected()
+                )
+                : InitiateUpdateMultiFactorAuthenticationResult.Err(
+                    new InitiateMultiFactorAuthenticationUpdateError.ReauthenticationRequired()
+                );
+        }
+        return InitiateUpdateMultiFactorAuthenticationResult.Ok(
+            new MultiFactorAuthenticationUpdateDto()
+            {
+                OtpAuthUri = new OptAuthUri(currentUserInfo.Email, result.Secret).ToUri(),
+            }
+        );
     }
 
-    public Task<SendSmsVerificationCodeResult> InitiateUpdateSmsMultiFactorAuthentication(
+    public async Task<InitiateSmsMfaUpdateResult> InitiateUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string phoneNumber,
+        string? stepUpToken,
         CancellationToken cancellationToken
     )
     {
-        return _identityService.UpdateUserPhoneNumberWithAccessToken(
-            accessToken,
+        // Verifying needs a code sent to the number given here, so the token is only needed now.
+        ConsumedStepUpToken? consumed = await _reauthenticationService.TryConsumeStepUpToken(
+            stepUpToken,
+            cancellationToken
+        );
+
+        if (consumed is null)
+        {
+            return InitiateSmsMfaUpdateResult.Err(
+                new InitiateSmsMfaUpdateError.ReauthenticationRequired()
+            );
+        }
+
+        CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
+        SendSmsVerificationCodeResult sent = await _identityService.InitiateUserPhoneNumberChange(
+            currentUser.CognitoUsername,
             phoneNumber,
             cancellationToken
+        );
+
+        return await sent.Match(
+            () => Task.FromResult(InitiateSmsMfaUpdateResult.Ok()),
+            err =>
+                err.Match(
+                    // Other rejections may follow a staged update or won't succeed on retry, so the
+                    // token stays used.
+                    codeDeliveryFailed: _ =>
+                        Task.FromResult(
+                            InitiateSmsMfaUpdateResult.Err(
+                                new InitiateSmsMfaUpdateError.CodeDeliveryFailed()
+                            )
+                        ),
+                    // Throttled before Cognito did anything, and the client doesn't retry, so a
+                    // later attempt can succeed.
+                    tooManyRequests: async _ =>
+                        await _reauthenticationService.RestoreStepUpToken(consumed)
+                            ? InitiateSmsMfaUpdateResult.Err(
+                                new InitiateSmsMfaUpdateError.TooManyRequests()
+                            )
+                            : InitiateSmsMfaUpdateResult.Err(
+                                new InitiateSmsMfaUpdateError.ReauthenticationRequired()
+                            )
+                )
         );
     }
 
@@ -464,13 +540,20 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         return _identityService.SendUserPhoneNumberVerificationCode(accessToken, cancellationToken);
     }
 
-    public async Task VerifyUpdateSmsMultiFactorAuthentication(
+    public async Task<VerifySmsMfaUpdateResult> VerifyUpdateSmsMultiFactorAuthentication(
         string accessToken,
         string code,
         CancellationToken cancellationToken
     )
     {
-        await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+        try
+        {
+            await _identityService.VerifyUserPhoneNumber(accessToken, code, cancellationToken);
+        }
+        catch (Exception ex) when (ToVerifySmsMfaUpdateError(ex) is { } error)
+        {
+            return VerifySmsMfaUpdateResult.Err(error);
+        }
 
         // Verified: phone changed in Cognito, so finish regardless of client cancel and always
         // notify. Only audit MFA update if the preference call succeeded.
@@ -484,7 +567,23 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         await SendSecurityNotificationAsync(currentUser, ChangedUserData.PhoneNumber);
+        return VerifySmsMfaUpdateResult.Ok();
     }
+
+    private static VerifySmsMfaUpdateError? ToVerifySmsMfaUpdateError(Exception ex) =>
+        ex switch
+        {
+            CodeMismatchException or ExpiredCodeException =>
+                new VerifySmsMfaUpdateError.InvalidCode(),
+            TooManyRequestsException or LimitExceededException or TooManyFailedAttemptsException =>
+                new VerifySmsMfaUpdateError.TooManyRequests(),
+            // E.g. no update pending or number already used by another account: nothing changed.
+            // Server errors propagate so an outage isn't reported as a wrong code.
+            Amazon.CognitoIdentityProvider.AmazonCognitoIdentityProviderException cognitoEx
+                when cognitoEx.StatusCode < HttpStatusCode.InternalServerError =>
+                new VerifySmsMfaUpdateError.InvalidCode(),
+            _ => null,
+        };
 
     private async Task ApplyTotpMfaPreferenceAsync(
         CognitoUsername cognitoUsername,
@@ -1109,4 +1208,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         return VerifySmsMultiFactorAuthenticationResult.Ok(credentials);
     }
 #pragma warning restore CA1031
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Cognito rejected authenticator app setup")]
+    private partial void LogAuthenticatorSetupRejected(Exception ex);
 }

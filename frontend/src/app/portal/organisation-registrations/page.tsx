@@ -7,12 +7,10 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { TableAndFiltersGrid } from '../components/_components/TableAndFiltersGrid'
 import { NotPermitted } from '../organisations/[id]/_components/NotPermitted'
 
-import { ConfirmationAlert } from './[id]/change-type/_components/ConfirmationAlert'
 import { RegistrationsFetch } from './_components/RegistrationsFetch'
 import RegistrationsFilters from './_components/RegistrationsFilters'
 import { RegistrationsResultsSummary } from './_components/RegistrationsResultsSummary'
 import RegistrationsTable from './_components/RegistrationsTable'
-import { parseOrganisationChangeAction } from './_lib/organisationChangeTypeAction'
 import { parseQueryFromSearchParams, RegistrationsSearchParams } from './_lib/registrationsQuery'
 
 type OrganisationRegistrationsPageProps = {
@@ -22,12 +20,10 @@ type OrganisationRegistrationsPageProps = {
 const OrganisationRegistrationsPage = async ({
   searchParams,
 }: OrganisationRegistrationsPageProps) => {
-  const params = await searchParams
-  const query = parseQueryFromSearchParams(params)
-  const action = parseOrganisationChangeAction(params.action)
+  const query = parseQueryFromSearchParams(await searchParams)
 
   const {
-    data: organisationTypes,
+    data: scopes,
     error,
     response,
   } = await getOrganisationRegistrationScopes({ client: await createServerApiClient() })
@@ -37,7 +33,7 @@ const OrganisationRegistrationsPage = async ({
     return <NotPermitted contactChampion={false} />
   }
 
-  if (!organisationTypes || error) {
+  if (!scopes || error) {
     return (
       <ErrorState>
         There was a problem retrieving the registration requests. Please try again later.
@@ -47,7 +43,6 @@ const OrganisationRegistrationsPage = async ({
 
   return (
     <PageWidth width="three-quarters">
-      {action && <ConfirmationAlert action={action} />}
       <PageHeader heading="Organisation registration requests" />
       <p className="lead">
         Manage the organisations that have requested to register for UK PharmaScan.
@@ -55,7 +50,7 @@ const OrganisationRegistrationsPage = async ({
 
       <TableAndFiltersGrid
         title="Search and filter registration requests"
-        filters={<RegistrationsFilters query={query} organisationTypes={organisationTypes} />}
+        filters={<RegistrationsFilters query={query} scopes={scopes} />}
         table={
           <RegistrationsFetch query={query}>
             {(data) => (
