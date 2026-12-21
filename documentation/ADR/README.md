@@ -13,3 +13,4 @@ section for ideas that were discussed but not adopted.
 | [ADR-004](ADR-004-authorisation-failures-and-resource-concealment.md) | Authorisation failures and resource concealment | Accepted |
 | [ADR-005](ADR-005-frontend-testing-strategy.md) | Frontend testing strategy | Proposed |
 | [ADR-006](ADR-006-attribute-annotated-record-content-forms.md) | Attribute-annotated entities as the record content form definition | Proposed |
+| [ADR-007](ADR-007-scheduled-actions.md) | Scheduled actions | Proposed |

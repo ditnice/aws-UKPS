@@ -15,7 +15,7 @@ agreed rules fall into four groups.
 - A published medicine record is archived after 1 year with no activity.
 - Vaccine records are never archived automatically.
 
-**Emails relative to a date on the record**
+**Emails relative to a date**
 
 - Hold reminder: every 6 months while a record is on hold, to the record owner and the
   organisation's champions. These stop once the hold is removed.
@@ -43,40 +43,40 @@ agreed rules fall into four groups.
 - Overdue clears only when a user updates the record, confirms it as current, or changes its
   status.
 
-### What exists today
+Emails are already sent asynchronously. `QueuedEmailService` puts a `SendEmailCommand` on an SQS
+queue, and `EmailQueueListener` (a `BackgroundService` in the API) and `EmailQueueProcessor`
+consume it and send through SES. Each send is recorded in `EmailAudit`. `RecordNotificationSender`
+already resolves an organisation's champions (`UserOrgMemberships.EnabledChampions`).
 
-- Emails are queued and sent asynchronously. [`QueuedEmailService`](../../backend/src/Application/InternalServices/Communication/QueuedEmailService.cs)
-  puts a `SendEmailCommand` on an SQS queue. [`EmailQueueListener`](../../backend/src/Application/InternalServices/Communication/EmailQueueListener.cs),
-  a `BackgroundService` in the API, and [`EmailQueueProcessor`](../../backend/src/Application/InternalServices/Communication/EmailQueueProcessor.cs)
-  consume the queue and send through SES. Each send is recorded in `EmailAudit`.
-- Champions are already resolved for record notifications by
-  [`RecordNotificationSender`](../../backend/src/Application/Records/RecordNotificationSender.cs)
-  (`UserOrgMemberships.EnabledChampions`).
-- The domain already expects a scheduler:
-  - [`Record.ReviewedAt`](../../backend/src/Persistence/Entities/RecordWorkflow/Record.cs)
-    documents the review-due rules.
-  - `RecordStatusChangeReason.ArchivedAutomatically` exists.
-  - [`RecordConfiguration`](../../backend/src/Persistence/Configurations/RecordWorkflow/RecordConfiguration.cs)
-    has `ix_record_type_status_reviewed_at` "supporting the review reminder scheduling job".
-  - The [record lifecycle](../records/lifecycle.md) describes automatic archive (stage 12) and
-    automatic discard (stage 13): a NULL actor, and `reviewed_at` left untouched.
-- Overdue is already worked out when records are queried: `RecordService` filters on
+The domain already expects a scheduler, but nothing runs on a schedule and there is no
+EventBridge in Terraform:
+
+- `Record.ReviewedAt` documents the review-due rules;
+- `RecordStatusChangeReason.ArchivedAutomatically` exists;
+- `RecordConfiguration` has an index, `ix_record_type_status_reviewed_at`, "supporting the review
+  reminder scheduling job";
+- the [record lifecycle](../records/lifecycle.md) describes automatic archive (stage 12) and
+  automatic discard (stage 13), with a NULL actor and `reviewed_at` left untouched;
+- overdue is already worked out when records are queried: `RecordService` filters on
   `NextUpdateDue < now`.
-- Nothing runs on a schedule. There is no EventBridge in Terraform.
-- The backend ECS service runs one task today, but nothing should assume it always will.
-- The [`sqs` Terraform module](../../infrastructure/modules/sqs/) already creates a queue with a
-  DLQ, `max_receives` and a configurable visibility timeout.
 
-### Forces
+The backend ECS service runs one task today, but nothing should assume it always will. The `sqs`
+Terraform module already creates a queue with a DLQ, `max_receives` and a configurable
+visibility timeout.
 
-- **No duplicates.** A user must never get the same warning twice for the same event.
-- **No silent gaps.** A failed or missed run (a deploy, an outage) must not lose a warning or
-  leave a record unarchived for ever.
-- **Safe at any task count.** A job must run once, however many API tasks there are.
-- **Fair notice.** Users must get the promised week's warning before a destructive action.
-- **Testable.** A "1 year" rule must be testable end to end without waiting a year.
+Whatever mechanism we choose must:
+
+- never send the same warning twice for the same event;
+- not lose a warning, or leave a record unarchived for ever, because a run was missed (a deploy
+  or an outage);
+- run each job once, however many API tasks there are;
+- give users the promised week's warning before a destructive action;
+- let a "1 year" rule be tested end to end without waiting a year.
 
 ## Decision
+
+Time-based actions are run by **EventBridge Scheduler triggering database sweeps through an SQS
+jobs queue**. Nothing is scheduled per record: each run works out from the data what is due now.
 
 ### How it fits together
 
@@ -115,29 +115,27 @@ flowchart LR
     EQ --> EL -- "8. send (unchanged)" --> SES
 ```
 
-In words:
-
 1. **EventBridge is only an alarm clock.** At the scheduled time it drops a message saying
    "run job X" on the jobs queue. It knows nothing about records or emails.
 2. **The API picks the message up.** SQS hands it to exactly one ECS task, so the job runs once.
 3. **The job asks the database what is due now** (for example, "published medicines whose UK
    availability date was more than 90 days ago"), and leaves out anything the action log says
    has already been done.
-4. **For each item, one transaction** makes the state change (if any), writes the log row, and
-   writes the emails to the outbox. Either all of it happens or none of it does.
+4. **Each item is handled in one transaction.** The state change (if any), the log row and the
+   emails for the outbox are written together, or not at all.
 5. **The outbox dispatcher hands the emails to the existing email queue.** From there, the
    current listener sends them through SES exactly as it does today.
 
-Nothing is scheduled per record. There is no "send this email on 3 March" stored anywhere:
-every run works out from the data what is due *now*. That is why a missed run catches up, and
-why editing a date on a record needs no rescheduling.
+Because nothing stores "send this email on 3 March", a missed run catches up on the next one,
+and editing a date on a record needs no rescheduling.
 
-### 1. Trigger: EventBridge Scheduler → SQS jobs queue → consumer in the API
+### Trigger
 
-- A new standard SQS queue, `scheduled-jobs`, is created with the existing `sqs` module, which
-  includes a DLQ.
-- There is one **EventBridge Scheduler** schedule per job type. Each one targets the queue through
-  an IAM role that may only `sqs:SendMessage` to it.
+**Each job type has an EventBridge Scheduler schedule that puts a message on a new
+`scheduled-jobs` SQS queue, and a listener in the API runs the job.**
+
+- The queue is a standard queue created with the existing `sqs` module, which includes a DLQ.
+- Each schedule targets the queue through an IAM role that may only `sqs:SendMessage` to it.
   - Daily sweep jobs run, for example, at `cron(0 7 * * ? *)` (UTC).
   - The vaccine reminder runs at `cron(0 8 ? 1,6 MON#2 *)`: 08:00 UTC on the 2nd Monday of
     January and June.
@@ -153,36 +151,31 @@ why editing a date on a record needs no rescheduling.
 - Schedules are defined in Terraform per environment, so a schedule can be turned off or retimed
   without a code change.
 
-Other options we rejected:
+### Overdue is derived, not scheduled
 
-- **ECS RunTask from EventBridge:** needs a separate entrypoint and task definition.
-- **An in-process timer with a Postgres advisory lock:** we would own cron parsing, timezones and
-  missed runs.
-- **Hangfire or Quartz:** a new dependency and its own tables, for a scheduling need that
-  EventBridge already meets.
-
-### 2. Overdue is derived, not scheduled
-
-Overdue stays a query-time comparison (`NextUpdateDue < now`). No job sets or clears a flag.
+**Overdue stays a query-time comparison (`NextUpdateDue < now`). No job sets or clears a flag.**
 Updating, confirming or changing status already moves the anchor date, so overdue clears itself.
 Only the *email* about an update falling due is a scheduled action.
 
-### 3. Idempotent sweeps and an action log
+### Idempotent sweeps and an action log
 
-- A job never matches "exactly day N". Each run selects **everything currently eligible**, so a
-  missed run is caught up by the next one.
-- A new table, `scheduled_action_log`, records what has been done:
+**Each run selects everything currently eligible, and a log table with a unique key stops any
+action from happening twice.** A job never matches "exactly day N", so a missed run is caught up
+by the next one.
 
-  | Column | Notes |
-  | --- | --- |
-  | `id` | PK |
-  | `action_type` | e.g. `archive_warning_availability`, `archive_availability`, `hold_reminder` |
-  | `subject_type` | `record`, `user` or `terms_acceptance` |
-  | `subject_id` | soft reference, like `EmailAudit.RelatedEntityId` |
-  | `anchor_at` | the date that started this cycle (see below) |
-  | `performed_at` | when the job did it |
+A new table, `scheduled_action_log`, records what has been done:
 
-  It has a **UNIQUE** constraint on `(action_type, subject_type, subject_id, anchor_at)`.
+| Column | Notes |
+| --- | --- |
+| `id` | PK |
+| `action_type` | e.g. `archive_warning_availability`, `archive_availability`, `hold_reminder` |
+| `subject_type` | `record`, `user` or `terms_acceptance` |
+| `subject_id` | soft reference, like `EmailAudit.RelatedEntityId` |
+| `anchor_at` | the date that started this cycle (see below) |
+| `performed_at` | when the job did it |
+
+It has a **UNIQUE** constraint on `(action_type, subject_type, subject_id, anchor_at)`.
+
 - The **anchor** is the date the rule counts from:
   - `reviewed_at` for update-due and hold reminders;
   - the UK availability date for the 90-day archive;
@@ -235,13 +228,16 @@ If the job had been down on 1 July, the 2 July run would find no log row and sen
 then. If the record had been taken off hold on 15 March, it would no longer match the query, and
 no reminders would go out.
 
-### 4. A warning always comes before the action, with full notice
+### Warning before action
 
-- A destructive action (archive, discard) needs a warning log row **for the same anchor**.
-- It becomes eligible only at `max(threshold date, warning.performed_at + 7 days)`.
+**A destructive action (archive, discard) happens only after a warning for the same anchor, and
+no sooner than 7 days after that warning was sent.**
+
+- The action becomes eligible at `max(threshold date, warning.performed_at + 7 days)`.
 - If the warning was late (a missed run) or the anchor changed (the UK availability date was
   edited), the action slips. Users always get a full week's notice.
-- The action, its log row and its confirmation email are written in one transaction (see 5).
+- The action, its log row and its confirmation email are written in one transaction (see
+  [Email outbox](#email-outbox)).
 
 What one archive job decides for each published medicine, on each daily run:
 
@@ -266,24 +262,27 @@ A worked example, with a UK availability date of 1 January, so the archive is du
 | Job down 20–27 March | 28 March (the first run after the outage) | 4 April (warning + 7 days) |
 | Availability date edited to 1 February on 30 March | The old warning no longer matches. New warning 25 April | 2 May |
 
-### 5. Emails go through a transactional outbox
+### Email outbox
 
-- Writing the log row and putting a message on SQS can't be one atomic step.
-- The job therefore writes, **in one DB transaction**:
-  - the state change (if any);
-  - the `scheduled_action_log` row;
-  - one `email_outbox` row per recipient (the serialised `SendEmailCommand` and a status).
-- A dispatcher pushes pending outbox rows to the existing email queue through `IEmailService`,
-  then marks them dispatched.
-- The result is **at least once**: an email is never lost, but a crash between pushing and
-  marking can rarely cause one duplicate. `EmailAudit` stays the record of what SES actually sent.
-- The outbox is used for scheduled emails only. Existing user-triggered notifications are not
-  changed by this ADR.
+**Scheduled emails are written to an `email_outbox` table in the same transaction as the action,
+then dispatched to the existing email queue.** Writing a log row and putting a message on SQS
+can't be one atomic step, so the job writes, in one DB transaction:
 
-### 6. Rules in code, durations in configuration
+- the state change (if any);
+- the `scheduled_action_log` row;
+- one `email_outbox` row per recipient (the serialised `SendEmailCommand` and a status).
 
-- Each rule is a typed definition in code: eligibility query, anchor, warning, action, email
-  template and recipients.
+A dispatcher pushes pending outbox rows to the existing email queue through `IEmailService`, then
+marks them dispatched. Delivery is **at least once**: an email is never lost, but a crash between
+pushing and marking can rarely cause one duplicate. `EmailAudit` stays the record of what SES
+actually sent. The existing SQS → listener → SES send path is unchanged, and existing
+user-triggered notifications are not moved onto the outbox by this ADR.
+
+### Rules in code, durations in configuration
+
+**Each rule is a typed definition in code, and its durations come from configuration.**
+
+- A rule defines its eligibility query, anchor, warning, action, email template and recipients.
 - Durations live in a `ScheduledActionOptions` section in appsettings: inactivity 1 year,
   archive 90 days after availability, warning lead time 7 days, hold reminder 6 months, update
   due 3 months, service readiness 12 months. Dev and test can cut these to minutes for end-to-end
@@ -295,7 +294,7 @@ A worked example, with a UK availability date of 1 January, so the archive is du
     adding next to `ManuallyDiscarded`;
   - `reviewed_at` is not touched.
 
-### 7. Job catalogue
+### Job catalogue
 
 | Job type | Schedule | Eligible when | Anchor | Warning first | Effect | Email (recipients) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -312,8 +311,6 @@ A worked example, with a UK availability date of 1 January, so the archive is du
 | `user-agreement-reminder` | daily | `TermsAcceptance` unsigned (`SignedAt` null), `CreatedAt + n × 7 days` has passed, n ≤ 2 | the current week start (`CreatedAt + n × 7 days`) | no | none | signing reminder (signing authority, by `SignatoryEmail`); agreement not signed (champions) |
 | `vaccine-update-reminder` | `cron(0 8 ? 1,6 MON#2 *)` | vaccine, `published` or `on_hold` | scheduled run date | no | none | update reminder (owner, champions) |
 
-Notes:
-
 - A record can't be archived while its latest revision is in QA review
   ([status management](../records/status-management.md)). Such a record stays eligible and is
   archived on the first run after the review ends. Its warning still counts, because the anchor
@@ -323,55 +320,90 @@ Notes:
   `TermsAcceptance.SignatoryEmail` directly instead of looking up a `User`. Recipient resolution
   in the outbox must allow a bare address.
 
+### Alternatives considered
+
+- **SQS message delay (`DelaySeconds`).** Simple, and uses the existing email queue. Rejected
+  because the delay is capped at 15 minutes, far short of the days and months these rules need.
+- **A one-off EventBridge Scheduler schedule per reminder.** Precise timing with no sweep.
+  Rejected because every edit that moves a date needs an AWS API call kept in step with the
+  database, cancelling is a separate failure path, and the number of schedules grows with the
+  number of records.
+- **ECS RunTask from EventBridge.** Isolates job load from API traffic. Rejected because it
+  needs a separate entrypoint, task definition and more Terraform, for jobs light enough to run
+  in the API.
+- **An in-process timer with a Postgres advisory lock.** No new AWS resources. Rejected because
+  we would own cron parsing, timezones and missed-run handling.
+- **Hangfire or Quartz.** Retries and a dashboard are built in. Rejected because it adds a
+  dependency and its own tables, for a scheduling need that EventBridge already meets.
+- **Exact-day matching instead of a sweep.** No log table. Rejected because a failed or missed
+  run silently skips the item for good.
+- **Reusing `EmailAudit` to detect duplicates.** No new table. Rejected because it ties
+  scheduling to the email audit, and state-only actions (user inactivation) have no email to
+  check.
+- **Queueing emails straight after commit, without an outbox.** Simpler. Rejected because a
+  failure between commit and queueing loses the email, which for a warning means the promised
+  notice is never given.
+
 ## Consequences
 
-### Positive
+- **Positive:**
+  - One mechanism for every time-based rule, including the ones not built yet.
+  - Safe at any ECS task count, with no locking code.
+  - Missed runs catch up, the unique log stops duplicates, and the outbox means no lost emails.
+  - Users always get at least a week's notice before archive or discard.
+  - Each rule is testable in isolation with a fake clock, and end to end with shortened
+    durations.
+  - It follows the SQS consumer pattern the team already knows.
+- **Negative: new infrastructure and tables.** Each environment gets the Scheduler schedules, an
+  IAM role, and the jobs queue and its DLQ. The database gets `scheduled_action_log` and
+  `email_outbox`, and the API a dispatcher to run.
+- **Negative: actions can slip.** An action can happen up to a week later than its nominal date
+  when a warning was late.
+- **Negative: rare duplicate emails.** At-least-once delivery means a crash at the wrong moment
+  can send one email twice.
+- **Long sweeps must fit the visibility timeout.** A sweep has to finish within the queue's
+  visibility timeout, or extend it as it goes. Batching keeps each unit of work small.
+- **Local development has no EventBridge.** Jobs are started by putting a message on the queue
+  by hand, or through a dev-only endpoint.
+- **Monitoring is needed.** Alarms on messages in the jobs DLQ and on outbox rows left
+  undispatched past a threshold. Each job run logs its counts: eligible, warned, actioned and
+  skipped.
+- **Not yet settled, and needed before the affected jobs are built:**
+  - **Record "last activity".** For drafts, lifecycle.md defines it as the latest
+    `record_field_audit.changed_at`, or `record_revisions.created_at` if there is none. For
+    published records, which events count: edits, confirm as current, status changes, or
+    anything in `record_events`?
+  - **Which fields?** Which content field is the "UK availability date", and which is the market
+    authorisation date that drives service readiness?
+  - **Record owner.** Is the owner `Record.CreatedBy`, or someone else, such as the author of the
+    latest revision?
+  - **User inactivation.** Does it mark the user inactive, or their organisation memberships?
+    What should happen to records they own? `User.LastActive` exists already.
+  - **Medicine update reminder.** Sent once per cycle, or repeated while the record stays
+    overdue? Vaccines get the twice-yearly calendar reminder. Should they also get an overdue
+    email at 6 months?
+  - **Calendar reminder recipients.** Should the vaccine reminder go to records that are already
+    up to date?
+  - **User agreement: "2 weeks" or "until signed"?** The rules say the champion is told "once a
+    week for 2 weeks - until signed". Do champion notifications stop after 2 sends even if the
+    agreement is still unsigned, or carry on weekly until it is signed? The catalogue currently
+    assumes 2 sends for both recipients.
+  - **User agreement: link expiry.** `TermsAcceptance.LinkExpiresAt` limits the signing link. If
+    it expires within the 2 weeks, a reminder would contain a dead link. Should a reminder issue
+    a fresh link, or tell the signing authority to contact their champion?
 
-- One mechanism for every time-based rule, including the ones not built yet.
-- Safe at any ECS task count, with no locking code.
-- Missed runs catch up, the unique log stops duplicates, and the outbox means no lost emails.
-- Users always get at least a week's notice before archive or discard.
-- Each rule is testable in isolation with a fake clock, and end to end with shortened durations.
-- It follows the SQS consumer pattern the team already knows.
+## Future consideration
 
-### Negative
+- `RecordNotificationSender` sends its immediate notifications after the change is saved, and
+  logs and swallows any failure, so a notification can be lost. Moving it onto the email outbox
+  would give user-triggered notifications the same no-loss guarantee as scheduled ones.
+- The action log could feed the record timeline, so users can see when a warning or reminder was
+  sent for their record.
 
-- New AWS resources per environment: the Scheduler schedules, an IAM role, and the jobs queue
-  and its DLQ.
-- Two new tables (`scheduled_action_log`, `email_outbox`) and a dispatcher to run.
-- An action can happen up to a week later than its nominal date when a warning was late.
-- A long sweep has to finish within the queue's visibility timeout, or extend it as it goes.
-  Batching keeps each unit of work small.
-- Local development has no EventBridge. Jobs are started by putting a message on the queue by
-  hand, or through a dev-only endpoint.
-- At-least-once delivery means a rare duplicate email is possible.
+## References
 
-### Operational
-
-- Alarm on messages in the jobs DLQ and on outbox rows left undispatched past a threshold.
-- Log each job run with counts: eligible, warned, actioned and skipped.
-
-## Open questions
-
-- **Record "last activity".** For drafts, lifecycle.md defines it as the latest
-  `record_field_audit.changed_at`, or `record_revisions.created_at` if there is none. For
-  published records, which events count: edits, confirm as current, status changes, or anything
-  in `record_events`?
-- **Which fields?** Which content field is the "UK availability date", and which is the market
-  authorisation date that drives service readiness?
-- **Record owner.** Is the owner `Record.CreatedBy`, or someone else, such as the author of the
-  latest revision?
-- **User inactivation.** Does it mark the user inactive, or their organisation memberships? What
-  should happen to records they own? `User.LastActive` exists already.
-- **Medicine update reminder.** Sent once per cycle, or repeated while the record stays overdue?
-  Vaccines get the twice-yearly calendar reminder. Should they also get an overdue email at
-  6 months?
-- **Calendar reminder recipients.** Should the vaccine reminder go to records that are already up
-  to date?
-- **User agreement: "2 weeks" or "until signed"?** The rules say the champion is told "once a
-  week for 2 weeks - until signed". Do champion notifications stop after 2 sends even if the
-  agreement is still unsigned, or carry on weekly until it is signed? The catalogue currently
-  assumes 2 sends for both recipients.
-- **User agreement: link expiry.** `TermsAcceptance.LinkExpiresAt` limits the signing link. If
-  it expires within the 2 weeks, a reminder would contain a dead link. Should a reminder issue a
-  fresh link, or tell the signing authority to contact their champion?
+- [EventBridge Scheduler: schedule types (cron syntax)](https://docs.aws.amazon.com/scheduler/latest/UserGuide/schedule-types.html)
+- [EventBridge Scheduler: context attributes](https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule-context-attributes.html)
+- [Amazon SQS: delay queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-delay-queues.html)
+- [Amazon SQS: dead-letter queues](https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html)
+- [Transactional outbox pattern](https://microservices.io/patterns/data/transactional-outbox.html)
