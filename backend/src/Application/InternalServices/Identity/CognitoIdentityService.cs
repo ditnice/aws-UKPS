@@ -99,7 +99,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
         try
         {
-            await _cognito.AdminSetUserPasswordAsync(request, cancellationToken);
+            await _cognitoWithoutRetries.AdminSetUserPasswordAsync(request, cancellationToken);
         }
         catch (InvalidPasswordException)
         {
@@ -412,11 +412,17 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         CancellationToken cancellationToken
     )
     {
-        var request = sessionIdentifier.Match(
-            onSession: static x => new AssociateSoftwareTokenRequest { Session = x.Value },
-            onToken: static x => new AssociateSoftwareTokenRequest { AccessToken = x.Value }
+        // Without retries, a rejection proves no earlier attempt created a secret, so callers can
+        // give back a step-up token.
+        var (client, request) = sessionIdentifier.Match(
+            onSession: x => (_cognito, new AssociateSoftwareTokenRequest { Session = x.Value }),
+            onToken: x =>
+                (
+                    _cognitoWithoutRetries,
+                    new AssociateSoftwareTokenRequest { AccessToken = x.Value }
+                )
         );
-        var associateResponse = await _cognito.AssociateSoftwareTokenAsync(
+        var associateResponse = await client.AssociateSoftwareTokenAsync(
             request,
             cancellationToken
         );
@@ -753,18 +759,21 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
-    public async Task<SendSmsVerificationCodeResult> UpdateUserPhoneNumberWithAccessToken(
-        string accessToken,
+    public async Task<SendSmsVerificationCodeResult> InitiateUserPhoneNumberChange(
+        CognitoUsername cognitoUsername,
         string phoneNumber,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            await _cognito.UpdateUserAttributesAsync(
-                new UpdateUserAttributesRequest
+            // Admin API so the app client needn't allow writing phone_number, which would let an
+            // access token change it directly and bypass step-up.
+            await _cognito.AdminUpdateUserAttributesAsync(
+                new AdminUpdateUserAttributesRequest
                 {
-                    AccessToken = accessToken,
+                    UserPoolId = _options.Value.UserPoolId,
+                    Username = cognitoUsername.Value,
                     UserAttributes =
                     [
                         new AttributeType { Name = "phone_number", Value = phoneNumber },

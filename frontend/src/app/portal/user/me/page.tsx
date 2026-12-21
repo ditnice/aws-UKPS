@@ -32,7 +32,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
   })
 
   const smsLink = buildUpdateUserSmsMfaLink()
-  const authAppLink = buildUpdateUserMfaLink()
+  const authAppLink = getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() })
   const changePasswordHref = buildChangePasswordHref()
   const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo: changePasswordHref })
 

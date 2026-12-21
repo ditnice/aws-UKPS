@@ -3,11 +3,19 @@ import { createServerValidate } from '@tanstack/react-form-nextjs'
 import z from 'zod'
 
 import { ConfirmNewPasswordCommand } from '@/client/generated'
+import { errorMessages } from '@/lib/form/errorMessages'
 
 export const formSchema = z.object({
   email: z.email(),
-  confirmationCode: z.string().length(6, 'Confirmation code must be 6 characters long'),
-  newPassword: z.string().min(8, 'Password must be at least 8 characters long').max(256),
+  confirmationCode: z
+    .string()
+    .min(1, errorMessages.confirmationCodeRequired)
+    .length(6, 'Confirmation code must be 6 characters long'),
+  newPassword: z
+    .string()
+    .min(1, errorMessages.newPasswordRequired)
+    .min(8, errorMessages.passwordFormat)
+    .max(256),
 })
 
 export const confirmPasswordResetFormOptions = formOptions({

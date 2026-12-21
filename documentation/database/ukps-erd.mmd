@@ -118,6 +118,7 @@ erDiagram
         user_onboarding_records:::identity {
             uuid setup_token PK
             timestamptz consumed_at "nullable"
+            integer consumption_state
             uuid correlation_id UK "nullable"
             timestamptz created_at
             integer created_by_user_id FK
@@ -574,20 +575,18 @@ erDiagram
     subgraph email["Email"]
         email_audits:::email {
             integer id PK
-            text recipients
+            text recipient_identifier
             integer related_entity_id "nullable"
-            text related_entity_type "nullable"
+            integer related_entity_type "nullable"
             timestamptz sent_at
+            text ses_message_id "nullable"
             integer template_id FK
         }
         email_templates:::email {
             integer id PK
-            text body "nullable"
             text description "nullable"
-            text govnotify_template_id "nullable"
-            boolean is_active
-            text subject "nullable"
-            text title
+            boolean is_archived
+            text title UK
         }
     end
 

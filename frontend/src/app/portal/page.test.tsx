@@ -83,7 +83,7 @@ describe('PortalDashboard', () => {
       expect(mockRedirect).toHaveBeenCalledWith('/portal/worklist')
     })
 
-    it('keeps a records banner action for a super user instead of going to the worklist', async () => {
+    it('keeps a records banner action for a super user on the worklist landing page', async () => {
       mockGetUsersMe.mockResolvedValue({
         data: { organisationId: 123, userRole: 'Super' },
         error: undefined,
@@ -91,9 +91,7 @@ describe('PortalDashboard', () => {
 
       await render({ action: 'mfa-setup-complete' })
 
-      expect(mockRedirect).toHaveBeenCalledWith(
-        '/portal/organisations/123/records?action=mfa-setup-complete',
-      )
+      expect(mockRedirect).toHaveBeenCalledWith('/portal/worklist?action=mfa-setup-complete')
     })
 
     it.each(['Champion', 'Standard'])(
@@ -111,7 +109,7 @@ describe('PortalDashboard', () => {
       },
     )
 
-    it('keeps a records banner action for a horizon scanner instead of going to all records', async () => {
+    it('keeps a records banner action for a horizon scanner on the all records landing page', async () => {
       mockGetUsersMe.mockResolvedValue({
         data: { organisationId: 123, userRole: 'Standard', organisationType: 'HorizonScanning' },
         error: undefined,
@@ -119,9 +117,7 @@ describe('PortalDashboard', () => {
 
       await render({ action: 'mfa-setup-complete' })
 
-      expect(mockRedirect).toHaveBeenCalledWith(
-        '/portal/organisations/123/records?action=mfa-setup-complete',
-      )
+      expect(mockRedirect).toHaveBeenCalledWith('/portal/all-records?action=mfa-setup-complete')
     })
 
     it.each(['PharmaCompany', 'Strategic', 'Internal'])(

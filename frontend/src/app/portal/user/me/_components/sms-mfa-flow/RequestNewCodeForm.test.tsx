@@ -1,108 +1,104 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import {
+  initiateUpdateSmsMultiFactorAuthentication,
+  resendUpdateSmsMultiFactorAuthenticationCode,
+} from '@/client/generated/sdk.gen'
+import { errorMessages } from '@/lib/form/errorMessages'
+import { router } from '@/test-utils/nextNavigation'
+
+import { smsMfaFlowPaths } from './flows'
 import { RequestNewCodeForm } from './RequestNewCodeForm'
 
-const { pushMock, initiateMock, resendMock } = vi.hoisted(() => ({
-  pushMock: vi.fn(),
-  initiateMock: vi.fn(),
-  resendMock: vi.fn(),
-}))
-
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: pushMock }),
-}))
-
+vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 vi.mock('@/client/generated/sdk.gen', () => ({
-  initiateUpdateSmsMultiFactorAuthentication: initiateMock,
-  resendUpdateSmsMultiFactorAuthenticationCode: resendMock,
+  initiateUpdateSmsMultiFactorAuthentication: vi.fn(),
+  resendUpdateSmsMultiFactorAuthenticationCode: vi.fn(),
 }))
 
-vi.mock('@/components/PageHeader/PageHeader', () => ({
-  PageHeader: ({ heading, backLink }: { heading: string; backLink: React.ReactNode }) => (
-    <header>
-      <h1>{heading}</h1>
-      {backLink}
-    </header>
-  ),
-}))
+type ResendResult = Awaited<ReturnType<typeof resendUpdateSmsMultiFactorAuthenticationCode>>
+type InitiateResult = Awaited<ReturnType<typeof initiateUpdateSmsMultiFactorAuthentication>>
 
-vi.mock('@/components/BackLink/BackLink', () => ({
-  BackLink: ({ href, children }: { href: string; children?: React.ReactNode }) => (
-    <a href={href}>{children ?? 'Back'}</a>
-  ),
-}))
+const { checkYourPhone } = smsMfaFlowPaths.update
+const NEW_PHONE_NUMBER = '07123456789'
 
-const paths = {
-  enterPhoneNumber: '/enter',
-  checkYourPhone: '/check',
-  requestNewCode: '/request-new',
-}
-
-function makeStorage(phoneNumber = '07123456789') {
-  return {
-    useStore: vi.fn(() => ({
-      status: 'ready',
-      data: { phoneNumber },
-      set: vi.fn(),
-      clear: vi.fn(),
-    })),
-    set: vi.fn(),
-    clear: vi.fn(),
-    getSnapshot: vi.fn(),
+const requestCode = async ({ phoneNumber }: { phoneNumber?: string } = {}) => {
+  render(<RequestNewCodeForm flow="update" />)
+  if (phoneNumber) {
+    await userEvent.click(screen.getByText('Change where the text message is sent'))
+    await userEvent.type(screen.getByLabelText(/Mobile number/i), phoneNumber)
   }
+  await userEvent.click(screen.getByRole('button', { name: 'Request a new code' }))
 }
 
 describe('RequestNewCodeForm', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
+  it('resends the code when no new number is given', async () => {
+    vi.mocked(resendUpdateSmsMultiFactorAuthenticationCode).mockResolvedValue({} as ResendResult)
 
-  it('resends code when stored number is unchanged', async () => {
-    resendMock.mockResolvedValue({ data: {}, error: undefined, response: { status: 200 } })
-    const storage = makeStorage('07123456789')
-    const user = userEvent.setup()
+    await requestCode()
 
-    render(<RequestNewCodeForm storage={storage as never} paths={paths} />)
-
-    await user.click(screen.getByRole('button', { name: 'Request a new code' }))
-
-    await waitFor(() => {
-      expect(resendMock).toHaveBeenCalledWith({ credentials: 'include' })
+    expect(resendUpdateSmsMultiFactorAuthenticationCode).toHaveBeenCalledExactlyOnceWith({
+      credentials: 'include',
     })
-    expect(initiateMock).not.toHaveBeenCalled()
-    expect(storage.set).toHaveBeenCalledWith({ phoneNumber: '07123456789' })
-    expect(pushMock).toHaveBeenCalledWith('/check')
+    expect(initiateUpdateSmsMultiFactorAuthentication).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(checkYourPhone)
   })
 
-  it('initiates SMS when number is changed and handles 400', async () => {
-    initiateMock.mockResolvedValue({
-      data: undefined,
+  it('sends the code to a new number', async () => {
+    vi.mocked(initiateUpdateSmsMultiFactorAuthentication).mockResolvedValue({} as InitiateResult)
+
+    await requestCode({ phoneNumber: NEW_PHONE_NUMBER })
+
+    expect(initiateUpdateSmsMultiFactorAuthentication).toHaveBeenCalledExactlyOnceWith({
+      body: { phoneNumber: NEW_PHONE_NUMBER },
+      credentials: 'include',
+    })
+    expect(resendUpdateSmsMultiFactorAuthenticationCode).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(checkYourPhone)
+  })
+
+  it('rejects an invalid new number without calling the API', async () => {
+    await requestCode({ phoneNumber: '123' })
+
+    expect(await screen.findByText(errorMessages.phoneFormat)).toBeVisible()
+    expect(initiateUpdateSmsMultiFactorAuthentication).not.toHaveBeenCalled()
+    expect(resendUpdateSmsMultiFactorAuthenticationCode).not.toHaveBeenCalled()
+  })
+
+  it('shows a field error when the new number is refused', async () => {
+    vi.mocked(initiateUpdateSmsMultiFactorAuthentication).mockResolvedValue({
       error: { detail: 'Bad request' },
       response: { status: 400 },
-    })
-    const storage = makeStorage('07123456789')
-    const user = userEvent.setup()
+    } as InitiateResult)
 
-    render(<RequestNewCodeForm storage={storage as never} paths={paths} />)
+    await requestCode({ phoneNumber: NEW_PHONE_NUMBER })
 
-    const input = screen.getByLabelText(/Mobile number/i)
-    await user.clear(input)
-    await user.type(input, '07987654321')
-    await user.click(screen.getByRole('button', { name: 'Request a new code' }))
+    expect(await screen.findByText(errorMessages.phoneFormat)).toBeVisible()
+    expect(initiateUpdateSmsMultiFactorAuthentication).toHaveBeenCalledOnce()
+    expect(router.push).not.toHaveBeenCalled()
+  })
 
-    await waitFor(() => {
-      expect(initiateMock).toHaveBeenCalledWith({
-        body: { phoneNumber: '07987654321' },
-        credentials: 'include',
-      })
-    })
-    expect(resendMock).not.toHaveBeenCalled()
-    expect(
-      screen.getByText(
-        'Enter a phone number, like 01632 960 001, 07700 900 982 or +44 808 157 0192',
-      ),
-    ).toBeInTheDocument()
+  it.each([
+    [{ detail: 'Slow down' }, 'Slow down'],
+    [{}, errorMessages.mfaCodeRequestFailed],
+  ])('shows an error when the code is refused with %o', async (error, message) => {
+    vi.mocked(resendUpdateSmsMultiFactorAuthenticationCode).mockResolvedValue({
+      error,
+    } as ResendResult)
+
+    await requestCode()
+
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
+  it('shows an error when the request throws', async () => {
+    vi.mocked(resendUpdateSmsMultiFactorAuthenticationCode).mockRejectedValue(new Error('offline'))
+
+    await requestCode()
+
+    expect(await screen.findByText(errorMessages.mfaCodeRequestFailed)).toBeVisible()
   })
 })

@@ -109,6 +109,21 @@ describe('Email verification page', () => {
     expect(redirectMock).not.toHaveBeenCalled()
   })
 
+  it.each(['NoPendingEmail', 'PendingEmailExpired', 'InvalidVerificationToken'])(
+    'should render the expired link page when verification fails with %s',
+    async (code) => {
+      verifyPendingEmailAddressMock.mockResolvedValue({
+        error: { code, title: 'Backend title', detail: 'Backend detail' },
+      })
+
+      render(await Page({ searchParams: Promise.resolve({ verificationToken }) }))
+
+      expect(screen.getByRole('heading', { name: 'This link has expired' })).toBeInTheDocument()
+      expect(screen.queryByText('Backend detail')).not.toBeInTheDocument()
+      expect(redirectMock).not.toHaveBeenCalled()
+    },
+  )
+
   it('should redirect to sign-in when email verification succeeds', async () => {
     await expect(Page({ searchParams: Promise.resolve({ verificationToken }) })).rejects.toThrow(
       'NEXT_REDIRECT:/sign-in?emailVerified=true',
