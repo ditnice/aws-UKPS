@@ -191,6 +191,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
+        await _passwordSignInTracker.TrackPasswordChanged(
+            resultingUserId,
+            _dateTimeProvider.GetUtcNow()
+        );
         return null;
     }
 
@@ -615,6 +619,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return result;
         }
 
+        DateTime passwordChangedAt = _dateTimeProvider.GetUtcNow();
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
 
         // A password change must end every existing session. Recording the cutoff makes token
@@ -626,14 +631,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
             .Select(x => x.Id)
             .SingleAsync(CancellationToken.None);
+        // Never throws, so runs first: a later failure must not leave old-password attempts counting.
+        await _passwordSignInTracker.TrackPasswordChanged(userId, passwordChangedAt);
         await _appDbContext.RevokeIssuedTokens(
             userId,
             _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
-
-        await _passwordSignInTracker.TrackPasswordChanged(userId);
 
         await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
 

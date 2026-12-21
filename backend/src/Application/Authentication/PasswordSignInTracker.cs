@@ -116,10 +116,10 @@ internal sealed partial class PasswordSignInTracker
 
     // Runs after the password has changed, so is best effort and ignores cancellation. Records the
     // change before deleting, so attempts made with the old password stop counting even if the
-    // delete fails.
-    public async Task TrackPasswordChanged(int userId)
+    // delete fails. passwordChangedAt must be taken as soon as Cognito confirms the change: earlier
+    // would let a racing old-password check count, later drops new-password checks in the gap.
+    public async Task TrackPasswordChanged(int userId, DateTime passwordChangedAt)
     {
-        DateTime now = _dateTimeProvider.GetUtcNow();
         await TryExecute(
             nameof(TrackPasswordChanged),
             userId,
@@ -128,7 +128,10 @@ internal sealed partial class PasswordSignInTracker
             {
                 int updated = await context
                     .Users.Where(x => x.Id == userId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.PasswordChangedAt, now), ct);
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(x => x.PasswordChangedAt, passwordChangedAt),
+                        ct
+                    );
                 return updated == 0
                     ? throw new InvalidOperationException($"User {userId} not found.")
                     : updated;
@@ -140,7 +143,15 @@ internal sealed partial class PasswordSignInTracker
             userId,
             fallback: 0,
             (context, ct) =>
-                context.PasswordSignInAttempts.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct)
+                context
+                    .PasswordSignInAttempts.Where(x =>
+                        x.UserId == userId
+                        && (
+                            x.PasswordCheckPassedAt == null
+                            || x.PasswordCheckPassedAt <= passwordChangedAt
+                        )
+                    )
+                    .ExecuteDeleteAsync(ct)
         );
     }
 

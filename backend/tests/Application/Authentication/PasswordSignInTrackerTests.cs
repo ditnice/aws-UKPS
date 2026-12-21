@@ -252,16 +252,32 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
             _harness.CurrentTime
         );
 
-        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id, _harness.CurrentTime);
 
         (await _harness.GetPasswordSignInAttempts(_user.Id)).ShouldBeEmpty();
         (await _harness.GetPasswordSignInAttempts(other.Id)).ShouldHaveSingleItem();
     }
 
     [Fact]
+    public async Task TrackPasswordChanged_ShouldKeepAttemptsCheckedAfterTheChange()
+    {
+        DateTime changedAt = _testTime.AddMinutes(-1);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
+
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id, changedAt);
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldNotBeNull();
+        (await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session)).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task TrackPasswordChanged_ShouldRecordWhenThePasswordChanged()
     {
-        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id, _harness.CurrentTime);
 
         (
             await Context.Users.AsNoTracking().SingleAsync(x => x.Id == _user.Id, Ct)
@@ -305,7 +321,7 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackPasswordChanged_WhenNoSession_ShouldDoNothing()
     {
-        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id, _harness.CurrentTime);
 
         (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldBeNull();
     }
@@ -370,7 +386,7 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     {
         DateTime checkedAt = _testTime;
         _harness.UpdateCurrentTime(_testTime.AddMinutes(1));
-        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id, _harness.CurrentTime);
 
         await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, checkedAt);
 
@@ -407,7 +423,7 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
         const int missingUserId = -1;
 
         await Should.NotThrowAsync(() =>
-            _harness.PasswordSignIns.TrackPasswordChanged(missingUserId)
+            _harness.PasswordSignIns.TrackPasswordChanged(missingUserId, _harness.CurrentTime)
         );
     }
 

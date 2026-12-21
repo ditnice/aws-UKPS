@@ -580,6 +580,27 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SetupUser_WhenSuccessful_ShouldRecordPasswordChange()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+
+        UserSetupResult result = await _harness.Service.SetupUser(
+            _validSetupUserCommand with
+            {
+                SetupToken = entity.SetupToken,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        (
+            await _harness
+                .GetClearedContext()
+                .Users.SingleAsync(x => x.OnboardingRecord!.SetupToken == entity.SetupToken, Ct)
+        ).PasswordChangedAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
     public async Task SetupUser_WhenSuccessful_ShouldReturnWorkEmail()
     {
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
@@ -2095,6 +2116,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             .GetClearedContext()
             .Users.SingleAsync(x => x.Id == _creator.Id, Ct);
         user.TokensValidAfter.ShouldNotBeNull();
+        user.PasswordChangedAt.ShouldBe(_testTime);
         _harness.Emails.Sent.Count.ShouldBe(emailsSentSoFar + 1);
     }
 
@@ -2433,7 +2455,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         UserOnboardingRecord onboardingRecord = await OnboardUserViaInviteWithTimeOffset(
             minutesInPast: 15
         );
-        await SetupUserWithTimeOffset(onboardingRecord.SetupToken, 0);
+        await SetupUserWithTimeOffset(onboardingRecord.SetupToken, minutesInPast: 1);
         return (
             onboardingRecord.SetupToken,
             onboardingRecord.ResultingUser!.WorkEmail,

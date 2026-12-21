@@ -261,7 +261,7 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
-        await _passwordSignInTracker.TrackPasswordChanged(user.Id);
+        await _passwordSignInTracker.TrackPasswordChanged(user.Id, _dateTimeProvider.GetUtcNow());
 
         await _emailService.SendEmail(
             new SendEmailCommand()
