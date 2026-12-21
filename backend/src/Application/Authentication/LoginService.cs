@@ -29,7 +29,7 @@ internal partial class LoginService : ILoginService
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
-    private readonly SessionTracker _sessionTracker;
+    private readonly PasswordSignInTracker _passwordSignInTracker;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -40,7 +40,7 @@ internal partial class LoginService : ILoginService
         IIdentityService identityService,
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
-        SessionTracker sessionTracker,
+        PasswordSignInTracker passwordSignInTracker,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -51,7 +51,7 @@ internal partial class LoginService : ILoginService
         _identityService = identityService;
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
-        _sessionTracker = sessionTracker;
+        _passwordSignInTracker = passwordSignInTracker;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -99,7 +99,7 @@ internal partial class LoginService : ILoginService
 
         if (result.IsErr && result.Error is InitiateAuthenticationError.Challenge challenge)
         {
-            await _sessionTracker.TrackPasswordChecked(
+            await _passwordSignInTracker.TrackPasswordChecked(
                 lookupResult.User.Id,
                 challenge.AuthenticationSession,
                 cancellationToken
@@ -145,12 +145,6 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        await _sessionTracker.TrackMfaCompleted(
-            user.Id,
-            command.AuthenticationSession,
-            CancellationToken.None
-        );
-
         // Verified: authenticator registered in Cognito, so finish regardless of client cancel.
         // Audit only once Cognito confirms the MFA preference.
         if (await ApplyTotpMfaPreferenceAsync(user.CognitoUsername, CancellationToken.None))
@@ -161,11 +155,15 @@ internal partial class LoginService : ILoginService
             );
         }
 
-        return await HandlePostAuthentication(
+        InitiateAuthenticationResult result = await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
             lookupResult,
             cancellationToken
         );
+
+        await TrackMfaCompletedIfSignedIn(result, user.Id, command.AuthenticationSession);
+
+        return result;
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
@@ -191,17 +189,15 @@ internal partial class LoginService : ILoginService
             cancellationToken
         );
 
-        if (result.IsOk)
-        {
-            // Cognito has issued credentials, so track regardless of client cancel.
-            await _sessionTracker.TrackMfaCompleted(
-                lookupResult.User.Id,
-                command.AuthenticationSession,
-                CancellationToken.None
-            );
-        }
+        result = await HandlePostAuthentication(result, lookupResult, cancellationToken);
 
-        return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+        await TrackMfaCompletedIfSignedIn(
+            result,
+            lookupResult.User.Id,
+            command.AuthenticationSession
+        );
+
+        return result;
     }
 
     public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
@@ -264,7 +260,7 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
-        await _sessionTracker.TrackPasswordChanged(user.Id);
+        await _passwordSignInTracker.TrackPasswordChanged(user.Id);
 
         await _emailService.SendEmail(
             new SendEmailCommand()
@@ -284,6 +280,23 @@ internal partial class LoginService : ILoginService
         return string.IsNullOrWhiteSpace(refreshToken)
             ? Task.CompletedTask
             : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
+    }
+
+    // Credentials have been issued, so track regardless of client cancel.
+    private async Task TrackMfaCompletedIfSignedIn(
+        InitiateAuthenticationResult result,
+        int userId,
+        string authenticationSession
+    )
+    {
+        if (result.IsOk)
+        {
+            await _passwordSignInTracker.TrackMfaCompleted(
+                userId,
+                authenticationSession,
+                CancellationToken.None
+            );
+        }
     }
 
     private async Task<InitiateAuthenticationResult> HandlePostAuthentication(

@@ -4,8 +4,9 @@ using System.Text;
 
 namespace UKPS.Api.Persistence.Entities.Identity;
 
-internal sealed class UserSession
+internal sealed class PasswordSignInAttempt
 {
+    public int Id { get; init; }
     public required int UserId { get; init; }
     public DateTime? PasswordCheckPassedAt { get; private set; }
     public DateTime? MfaCompletedAt { get; private set; }
@@ -21,13 +22,6 @@ internal sealed class UserSession
     {
         SessionHash = Hash(authenticationSession);
         PasswordCheckPassedAt = now;
-        MfaCompletedAt = null;
-    }
-
-    public void Reset()
-    {
-        SessionHash = null;
-        PasswordCheckPassedAt = null;
         MfaCompletedAt = null;
     }
 

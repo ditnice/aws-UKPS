@@ -22,7 +22,7 @@ groups:
       - user_onboarding_records
       - user_org_memberships
       - user_registration_requests
-      - user_session
+      - password_sign_in_attempt
       - user_step_up_token
 
   record_workflow:

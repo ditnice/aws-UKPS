@@ -19,8 +19,8 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
     public TService Service =>
         _serviceCollection.BuildServiceProvider().GetRequiredService<TService>();
 
-    public SessionTracker Sessions =>
-        _serviceCollection.BuildServiceProvider().GetRequiredService<SessionTracker>();
+    public PasswordSignInTracker PasswordSignIns =>
+        _serviceCollection.BuildServiceProvider().GetRequiredService<PasswordSignInTracker>();
 
     public MockEmailService Emails { get; } = new();
     public MockAmazonCognitoIdentityProvider Cognito { get; } = new();

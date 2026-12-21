@@ -8,19 +8,19 @@ using UKPS.Api.Persistence.Entities.Identity;
 namespace UKPS.Api.Application.Authentication;
 
 // Own context so unrelated pending changes on the request's context are never saved with it.
-internal sealed partial class SessionTracker
+internal sealed partial class PasswordSignInTracker
 {
     private const int MaxRetryCount = 3;
-    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromSeconds(3);
 
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly IDateTimeProvider _dateTimeProvider;
-    private readonly ILogger<SessionTracker> _logger;
+    private readonly ILogger<PasswordSignInTracker> _logger;
 
-    public SessionTracker(
+    public PasswordSignInTracker(
         IDbContextFactory<AppDbContext> dbContextFactory,
         IDateTimeProvider dateTimeProvider,
-        ILogger<SessionTracker> logger
+        ILogger<PasswordSignInTracker> logger
     )
     {
         _dbContextFactory = dbContextFactory;
@@ -36,23 +36,37 @@ internal sealed partial class SessionTracker
         ExecuteWithRetry(
             async (context, ct) =>
             {
-                UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
-                    x => x.UserId == userId,
+                bool hasCompletedAttempt = await context.PasswordSignInAttempts.AnyAsync(
+                    x =>
+                        x.UserId == userId
+                        && x.PasswordCheckPassedAt != null
+                        && x.MfaCompletedAt != null,
                     ct
                 );
-                if (session is null)
+                if (hasCompletedAttempt)
                 {
-                    session = new UserSession { UserId = userId };
-                    context.UserSessions.Add(session);
+                    return;
                 }
 
-                session.MarkPasswordChecked(authenticationSession, _dateTimeProvider.GetUtcNow());
+                PasswordSignInAttempt? attempt = await FindAttempt(
+                    context,
+                    userId,
+                    authenticationSession,
+                    ct
+                );
+                if (attempt is null)
+                {
+                    attempt = new PasswordSignInAttempt { UserId = userId };
+                    context.PasswordSignInAttempts.Add(attempt);
+                }
+
+                attempt.MarkPasswordChecked(authenticationSession, _dateTimeProvider.GetUtcNow());
                 await context.SaveChangesAsync(ct);
             },
             cancellationToken
         );
 
-    // False when the session doesn't match the one whose password check passed.
+    // False when no password check passed in this session.
     public Task<bool> TrackMfaCompleted(
         int userId,
         string authenticationSession,
@@ -61,13 +75,15 @@ internal sealed partial class SessionTracker
         ExecuteWithRetry(
             async (context, ct) =>
             {
-                UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
-                    x => x.UserId == userId,
+                PasswordSignInAttempt? attempt = await FindAttempt(
+                    context,
+                    userId,
+                    authenticationSession,
                     ct
                 );
                 if (
-                    session is null
-                    || !session.MarkMfaCompleted(
+                    attempt is null
+                    || !attempt.MarkMfaCompleted(
                         authenticationSession,
                         _dateTimeProvider.GetUtcNow()
                     )
@@ -88,7 +104,7 @@ internal sealed partial class SessionTracker
     {
         try
         {
-            await Reset(userId, CancellationToken.None);
+            await DeleteAttempts(userId, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -97,24 +113,30 @@ internal sealed partial class SessionTracker
     }
 #pragma warning restore CA1031
 
-    private Task Reset(int userId, CancellationToken cancellationToken) =>
+    private Task DeleteAttempts(int userId, CancellationToken cancellationToken) =>
         ExecuteWithRetry(
             async (context, ct) =>
             {
-                UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
-                    x => x.UserId == userId,
-                    ct
-                );
-                if (session is null)
-                {
-                    return;
-                }
-
-                session.Reset();
-                await context.SaveChangesAsync(ct);
+                await context
+                    .PasswordSignInAttempts.Where(x => x.UserId == userId)
+                    .ExecuteDeleteAsync(ct);
             },
             cancellationToken
         );
+
+    private static Task<PasswordSignInAttempt?> FindAttempt(
+        AppDbContext context,
+        int userId,
+        string authenticationSession,
+        CancellationToken cancellationToken
+    )
+    {
+        string sessionHash = PasswordSignInAttempt.Hash(authenticationSession);
+        return context.PasswordSignInAttempts.FirstOrDefaultAsync(
+            x => x.UserId == userId && x.SessionHash == sessionHash,
+            cancellationToken
+        );
+    }
 
     private async Task ExecuteWithRetry(
         Func<AppDbContext, CancellationToken, Task> operation,
@@ -130,7 +152,7 @@ internal sealed partial class SessionTracker
         );
 
     // Retries transient Postgres failures with exponential back-off and jitter. Also retries
-    // concurrent writes to the same user's row: a duplicate insert or an xmin conflict reruns
+    // concurrent writes to the same session's row: a duplicate insert or an xmin conflict reruns
     // the read-modify-write against the row the other request saved.
     private async Task<T> ExecuteWithRetry<T>(
         Func<AppDbContext, CancellationToken, Task<T>> operation,
@@ -158,8 +180,8 @@ internal sealed partial class SessionTracker
         public RetryingExecutionStrategy(DbContext context)
             : base(
                 context,
-                SessionTracker.MaxRetryCount,
-                SessionTracker.MaxRetryDelay,
+                PasswordSignInTracker.MaxRetryCount,
+                PasswordSignInTracker._maxRetryDelay,
                 [PostgresErrorCodes.UniqueViolation]
             ) { }
 
@@ -169,7 +191,7 @@ internal sealed partial class SessionTracker
 
     [LoggerMessage(
         Level = LogLevel.Error,
-        Message = "Failed to reset session after password change for user {UserId}."
+        Message = "Failed to delete password sign-in attempts after password change for user {UserId}."
     )]
     private partial void LogPasswordChangedTrackingFailed(Exception ex, int userId);
 }

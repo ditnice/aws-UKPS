@@ -4,12 +4,14 @@ using UKPS.Api.Persistence.Entities.Identity;
 
 namespace UKPS.Api.Persistence.Configurations.Identity;
 
-internal sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSession>
+internal sealed class PasswordSignInAttemptConfiguration
+    : IEntityTypeConfiguration<PasswordSignInAttempt>
 {
-    public void Configure(EntityTypeBuilder<UserSession> builder)
+    public void Configure(EntityTypeBuilder<PasswordSignInAttempt> builder)
     {
-        builder.ToTable("user_session");
-        builder.HasKey(x => x.UserId);
+        builder.ToTable("password_sign_in_attempt");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.UserId, x.SessionHash }).IsUnique();
         builder.Property(x => x.SessionHash).HasMaxLength(64);
         builder.Property(x => x.PasswordCheckPassedAt).HasColumnType("timestamptz");
         builder.Property(x => x.MfaCompletedAt).HasColumnType("timestamptz");
@@ -17,8 +19,8 @@ internal sealed class UserSessionConfiguration : IEntityTypeConfiguration<UserSe
         builder.Property(x => x.Version).IsRowVersion();
         builder
             .HasOne<User>()
-            .WithOne()
-            .HasForeignKey<UserSession>(x => x.UserId)
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 }

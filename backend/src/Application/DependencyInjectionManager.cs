@@ -29,7 +29,7 @@ internal static class DependencyInjectionManager
         services.TryAddScoped<UserOnboardingService>();
         services.TryAddScoped<CurrentDbUserEntityService>();
         services.TryAddScoped<MfaAuditWriter>();
-        services.TryAddScoped<SessionTracker>();
+        services.TryAddScoped<PasswordSignInTracker>();
         services.TryAddScoped<ILoginService, LoginService>();
         services.TryAddScoped<IDateTimeProvider, SystemDateTimeProvider>();
         services.TryAddScoped<IOrganisationAuthoriser, OrganisationAuthoriser>();

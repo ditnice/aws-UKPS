@@ -2267,10 +2267,10 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         string authenticationSession = await SetupSmsMfaAndGetSession(workEmail);
 
-        UserSession session = (
-            await _harness.GetUserSession(await GetUserId(userIdentityId))
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(await GetUserId(userIdentityId))
         ).ShouldNotBeNull();
-        session.SessionHash.ShouldBe(UserSession.Hash(authenticationSession));
+        session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash(authenticationSession));
         session.PasswordCheckPassedAt.ShouldBe(_testTime);
         session.MfaCompletedAt.ShouldBeNull();
     }
@@ -2290,7 +2290,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             Ct
         );
 
-        (await _harness.GetUserSession(await GetUserId(userIdentityId))).ShouldBeNull();
+        (await _harness.GetPasswordSignInAttempt(await GetUserId(userIdentityId))).ShouldBeNull();
     }
 
     [Fact]
@@ -2311,8 +2311,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             );
 
         result.ShouldBeSuccess();
-        UserSession session = (
-            await _harness.GetUserSession(await GetUserId(userIdentityId))
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(await GetUserId(userIdentityId))
         ).ShouldNotBeNull();
         session.MfaCompletedAt.ShouldBe(_testTime);
         session.SignedInWithCurrentPassword.ShouldBeTrue();
@@ -2334,16 +2334,16 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             Ct
         );
 
-        (await _harness.GetUserSession(await GetUserId(userIdentityId)))
+        (await _harness.GetPasswordSignInAttempt(await GetUserId(userIdentityId)))
             .ShouldNotBeNull()
             .MfaCompletedAt.ShouldBeNull();
     }
 
     [Fact]
-    public async Task ChangePassword_WhenSuccessful_ShouldResetTheUserSession()
+    public async Task ChangePassword_WhenSuccessful_ShouldDeleteThePasswordSignInAttempts()
     {
-        await _harness.Sessions.TrackPasswordChecked(_creator.Id, "session", Ct);
-        await _harness.Sessions.TrackMfaCompleted(_creator.Id, "session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(_creator.Id, "session", Ct);
+        await _harness.PasswordSignIns.TrackMfaCompleted(_creator.Id, "session", Ct);
 
         ChangePasswordResult result = await _harness.Service.ChangePassword(
             "access_token",
@@ -2357,17 +2357,14 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
-        UserSession session = (await _harness.GetUserSession(_creator.Id)).ShouldNotBeNull();
-        session.SessionHash.ShouldBeNull();
-        session.PasswordCheckPassedAt.ShouldBeNull();
-        session.MfaCompletedAt.ShouldBeNull();
+        (await _harness.GetPasswordSignInAttempts(_creator.Id)).ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldKeepTheUserSession()
+    public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldKeepThePasswordSignInAttempt()
     {
-        await _harness.Sessions.TrackPasswordChecked(_creator.Id, "session", Ct);
-        await _harness.Sessions.TrackMfaCompleted(_creator.Id, "session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(_creator.Id, "session", Ct);
+        await _harness.PasswordSignIns.TrackMfaCompleted(_creator.Id, "session", Ct);
 
         await _harness.Service.ChangePassword(
             "access_token",
@@ -2380,7 +2377,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             Ct
         );
 
-        (await _harness.GetUserSession(_creator.Id))
+        (await _harness.GetPasswordSignInAttempt(_creator.Id))
             .ShouldNotBeNull()
             .SignedInWithCurrentPassword.ShouldBeTrue();
     }

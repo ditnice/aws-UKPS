@@ -23,12 +23,23 @@ internal static class ServiceTestHarnessExtensions
         );
     }
 
-    public static Task<UserSession?> GetUserSession(
+    public static Task<PasswordSignInAttempt?> GetPasswordSignInAttempt(
         this IServiceTestHarness serviceTestHarness,
         int userId
     ) =>
         serviceTestHarness
             .GetClearedContext()
-            .UserSessions.AsNoTracking()
+            .PasswordSignInAttempts.AsNoTracking()
             .SingleOrDefaultAsync(x => x.UserId == userId, TestContext.Current.CancellationToken);
+
+    public static Task<List<PasswordSignInAttempt>> GetPasswordSignInAttempts(
+        this IServiceTestHarness serviceTestHarness,
+        int userId
+    ) =>
+        serviceTestHarness
+            .GetClearedContext()
+            .PasswordSignInAttempts.AsNoTracking()
+            .Where(x => x.UserId == userId)
+            .OrderBy(x => x.Id)
+            .ToListAsync(TestContext.Current.CancellationToken);
 }

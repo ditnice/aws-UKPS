@@ -22,7 +22,7 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     public DbSet<User> Users => Set<User>();
     public DbSet<UserOnboardingRecord> UserOnboardingRecords => Set<UserOnboardingRecord>();
     public DbSet<UserStepUpToken> UserStepUpTokens => Set<UserStepUpToken>();
-    public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<PasswordSignInAttempt> PasswordSignInAttempts => Set<PasswordSignInAttempt>();
     public DbSet<UserOrgMembership> UserOrgMemberships => Set<UserOrgMembership>();
     public DbSet<UserAudit> UserAudits => Set<UserAudit>();
     public DbSet<UserRegistrationRequest> UserRegistrationRequests =>

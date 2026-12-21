@@ -43,7 +43,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 {
     private readonly AppDbContext _appDbContext;
     private readonly MfaAuditWriter _mfaAuditWriter;
-    private readonly SessionTracker _sessionTracker;
+    private readonly PasswordSignInTracker _passwordSignInTracker;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -57,7 +57,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     public IdentityAdministrationService(
         AppDbContext appDbContext,
         MfaAuditWriter mfaAuditWriter,
-        SessionTracker sessionTracker,
+        PasswordSignInTracker passwordSignInTracker,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -71,7 +71,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         _appDbContext = appDbContext;
         _mfaAuditWriter = mfaAuditWriter;
-        _sessionTracker = sessionTracker;
+        _passwordSignInTracker = passwordSignInTracker;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -631,7 +631,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-        await _sessionTracker.TrackPasswordChanged(userId);
+        await _passwordSignInTracker.TrackPasswordChanged(userId);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
@@ -892,7 +892,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 return restartResult;
             }
 
-            await _sessionTracker.TrackPasswordChecked(
+            await _passwordSignInTracker.TrackPasswordChecked(
                 user.Id,
                 setup.AuthenticationSession,
                 cancellationToken
@@ -1148,7 +1148,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         userRecord.ResultingUser.RecordSignIn(now);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
-        await _sessionTracker.TrackMfaCompleted(
+        await _passwordSignInTracker.TrackMfaCompleted(
             userRecord.ResultingUser.Id,
             command.AuthenticationSession,
             CancellationToken.None

@@ -11,7 +11,7 @@ internal interface IServiceTestHarness
     MockEmailService Emails { get; }
     MockAmazonCognitoIdentityProvider Cognito { get; }
     MockLoggerProvider Logs { get; }
-    SessionTracker Sessions { get; }
+    PasswordSignInTracker PasswordSignIns { get; }
     AppDbContext GetClearedContext();
 }
 
