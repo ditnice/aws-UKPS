@@ -45,8 +45,19 @@ agreed rules fall into four groups.
 
 Emails are already sent asynchronously. `QueuedEmailService` puts a `SendEmailCommand` on an SQS
 queue, and `EmailQueueListener` (a `BackgroundService` in the API) and `EmailQueueProcessor`
-consume it and send through SES. Each send is recorded in `EmailAudit`. `RecordNotificationSender`
-already resolves an organisation's champions (`UserOrgMemberships.EnabledChampions`).
+consume it and send through SES. `EmailAuditWriter` records each email SES accepts in
+`EmailAudit`, with its `EmailTemplateType`, a `RecipientIdentifier` (a `PersonIdentifier`, not
+an address) and the `RelatedEntity` it is about. `RecordNotificationSender` already resolves an
+organisation's champions (`UserOrgMemberships.EnabledChampions`).
+
+`EmailTemplateType` already lists templates for most of the scheduled emails:
+`RecordArchivalWarning90Days`, `RecordArchivalWarningInactivity`, `RecordArchived`,
+`RecordDiscardedWarning`, `RecordDiscarded`, `RecordOnHoldReminder`, `RecordUpdateReminder`,
+`VaccineRecordUpdateReminder` and `ServiceReadinessMandatory`.
+
+Inactivity is tracked per organisation membership. `UserOrgMembershipStatus` has an `Inactive`
+status and the membership state machine a `MarkedAsInactive` command, but nothing triggers it
+yet. Signing in sets `User.LastActive` and makes inactive memberships active again.
 
 The domain already expects a scheduler, but nothing runs on a schedule and there is no
 EventBridge in Terraform:
@@ -270,7 +281,8 @@ can't be one atomic step, so the job writes, in one DB transaction:
 
 - the state change (if any);
 - the `scheduled_action_log` row;
-- one `email_outbox` row per recipient (the serialised `SendEmailCommand` and a status).
+- one `email_outbox` row per recipient (the serialised `SendEmailCommand`, including its
+  template and `RelatedEntity`, so the email audit is unchanged, and a status).
 
 A dispatcher pushes pending outbox rows to the existing email queue through `IEmailService`, then
 marks them dispatched. Delivery is **at least once**: an email is never lost, but a crash between
@@ -287,7 +299,8 @@ user-triggered notifications are not moved onto the outbox by this ADR.
   archive 90 days after availability, warning lead time 7 days, hold reminder 6 months, update
   due 3 months, service readiness 12 months. Dev and test can cut these to minutes for end-to-end
   testing.
-- All time comes from the injected `TimeProvider`. Unit tests use a fake clock.
+- All time comes from the injected `IDateTimeProvider`, as elsewhere in the API. Unit tests use
+  a fake clock.
 - System actions follow the [lifecycle](../records/lifecycle.md) conventions:
   - `performed_by` and `updated_by` are NULL;
   - `reason` is `ArchivedAutomatically`, or a new `AutomaticallyDiscarded` reason, which needs
@@ -298,18 +311,18 @@ user-triggered notifications are not moved onto the outbox by this ADR.
 
 | Job type | Schedule | Eligible when | Anchor | Warning first | Effect | Email (recipients) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `user-inactivation` | daily | `LastActive` older than 1 year | `LastActive` | no | user marked inactive | none specified |
-| `draft-discard-warning` | daily | one revision, still `draft`, last activity ≥ 1 year − 7 days ago | last activity | n/a | none | discard warning (owner, champions) |
-| `draft-discard` | daily | warned for this anchor, and `max(last activity + 1 year, warned + 7 days)` has passed | last activity | yes | revision and record `discarded` | discard confirmation (owner, champions) |
-| `archive-availability-warning` | daily | medicine, `published`, UK availability + 90 days − 7 days has passed | UK availability date | n/a | none | archive warning (owner, champions) |
-| `archive-availability` | daily | warned, `max(availability + 90 days, warned + 7 days)` has passed, not in QA review | UK availability date | yes | record `archived` | archive confirmation (owner, champions) |
-| `archive-inactivity-warning` | daily | medicine, `published`, last activity ≥ 1 year − 7 days ago | last activity | n/a | none | archive warning (owner, champions) |
-| `archive-inactivity` | daily | warned, `max(last activity + 1 year, warned + 7 days)` has passed, not in QA review | last activity | yes | record `archived` | archive confirmation (owner, champions) |
-| `hold-reminder` | daily | `on_hold`, `reviewed_at + n × 6 months` has passed | the current 6-month period start | no | none | hold reminder (owner, champions) |
-| `medicine-update-due` | daily | medicine, `NextUpdateDue` has passed | `reviewed_at` | no | none (overdue is derived) | update reminder (owner, champions) |
-| `service-readiness-mandatory` | daily | market authorisation − 12 months has passed | market authorisation date | no | none (the form makes it required) | readiness now mandatory (owner, champions) |
-| `user-agreement-reminder` | daily | `TermsAcceptance` unsigned (`SignedAt` null), `CreatedAt + n × 7 days` has passed, n ≤ 2 | the current week start (`CreatedAt + n × 7 days`) | no | none | signing reminder (signing authority, by `SignatoryEmail`); agreement not signed (champions) |
-| `vaccine-update-reminder` | `cron(0 8 ? 1,6 MON#2 *)` | vaccine, `published` or `on_hold` | scheduled run date | no | none | update reminder (owner, champions) |
+| `user-inactivation` | daily | `User.LastActive` older than 1 year, with an `Active` membership | `User.LastActive` | no | each `Active` membership `MarkedAsInactive` | none specified |
+| `draft-discard-warning` | daily | one revision, still `draft`, last activity ≥ 1 year − 7 days ago | last activity | n/a | none | `RecordDiscardedWarning` (owner, champions) |
+| `draft-discard` | daily | warned for this anchor, and `max(last activity + 1 year, warned + 7 days)` has passed | last activity | yes | revision and record `discarded` | `RecordDiscarded` (owner, champions) |
+| `archive-availability-warning` | daily | medicine, `published`, UK availability + 90 days − 7 days has passed | UK availability date | n/a | none | `RecordArchivalWarning90Days` (owner, champions) |
+| `archive-availability` | daily | warned, `max(availability + 90 days, warned + 7 days)` has passed, not in QA review | UK availability date | yes | record `archived` | `RecordArchived` (owner, champions) |
+| `archive-inactivity-warning` | daily | medicine, `published`, last activity ≥ 1 year − 7 days ago | last activity | n/a | none | `RecordArchivalWarningInactivity` (owner, champions) |
+| `archive-inactivity` | daily | warned, `max(last activity + 1 year, warned + 7 days)` has passed, not in QA review | last activity | yes | record `archived` | `RecordArchived` (owner, champions) |
+| `hold-reminder` | daily | `on_hold`, `reviewed_at + n × 6 months` has passed | the current 6-month period start | no | none | `RecordOnHoldReminder` (owner, champions) |
+| `medicine-update-due` | daily | medicine, `NextUpdateDue` has passed | `reviewed_at` | no | none (overdue is derived) | `RecordUpdateReminder` (owner, champions) |
+| `service-readiness-mandatory` | daily | market authorisation − 12 months has passed | market authorisation date | no | none (the form makes it required) | `ServiceReadinessMandatory` (owner, champions) |
+| `user-agreement-reminder` | daily | `TermsAcceptance.Status` is `Sent`, `CreatedAt + n × 7 days` has passed, n ≤ 2 | the current week start (`CreatedAt + n × 7 days`) | no | none | signing reminder (signing authority, by `SignatoryEmail`); agreement not signed (champions). No templates yet |
+| `vaccine-update-reminder` | `cron(0 8 ? 1,6 MON#2 *)` | vaccine, `published` or `on_hold` | scheduled run date | no | none | `VaccineRecordUpdateReminder` (owner, champions) |
 
 - A record can't be archived while its latest revision is in QA review
   ([status management](../records/status-management.md)). Such a record stays eligible and is
@@ -317,8 +330,14 @@ user-triggered notifications are not moved onto the outbox by this ADR.
   is unchanged.
 - Discarded records are excluded from every job by the existing query filter on `Record`.
 - The signing authority may not have a UKPS account, so the user agreement job sends to
-  `TermsAcceptance.SignatoryEmail` directly instead of looking up a `User`. Recipient resolution
-  in the outbox must allow a bare address.
+  `TermsAcceptance.SignatoryEmail` directly instead of looking up a `User`. `PersonIdentifier`
+  covers Cognito users and registration requests but not a signatory, so it needs a new kind of
+  identifier (for example, the `TermsAcceptance` id) for the email audit.
+- The user agreement reminders need new `EmailTemplateType` values, one for the signing authority
+  and one for the champions, and `EmailRelatedEntityType` has no value for a user agreement yet.
+- Marking a membership inactive is audited. The membership's audited commands take a non-null
+  actor today, while `UserAudit.UpdatedBy` is nullable, so a system actor needs a nullable
+  overload.
 
 ### Alternatives considered
 
@@ -365,8 +384,9 @@ user-triggered notifications are not moved onto the outbox by this ADR.
   visibility timeout, or extend it as it goes. Batching keeps each unit of work small.
 - **Local development has no EventBridge.** Jobs are started by putting a message on the queue
   by hand, or through a dev-only endpoint.
-- **Monitoring is needed.** Alarms on messages in the jobs DLQ and on outbox rows left
-  undispatched past a threshold. Each job run logs its counts: eligible, warned, actioned and
+- **Monitoring is needed.** The jobs queue reuses the existing
+  `infrastructure/modules/cloudwatch/sqs-alerts` module for its DLQ alarm. A new alarm covers
+  outbox rows left undispatched past a threshold. Each job run logs its counts: eligible, warned, actioned and
   skipped.
 - **Not yet settled, and needed before the affected jobs are built:**
   - **Record "last activity".** For drafts, lifecycle.md defines it as the latest
@@ -377,8 +397,9 @@ user-triggered notifications are not moved onto the outbox by this ADR.
     authorisation date that drives service readiness?
   - **Record owner.** Is the owner `Record.CreatedBy`, or someone else, such as the author of the
     latest revision?
-  - **User inactivation.** Does it mark the user inactive, or their organisation memberships?
-    What should happen to records they own? `User.LastActive` exists already.
+  - **User inactivation.** The catalogue marks memberships inactive, as the membership model
+    expects. Should anything happen to records owned by an inactive user, and should anyone be
+    emailed?
   - **Medicine update reminder.** Sent once per cycle, or repeated while the record stays
     overdue? Vaccines get the twice-yearly calendar reminder. Should they also get an overdue
     email at 6 months?
@@ -388,9 +409,10 @@ user-triggered notifications are not moved onto the outbox by this ADR.
     week for 2 weeks - until signed". Do champion notifications stop after 2 sends even if the
     agreement is still unsigned, or carry on weekly until it is signed? The catalogue currently
     assumes 2 sends for both recipients.
-  - **User agreement: link expiry.** `TermsAcceptance.LinkExpiresAt` limits the signing link. If
-    it expires within the 2 weeks, a reminder would contain a dead link. Should a reminder issue
-    a fresh link, or tell the signing authority to contact their champion?
+  - **User agreement: link expiry.** `TermsAcceptance.LinkExpiresAt` limits the signing link,
+    and `TermsAcceptanceStatus` has an `Expired` value. The application doesn't create agreements
+    yet, but the seed data uses a 14-day link, so the second weekly reminder would go out the day
+    the link expires. How long should the link last, and should a reminder issue a fresh link?
 
 ## Future consideration
 
