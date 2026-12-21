@@ -12,9 +12,10 @@ internal static partial class WebApplicationDatabaseWarmUpExtensions
     /// for it. Best-effort: a failure is logged as a Warning here and startup carries on.
     /// </summary>
     /// <remarks>
-    /// A failure to connect is not silent: EF Core also logs it at Error level, which
-    /// raises the backend error-logs alarm. That is intended, since the app cannot serve
-    /// requests without the database.
+    /// When the connection fails, EF Core also logs it at Error level, which raises the backend
+    /// error-logs alarm. That is intended, since the app cannot serve requests without the
+    /// database. EF Core's entry does not include the exception, so the Warning here is the one
+    /// that carries the cause. A warm-up that times out is logged only here.
     /// </remarks>
     public static async Task WarmUpDatabase(this WebApplication app)
     {
@@ -34,7 +35,7 @@ internal static partial class WebApplicationDatabaseWarmUpExtensions
 #pragma warning disable CA1031 // Do not catch general exception types
         try
         {
-            using var scope = app.Services.CreateScope();
+            await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
             AppDbContext dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
             // Reading the model builds it; opening the connection (rather than CanConnectAsync,

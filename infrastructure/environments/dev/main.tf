@@ -58,11 +58,8 @@ module "alb" {
     }
     backend = {
       port = var.backend_container_port
-      # Liveness only, with no database check. ECS stops and replaces any task that fails this
-      # check, so checking the database here would make a database outage restart every task
-      # over and over, and a slow first connection could fail the 5 second probe. A task that
-      # loses the database stays in service; the backend error-logs alarm and the Aurora alarms
-      # report it. /health, which does check the database, is kept for the e2e stack.
+      # Liveness only, with no database check. Why is explained where /health/live is mapped,
+      # in backend/src/Program.cs.
       health_check_path = "/health/live"
     }
   }
