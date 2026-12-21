@@ -35,7 +35,7 @@ export const errorMessages = {
   //// Organisation registration
   registeringOrganisationNameRequired: 'Enter your organisation name',
   organisationAlreadyRegistered:
-    'This organisation is already registered. Contact your champion user or the UK PharmaScan helpdesk for access',
+    'This organisation is already registered. Contact your champion user or the UK PharmaScan helpdesk for access.',
   headOfficeAddressRequired: 'Enter your organisation’s address',
   phoneNumberRequired: 'Enter a phone number',
   signingAuthorityNameRequired: 'Enter the full name of the signing authority',

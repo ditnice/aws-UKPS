@@ -9,7 +9,7 @@ import { useEffect } from 'react'
  */
 export function useFocusLinkedField() {
   useEffect(() => {
-    const id = decodeURIComponent(window.location.hash.slice(1))
+    const id = window.location.hash.slice(1)
     const field = id ? document.getElementById(id) : null
     if (!(field instanceof HTMLInputElement)) return
     // The label above the field stays in view, as when following an error summary link.
