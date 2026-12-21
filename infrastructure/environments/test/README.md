@@ -20,6 +20,7 @@
 | Name | Source | Version |
 | ---- | ------ | ------- |
 | <a name="module_alb"></a> [alb](#module\_alb) | ../../modules/alb | n/a |
+| <a name="module_alb_alerts"></a> [alb\_alerts](#module\_alb\_alerts) | ../../modules/cloudwatch/alb-alerts | n/a |
 | <a name="module_aurora_backend"></a> [aurora\_backend](#module\_aurora\_backend) | ../../modules/aurora | n/a |
 | <a name="module_aurora_frontend"></a> [aurora\_frontend](#module\_aurora\_frontend) | ../../modules/aurora | n/a |
 | <a name="module_backend_aurora_alerts"></a> [backend\_aurora\_alerts](#module\_backend\_aurora\_alerts) | ../../modules/cloudwatch/rds-alerts | n/a |
@@ -32,6 +33,7 @@
 | <a name="module_frontend_ecs_alerts"></a> [frontend\_ecs\_alerts](#module\_frontend\_ecs\_alerts) | ../../modules/cloudwatch/ecs-alerts | n/a |
 | <a name="module_kms_backend"></a> [kms\_backend](#module\_kms\_backend) | ../../modules/kms | n/a |
 | <a name="module_kms_frontend"></a> [kms\_frontend](#module\_kms\_frontend) | ../../modules/kms | n/a |
+| <a name="module_log_alarm_patterns"></a> [log\_alarm\_patterns](#module\_log\_alarm\_patterns) | ../../modules/cloudwatch/log-alarm-patterns | n/a |
 | <a name="module_networking"></a> [networking](#module\_networking) | ../../modules/networking | n/a |
 | <a name="module_route53"></a> [route53](#module\_route53) | ../../modules/route53 | n/a |
 | <a name="module_ses"></a> [ses](#module\_ses) | ../../modules/ses | n/a |
