@@ -406,7 +406,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-        await _sessionTracker.TrackPasswordChanged(userId, CancellationToken.None);
+        await _sessionTracker.TrackPasswordChanged(userId);
 
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 

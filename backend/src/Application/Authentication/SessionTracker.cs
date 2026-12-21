@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql.EntityFrameworkCore.PostgreSQL;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Entities.Identity;
@@ -6,87 +7,157 @@ using UKPS.Api.Persistence.Entities.Identity;
 namespace UKPS.Api.Application.Authentication;
 
 // Own context so unrelated pending changes on the request's context are never saved with it.
-internal sealed class SessionTracker
+internal sealed partial class SessionTracker
 {
+    private const int MaxRetryCount = 3;
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(3);
+
     private readonly IDbContextFactory<AppDbContext> _dbContextFactory;
     private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly ILogger<SessionTracker> _logger;
 
     public SessionTracker(
         IDbContextFactory<AppDbContext> dbContextFactory,
-        IDateTimeProvider dateTimeProvider
+        IDateTimeProvider dateTimeProvider,
+        ILogger<SessionTracker> logger
     )
     {
         _dbContextFactory = dbContextFactory;
         _dateTimeProvider = dateTimeProvider;
+        _logger = logger;
     }
 
-    public async Task TrackPasswordChecked(
+    public Task TrackPasswordChecked(
         int userId,
         string authenticationSession,
         CancellationToken cancellationToken
-    )
-    {
-        await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
-            cancellationToken
-        );
-        UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
-            x => x.UserId == userId,
-            cancellationToken
-        );
-        if (session is null)
-        {
-            session = new UserSession { UserId = userId };
-            context.UserSessions.Add(session);
-        }
+    ) =>
+        ExecuteWithRetry(
+            async (context, ct) =>
+            {
+                UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
+                    x => x.UserId == userId,
+                    ct
+                );
+                if (session is null)
+                {
+                    session = new UserSession { UserId = userId };
+                    context.UserSessions.Add(session);
+                }
 
-        session.MarkPasswordChecked(authenticationSession, _dateTimeProvider.GetUtcNow());
-        await context.SaveChangesAsync(cancellationToken);
-    }
+                session.MarkPasswordChecked(authenticationSession, _dateTimeProvider.GetUtcNow());
+                await context.SaveChangesAsync(ct);
+            },
+            cancellationToken
+        );
 
     // False when the session doesn't match the one whose password check passed.
-    public async Task<bool> TrackMfaCompleted(
+    public Task<bool> TrackMfaCompleted(
         int userId,
         string authenticationSession,
+        CancellationToken cancellationToken
+    ) =>
+        ExecuteWithRetry(
+            async (context, ct) =>
+            {
+                UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
+                    x => x.UserId == userId,
+                    ct
+                );
+                if (
+                    session is null
+                    || !session.MarkMfaCompleted(
+                        authenticationSession,
+                        _dateTimeProvider.GetUtcNow()
+                    )
+                )
+                {
+                    return false;
+                }
+
+                await context.SaveChangesAsync(ct);
+                return true;
+            },
+            cancellationToken
+        );
+
+    // Runs after the password has changed, so failure must not stop the sign-out that follows.
+#pragma warning disable CA1031
+    public async Task TrackPasswordChanged(int userId)
+    {
+        try
+        {
+            await Reset(userId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogPasswordChangedTrackingFailed(ex, userId);
+        }
+    }
+#pragma warning restore CA1031
+
+    private Task Reset(int userId, CancellationToken cancellationToken) =>
+        ExecuteWithRetry(
+            async (context, ct) =>
+            {
+                UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
+                    x => x.UserId == userId,
+                    ct
+                );
+                if (session is null)
+                {
+                    return;
+                }
+
+                session.Reset();
+                await context.SaveChangesAsync(ct);
+            },
+            cancellationToken
+        );
+
+    private async Task ExecuteWithRetry(
+        Func<AppDbContext, CancellationToken, Task> operation,
+        CancellationToken cancellationToken
+    ) =>
+        await ExecuteWithRetry<object?>(
+            async (context, ct) =>
+            {
+                await operation(context, ct);
+                return null;
+            },
+            cancellationToken
+        );
+
+    // Retries transient Postgres failures with exponential back-off and jitter.
+    private async Task<T> ExecuteWithRetry<T>(
+        Func<AppDbContext, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken
     )
     {
         await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
             cancellationToken
         );
-        UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
-            x => x.UserId == userId,
+        var strategy = new NpgsqlRetryingExecutionStrategy(
+            context,
+            MaxRetryCount,
+            MaxRetryDelay,
+            errorCodesToAdd: null
+        );
+
+        return await strategy.ExecuteAsync(
+            async ct =>
+            {
+                // Drop entities tracked by a failed attempt so each retry starts clean.
+                context.ChangeTracker.Clear();
+                return await operation(context, ct);
+            },
             cancellationToken
         );
-        if (
-            session is null
-            || !session.MarkMfaCompleted(authenticationSession, _dateTimeProvider.GetUtcNow())
-        )
-        {
-            return false;
-        }
-
-        await context.SaveChangesAsync(cancellationToken);
-        return true;
     }
 
-    public Task TrackPasswordChanged(int userId, CancellationToken cancellationToken) =>
-        Reset(userId, cancellationToken);
-
-    private async Task Reset(int userId, CancellationToken cancellationToken)
-    {
-        await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
-            cancellationToken
-        );
-        UserSession? session = await context.UserSessions.FirstOrDefaultAsync(
-            x => x.UserId == userId,
-            cancellationToken
-        );
-        if (session is null)
-        {
-            return;
-        }
-
-        session.Reset();
-        await context.SaveChangesAsync(cancellationToken);
-    }
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to reset session after password change for user {UserId}."
+    )]
+    private partial void LogPasswordChangedTrackingFailed(Exception ex, int userId);
 }

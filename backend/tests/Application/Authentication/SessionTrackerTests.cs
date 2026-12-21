@@ -95,7 +95,7 @@ public class SessionTrackerTests : DatabaseTestBase
     {
         await SignIn(Session);
 
-        await _harness.Sessions.TrackPasswordChanged(_user.Id, Ct);
+        await _harness.Sessions.TrackPasswordChanged(_user.Id);
 
         UserSession session = (await _harness.GetUserSession(_user.Id)).ShouldNotBeNull();
         session.SessionHash.ShouldBeNull();
@@ -106,7 +106,7 @@ public class SessionTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackPasswordChanged_WhenNoSession_ShouldDoNothing()
     {
-        await _harness.Sessions.TrackPasswordChanged(_user.Id, Ct);
+        await _harness.Sessions.TrackPasswordChanged(_user.Id);
 
         (await _harness.GetUserSession(_user.Id)).ShouldBeNull();
     }
