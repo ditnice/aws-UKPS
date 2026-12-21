@@ -7,10 +7,12 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { TableAndFiltersGrid } from '../components/_components/TableAndFiltersGrid'
 import { NotPermitted } from '../organisations/[id]/_components/NotPermitted'
 
+import { ConfirmationAlert } from './[id]/change-type/_components/ConfirmationAlert'
 import { RegistrationsFetch } from './_components/RegistrationsFetch'
 import RegistrationsFilters from './_components/RegistrationsFilters'
 import { RegistrationsResultsSummary } from './_components/RegistrationsResultsSummary'
 import RegistrationsTable from './_components/RegistrationsTable'
+import { parseOrganisationChangeAction } from './_lib/organisationChangeTypeAction'
 import { parseQueryFromSearchParams, RegistrationsSearchParams } from './_lib/registrationsQuery'
 
 type OrganisationRegistrationsPageProps = {
@@ -20,7 +22,9 @@ type OrganisationRegistrationsPageProps = {
 const OrganisationRegistrationsPage = async ({
   searchParams,
 }: OrganisationRegistrationsPageProps) => {
-  const query = parseQueryFromSearchParams(await searchParams)
+  const params = await searchParams
+  const query = parseQueryFromSearchParams(params)
+  const action = parseOrganisationChangeAction(params.action)
 
   const {
     data: organisationTypes,
@@ -43,6 +47,7 @@ const OrganisationRegistrationsPage = async ({
 
   return (
     <PageWidth width="three-quarters">
+      {action && <ConfirmationAlert action={action} />}
       <PageHeader heading="Organisation registration requests" />
       <p className="lead">
         Manage the organisations that have requested to register for UK PharmaScan.

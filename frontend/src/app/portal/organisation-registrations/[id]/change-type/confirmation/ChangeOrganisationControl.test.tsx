@@ -140,14 +140,16 @@ describe('ChangeOrganisationTypeControls', () => {
     })
   })
 
-  it('redirects to the registration requests page after a successful change', async () => {
+  it('redirects to the registration requests page after a successful change with the success banner diaplyed', async () => {
     mockSuccessfulChangeResponse()
 
     renderControls()
     await clickConfirmChange()
 
     await waitFor(() => {
-      expect(router.push).toHaveBeenCalledWith('/portal/organisation-registrations')
+      expect(router.push).toHaveBeenCalledWith(
+        '/portal/organisation-registrations?action=pre-registration',
+      )
     })
   })
 
@@ -272,7 +274,9 @@ describe('ChangeOrganisationTypeControls', () => {
         screen.queryByText('An error occurred when attempting to change the organisation type.'),
       ).not.toBeInTheDocument()
 
-      expect(router.push).toHaveBeenCalledWith('/portal/organisation-registrations')
+      expect(router.push).toHaveBeenCalledWith(
+        '/portal/organisation-registrations?action=pre-registration',
+      )
 
       expect(store.getSnapshot()).toEqual({ status: 'error' })
     })

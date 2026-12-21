@@ -29,6 +29,7 @@ export type RegistrationsSearchParams = {
   pageSize?: string
   sortBy?: string
   sortDirection?: string
+  action?: string | string[]
 }
 
 export type RegistrationsQuery = {

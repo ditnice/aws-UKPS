@@ -75,7 +75,8 @@ const ChangeOrganisationTypeControls = ({
 
       store.clear()
 
-      router.push('/portal/organisation-registrations')
+      // Redirect with the action to display the success banner.
+      router.push('/portal/organisation-registrations?action=pre-registration')
     } catch {
       setHasError(true)
     } finally {
