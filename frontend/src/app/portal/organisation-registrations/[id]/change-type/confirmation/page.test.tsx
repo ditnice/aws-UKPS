@@ -4,13 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { OrganisationRegistrationAction } from '@/client/generated'
 import { getOrganisationRegistration } from '@/client/generated/sdk.gen'
-import type {
-  OrganisationRegistrationReviewDto,
-  OrganisationRegistrationType,
-} from '@/client/generated/types.gen'
+import type { OrganisationRegistrationReviewDto } from '@/client/generated/types.gen'
 import { createServerApiClient } from '@/client/server-api'
 
-import ChangeOrganisationTypeControl from './ChangeOrganisationControl'
+import ChangeOrganisationTypeControl, {
+  type ChangeOrganisationControlsProps,
+} from './ChangeOrganisationControl'
 import ChangeOrganisationTypePage from './page'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
@@ -29,16 +28,11 @@ vi.mock('@/components/BackLinkBrowser/BackLinkBrowser', () => ({
 
 vi.mock('./ChangeOrganisationControl', () => ({
   default: vi.fn(
-    ({
-      registrationId,
-      selectedScope,
-    }: {
-      registrationId: number
-      selectedScope: OrganisationRegistrationType
-    }) => (
+    ({ registrationId, organisationName, scopeChangeOptions }: ChangeOrganisationControlsProps) => (
       <div data-testid="change-organisation-controls">
         Registration ID: {registrationId}
-        Selected scope: {selectedScope}
+        Organisation name: {organisationName}
+        Scope change options: {scopeChangeOptions.join(', ')}
       </div>
     ),
   ),
@@ -71,15 +65,9 @@ function mockRegistrationErrorResponse(status: number) {
   })
 }
 
-async function renderPage(
-  id = '123',
-  searchParams: { scope?: string | string[] } = {
-    scope: 'PreventativeVaccines',
-  },
-) {
+async function renderPage(id = '123') {
   const page = await ChangeOrganisationTypePage({
     params: Promise.resolve({ id }),
-    searchParams: Promise.resolve(searchParams),
   })
 
   return render(page)
@@ -118,38 +106,10 @@ describe('ChangeOrganisationTypePage', () => {
     })
   })
 
-  it('renders the organisation type change confirmation text', async () => {
+  it('renders the change organisation controls', async () => {
     await renderPage()
 
-    expect(
-      screen.getByText(
-        'This will resubmit the registration request to the relevant approval body.',
-      ),
-    ).toBeInTheDocument()
-  })
-
-  it('shows the selected organisation type in the confirmation message', async () => {
-    await renderPage('123', {
-      scope: 'PreventativeVaccines',
-    })
-
-    expect(
-      screen.getByText(
-        'You are about to change the organisation type of Test Organisation to preventative vaccines.',
-      ),
-    ).toBeVisible()
-  })
-
-  it('shows the correct confirmation message for a different selected scope', async () => {
-    await renderPage('123', {
-      scope: 'TreatmentMedicinesAndPreventativeVaccines',
-    })
-
-    expect(
-      screen.getByText(
-        'You are about to change the organisation type of Test Organisation to treatment medicines and preventative vaccines.',
-      ),
-    ).toBeVisible()
+    expect(screen.getByTestId('change-organisation-controls')).toBeInTheDocument()
   })
 
   it('renders the change organisation controls with the correct registration ID', async () => {
@@ -160,17 +120,64 @@ describe('ChangeOrganisationTypePage', () => {
     )
   })
 
-  it.each(['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'])(
-    'passes the selected scope %s to the change organisation controls',
-    async (scope) => {
-      await renderPage('456', { scope })
+  it('passes the registration details to the change organisation controls', async () => {
+    await renderPage('456')
 
-      expect(vi.mocked(ChangeOrganisationTypeControl).mock.lastCall?.[0]).toMatchObject({
-        registrationId: 456,
-        selectedScope: scope,
-      })
-    },
-  )
+    expect(vi.mocked(ChangeOrganisationTypeControl).mock.lastCall?.[0]).toMatchObject({
+      registrationId: 456,
+      organisationName: 'Test Organisation',
+      scopeChangeOptions: ['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'],
+    })
+  })
+
+  it('passes the organisation name returned by the API to the controls', async () => {
+    mockSuccessfulRegistrationResponse({
+      ...registration,
+      organisationName: 'Another Organisation',
+    })
+
+    await renderPage()
+
+    expect(vi.mocked(ChangeOrganisationTypeControl).mock.lastCall?.[0]).toMatchObject({
+      organisationName: 'Another Organisation',
+    })
+  })
+
+  it('passes only the available scope change options to the controls', async () => {
+    mockSuccessfulRegistrationResponse({
+      ...registration,
+      scopeChangeOptions: ['PreventativeVaccines'],
+    })
+
+    await renderPage()
+
+    expect(vi.mocked(ChangeOrganisationTypeControl).mock.lastCall?.[0]).toMatchObject({
+      scopeChangeOptions: ['PreventativeVaccines'],
+    })
+  })
+
+  it('passes multiple scope change options to the controls', async () => {
+    await renderPage()
+
+    expect(vi.mocked(ChangeOrganisationTypeControl).mock.lastCall?.[0]).toMatchObject({
+      scopeChangeOptions: ['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'],
+    })
+  })
+
+  it('passes an empty collection when no scope change options are available', async () => {
+    mockSuccessfulRegistrationResponse({
+      ...registration,
+      scopeChangeOptions: [],
+    })
+
+    await renderPage()
+
+    expect(vi.mocked(ChangeOrganisationTypeControl).mock.lastCall?.[0]).toMatchObject({
+      registrationId: 123,
+      organisationName: 'Test Organisation',
+      scopeChangeOptions: [],
+    })
+  })
 
   it.each(['invalid', 'abc', '12.5'])(
     'returns not found when the registration ID is "%s"',
@@ -180,6 +187,7 @@ describe('ChangeOrganisationTypePage', () => {
       expect(notFound).toHaveBeenCalledOnce()
       expect(createServerApiClient).not.toHaveBeenCalled()
       expect(getOrganisationRegistration).not.toHaveBeenCalled()
+      expect(ChangeOrganisationTypeControl).not.toHaveBeenCalled()
     },
   )
 
@@ -189,6 +197,7 @@ describe('ChangeOrganisationTypePage', () => {
     await expect(renderPage()).rejects.toThrow('NEXT_NOT_FOUND')
 
     expect(notFound).toHaveBeenCalledOnce()
+    expect(ChangeOrganisationTypeControl).not.toHaveBeenCalled()
   })
 
   it.each([400, 403, 500])('shows an error when the API returns status %i', async (status) => {
@@ -201,6 +210,22 @@ describe('ChangeOrganisationTypePage', () => {
     ).toBeInTheDocument()
 
     expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
+
+    expect(ChangeOrganisationTypeControl).not.toHaveBeenCalled()
+  })
+
+  it('still renders the page heading and back button when the API returns an error', async () => {
+    mockRegistrationErrorResponse(500)
+
+    await renderPage()
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Confirm change of organisation type',
+      }),
+    ).toBeInTheDocument()
+
+    expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
   })
 
   it('does not render change organisation controls when changing scope is not permitted', async () => {
@@ -219,6 +244,8 @@ describe('ChangeOrganisationTypePage', () => {
     ).toBeInTheDocument()
 
     expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
+
+    expect(ChangeOrganisationTypeControl).not.toHaveBeenCalled()
   })
 
   it('shows an error when no registration actions are permitted', async () => {
@@ -234,6 +261,8 @@ describe('ChangeOrganisationTypePage', () => {
     ).toBeInTheDocument()
 
     expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
+
+    expect(ChangeOrganisationTypeControl).not.toHaveBeenCalled()
   })
 
   it('renders change organisation controls when changing scope is one of several permitted actions', async () => {
@@ -253,56 +282,5 @@ describe('ChangeOrganisationTypePage', () => {
     expect(
       screen.queryByText('You cannot change the organisation type of this request.'),
     ).not.toBeInTheDocument()
-  })
-
-  it('shows an error when the selected scope is not permitted', async () => {
-    await renderPage('123', {
-      scope: 'StrategicReporting',
-    })
-
-    expect(screen.getByText('Unable to determine the new organisation type.')).toBeVisible()
-
-    expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
-  })
-
-  it('shows an error when the selected scope is invalid', async () => {
-    await renderPage('123', {
-      scope: 'InvalidScope',
-    })
-
-    expect(screen.getByText('Unable to determine the new organisation type.')).toBeVisible()
-
-    expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
-  })
-
-  it('shows an error when multiple scopes are supplied', async () => {
-    await renderPage('123', {
-      scope: ['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'],
-    })
-
-    expect(screen.getByText('Unable to determine the new organisation type.')).toBeVisible()
-
-    expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
-  })
-
-  it('shows an error when no scope is supplied', async () => {
-    await renderPage('123', {})
-
-    expect(screen.getByText('Unable to determine the new organisation type.')).toBeVisible()
-
-    expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
-  })
-
-  it('shows an error when no scope change options are available', async () => {
-    mockSuccessfulRegistrationResponse({
-      ...registration,
-      scopeChangeOptions: [],
-    })
-
-    await renderPage()
-
-    expect(screen.getByText('Unable to determine the new organisation type.')).toBeVisible()
-
-    expect(screen.queryByTestId('change-organisation-controls')).not.toBeInTheDocument()
   })
 })

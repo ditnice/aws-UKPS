@@ -1,11 +1,14 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import type { OrganisationRegistrationType } from '@/client/generated/types.gen'
 import { Button } from '@/components/Button/Button'
+import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { Radio, Radios } from '@/components/Radios/Radios'
+
+import { createChangeOrganisationTypeStore } from '../../../_lib/changeOrganisationTypeStore'
 
 import type { SubmitEvent } from 'react'
 
@@ -30,7 +33,10 @@ export default function ChangeOrganisationTypeActions({
   const router = useRouter()
 
   const [radioError, setRadioError] = useState(false)
+  const [storageError, setStorageError] = useState(false)
   const [selectedScope, setSelectedScope] = useState<OrganisationRegistrationType>()
+
+  const store = useMemo(() => createChangeOrganisationTypeStore(registrationId), [registrationId])
 
   const baseRoute = `/portal/organisation-registrations/${registrationId}`
 
@@ -41,16 +47,27 @@ export default function ChangeOrganisationTypeActions({
   const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault()
 
+    setStorageError(false)
+
     if (!selectedScope || !scopeChangeOptions.includes(selectedScope)) {
       setRadioError(true)
       return
     }
 
-    router.push(`${baseRoute}/change-type/confirmation?scope=${encodeURIComponent(selectedScope)}`)
+    if (!store.set(selectedScope)) {
+      setStorageError(true)
+      return
+    }
+
+    router.push(`${baseRoute}/change-type/confirmation`)
   }
 
   return (
     <form onSubmit={handleSubmit}>
+      {storageError && (
+        <ErrorState>Unable to save the selected organisation type. Please try again.</ErrorState>
+      )}
+
       <Radios
         aria-label="Select an organisation type"
         name="scope"

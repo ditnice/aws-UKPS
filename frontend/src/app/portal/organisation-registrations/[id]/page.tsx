@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 
-import { getOrganisationRegistration, OrganisationRegistrationAction } from '@/client/generated'
+import { getOrganisationRegistration } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
