@@ -44,6 +44,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 {
     private readonly AppDbContext _appDbContext;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly PasswordSignInTracker _passwordSignInTracker;
     private readonly IIdentityService _identityService;
     private readonly IOptions<UserOnboardingOptions> _options;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -57,6 +58,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     public IdentityAdministrationService(
         AppDbContext appDbContext,
         MfaAuditWriter mfaAuditWriter,
+        PasswordSignInTracker passwordSignInTracker,
         IIdentityService identityService,
         IOptions<UserOnboardingOptions> options,
         IDateTimeProvider dateTimeProvider,
@@ -70,6 +72,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     {
         _appDbContext = appDbContext;
         _mfaAuditWriter = mfaAuditWriter;
+        _passwordSignInTracker = passwordSignInTracker;
         _identityService = identityService;
         _options = options;
         _dateTimeProvider = dateTimeProvider;
@@ -189,6 +192,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
+        await _passwordSignInTracker.TrackPasswordChanged(
+            resultingUserId,
+            _dateTimeProvider.GetUtcNow()
+        );
         return null;
     }
 
@@ -676,6 +683,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return result;
         }
 
+        DateTime passwordChangedAt = _dateTimeProvider.GetUtcNow();
         CurrentUser currentUser = _currentUserInfoService.GetCurrentUserInfo();
 
         // A password change must end every existing session. Recording the cutoff makes token
@@ -687,12 +695,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             .Users.Where(x => x.CognitoUsername == currentUser.CognitoUsername)
             .Select(x => x.Id)
             .SingleAsync(CancellationToken.None);
+        // Never throws, so runs first: a later failure must not leave old-password attempts counting.
+        await _passwordSignInTracker.TrackPasswordChanged(userId, passwordChangedAt);
         await _appDbContext.RevokeIssuedTokens(
             userId,
             _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
 
         await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
@@ -874,7 +883,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         return await EnableSmsMfaAndRestartAsync(
-            cognitoUsername,
+            userRecord.ResultingUser,
             e164Number!,
             command.Password,
             cancellationToken
@@ -920,12 +929,15 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
 #pragma warning disable CA1031
     private async Task<SetupSmsMfaResult> EnableSmsMfaAndRestartAsync(
-        CognitoUsername cognitoUsername,
+        User user,
         string e164Number,
         string password,
         CancellationToken cancellationToken
     )
     {
+        CognitoUsername cognitoUsername = user.CognitoUsername;
+        SetupSmsMfaResult restartResult;
+        DateTime passwordCheckedAt;
         try
         {
             await _identityService.SetUserPhoneNumber(
@@ -939,24 +951,32 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
 
-            SetupSmsMfaResult restartResult = await RestartAuthenticationForSmsMfaAsync(
+            passwordCheckedAt = _dateTimeProvider.GetUtcNow();
+            restartResult = await RestartAuthenticationForSmsMfaAsync(
                 cognitoUsername,
                 password,
                 cancellationToken
             );
-
-            if (restartResult.IsErr)
-            {
-                await RevertSmsMfaPreferenceAsync(cognitoUsername);
-            }
-
-            return restartResult;
         }
         catch
         {
             await RevertSmsMfaPreferenceAsync(cognitoUsername);
             throw;
         }
+
+        if (!restartResult.TryGetSuccessValue(out SmsMultiFactorAuthenticationSetupDto? setup))
+        {
+            await RevertSmsMfaPreferenceAsync(cognitoUsername);
+            return restartResult;
+        }
+
+        await _passwordSignInTracker.TrackPasswordChecked(
+            user.Id,
+            setup.AuthenticationSession,
+            passwordCheckedAt
+        );
+
+        return restartResult;
     }
 
     private async Task RevertSmsMfaPreferenceAsync(CognitoUsername cognitoUsername)
@@ -1200,6 +1220,10 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         userRecord.ResultingUser.RecordSignIn(now);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        await _passwordSignInTracker.TrackMfaCompleted(
+            userRecord.ResultingUser.Id,
+            command.AuthenticationSession
+        );
         // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
         // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge
         // (RestartAuthenticationForSmsMfaAsync), which requires SMS MFA enabled.
