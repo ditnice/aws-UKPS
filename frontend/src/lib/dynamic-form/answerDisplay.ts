@@ -6,6 +6,8 @@ import type { DateControl } from './dates'
 
 const notProvidedText = 'Not yet provided'
 
+export const estimatedDateSuffix = ' (estimated)'
+
 const formatList = (values: readonly string[]): string =>
   values.length > 0 ? values.join(', ') : notProvidedText
 
@@ -33,13 +35,13 @@ const quarterPattern = /^(\d{4})-Q([1-4])$/
 export const formatDateAnswer = (answer: string, control: DateControl): string => {
   const quarter = quarterPattern.exec(answer)
   if (quarter) {
-    return `Q${quarter[2]} ${quarter[1]} (estimated)`
+    return `Q${quarter[2]} ${quarter[1]}${estimatedDateSuffix}`
   }
   if (answer.split('-').length === 3) {
     return fullDateFormat.format(parseDateOnly(answer))
   }
   const month = monthYearFormat.format(parseDateOnly(`${answer}-01`))
-  return control === 'ActualMonth' ? month : `${month} (estimated)`
+  return control === 'ActualMonth' ? month : `${month}${estimatedDateSuffix}`
 }
 
 const optionLabel = ({ label, parentLabel }: RecordAnswersOptionDto) =>
