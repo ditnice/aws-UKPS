@@ -1,4 +1,5 @@
 using UKPS.Api.Application.Organisations.Dtos;
+using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Organisations;
@@ -37,6 +38,15 @@ internal static class OrganisationRegistrationTypeMapping
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
         };
+
+    /// <summary>
+    /// The scope an organisation is given for a registration type, named by the type.
+    /// </summary>
+    public static OrganisationScope ToScope(OrganisationRegistrationType type)
+    {
+        (OrganisationType organisationType, PharmaceuticalEntity entity) = ToOrganisation(type);
+        return new OrganisationScope(type.ToString(), organisationType, entity);
+    }
 
     /// <summary>
     /// The registration type an organisation is stored as. Horizon scanning and strategic

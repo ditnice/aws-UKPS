@@ -63,7 +63,6 @@ public class RegistrationApprovalBodyConstraintTests : DatabaseTestBase
         request.Status = RegistrationRequestStatus.Rejected;
         request.RejectedAt = _rejectedAt;
         request.RejectedByApprovalBody = ApprovalBody.Jcvi;
-        request.RejectionReason = "Not a vaccine developer";
         await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         request.Status = RegistrationRequestStatus.Approved;

@@ -1,0 +1,11 @@
+// Clamp only when scripts run: without JavaScript there is no button to expand the text, so it
+// is shown in full.
+@media (scripting: enabled) {
+  .clamped {
+    -webkit-box-orient: vertical;
+    display: -webkit-box;
+    -webkit-line-clamp: var(--show-more-lines);
+    line-clamp: var(--show-more-lines);
+    overflow: hidden;
+  }
+}

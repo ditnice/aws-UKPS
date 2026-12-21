@@ -102,16 +102,16 @@ stateDiagram-v2
 | From | To | Trigger | Who | Status |
 | --- | --- | --- | --- | --- |
 | (new) | `requested_access` | Registers | Anyone, not signed in | Built |
-| `requested_access` | `rejected` | Rejects the latest request | Reviewer | Proposed |
+| `requested_access` | `rejected` | Rejects the latest request | Reviewer | Built |
 | `rejected` | `requested_access` | Registers again under the same name | Anyone, not signed in | Built |
-| `requested_access` | `approved_pending_signature` | Approves the latest request; agreement sent | Managing body | Proposed |
-| `rejected` | `approved_pending_signature` | Overturns the rejection, or changes the scope; agreement sent | NICE | Proposed |
+| `requested_access` | `approved_pending_signature` | Approves the latest request; agreement sent | Managing body | Built, except the agreement |
+| `rejected` | `approved_pending_signature` | Overturns the rejection, or changes the scope; agreement sent | NICE | Built, except the agreement |
 | `approved_pending_signature` | `awaiting_setup` | Agreement signed; champion invited | Signing authority, not signed in | Proposed |
 | `awaiting_setup` | `active` | Champion sets up their account | The champion | Proposed |
 | `active` | `removed` | Revokes access | NICE | Proposed |
 | `removed` | `active` | Restores access | NICE | Proposed |
 
-Every status except `requested_access` and `rejected` holds the organisation's name, and registering under a held name is refused with a 409. Registrations awaiting review may share a name with each other, and registering under a rejected organisation's name reopens it. Approving a request will need to fail cleanly when another approved organisation already holds the name.
+Every status except `requested_access` and `rejected` holds the organisation's name, and registering under a held name is refused with a 409. Registrations awaiting review may share a name with each other, and registering under a rejected organisation's name reopens it. Approving a request is refused when another organisation already holds the name.
 
 Who can do what in each status is in [Approval bodies](approval-bodies.md#what-each-body-can-do). Organisations are never `inactive` or `deactivated`.
 

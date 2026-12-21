@@ -2032,9 +2032,20 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.",
+        "summary": "Initiates an update of the phone number used for SMS multi-factor authentication.\nThe caller must have just re-authenticated: send the step-up token from\n`POST /reauthenticate/verify` in the `X-Step-Up-Token` header. The token is used\nup, so sending a code to another number needs a new one.",
         "operationId": "InitiateUpdateSmsMultiFactorAuthentication",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
           "content": {
             "application/json": {
               "schema": {
@@ -2059,7 +2070,47 @@
             "description": "OK"
           },
           "400": {
-            "description": "Bad Request",
+            "description": "The phone number is invalid. The step-up token was not used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired or already used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The code could not be sent. The step-up token was restored, so retry with it.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2079,7 +2130,7 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "Too many codes have been requested. The step-up token was restored.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -2240,9 +2291,10 @@
         "tags": [
           "MultiFactorAuthentication"
         ],
-        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.",
+        "summary": "Verifies an update of the phone number used for SMS multi-factor authentication.\nNo step-up token is needed: a new number can only be set via `sms/update`, which needs\none. Without a pending update this verifies the current number (accepted as low risk, see\n`documentation/auth/step-up-authentication.md`).",
         "operationId": "VerifyUpdateSmsMultiFactorAuthentication",
         "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
           "content": {
             "application/json": {
               "schema": {
@@ -2267,7 +2319,27 @@
             "description": "OK"
           },
           "400": {
-            "description": "Bad Request",
+            "description": "The code is invalid or has expired.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many attempts.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3700,6 +3772,471 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/registrations/{id}/approve": {
+      "patch": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Approves a requested registration. The organisation moves to approved, pending signature.",
+        "operationId": "ApproveOrganisationRegistration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The registration request identifier.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request was approved."
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request doesn't exist, or the body can't see it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The body can't approve the request as it now stands, or another organisation holds the\nname. The `code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/registrations/{id}/reject": {
+      "patch": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Rejects a requested registration. The organisation moves to rejected.",
+        "operationId": "RejectOrganisationRegistration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The registration request identifier.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request was rejected."
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request doesn't exist, or the body can't see it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The body can't reject the request as it now stands.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/registrations/{id}/overturn-rejection": {
+      "patch": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Approves a rejected registration. Only NICE can do this. The organisation moves to\napproved, pending signature.",
+        "operationId": "OverturnOrganisationRegistrationRejection",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The registration request identifier.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rejection was overturned."
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request doesn't exist, or the body can't see it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The body can't overturn the rejection as it now stands, or another organisation holds\nthe name. The `code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/organisations/registrations/{id}/scope": {
+      "patch": {
+        "tags": [
+          "OrganisationRegistrationReview"
+        ],
+        "summary": "Changes the organisation's scope to one of the request's scope change options. On a\nrequested registration this moves it to the body that manages the new scope; on a\nrejected one it approves it.",
+        "operationId": "ChangeOrganisationRegistrationScope",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The registration request identifier.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A token to monitor for cancellation requests.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOrganisationRegistrationScopeCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOrganisationRegistrationScopeCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeOrganisationRegistrationScopeCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The scope was changed."
+          },
+          "400": {
+            "description": "The scope is missing or not a registration type.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller isn't acting for an approval body.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request doesn't exist, or the body can't see it.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The body can't change the scope to this one as the request now stands, or, when this\napproves it, another organisation holds the name. The `code` member says which.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
             "content": {
               "text/plain": {
                 "schema": {
@@ -8582,6 +9119,26 @@
           }
         },
         "description": "Represents problem details returned when authentication fails or\nadditional authentication is required."
+      },
+      "ChangeOrganisationRegistrationScopeCommand": {
+        "required": [
+          "scope"
+        ],
+        "type": "object",
+        "properties": {
+          "scope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the new scope.",
+                "$ref": "#/components/schemas/OrganisationRegistrationType"
+              }
+            ]
+          }
+        },
+        "description": "Changes an organisation's scope to one of its registration request's scope change options."
       },
       "ChangePasswordCommand": {
         "required": [

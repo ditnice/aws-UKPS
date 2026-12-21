@@ -1017,7 +1017,6 @@ public class OrganisationRegistrationReviewServiceTests : DatabaseTestBase
             CreatedAt = createdAt,
             RejectedAt = isRejected ? createdAt.AddDays(1) : null,
             RejectedByApprovalBody = isRejected ? decidedBy : null,
-            RejectionReason = isRejected ? "Incorrect address for this organisation" : null,
             ApprovedAt = isApproved ? createdAt.AddDays(1) : null,
             ApprovedByApprovalBody = isApproved ? decidedBy : null,
         };

@@ -11,7 +11,6 @@ What `user_audits` and `organisation_audits` record for each onboarding and acce
 - [Requests record their own decisions](#requests-record-their-own-decisions)
 - [Anonymisation](#anonymisation)
 - [Other audit tables](#other-audit-tables)
-- [Open questions](#open-questions)
 
 ## What is audited today
 
@@ -23,8 +22,9 @@ What `user_audits` and `organisation_audits` record for each onboarding and acce
 | A membership's role changes, or it is deactivated or reactivated | `user_audits` | `UserOrgMembership` `ChangeRole`, `TryDeactivate`, `TryReactivate` |
 | A user changes their details or completes an email change | `user_audits` | `User.UpdateDetails`, `User.CompletePendingEmail` |
 | A super user removes a user | `user_audits` | `UserService.AddUserRemovedAudit` |
+| An approval body approves, rejects, overturns a rejection or changes the scope | `organisation_audits` | `Organisation` `TryApprove`, `TryReject`, `TryOverturnRejection`, `TryChangeScope` |
 
-The reviewer, agreement and signing actions aren't built, so nothing writes their rows yet. Nothing marks a membership inactive, so that has no row either. The [event matrix](#event-matrix) has every action.
+Revoking and restoring access, the agreement and signing aren't built, so nothing writes their rows yet. Nothing marks a membership inactive, so that has no row either. The [event matrix](#event-matrix) has every action.
 
 <br>
 
@@ -99,11 +99,11 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Action | Table | Event and field | `updated_by` | Code | Audit |
 | --- | --- | --- | --- | --- | --- |
 | Organisation registers | Organisation | `created`, `registration_request_id` | NULL | Built | Built |
-| Reviewer rejects | Organisation | `registration_rejected` `Status`, `registration_request_id` | Reviewer | Proposed | Proposed |
+| Reviewer rejects | Organisation | `registration_rejected` `Status`, `registration_request_id` | Reviewer | Built | Built |
 | Rejected organisation requests access again | Organisation | `status_changed` `Status`, plus `field_updated` per changed detail, all with the new `registration_request_id` | NULL | Built | Built |
-| Reviewer approves; agreement sent | Organisation | `registration_approved` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Proposed | Proposed |
-| Reviewer changes the scope | Organisation | `scope_changed` `Scope`, the latest `registration_request_id` (NULL when active); plus the approval rows when NICE changes a rejected organisation | Reviewer | Proposed | Proposed |
-| NICE overturns a rejection; agreement sent | Organisation | `rejection_overturned` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | NICE user | Proposed | Proposed |
+| Reviewer approves; agreement sent | Organisation | `registration_approved` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Built, except the agreement | Built, except `terms_requested` |
+| Reviewer changes the scope | Organisation | `scope_changed` `Scope`, the latest `registration_request_id` (NULL when active); plus the approval rows when NICE changes a rejected organisation | Reviewer | Built, except the agreement | Built, except `terms_requested` |
+| NICE overturns a rejection; agreement sent | Organisation | `rejection_overturned` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | NICE user | Built, except the agreement | Built, except `terms_requested` |
 | NICE revokes an organisation's access | Organisation | `access_revoked` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
 | NICE restores an organisation's access | Organisation | `access_restored` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
 | Champion sets up their account | Organisation | `status_changed` `Status` (`AwaitingSetup` → `Active`) | The champion | Proposed | Proposed |
@@ -137,7 +137,7 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Audit row on approval | User `created`, found from the request through `resulting_user_id` | Organisation `registration_approved`, with `registration_request_id` |
 | Audit row on rejection | None: no user exists | Organisation `registration_rejected`, with `registration_request_id` |
 
-A request to join already points at what it produced, so its audit row needs no link back. An organisation has several requests and is changed rather than created by each one, so its audit rows need `registration_request_id` to say which attempt they came from. `reason` is left NULL rather than copying `rejection_reason`.
+A request to join already points at what it produced, so its audit row needs no link back. An organisation has several requests and is changed rather than created by each one, so its audit rows need `registration_request_id` to say which attempt they came from.
 
 The request rows are the history of each registration attempt: who was named as champion and signing authority each time, and each decision. Organisation detail changes between attempts are in the `field_updated` rows, linked to the attempt that made them.
 
@@ -160,13 +160,6 @@ Points to note:
 | --- | --- | --- |
 | `record_field_audit` | Record content changes | Same column conventions, separate domain |
 | `report_audits` | Report runs | Separate domain |
-| `email_audits` | Email sends | Never written today; sends are only logged. If it's used, IAM audits don't need to repeat that an email was sent |
+| `email_audits` | Email sends | IAM audits don't repeat that an email was sent |
 
 <br>
-
-## Open questions
-
-- **What emails does registration send?** A confirmation to the champion and a notification to reviewers are both undecided.
-- **Is `information_requested` wanted?** A reviewer asking for more information before deciding.
-- **How long are audit rows kept**, and are registration requests and agreements anonymised when the champion is removed, or when an organisation is removed?
-- **Should `email_audits` be written?** It would give one place to see what each person was sent.
