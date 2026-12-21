@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -768,8 +769,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         try
         {
             // Admin API so the app client needn't allow writing phone_number, which would let an
-            // access token change it directly and bypass step-up.
-            await _cognito.AdminUpdateUserAttributesAsync(
+            // access token change it directly and bypass step-up. Without retries, a rejection
+            // proves no earlier attempt sent a code, so the caller can give back the step-up token.
+            await _cognitoWithoutRetries.AdminUpdateUserAttributesAsync(
                 new AdminUpdateUserAttributesRequest
                 {
                     UserPoolId = _options.Value.UserPoolId,
@@ -790,7 +792,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 new SendSmsVerificationCodeError.TooManyRequests()
             );
         }
-        catch (AmazonCognitoIdentityProviderException)
+        // A server error leaves the outcome unknown, so it propagates and the token stays consumed.
+        catch (AmazonCognitoIdentityProviderException ex)
+            when (ex.StatusCode < HttpStatusCode.InternalServerError)
         {
             return SendSmsVerificationCodeResult.Err(
                 new SendSmsVerificationCodeError.CodeDeliveryFailed()

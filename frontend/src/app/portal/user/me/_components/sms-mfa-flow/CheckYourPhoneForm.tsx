@@ -2,11 +2,10 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { unstable_rethrow, useRouter } from 'next/navigation'
 import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import { verifyUpdateSmsMultiFactorAuthentication } from '@/client/generated/sdk.gen'
 import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
@@ -16,9 +15,9 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
-import { buildMyDetailsHref } from '../../navigation'
-
 import { getChangePhoneNumberHref, smsMfaFlowPaths, type SmsMfaFlow } from './flows'
+import { renewSessionForAction } from './renewSessionForAction'
+import { verifySmsMfaCode } from './smsMfaActions'
 
 const codeSchema = z.object({
   securityCode: z
@@ -33,10 +32,6 @@ const codeSchema = z.object({
 
 type FormValues = z.input<typeof codeSchema>
 
-function normaliseSecurityCode(value: string) {
-  return value.replace(/[\s-]/g, '')
-}
-
 export const CheckYourPhoneForm = ({ flow }: { flow: SmsMfaFlow }) => {
   const router = useRouter()
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -49,18 +44,16 @@ export const CheckYourPhoneForm = ({ flow }: { flow: SmsMfaFlow }) => {
       const { securityCode } = codeSchema.parse(value)
       setSubmitError(null)
 
+      const returnTo = smsMfaFlowPaths[flow].checkYourPhone
+      if (!(await renewSessionForAction({ router, returnTo }))) {
+        setSubmitError(errorMessages.mfaCodeVerificationFailed)
+        return
+      }
+
       try {
-        const result = await verifyUpdateSmsMultiFactorAuthentication({
-          body: { code: normaliseSecurityCode(securityCode) },
-          credentials: 'include',
-        })
+        const { status } = await verifySmsMfaCode({ flow, code: securityCode })
 
-        if (!result.error) {
-          router.push(buildMyDetailsHref({ mfaUpdated: 'secondary' }))
-          return
-        }
-
-        if (result.response?.status === 400) {
+        if (status === 'invalidCode') {
           formApi.setErrorMap({
             onSubmit: {
               fields: {
@@ -71,11 +64,15 @@ export const CheckYourPhoneForm = ({ flow }: { flow: SmsMfaFlow }) => {
           return
         }
 
-        setSubmitError(
-          result.error.detail ?? 'We could not verify your authentication code. Try again later.',
-        )
-      } catch {
-        setSubmitError('We could not verify your authentication code. Try again later.')
+        if (status === 'tooManyRequests') {
+          setSubmitError(errorMessages.tooManyIdentityAttempts)
+          return
+        }
+
+        setSubmitError(errorMessages.mfaCodeVerificationFailed)
+      } catch (error) {
+        unstable_rethrow(error)
+        setSubmitError(errorMessages.mfaCodeVerificationFailed)
       }
     },
   })
