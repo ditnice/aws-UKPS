@@ -18,22 +18,16 @@ data "aws_iam_policy_document" "backend_cognito_secret" {
       values   = ["secretsmanager.${var.region}.amazonaws.com"]
     }
   }
-
-  statement {
-    sid       = "ReadAuroraMasterSecret"
-    effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [module.aurora_backend.master_user_secret_arn]
-  }
 }
 
 data "aws_iam_policy_document" "backend_cognito" {
-  # The app reads the database password itself, so it picks up RDS password rotation.
+  # The app signs in to the database as its own user with IAM authentication: it has no
+  # password and cannot read the master user's secret. The user is created by a migration.
   statement {
-    sid       = "ReadAuroraMasterPassword"
+    sid       = "ConnectToAuroraAsAppUser"
     effect    = "Allow"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [module.aurora_backend.master_user_secret_arn]
+    actions   = ["rds-db:connect"]
+    resources = ["${module.aurora_backend.iam_db_user_arn_prefix}/${local.backend_db_app_user}"]
   }
 
   statement {

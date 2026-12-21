@@ -2,6 +2,10 @@ locals {
   project      = "ukps"
   environment  = "test"
   service_name = "ukps-service"
+
+  # The database user the backend API connects as, created by the AddBackendAppDatabaseRole
+  # migration. Migrations and seeding run as the master user in the migrator Lambda.
+  backend_db_app_user = "ukps_backend_app"
 }
 
 module "networking" {
@@ -249,7 +253,8 @@ module "ecs_backend" {
     Database__MigrateOnStartup         = "false"
     Database__Name                     = module.aurora_backend.database_name
     Database__Port                     = tostring(module.aurora_backend.port)
-    Database__PasswordSecretArn        = module.aurora_backend.master_user_secret_arn
+    Database__UseIamAuthentication     = "true"
+    Database__Username                 = local.backend_db_app_user
     DevAuthentication__UserRole        = "Super"
     Email__FromAddress                 = module.ses.from_email_address
     Email__HelpDeskAddress             = var.qa_support_email
@@ -258,11 +263,10 @@ module "ecs_backend" {
     Seeding__ReseedOnStartup           = "false"
     Hosting__HostUri                   = "https://${module.alb.frontend_host_name}"
   }
-  # The database password is not injected here: the app reads it from the secret named in its
-  # environment and refreshes it, so RDS's 7-day password rotation needs no restart.
+  # No database password: the app signs in with IAM authentication, so RDS's rotation of the
+  # master password does not affect it.
   container_secrets = {
     Cognito__ClientSecret = "${module.cognito.client_secret_arn}:ClientSecret::"
-    Database__Username    = "${module.aurora_backend.master_user_secret_arn}:username::"
   }
   attach_execution_role_policy = true
   execution_role_policy_json   = data.aws_iam_policy_document.backend_cognito_secret.json

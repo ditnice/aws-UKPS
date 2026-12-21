@@ -88,7 +88,7 @@ public sealed class DatabaseConnectionStringFactoryTests
     }
 
     [Fact]
-    public void GetConnectionString_ShouldOmitPassword_WhenPasswordSecretArnIsSet()
+    public void GetConnectionString_ShouldOmitPassword_WhenUsingIamAuthentication()
     {
         IConfiguration configuration = CreateConfiguration(
             new Dictionary<string, string?>(StringComparer.Ordinal)
@@ -96,11 +96,10 @@ public sealed class DatabaseConnectionStringFactoryTests
                 [$"{DatabaseOptions.SectionName}:Host"] = "aurora.example.com",
                 [$"{DatabaseOptions.SectionName}:Name"] = "ukpsdev_backend",
                 [$"{DatabaseOptions.SectionName}:Password"] = "stale-password",
-                [$"{DatabaseOptions.SectionName}:PasswordSecretArn"] =
-                    "arn:aws:secretsmanager:eu-west-2:123456789012:secret:rds!cluster-abc",
+                [$"{DatabaseOptions.SectionName}:UseIamAuthentication"] = "true",
                 [$"{DatabaseOptions.SectionName}:RootCertificate"] =
                     "/app/certs/eu-west-2-bundle.pem",
-                [$"{DatabaseOptions.SectionName}:Username"] = "ukpsadmin",
+                [$"{DatabaseOptions.SectionName}:Username"] = "ukps_backend_app",
             }
         );
 
@@ -108,26 +107,63 @@ public sealed class DatabaseConnectionStringFactoryTests
         var builder = new NpgsqlConnectionStringBuilder(result);
 
         builder.Password.ShouldBeNull();
-        builder.Username.ShouldBe("ukpsadmin");
+        builder.Username.ShouldBe("ukps_backend_app");
     }
 
     [Fact]
-    public void GetConnectionString_ShouldNotRequirePassword_WhenPasswordSecretArnIsSet()
+    public void GetConnectionString_ShouldNotRequirePassword_WhenUsingIamAuthentication()
     {
         IConfiguration configuration = CreateConfiguration(
             new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 [$"{DatabaseOptions.SectionName}:Host"] = "aurora.example.com",
                 [$"{DatabaseOptions.SectionName}:Name"] = "ukpsdev_backend",
-                [$"{DatabaseOptions.SectionName}:PasswordSecretArn"] =
-                    "arn:aws:secretsmanager:eu-west-2:123456789012:secret:rds!cluster-abc",
+                [$"{DatabaseOptions.SectionName}:UseIamAuthentication"] = "true",
                 [$"{DatabaseOptions.SectionName}:RootCertificate"] =
                     "/app/certs/eu-west-2-bundle.pem",
-                [$"{DatabaseOptions.SectionName}:Username"] = "ukpsadmin",
+                [$"{DatabaseOptions.SectionName}:Username"] = "ukps_backend_app",
             }
         );
 
         Should.NotThrow(() => DatabaseConnectionStringFactory.GetConnectionString(configuration));
+    }
+
+    [Fact]
+    public void UsesIamAuthentication_ShouldBeTrue_WhenEnabled()
+    {
+        IConfiguration configuration = CreateConfiguration(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                [$"{DatabaseOptions.SectionName}:UseIamAuthentication"] = "true",
+            }
+        );
+
+        DatabaseConnectionStringFactory.UsesIamAuthentication(configuration).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void UsesIamAuthentication_ShouldBeFalse_WhenDefaultConnectionExists()
+    {
+        IConfiguration configuration = CreateConfiguration(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+            {
+                ["ConnectionStrings:DefaultConnection"] =
+                    "Host=localhost;Database=ukps_backend;Username=postgres;Password=postgres",
+                [$"{DatabaseOptions.SectionName}:UseIamAuthentication"] = "true",
+            }
+        );
+
+        DatabaseConnectionStringFactory.UsesIamAuthentication(configuration).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void UsesIamAuthentication_ShouldBeFalse_ByDefault()
+    {
+        IConfiguration configuration = CreateConfiguration(
+            new Dictionary<string, string?>(StringComparer.Ordinal)
+        );
+
+        DatabaseConnectionStringFactory.UsesIamAuthentication(configuration).ShouldBeFalse();
     }
 
     private static IConfiguration CreateConfiguration(Dictionary<string, string?> values) =>

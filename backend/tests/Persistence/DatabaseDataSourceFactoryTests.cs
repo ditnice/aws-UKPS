@@ -1,6 +1,8 @@
-using Amazon.SecretsManager;
-using Amazon.SecretsManager.Model;
-using NSubstitute;
+using System.Web;
+using Amazon;
+using Amazon.Runtime;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
 using Shouldly;
 using UKPS.Api.Persistence;
 
@@ -8,49 +10,48 @@ namespace UKPS.Api.Tests.Persistence;
 
 public sealed class DatabaseDataSourceFactoryTests
 {
-    private const string SecretArn =
-        "arn:aws:secretsmanager:eu-west-2:123456789012:secret:rds!cluster-abc";
+    private const string Host = "ukps-dev-backend.cluster-abc.eu-west-2.rds.amazonaws.com";
 
     [Fact]
-    public async Task ReadPasswordAsync_ShouldReturnPasswordFromRdsManagedSecret()
+    public async Task GenerateAuthTokenAsync_ShouldSignConnectRequestForDatabaseUser()
     {
-        IAmazonSecretsManager secretsManager = Substitute.For<IAmazonSecretsManager>();
-        secretsManager
-            .GetSecretValueAsync(
-                Arg.Is<GetSecretValueRequest>(request => request.SecretId == SecretArn),
-                Arg.Any<CancellationToken>()
-            )
-            .Returns(
-                new GetSecretValueResponse
-                {
-                    SecretString = """{"username":"ukpsadmin","password":"rotated-password"}""",
-                }
-            );
-
-        string password = await DatabaseDataSourceFactory.ReadPasswordAsync(
-            secretsManager,
-            SecretArn,
-            TestContext.Current.CancellationToken
+        string token = await DatabaseDataSourceFactory.GenerateAuthTokenAsync(
+            new BasicAWSCredentials("AKIAEXAMPLE", "example-secret-key"),
+            RegionEndpoint.EUWest2,
+            Host,
+            5432,
+            "ukps_backend_app"
         );
 
-        password.ShouldBe("rotated-password");
+        token.ShouldStartWith($"{Host}:5432/?");
+        var query = HttpUtility.ParseQueryString(
+            token[token.IndexOf('?', StringComparison.Ordinal)..]
+        );
+        query["Action"].ShouldBe("connect");
+        query["DBUser"].ShouldBe("ukps_backend_app");
+        query["X-Amz-Credential"].ShouldNotBeNull().ShouldContain("/eu-west-2/rds-db/");
+        query["X-Amz-Signature"].ShouldNotBeNullOrEmpty();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("""{"username":"ukpsadmin"}""")]
-    [InlineData("""{"password":""}""")]
-    [InlineData("""{"password":42}""")]
-    [InlineData("""["password"]""")]
-    public void ParsePassword_ShouldThrowWithoutRevealingSecret_WhenPasswordIsMissing(
-        string? secretString
-    )
+    // Npgsql refuses a data source with both a password and a password provider, so this
+    // builds only if the connection string's own password is used.
+    [Fact]
+    public void Create_ShouldUseConnectionStringPassword_WhenDefaultConnectionExists()
     {
-        InvalidOperationException exception = Should.Throw<InvalidOperationException>(() =>
-            DatabaseDataSourceFactory.ParsePassword(secretString)
-        );
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>(StringComparer.Ordinal)
+                {
+                    ["ConnectionStrings:DefaultConnection"] =
+                        "Host=localhost;Database=ukps_backend;Username=postgres;Password=postgres",
+                    [$"{DatabaseOptions.SectionName}:UseIamAuthentication"] = "true",
+                }
+            )
+            .Build();
 
-        exception.Message.ShouldNotContain("ukpsadmin");
+        Should.NotThrow(() =>
+        {
+            using NpgsqlDataSource dataSource = DatabaseDataSourceFactory.Create(configuration);
+        });
     }
 }

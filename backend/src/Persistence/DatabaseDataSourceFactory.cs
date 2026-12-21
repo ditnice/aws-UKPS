@@ -1,18 +1,18 @@
-using System.Text.Json;
+using Amazon;
 using Amazon.Extensions.NETCore.Setup;
-using Amazon.SecretsManager;
-using Amazon.SecretsManager.Model;
+using Amazon.RDS.Util;
+using Amazon.Runtime;
 using Npgsql;
 
 namespace UKPS.Api.Persistence;
 
 internal static class DatabaseDataSourceFactory
 {
-    // RDS rotates a managed master password every 7 days and the old one stops working at once.
-    // New connections use the cached password until the next refresh, so this bounds how long
-    // they can fail after a rotation. Connections already open are not affected.
-    internal static readonly TimeSpan PasswordRefreshInterval = TimeSpan.FromMinutes(1);
-    internal static readonly TimeSpan PasswordRetryInterval = TimeSpan.FromSeconds(10);
+    // An IAM authentication token is valid for 15 minutes, and only when a connection is opened:
+    // connections already open stay open after it expires. Refreshing well inside that window
+    // means a new connection never uses an expired token.
+    internal static readonly TimeSpan TokenRefreshInterval = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan TokenRetryInterval = TimeSpan.FromSeconds(10);
 
     public static NpgsqlDataSource Create(IConfiguration configuration)
     {
@@ -22,75 +22,68 @@ internal static class DatabaseDataSourceFactory
             DatabaseConnectionStringFactory.GetConnectionString(configuration)
         );
 
-        string? passwordSecretArn = GetPasswordSecretArn(configuration);
-        if (passwordSecretArn is not null)
+        if (DatabaseConnectionStringFactory.UsesIamAuthentication(configuration))
         {
+            NpgsqlConnectionStringBuilder settings = dataSourceBuilder.ConnectionStringBuilder;
             AWSOptions awsOptions = configuration.GetAWSOptions();
-            IAmazonSecretsManager secretsManager =
-                awsOptions.CreateServiceClient<IAmazonSecretsManager>();
+            string host = settings.Host!;
+            int port = settings.Port;
+            string username = settings.Username!;
 
             dataSourceBuilder.UsePeriodicPasswordProvider(
-                (_, cancellationToken) =>
-                    ReadPasswordAsync(secretsManager, passwordSecretArn, cancellationToken),
-                PasswordRefreshInterval,
-                PasswordRetryInterval
+                (_, _) =>
+                    GenerateAuthTokenAsync(
+                        awsOptions.Credentials,
+                        awsOptions.Region,
+                        host,
+                        port,
+                        username
+                    ),
+                TokenRefreshInterval,
+                TokenRetryInterval
             );
         }
 
         return dataSourceBuilder.Build();
     }
 
-    // A full connection string (as in local development and tests) takes precedence, and
-    // carries its own password.
-    private static string? GetPasswordSecretArn(IConfiguration configuration)
-    {
-        if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("DefaultConnection")))
+    /// <summary>
+    /// Signs an IAM authentication token for the database user. Signing is local, so this makes
+    /// no network call. With no credentials or region given, the SDK's defaults are used: in ECS,
+    /// the task role's credentials and the task's region.
+    /// </summary>
+    internal static async ValueTask<string> GenerateAuthTokenAsync(
+        AWSCredentials? credentials,
+        RegionEndpoint? region,
+        string host,
+        int port,
+        string username
+    ) =>
+        (credentials, region) switch
         {
-            return null;
-        }
-
-        string? arn = configuration
-            .GetSection(DatabaseOptions.SectionName)
-            .Get<DatabaseOptions>()
-            ?.PasswordSecretArn;
-        return string.IsNullOrWhiteSpace(arn) ? null : arn;
-    }
-
-    internal static async ValueTask<string> ReadPasswordAsync(
-        IAmazonSecretsManager secretsManager,
-        string secretArn,
-        CancellationToken cancellationToken
-    )
-    {
-        GetSecretValueResponse response = await secretsManager.GetSecretValueAsync(
-            new GetSecretValueRequest { SecretId = secretArn },
-            cancellationToken
-        );
-
-        return ParsePassword(response.SecretString);
-    }
-
-    internal static string ParsePassword(string? secretString)
-    {
-        if (string.IsNullOrWhiteSpace(secretString))
-        {
-            throw new InvalidOperationException("The database password secret has no value.");
-        }
-
-        using JsonDocument document = JsonDocument.Parse(secretString);
-        if (
-            document.RootElement.ValueKind == JsonValueKind.Object
-            && document.RootElement.TryGetProperty("password", out JsonElement password)
-            && password.ValueKind == JsonValueKind.String
-            && !string.IsNullOrEmpty(password.GetString())
-        )
-        {
-            return password.GetString()!;
-        }
-
-        // The message never includes the secret's content.
-        throw new InvalidOperationException(
-            "The database password secret does not contain a \"password\" string."
-        );
-    }
+            (not null, not null) => await RDSAuthTokenGenerator.GenerateAuthTokenAsync(
+                credentials,
+                region,
+                host,
+                port,
+                username
+            ),
+            (not null, null) => await RDSAuthTokenGenerator.GenerateAuthTokenAsync(
+                credentials,
+                host,
+                port,
+                username
+            ),
+            (null, not null) => await RDSAuthTokenGenerator.GenerateAuthTokenAsync(
+                region,
+                host,
+                port,
+                username
+            ),
+            (null, null) => await RDSAuthTokenGenerator.GenerateAuthTokenAsync(
+                host,
+                port,
+                username
+            ),
+        };
 }
