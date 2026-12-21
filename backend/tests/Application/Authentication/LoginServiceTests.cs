@@ -1306,6 +1306,45 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmNewPassword_WhenSuccessful_ShouldResetTheSession()
+    {
+        await _harness.Sessions.TrackPasswordChecked(_user.Id, "previous-session", Ct);
+        await _harness.Sessions.TrackMfaCompleted(_user.Id, "previous-session", Ct);
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        UserSession session = (await _harness.GetUserSession(_user.Id)).ShouldNotBeNull();
+        session.SignedInWithCurrentPassword.ShouldBeFalse();
+        session.PasswordCheckPassedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldNotResetTheSession()
+    {
+        await _harness.Sessions.TrackPasswordChecked(_user.Id, "previous-session", Ct);
+        await _harness.Sessions.TrackMfaCompleted(_user.Id, "previous-session", Ct);
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        _ = await MakeValidConfirmPasswordRequest(x =>
+            x with
+            {
+                NewPassword = _harness.Cognito.InvalidPassword,
+            }
+        );
+
+        (await _harness.GetUserSession(_user.Id))
+            .ShouldNotBeNull()
+            .SignedInWithCurrentPassword.ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenAResetRequestHasBeenInitiatedAndUserExistButPasswordUpdateFails_ShouldNotSendSecurityNotification()
     {
         Result<InitiateForgottenPasswordProcedureError> initiateResult =
