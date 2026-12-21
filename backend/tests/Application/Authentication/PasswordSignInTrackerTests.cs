@@ -113,7 +113,7 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempts(_user.Id)
         ).ShouldHaveSingleItem();
         session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash(Session));
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempt(_user.Id)
         ).ShouldNotBeNull();
         session.PasswordCheckPassedAt.ShouldBe(_testTime);
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempt(_user.Id)
         ).ShouldNotBeNull();
         session.MfaCompletedAt.ShouldBe(_testTime);
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -210,8 +210,8 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
         ).ShouldBeTrue();
 
         List<PasswordSignInAttempt> sessions = await _harness.GetPasswordSignInAttempts(_user.Id);
-        sessions[0].SignedInWithCurrentPassword.ShouldBeFalse();
-        sessions[1].SignedInWithCurrentPassword.ShouldBeTrue();
+        sessions[0].CompletedSignInAfter(null).ShouldBeFalse();
+        sessions[1].CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]

@@ -20,7 +20,7 @@ public class PasswordSignInAttemptTests
         session.SessionHash!.Length.ShouldBe(64);
         session.PasswordCheckPassedAt.ShouldBe(_now);
         session.MfaCompletedAt.ShouldBeNull();
-        session.SignedInWithCurrentPassword.ShouldBeFalse();
+        session.CompletedSignInAfter(null).ShouldBeFalse();
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class PasswordSignInAttemptTests
         session.MarkMfaCompleted(Session, _now.AddMinutes(1)).ShouldBeTrue();
 
         session.MfaCompletedAt.ShouldBe(_now.AddMinutes(1));
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class PasswordSignInAttemptTests
         session.MarkMfaCompleted("other-session", _now).ShouldBeFalse();
 
         session.MfaCompletedAt.ShouldBeNull();
-        session.SignedInWithCurrentPassword.ShouldBeFalse();
+        session.CompletedSignInAfter(null).ShouldBeFalse();
     }
 
     [Fact]
@@ -70,5 +70,18 @@ public class PasswordSignInAttemptTests
         session.PasswordCheckPassedAt.ShouldBe(_now.AddHours(1));
         session.MarkMfaCompleted(Session, _now).ShouldBeFalse();
         session.MarkMfaCompleted("new-session", _now).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void CompletedSignInAfter_ShouldOnlyCountSignInsAfterTheCutoff()
+    {
+        PasswordSignInAttempt session = new() { UserId = 1 };
+        session.MarkPasswordChecked(Session, _now);
+        session.MarkMfaCompleted(Session, _now.AddMinutes(1));
+
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+        session.CompletedSignInAfter(_now.AddMinutes(-1)).ShouldBeTrue();
+        session.CompletedSignInAfter(_now).ShouldBeFalse();
+        session.CompletedSignInAfter(_now.AddMinutes(1)).ShouldBeFalse();
     }
 }

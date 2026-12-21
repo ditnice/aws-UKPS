@@ -15,7 +15,6 @@ internal sealed class PasswordSignInAttemptConfiguration
         builder.Property(x => x.SessionHash).HasMaxLength(64);
         builder.Property(x => x.PasswordCheckPassedAt).HasColumnType("timestamptz");
         builder.Property(x => x.MfaCompletedAt).HasColumnType("timestamptz");
-        builder.Ignore(x => x.SignedInWithCurrentPassword);
         builder.Property(x => x.Version).IsRowVersion();
         builder
             .HasOne<User>()

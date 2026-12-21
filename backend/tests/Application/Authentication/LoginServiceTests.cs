@@ -444,7 +444,8 @@ public class LoginServiceTests : DatabaseTestBase
 
         (await _harness.GetPasswordSignInAttempt(_user.Id))
             .ShouldNotBeNull()
-            .SignedInWithCurrentPassword.ShouldBeFalse();
+            .CompletedSignInAfter(null)
+            .ShouldBeFalse();
     }
 
     [Fact]
@@ -1382,7 +1383,8 @@ public class LoginServiceTests : DatabaseTestBase
 
         (await _harness.GetPasswordSignInAttempt(_user.Id))
             .ShouldNotBeNull()
-            .SignedInWithCurrentPassword.ShouldBeTrue();
+            .CompletedSignInAfter(null)
+            .ShouldBeTrue();
     }
 
     [Fact]
@@ -1572,7 +1574,7 @@ public class LoginServiceTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempts(_user.Id)
         ).ShouldHaveSingleItem();
         session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash("previous-session"));
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -1586,7 +1588,7 @@ public class LoginServiceTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempt(_user.Id)
         ).ShouldNotBeNull();
         session.MfaCompletedAt.ShouldBe(_testTime);
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -1645,7 +1647,7 @@ public class LoginServiceTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempt(_user.Id)
         ).ShouldNotBeNull();
         session.MfaCompletedAt.ShouldBe(_testTime);
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]

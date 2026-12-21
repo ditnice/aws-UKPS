@@ -11,8 +11,6 @@ internal sealed class PasswordSignInAttempt
     public DateTime? PasswordCheckPassedAt { get; private set; }
     public DateTime? MfaCompletedAt { get; private set; }
     public string? SessionHash { get; private set; }
-    public bool SignedInWithCurrentPassword =>
-        PasswordCheckPassedAt is not null && MfaCompletedAt is not null;
 
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
     public uint Version { get; private set; }
@@ -36,6 +34,11 @@ internal sealed class PasswordSignInAttempt
         MfaCompletedAt = now;
         return true;
     }
+
+    public bool CompletedSignInAfter(DateTime? cutoff) =>
+        PasswordCheckPassedAt is { } passwordCheckPassedAt
+        && MfaCompletedAt is { } mfaCompletedAt
+        && (cutoff is null || (passwordCheckPassedAt > cutoff && mfaCompletedAt > cutoff));
 
     internal static string Hash(string authenticationSession)
     {

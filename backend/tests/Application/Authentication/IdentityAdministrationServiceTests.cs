@@ -2532,7 +2532,7 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
             await _harness.GetPasswordSignInAttempt(await GetUserId(userIdentityId))
         ).ShouldNotBeNull();
         session.MfaCompletedAt.ShouldBe(_testTime);
-        session.SignedInWithCurrentPassword.ShouldBeTrue();
+        session.CompletedSignInAfter(null).ShouldBeTrue();
     }
 
     [Fact]
@@ -2604,7 +2604,8 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
 
         (await _harness.GetPasswordSignInAttempt(_creator.Id))
             .ShouldNotBeNull()
-            .SignedInWithCurrentPassword.ShouldBeTrue();
+            .CompletedSignInAfter(null)
+            .ShouldBeTrue();
     }
 
     private async Task<string> SetupSmsMfaAndGetSession(string workEmail)
