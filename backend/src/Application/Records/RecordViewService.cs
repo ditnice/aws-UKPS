@@ -254,7 +254,7 @@ internal sealed class RecordViewService(
     {
         var latestReview = await dbContext
             .QaReviews.AsNoTracking()
-            .SelectLatestQaReview(record.Id)
+            .QaReviewsForRecordNewestFirst(record.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
         return

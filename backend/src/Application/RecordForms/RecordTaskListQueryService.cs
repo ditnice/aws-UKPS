@@ -101,7 +101,7 @@ internal sealed class RecordTaskListQueryService(
     {
         var latestReview = await dbContext
             .QaReviews.AsNoTracking()
-            .SelectLatestQaReview(recordId)
+            .QaReviewsForRecordNewestFirst(recordId)
             .FirstOrDefaultAsync(cancellationToken);
 
         return latestReview?.Outcome == QaOutcome.Rejected ? latestReview.Note : null;

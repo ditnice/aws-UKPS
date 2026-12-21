@@ -801,6 +801,24 @@ public class RecordViewServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetRecordOverview_ApprovedWithChangesThenUnsubmittedDraftUpdate_StillReturnsTheRequestedChanges()
+    {
+        Record record = await AddRecord(RecordStatus.Published);
+        RecordRevision published = await AddRevision(record, 1, WorkflowStatus.Published);
+        await AddRevision(record, 2, WorkflowStatus.Draft);
+        await AddQaReview(
+            published,
+            QaOutcome.ApprovedWithChanges,
+            "Consider rewording.",
+            _reviewedAt.AddDays(2)
+        );
+
+        GetRecordResult result = await GetOverview(record);
+
+        result.ShouldBeSuccess().RequestedChanges.ShouldBe("Consider rewording.");
+    }
+
+    [Fact]
     public async Task GetRecordOverview_ApprovedWithoutChanges_HasNoRequestedChanges()
     {
         Record record = await AddRecord(RecordStatus.Published);

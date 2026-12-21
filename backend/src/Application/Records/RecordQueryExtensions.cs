@@ -57,15 +57,16 @@ internal static class RecordQueryExtensions
             });
 
     /// <summary>
-    /// Projects the QA reviews of a record, across all its revisions, newest first. Callers take
-    /// the first one. "Newest" is the highest <c>Id</c>, not <c>ReviewedAt</c>, because a pending
-    /// review (a revision just submitted to QA) has no <c>ReviewedAt</c> yet and must count as the
-    /// newest.
+    /// Projects the QA reviews of a record, newest first. Callers take the first one. The reviews
+    /// span all the record's revisions on purpose: the first save of an update branches a new draft
+    /// revision, which has no review yet, and the alerts must stay until that revision is submitted.
+    /// Submitting adds a pending review, which then counts as the newest. "Newest" is the highest
+    /// <c>Id</c>, not <c>ReviewedAt</c>, because a pending review has no <c>ReviewedAt</c> yet.
     /// </summary>
     /// <param name="reviews">Every QA review in the table, unsorted, unfiltered.</param>
     /// <param name="recordId">The record whose reviews to select.</param>
     /// <returns>The record's QA reviews, newest first.</returns>
-    public static IQueryable<LatestQaReview> SelectLatestQaReview(
+    public static IQueryable<LatestQaReview> QaReviewsForRecordNewestFirst(
         this IQueryable<QaReview> reviews,
         int recordId
     ) =>
