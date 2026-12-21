@@ -283,7 +283,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
                 Status = RegistrationRequestStatus.Rejected,
                 RejectedAt = _currentTime.AddDays(-5),
                 RejectedByApprovalBody = ApprovalBody.Abpi,
-                RejectionReason = "Incorrect address for this organisation",
                 CreatedAt = _currentTime.AddDays(-30),
             }
         );
@@ -313,7 +312,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         OrganisationRegistrationRequest previous = organisation.RegistrationRequests.Single(r =>
             r.RejectedAt is not null
         );
-        previous.RejectionReason.ShouldBe("Incorrect address for this organisation");
         // The rejected request is frozen, and keeps the scope it was decided under.
         previous.Status.ShouldBe(RegistrationRequestStatus.Superseded);
         previous.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Medicines);

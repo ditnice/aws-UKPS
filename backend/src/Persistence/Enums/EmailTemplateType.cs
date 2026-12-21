@@ -42,124 +42,121 @@ public enum EmailTemplateType
     /// <summary>Organisation access reinstated.</summary>
     OrganisationAccessReinstated = 9,
 
-    /// <summary>Champion user notified of user agreement being shared.</summary>
-    ChampionNotifiedUserAgreementShared = 10,
-
     /// <summary>User agreement signed.</summary>
-    UserAgreementSigned = 11,
+    UserAgreementSigned = 10,
 
     /// <summary>Account setup – Champion user.</summary>
-    ChampionAccountSetup = 12,
+    ChampionAccountSetup = 11,
 
     // Users
     /// <summary>Account setup confirmation – Invited by a champion user.</summary>
-    AccountSetupInvitedByChampion = 13,
+    AccountSetupInvitedByChampion = 12,
 
     /// <summary>Account setup confirmation – Approved by champion user.</summary>
-    AccountSetupApprovedByChampion = 14,
+    AccountSetupApprovedByChampion = 13,
 
     /// <summary>Request to access UKPS submitted.</summary>
-    AccessRequestSubmitted = 15,
+    AccessRequestSubmitted = 14,
 
     /// <summary>User rejection email.</summary>
-    UserRegistrationRejected = 16,
+    UserRegistrationRejected = 15,
 
     /// <summary>Champion user created.</summary>
-    ChampionRoleGranted = 17,
+    ChampionRoleGranted = 16,
 
     /// <summary>Champion user role revoked.</summary>
-    ChampionRoleRevoked = 18,
+    ChampionRoleRevoked = 17,
 
     /// <summary>Account activated.</summary>
-    AccountActivated = 19,
+    AccountActivated = 18,
 
     /// <summary>Account deactivated.</summary>
-    AccountDeactivated = 20,
+    AccountDeactivated = 19,
 
     /// <summary>Account reactivated.</summary>
-    AccountReactivated = 21,
+    AccountReactivated = 20,
 
     /// <summary>Account removed.</summary>
-    AccountRemoved = 22,
+    AccountRemoved = 21,
 
     /// <summary>Added to organisation - Invited by a champion user.</summary>
-    AddedToOrganisationInvitedByChampion = 23,
+    AddedToOrganisationInvitedByChampion = 22,
 
     /// <summary>Added to organisation - Approved by champion user.</summary>
-    AddedToOrganisationApprovedByChampion = 24,
+    AddedToOrganisationApprovedByChampion = 23,
 
     // Records
     /// <summary>Record archival warning email – 90 days.</summary>
-    RecordArchivalWarning90Days = 25,
+    RecordArchivalWarning90Days = 24,
 
     /// <summary>Record archival warning email – Inactivity.</summary>
-    RecordArchivalWarningInactivity = 26,
+    RecordArchivalWarningInactivity = 25,
 
     /// <summary>Archival email.</summary>
-    RecordArchived = 27,
+    RecordArchived = 26,
 
     /// <summary>Record discarded.</summary>
-    RecordDiscarded = 28,
+    RecordDiscarded = 27,
 
     /// <summary>Record discarded warning.</summary>
-    RecordDiscardedWarning = 29,
+    RecordDiscardedWarning = 28,
 
     /// <summary>Record on hold email.</summary>
-    RecordOnHold = 30,
+    RecordOnHold = 29,
 
     /// <summary>Record on hold reminder.</summary>
-    RecordOnHoldReminder = 31,
+    RecordOnHoldReminder = 30,
 
     /// <summary>Information confirmed as current.</summary>
-    RecordConfirmedAsCurrent = 32,
+    RecordConfirmedAsCurrent = 31,
 
     /// <summary>Update record email.</summary>
-    RecordUpdateReminder = 33,
+    RecordUpdateReminder = 32,
 
     /// <summary>Vaccine update record reminder.</summary>
-    VaccineRecordUpdateReminder = 34,
+    VaccineRecordUpdateReminder = 33,
 
     /// <summary>Record submission email.</summary>
-    RecordSubmitted = 35,
+    RecordSubmitted = 34,
 
     /// <summary>Record approval email.</summary>
-    RecordApproved = 36,
+    RecordApproved = 35,
 
     /// <summary>Record rejection email.</summary>
-    RecordRejected = 37,
+    RecordRejected = 36,
 
     /// <summary>Record approved with requested changes.</summary>
-    RecordApprovedWithChanges = 38,
+    RecordApprovedWithChanges = 37,
 
     /// <summary>Service readiness becomes mandatory.</summary>
-    ServiceReadinessMandatory = 39,
+    ServiceReadinessMandatory = 38,
 
     // Security
     /// <summary>Confirm email change.</summary>
-    ConfirmEmailChange = 40,
+    ConfirmEmailChange = 39,
 
     /// <summary>Email changed successfully.</summary>
-    EmailChanged = 41,
+    EmailChanged = 40,
 
     /// <summary>Password reset successful.</summary>
-    PasswordChanged = 42,
+    PasswordChanged = 41,
 
     /// <summary>Password reset.</summary>
-    PasswordReset = 43,
+    PasswordReset = 42,
 
     /// <summary>MFA added.</summary>
-    MfaAdded = 44,
+    MfaAdded = 43,
 
     /// <summary>MFA recovery.</summary>
-    MfaRecovery = 45,
+    MfaRecovery = 44,
 
     /// <summary>MFA updated.</summary>
-    MfaUpdated = 46,
+    MfaUpdated = 45,
 
     /// <summary>Phone number changed.</summary>
-    PhoneNumberChanged = 47,
+    PhoneNumberChanged = 46,
 
     // Other
     /// <summary>Company code updated.</summary>
-    CompanyCodeUpdated = 48,
+    CompanyCodeUpdated = 47,
 }
