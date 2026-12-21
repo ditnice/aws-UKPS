@@ -38,4 +38,10 @@ describe('changeAnswerHref', () => {
       '/register-organisation/organisation-name?returnTo=check-your-answers',
     )
   })
+
+  it('leads to the field when given one', () => {
+    expect(changeAnswerHref(registrationPaths.yourDetails, 'championEmail')).toBe(
+      '/register-organisation/your-details?returnTo=check-your-answers#championEmail',
+    )
+  })
 })
