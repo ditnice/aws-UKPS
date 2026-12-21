@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Npgsql.EntityFrameworkCore.PostgreSQL;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Persistence;
@@ -128,7 +129,9 @@ internal sealed partial class SessionTracker
             cancellationToken
         );
 
-    // Retries transient Postgres failures with exponential back-off and jitter.
+    // Retries transient Postgres failures with exponential back-off and jitter. Also retries
+    // concurrent writes to the same user's row: a duplicate insert or an xmin conflict reruns
+    // the read-modify-write against the row the other request saved.
     private async Task<T> ExecuteWithRetry<T>(
         Func<AppDbContext, CancellationToken, Task<T>> operation,
         CancellationToken cancellationToken
@@ -137,12 +140,7 @@ internal sealed partial class SessionTracker
         await using AppDbContext context = await _dbContextFactory.CreateDbContextAsync(
             cancellationToken
         );
-        var strategy = new NpgsqlRetryingExecutionStrategy(
-            context,
-            MaxRetryCount,
-            MaxRetryDelay,
-            errorCodesToAdd: null
-        );
+        var strategy = new RetryingExecutionStrategy(context);
 
         return await strategy.ExecuteAsync(
             async ct =>
@@ -153,6 +151,20 @@ internal sealed partial class SessionTracker
             },
             cancellationToken
         );
+    }
+
+    private sealed class RetryingExecutionStrategy : NpgsqlRetryingExecutionStrategy
+    {
+        public RetryingExecutionStrategy(DbContext context)
+            : base(
+                context,
+                SessionTracker.MaxRetryCount,
+                SessionTracker.MaxRetryDelay,
+                [PostgresErrorCodes.UniqueViolation]
+            ) { }
+
+        protected override bool ShouldRetryOn(Exception? exception) =>
+            exception is DbUpdateConcurrencyException || base.ShouldRetryOn(exception);
     }
 
     [LoggerMessage(

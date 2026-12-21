@@ -126,6 +126,33 @@ public class SessionTrackerTests : DatabaseTestBase
         ).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task TrackPasswordChecked_WhenCalledConcurrentlyWithNoSession_ShouldCreateOneSession()
+    {
+        await Task.WhenAll(
+            Enumerable
+                .Range(0, 5)
+                .Select(i => _harness.Sessions.TrackPasswordChecked(_user.Id, $"session-{i}", Ct))
+        );
+
+        (await _harness.GetClearedContext().UserSessions.CountAsync(Ct)).ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task TrackPasswordChecked_WhenCalledConcurrentlyWithASession_ShouldSucceed()
+    {
+        await SignIn(Session);
+
+        await Task.WhenAll(
+            Enumerable
+                .Range(0, 5)
+                .Select(i => _harness.Sessions.TrackPasswordChecked(_user.Id, $"session-{i}", Ct))
+        );
+
+        UserSession session = (await _harness.GetUserSession(_user.Id)).ShouldNotBeNull();
+        session.MfaCompletedAt.ShouldBeNull();
+    }
+
     private async Task SignIn(string session)
     {
         await _harness.Sessions.TrackPasswordChecked(_user.Id, session, Ct);
