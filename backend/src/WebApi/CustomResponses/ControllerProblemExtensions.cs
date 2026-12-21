@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 
 namespace UKPS.Api.WebApi.CustomResponses;
 
@@ -51,5 +52,30 @@ internal static class ControllerProblemExtensions
         );
         problem.Extensions[CodeExtension] = code;
         return new ObjectResult(problem) { StatusCode = StatusCodes.Status409Conflict };
+    }
+
+    /// <summary>
+    /// The given problem, with any type, instance and extensions it lacks filled in from the
+    /// <see cref="ProblemDetailsFactory"/> defaults, so it matches problems the framework builds.
+    /// </summary>
+    /// <param name="controller">The controller handling the request.</param>
+    /// <param name="problem">The problem to return; filled in and returned as given.</param>
+    /// <returns>The result, with the problem's status.</returns>
+    public static ObjectResult ProblemResult(this ControllerBase controller, ProblemDetails problem)
+    {
+        ProblemDetails defaults = controller.ProblemDetailsFactory.CreateProblemDetails(
+            controller.HttpContext,
+            statusCode: problem.Status,
+            title: problem.Title,
+            detail: problem.Detail
+        );
+        problem.Type ??= defaults.Type;
+        problem.Instance ??= defaults.Instance;
+        foreach ((string key, object? value) in defaults.Extensions)
+        {
+            problem.Extensions.TryAdd(key, value);
+        }
+
+        return new ObjectResult(problem) { StatusCode = problem.Status };
     }
 }

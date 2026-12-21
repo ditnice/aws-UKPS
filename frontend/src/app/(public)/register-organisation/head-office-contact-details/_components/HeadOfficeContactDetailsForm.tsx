@@ -16,6 +16,7 @@ import {
   useRegistrationAnswers,
   type RegistrationAnswers,
 } from '../../_lib/registrationAnswers'
+import { useFocusLinkedField } from '../../_lib/useFocusLinkedField'
 
 import type { ChangeEvent } from 'react'
 
@@ -48,6 +49,7 @@ function HeadOfficeContactDetailsFields({
   saved: RegistrationAnswers
 }) {
   const router = useRouter()
+  useFocusLinkedField()
   const form = useForm({
     defaultValues: {
       headOfficeEmail: saved.headOfficeEmail ?? '',

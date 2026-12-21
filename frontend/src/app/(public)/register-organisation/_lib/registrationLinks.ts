@@ -19,9 +19,12 @@ export const registrationSubmittedAction = 'submitted'
 /** Where the user goes once their registration is sent, with the submitted banner showing. */
 export const registrationSubmittedHref = `${registrationPaths.registrationSubmitted}?${new URLSearchParams({ action: registrationSubmittedAction })}`
 
-/** A link from check your answers to a question page, so continuing returns the user there. */
-export const changeAnswerHref = (path: string) =>
-  `${path}?${new URLSearchParams({ returnTo: checkAnswersReturnTo })}`
+/**
+ * A link from check your answers to a question page, so continuing returns the user there. Give
+ * the field's id when the page asks more than one question, so each link leads to its own field.
+ */
+export const changeAnswerHref = (path: string, fieldId?: string) =>
+  `${path}?${new URLSearchParams({ returnTo: checkAnswersReturnTo })}${fieldId ? `#${fieldId}` : ''}`
 
 export type RegistrationPageSearchParams = Promise<{ returnTo?: string | string[] }>
 

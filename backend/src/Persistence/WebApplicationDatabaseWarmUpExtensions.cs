@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+
 namespace UKPS.Api.Persistence;
 
 internal static partial class WebApplicationDatabaseWarmUpExtensions
@@ -7,8 +9,14 @@ internal static partial class WebApplicationDatabaseWarmUpExtensions
     /// <summary>
     /// Builds the EF Core model and opens the first database connection before the app starts
     /// serving, so the first request after a deploy (a readiness check or a user) does not pay
-    /// for it. Best-effort: a failure is logged and startup carries on.
+    /// for it. Best-effort: a failure is logged as a Warning here and startup carries on.
     /// </summary>
+    /// <remarks>
+    /// When the connection fails, EF Core also logs it at Error level, which raises the backend
+    /// error-logs alarm. That is intended, since the app cannot serve requests without the
+    /// database. EF Core's entry does not include the exception, so the Warning here is the one
+    /// that carries the cause. A warm-up that times out is logged only here.
+    /// </remarks>
     public static async Task WarmUpDatabase(this WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -33,27 +41,39 @@ internal static partial class WebApplicationDatabaseWarmUpExtensions
         );
         timeout.CancelAfter(WarmUpTimeout);
 
+#pragma warning disable CA1031 // Do not catch general exception types
         try
         {
-            using var scope = app.Services.CreateScope();
+            await using AsyncServiceScope scope = app.Services.CreateAsyncScope();
             AppDbContext dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-            if (!await dbContext.Database.CanConnectAsync(timeout.Token))
-            {
-                LogWarmUpCouldNotConnect(logger);
-            }
+            // Reading the model builds it; opening the connection (rather than CanConnectAsync,
+            // which swallows the error) lets a failure be logged with its cause.
+            _ = dbContext.Model;
+            await dbContext.Database.OpenConnectionAsync(timeout.Token);
+            await dbContext.Database.CloseConnectionAsync();
+        }
+        catch (OperationCanceledException)
+            when (lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            // The app is shutting down, so there is nothing to warm up for.
         }
         catch (OperationCanceledException)
         {
             LogWarmUpTimedOut(logger, WarmUpTimeout.TotalSeconds);
         }
+        catch (Exception ex)
+        {
+            LogWarmUpFailed(logger, ex);
+        }
+#pragma warning restore CA1031 // Do not catch general exception types
     }
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Database warm-up could not connect; the first request will retry."
+        Message = "Database warm-up failed; the first request will retry."
     )]
-    private static partial void LogWarmUpCouldNotConnect(ILogger logger);
+    private static partial void LogWarmUpFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(
         Level = LogLevel.Warning,

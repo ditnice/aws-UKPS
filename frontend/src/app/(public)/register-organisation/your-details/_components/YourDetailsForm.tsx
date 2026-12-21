@@ -16,6 +16,7 @@ import {
   useRegistrationAnswers,
   type RegistrationAnswers,
 } from '../../_lib/registrationAnswers'
+import { useFocusLinkedField } from '../../_lib/useFocusLinkedField'
 
 import type { ChangeEvent } from 'react'
 
@@ -49,6 +50,7 @@ function YourDetailsFields({
   saved: RegistrationAnswers
 }) {
   const router = useRouter()
+  useFocusLinkedField()
   const form = useForm({
     defaultValues: {
       championFullName: saved.championFullName ?? '',
@@ -87,6 +89,7 @@ function YourDetailsFields({
               error={Boolean(errorMessage)}
               errorMessage={errorMessage}
               label="Full name"
+              id={field.name}
               name="name"
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -94,7 +97,7 @@ function YourDetailsFields({
               }
               spellCheck={false}
               value={field.state.value}
-              width="two-thirds"
+              width="one-third"
             />
           )
         }}
@@ -110,6 +113,7 @@ function YourDetailsFields({
               errorMessage={errorMessage}
               hint="This must be a monitored email, as the account setup link will be sent here."
               label="Email address"
+              id={field.name}
               name="email"
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
@@ -134,6 +138,7 @@ function YourDetailsFields({
               errorMessage={errorMessage}
               hint="This number will be visible to horizon scanning organisations. For international numbers include the country code."
               label="Phone number"
+              id={field.name}
               name="tel"
               onBlur={field.handleBlur}
               onChange={(event: ChangeEvent<HTMLInputElement>) =>
