@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 const returnTo = '/portal/protected?tab=a&b=c'
 
 describe('confirm identity navigation', () => {
-  it.each(['expired', 'unknownOutcome', undefined] as const)(
+  it.each(['expired', 'unknownOutcome', 'codeNotSent', undefined] as const)(
     'round-trips returnTo with reason %s',
     async (reason) => {
       const url = new URL(getConfirmIdentityPageHref({ returnTo, reason }), 'http://localhost')
@@ -22,6 +22,18 @@ describe('confirm identity navigation', () => {
       ).toEqual({ returnTo, reason })
     },
   )
+
+  it.each([
+    'https://evil.example/portal/a',
+    '//evil.example/portal/a',
+    '/\\evil.example/portal/a',
+    '/auth/sign-in',
+    '/portal/x;Path=/',
+  ])('leaves out unsafe returnTo %s', (value) => {
+    const url = new URL(getConfirmIdentityPageHref({ returnTo: value }), 'http://localhost')
+
+    expect(url.searchParams.has('returnTo')).toBe(false)
+  })
 
   it('ignores an unknown reason', async () => {
     expect(

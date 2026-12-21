@@ -15,6 +15,8 @@ const reasonMessages: Record<ConfirmIdentityReason, string> = {
     'Your identity check has expired, so your change was not made. Confirm your identity, then try again.',
   unknownOutcome:
     'Something went wrong and your change may have been partly made. Confirm your identity, then try again to complete it.',
+  codeNotSent:
+    'We could not send a security code to that number, so it was not changed. Confirm your identity, then try again or use a different number.',
 }
 
 const ConfirmIdentityPage = async (pageParams: PageParams) => {

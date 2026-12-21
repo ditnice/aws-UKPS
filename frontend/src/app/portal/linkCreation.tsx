@@ -1,10 +1,12 @@
+import { OrganisationType } from '@/client/generated'
+
 import type { UserOrganisationContext } from './_lib/userOrganisationContext'
 
 export const createLinks = (me: UserOrganisationContext | undefined) => {
   if (!me) return []
 
   const recordsLink =
-    me.organisationType === 'HorizonScanning'
+    me.organisationType === OrganisationType.HORIZON_SCANNING
       ? { href: '/portal/all-records', label: 'View all records' }
       : {
           href: `/portal/organisations/${me.organisationId}/records`,

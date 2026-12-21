@@ -10,7 +10,7 @@ describe('buildAddBackupMfaLink', () => {
     [
       'SMS when only an authenticator app is set up',
       { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } },
-      '/portal/user/me/add-mfa/sms/enter-phone-number',
+      '/portal/user/me/add-mfa/sms',
     ],
     [
       'TOTP when only SMS is set up',

@@ -14,6 +14,10 @@ type PageWidthProps = {
 /**
  * Widens a page past the standard maximum width, for content such as a wide table. The layout's
  * container reads the width (see ApplicationLayout.module.scss).
+ *
+ * Use it when a page needs its width whoever is viewing it. A width that depends on the user, such
+ * as their organisation type, belongs in the portal layout's default instead. A PageWidth on the
+ * page overrides that default.
  */
 export const PageWidth = ({ width, children }: PageWidthProps) => (
   <div data-page-width={width}>{children}</div>
