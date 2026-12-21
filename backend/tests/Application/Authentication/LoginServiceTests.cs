@@ -1343,8 +1343,12 @@ public class LoginServiceTests : DatabaseTestBase
     [Fact]
     public async Task ConfirmNewPassword_WhenSuccessful_ShouldDeleteThePasswordSignInAttempts()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "previous-session", Ct);
-        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
         await _harness.Service.InitiateForgottenPasswordProcedure(
             new() { Email = _user.WorkEmail },
             Ct
@@ -1358,8 +1362,12 @@ public class LoginServiceTests : DatabaseTestBase
     [Fact]
     public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldNotDeleteThePasswordSignInAttempts()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "previous-session", Ct);
-        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
         await _harness.Service.InitiateForgottenPasswordProcedure(
             new() { Email = _user.WorkEmail },
             Ct
@@ -1551,8 +1559,12 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task Login_WhenAPreviousSignInWasCompleted_ShouldNotStartANewSession()
     {
         _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "previous-session", Ct);
-        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
 
         _ = await AttemptLoginAndGetChallenge();
 

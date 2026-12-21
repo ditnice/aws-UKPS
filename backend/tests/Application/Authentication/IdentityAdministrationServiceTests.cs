@@ -2342,8 +2342,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     [Fact]
     public async Task ChangePassword_WhenSuccessful_ShouldDeleteThePasswordSignInAttempts()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_creator.Id, "session", Ct);
-        await _harness.PasswordSignIns.TrackMfaCompleted(_creator.Id, "session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _creator.Id,
+            "session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_creator.Id, "session");
 
         ChangePasswordResult result = await _harness.Service.ChangePassword(
             "access_token",
@@ -2363,8 +2367,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     [Fact]
     public async Task ChangePassword_WhenCurrentPasswordIncorrect_ShouldKeepThePasswordSignInAttempt()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_creator.Id, "session", Ct);
-        await _harness.PasswordSignIns.TrackMfaCompleted(_creator.Id, "session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _creator.Id,
+            "session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_creator.Id, "session");
 
         await _harness.Service.ChangePassword(
             "access_token",

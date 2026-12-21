@@ -22,6 +22,8 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
     public PasswordSignInTracker PasswordSignIns =>
         _serviceCollection.BuildServiceProvider().GetRequiredService<PasswordSignInTracker>();
 
+    public DateTime CurrentTime => _timeProvider.GetUtcNow();
+
     public MockEmailService Emails { get; } = new();
     public MockAmazonCognitoIdentityProvider Cognito { get; } = new();
     public MockLoggerProvider Logs { get; } = new();

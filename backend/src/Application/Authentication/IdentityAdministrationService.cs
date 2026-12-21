@@ -631,9 +631,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             _dateTimeProvider.GetUtcNow(),
             CancellationToken.None
         );
-        await _passwordSignInTracker.TrackPasswordChanged(userId);
-
         await _identityService.GlobalSignOut(accessToken, CancellationToken.None);
+
+        await _passwordSignInTracker.TrackPasswordChanged(userId);
 
         await SendSecurityNotificationAsync(currentUser, ChangedUserData.Password);
 
@@ -867,6 +867,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )
     {
         CognitoUsername cognitoUsername = user.CognitoUsername;
+        SetupSmsMfaResult restartResult;
+        DateTime passwordCheckedAt;
         try
         {
             await _identityService.SetUserPhoneNumber(
@@ -880,31 +882,32 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 cancellationToken
             );
 
-            SetupSmsMfaResult restartResult = await RestartAuthenticationForSmsMfaAsync(
+            passwordCheckedAt = _dateTimeProvider.GetUtcNow();
+            restartResult = await RestartAuthenticationForSmsMfaAsync(
                 cognitoUsername,
                 password,
                 cancellationToken
             );
-
-            if (!restartResult.TryGetSuccessValue(out SmsMultiFactorAuthenticationSetupDto? setup))
-            {
-                await RevertSmsMfaPreferenceAsync(cognitoUsername);
-                return restartResult;
-            }
-
-            await _passwordSignInTracker.TrackPasswordChecked(
-                user.Id,
-                setup.AuthenticationSession,
-                cancellationToken
-            );
-
-            return restartResult;
         }
         catch
         {
             await RevertSmsMfaPreferenceAsync(cognitoUsername);
             throw;
         }
+
+        if (!restartResult.TryGetSuccessValue(out SmsMultiFactorAuthenticationSetupDto? setup))
+        {
+            await RevertSmsMfaPreferenceAsync(cognitoUsername);
+            return restartResult;
+        }
+
+        await _passwordSignInTracker.TrackPasswordChecked(
+            user.Id,
+            setup.AuthenticationSession,
+            passwordCheckedAt
+        );
+
+        return restartResult;
     }
 
     private async Task RevertSmsMfaPreferenceAsync(CognitoUsername cognitoUsername)
@@ -1150,8 +1153,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
         await _passwordSignInTracker.TrackMfaCompleted(
             userRecord.ResultingUser.Id,
-            command.AuthenticationSession,
-            CancellationToken.None
+            command.AuthenticationSession
         );
         // Audit only once Cognito confirms the MFA preference (same rule as onboarding TOTP path).
         // Confirmed here: session only exists if Cognito issued an SMS_MFA challenge

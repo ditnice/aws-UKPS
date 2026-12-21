@@ -12,6 +12,7 @@ internal interface IServiceTestHarness
     MockAmazonCognitoIdentityProvider Cognito { get; }
     MockLoggerProvider Logs { get; }
     PasswordSignInTracker PasswordSignIns { get; }
+    DateTime CurrentTime { get; }
     AppDbContext GetClearedContext();
 }
 

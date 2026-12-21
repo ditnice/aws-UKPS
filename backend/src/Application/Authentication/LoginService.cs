@@ -74,6 +74,7 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
+        DateTime passwordCheckedAt = _dateTimeProvider.GetUtcNow();
         InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
@@ -102,7 +103,7 @@ internal partial class LoginService : ILoginService
             await _passwordSignInTracker.TrackPasswordChecked(
                 lookupResult.User.Id,
                 challenge.AuthenticationSession,
-                cancellationToken
+                passwordCheckedAt
             );
         }
 
@@ -282,7 +283,6 @@ internal partial class LoginService : ILoginService
             : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
     }
 
-    // Credentials have been issued, so track regardless of client cancel.
     private async Task TrackMfaCompletedIfSignedIn(
         InitiateAuthenticationResult result,
         int userId,
@@ -291,11 +291,7 @@ internal partial class LoginService : ILoginService
     {
         if (result.IsOk)
         {
-            await _passwordSignInTracker.TrackMfaCompleted(
-                userId,
-                authenticationSession,
-                CancellationToken.None
-            );
+            await _passwordSignInTracker.TrackMfaCompleted(userId, authenticationSession);
         }
     }
 

@@ -870,6 +870,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnName("normalised_work_email")
                         .HasComputedColumnSql("ukps.normalise_email(work_email)", true);
 
+                    b.Property<DateTime?>("PasswordChangedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("password_changed_at");
+
                     b.Property<string>("Title")
                         .HasColumnType("text")
                         .HasColumnName("title");

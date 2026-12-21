@@ -35,7 +35,11 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackPasswordChecked_WhenNoSession_ShouldCreateOne()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
         PasswordSignInAttempt session = (
             await _harness.GetPasswordSignInAttempt(_user.Id)
@@ -48,11 +52,19 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackPasswordChecked_WhenAnotherUnverifiedSessionExists_ShouldAddANewOneAndKeepTheOther()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
         DateTime later = _testTime.AddHours(1);
         _harness.UpdateCurrentTime(later);
 
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "new-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "new-session",
+            _harness.CurrentTime
+        );
 
         List<PasswordSignInAttempt> sessions = await _harness.GetPasswordSignInAttempts(_user.Id);
         sessions.Count.ShouldBe(2);
@@ -65,11 +77,19 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackPasswordChecked_WhenSameUnverifiedSessionExists_ShouldRestartItsSignIn()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
         DateTime later = _testTime.AddHours(1);
         _harness.UpdateCurrentTime(later);
 
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
         PasswordSignInAttempt session = (
             await _harness.GetPasswordSignInAttempt(_user.Id)
@@ -83,7 +103,11 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
         await SignIn(Session);
         _harness.UpdateCurrentTime(_testTime.AddHours(1));
 
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "new-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "new-session",
+            _harness.CurrentTime
+        );
 
         PasswordSignInAttempt session = (
             await _harness.GetPasswordSignInAttempts(_user.Id)
@@ -98,7 +122,11 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
         await SignIn(Session);
         _harness.UpdateCurrentTime(_testTime.AddHours(1));
 
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
         PasswordSignInAttempt session = (
             await _harness.GetPasswordSignInAttempt(_user.Id)
@@ -111,10 +139,18 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     public async Task TrackPasswordChecked_WhenAnotherUsersSessionIsVerified_ShouldStillTrack()
     {
         User other = await AddEntity(new UserFaker().Generate(), Ct);
-        await _harness.PasswordSignIns.TrackPasswordChecked(other.Id, Session, Ct);
-        await _harness.PasswordSignIns.TrackMfaCompleted(other.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            other.Id,
+            Session,
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(other.Id, Session);
 
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
         (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldNotBeNull();
     }
@@ -122,9 +158,13 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackMfaCompleted_WhenSessionMatches_ShouldCompleteSignIn()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
-        bool tracked = await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session, Ct);
+        bool tracked = await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session);
 
         tracked.ShouldBeTrue();
         PasswordSignInAttempt session = (
@@ -137,13 +177,13 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackMfaCompleted_WhenSessionDiffers_ShouldReturnFalseAndNotComplete()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
-
-        bool tracked = await _harness.PasswordSignIns.TrackMfaCompleted(
+        await _harness.PasswordSignIns.TrackPasswordChecked(
             _user.Id,
-            "other-session",
-            Ct
+            Session,
+            _harness.CurrentTime
         );
+
+        bool tracked = await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "other-session");
 
         tracked.ShouldBeFalse();
         (await _harness.GetPasswordSignInAttempt(_user.Id))
@@ -154,11 +194,19 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     [Fact]
     public async Task TrackMfaCompleted_WhenSeveralSessions_ShouldCompleteOnlyTheMatchingOne()
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "other-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "other-session",
+            _harness.CurrentTime
+        );
 
         (
-            await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "other-session", Ct)
+            await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "other-session")
         ).ShouldBeTrue();
 
         List<PasswordSignInAttempt> sessions = await _harness.GetPasswordSignInAttempts(_user.Id);
@@ -170,15 +218,19 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     public async Task TrackMfaCompleted_WhenSessionBelongsToAnotherUser_ShouldReturnFalse()
     {
         User other = await AddEntity(new UserFaker().Generate(), Ct);
-        await _harness.PasswordSignIns.TrackPasswordChecked(other.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            other.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
-        (await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session, Ct)).ShouldBeFalse();
+        (await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session)).ShouldBeFalse();
     }
 
     [Fact]
     public async Task TrackMfaCompleted_WhenNoSession_ShouldReturnFalseAndNotCreateOne()
     {
-        bool tracked = await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session, Ct);
+        bool tracked = await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session);
 
         tracked.ShouldBeFalse();
         (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldBeNull();
@@ -188,14 +240,66 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
     public async Task TrackPasswordChanged_ShouldDeleteAllTheUsersAttempts()
     {
         User other = await AddEntity(new UserFaker().Generate(), Ct);
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, "other-session", Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "other-session",
+            _harness.CurrentTime
+        );
         await SignIn(Session);
-        await _harness.PasswordSignIns.TrackPasswordChecked(other.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            other.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
         await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
 
         (await _harness.GetPasswordSignInAttempts(_user.Id)).ShouldBeEmpty();
         (await _harness.GetPasswordSignInAttempts(other.Id)).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task TrackPasswordChanged_ShouldRecordWhenThePasswordChanged()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
+
+        (
+            await Context.Users.AsNoTracking().SingleAsync(x => x.Id == _user.Id, Ct)
+        ).PasswordChangedAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task TrackPasswordChecked_WhenVerifiedAttemptPredatesPasswordChange_ShouldAddANewOne()
+    {
+        await SignIn(Session);
+        // Password changed but the cleanup failed, so the old attempt is left behind.
+        DateTime changedAt = _testTime.AddMinutes(30);
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.PasswordChangedAt, changedAt), Ct);
+        _harness.UpdateCurrentTime(_testTime.AddHours(1));
+
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "new-session",
+            _harness.CurrentTime
+        );
+
+        (await _harness.GetPasswordSignInAttempts(_user.Id)).Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task TrackPasswordChecked_WhenTrackingFails_ShouldNotThrow()
+    {
+        const int missingUserId = -1;
+
+        await Should.NotThrowAsync(() =>
+            _harness.PasswordSignIns.TrackPasswordChecked(
+                missingUserId,
+                Session,
+                _harness.CurrentTime
+            )
+        );
     }
 
     [Fact]
@@ -212,7 +316,11 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
         User unsaved = new UserFaker().Generate();
         Context.Users.Add(unsaved);
 
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct);
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
 
         (
             await _harness
@@ -228,7 +336,11 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
             Enumerable
                 .Range(0, 5)
                 .Select(i =>
-                    _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, $"session-{i}", Ct)
+                    _harness.PasswordSignIns.TrackPasswordChecked(
+                        _user.Id,
+                        $"session-{i}",
+                        _harness.CurrentTime
+                    )
                 )
         );
 
@@ -241,15 +353,71 @@ public class PasswordSignInTrackerTests : DatabaseTestBase
         await Task.WhenAll(
             Enumerable
                 .Range(0, 5)
-                .Select(_ => _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, Ct))
+                .Select(_ =>
+                    _harness.PasswordSignIns.TrackPasswordChecked(
+                        _user.Id,
+                        Session,
+                        _harness.CurrentTime
+                    )
+                )
         );
 
         (await _harness.GetPasswordSignInAttempts(_user.Id)).ShouldHaveSingleItem();
     }
 
+    [Fact]
+    public async Task TrackPasswordChecked_WhenCheckPredatesPasswordChange_ShouldNotTrack()
+    {
+        DateTime checkedAt = _testTime;
+        _harness.UpdateCurrentTime(_testTime.AddMinutes(1));
+        await _harness.PasswordSignIns.TrackPasswordChanged(_user.Id);
+
+        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, Session, checkedAt);
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TrackMfaCompleted_WhenPasswordCheckPredatesPasswordChange_ShouldReturnFalse()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            Session,
+            _harness.CurrentTime
+        );
+        // Password changed but the cleanup failed, so the old attempt is left behind.
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.PasswordChangedAt, _testTime.AddMinutes(1)),
+                Ct
+            );
+        _harness.UpdateCurrentTime(_testTime.AddMinutes(2));
+
+        (await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, Session)).ShouldBeFalse();
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TrackPasswordChanged_WhenTrackingFails_ShouldNotThrow()
+    {
+        const int missingUserId = -1;
+
+        await Should.NotThrowAsync(() =>
+            _harness.PasswordSignIns.TrackPasswordChanged(missingUserId)
+        );
+    }
+
     private async Task SignIn(string session)
     {
-        await _harness.PasswordSignIns.TrackPasswordChecked(_user.Id, session, Ct);
-        (await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, session, Ct)).ShouldBeTrue();
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            session,
+            _harness.CurrentTime
+        );
+        (await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, session)).ShouldBeTrue();
     }
 }
