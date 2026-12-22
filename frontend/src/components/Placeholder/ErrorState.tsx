@@ -1,7 +1,9 @@
+import styles from './ErrorState.module.scss'
+
 export const ErrorState = (props: React.PropsWithChildren) => {
   const { children, ...otherProps } = props
   return (
-    <div role="alert" {...otherProps}>
+    <div role="alert" className={styles.error} {...otherProps}>
       {children}
     </div>
   )
