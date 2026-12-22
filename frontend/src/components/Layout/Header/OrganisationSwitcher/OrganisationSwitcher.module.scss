@@ -6,7 +6,7 @@
 @use '@/styles/utils';
 
 .organisationNav {
-  @include layout.container;
+  @include layout.page-container;
   border-bottom: 1px solid colours.$border;
   display: flex;
   flex-direction: column;

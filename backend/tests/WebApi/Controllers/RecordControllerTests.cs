@@ -492,6 +492,7 @@ public class RecordControllerTests : IClassFixture<WebApplicationFactory<Program
             NextUpdateDue = null,
             CompanyCode = "ABC-123",
             RecordTitle = "A record",
+            RequestedChanges = null,
         };
 
     [Fact]

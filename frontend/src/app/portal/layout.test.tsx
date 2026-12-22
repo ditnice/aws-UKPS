@@ -102,6 +102,34 @@ describe('PortalLayout', () => {
     expect(applicationLayoutSpy.mock.calls[0][0].showFooterLogos).toBe(false)
   })
 
+  it('makes every page three-quarters width for a Horizon Scanning organisation', async () => {
+    mockGetUserOrganisationContext.mockResolvedValue(
+      buildContext({ organisationType: 'HorizonScanning' }),
+    )
+
+    await render()
+
+    expect(applicationLayoutSpy.mock.calls[0][0].pageWidth).toBe('three-quarters')
+  })
+
+  it('leaves the page width alone for other organisation types', async () => {
+    mockGetUserOrganisationContext.mockResolvedValue(
+      buildContext({ organisationType: 'PharmaCompany' }),
+    )
+
+    await render()
+
+    expect(applicationLayoutSpy.mock.calls[0][0].pageWidth).toBeUndefined()
+  })
+
+  it('leaves the page width alone when there is no user context', async () => {
+    mockGetUserOrganisationContext.mockResolvedValue(undefined)
+
+    await render()
+
+    expect(applicationLayoutSpy.mock.calls[0][0].pageWidth).toBeUndefined()
+  })
+
   it('passes links derived from the user context to ApplicationLayout', async () => {
     mockGetUserOrganisationContext.mockResolvedValue(buildContext({ userRole: 'Super' }))
 

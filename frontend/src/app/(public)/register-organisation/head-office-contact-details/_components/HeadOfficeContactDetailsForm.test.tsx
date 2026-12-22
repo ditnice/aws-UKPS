@@ -22,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sessionStorage.clear()
+  window.location.hash = ''
 })
 
 const savedAnswers = () => JSON.parse(sessionStorage.getItem(registrationAnswersStorageKey) ?? '{}')
@@ -45,6 +46,14 @@ describe('HeadOfficeContactDetailsForm', () => {
     expect(getPhoneInput()).toHaveAccessibleDescription(
       'For international numbers include the country code.',
     )
+  })
+
+  it('moves to the field a check your answers Change link names', () => {
+    window.location.hash = '#headOfficePhone'
+
+    render(<HeadOfficeContactDetailsForm continueHref={continueHref} />)
+
+    expect(getPhoneInput()).toHaveFocus()
   })
 
   it('shows an error for each empty field', async () => {

@@ -1,29 +1,22 @@
 import { z } from 'zod'
 
-import { addBackupSmsMfaHref } from '../../add-mfa/navigate'
-import { buildUpdateUserSmsMfaLink } from '../../update-sms-mfa/navigate'
+import { addBackupSmsMfaHref } from '../../add-mfa/navigation'
+import { buildUpdateUserSmsMfaLink } from '../../update-sms-mfa/navigation'
 
 export const smsMfaFlowSchema = z.enum(['update', 'add'])
 
 export type SmsMfaFlow = z.infer<typeof smsMfaFlowSchema>
 
-type SmsMfaFlowPaths = {
-  enterPhoneNumber: string
-  checkYourPhone: string
-  requestNewCode: string
-}
+const buildSmsMfaFlowPaths = (root: string) => ({
+  root,
+  enterPhoneNumber: `${root}/enter-phone-number`,
+  checkYourPhone: `${root}/check-your-phone`,
+  requestNewCode: `${root}/request-new-code`,
+})
 
-export const smsMfaFlowPaths: Record<SmsMfaFlow, SmsMfaFlowPaths> = {
-  update: {
-    enterPhoneNumber: buildUpdateUserSmsMfaLink(),
-    checkYourPhone: '/portal/user/me/update-sms-mfa/check-your-phone',
-    requestNewCode: '/portal/user/me/update-sms-mfa/request-new-code',
-  },
-  add: {
-    enterPhoneNumber: addBackupSmsMfaHref,
-    checkYourPhone: '/portal/user/me/add-mfa/sms/check-your-phone',
-    requestNewCode: '/portal/user/me/add-mfa/sms/request-new-code',
-  },
+export const smsMfaFlowPaths: Record<SmsMfaFlow, ReturnType<typeof buildSmsMfaFlowPaths>> = {
+  update: buildSmsMfaFlowPaths(buildUpdateUserSmsMfaLink()),
+  add: buildSmsMfaFlowPaths(addBackupSmsMfaHref),
 }
 
 export const getChangePhoneNumberHref = (flow: SmsMfaFlow) => smsMfaFlowPaths[flow].enterPhoneNumber

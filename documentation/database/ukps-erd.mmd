@@ -24,6 +24,7 @@ erDiagram
             timestamptz last_active "nullable"
             text normalised_pending_work_email "nullable"
             text normalised_work_email UK
+            timestamptz password_changed_at "nullable"
             timestamptz pending_email_requested_at "nullable"
             text pending_email_verification_token "nullable"
             timestamptz pending_email_verified_at "nullable"
@@ -85,6 +86,14 @@ erDiagram
             text organisation_name
             integer organisation_type
             integer status
+        }
+        password_sign_in_attempt:::identity {
+            integer id PK
+            timestamptz mfa_completed_at "nullable"
+            timestamptz password_check_passed_at "nullable"
+            varchar(64) session_hash "nullable"
+            integer user_id FK
+            xid xmin
         }
         terms_acceptances:::identity {
             integer id PK
@@ -601,6 +610,7 @@ erDiagram
     app_user |o..o{ organisation_registration_requests : "approved_by_user_id"
     app_user |o..o{ organisation_registration_requests : "rejected_by_user_id"
     app_user |o..o{ organisation_registration_requests : "resulting_champion_user_id"
+    app_user ||..o{ password_sign_in_attempt : "user_id"
     app_user |o..o{ qa_reviews : "reviewed_by"
     app_user |o..o{ record_events : "performed_by"
     app_user ||..o{ record_field_audit : "changed_by"

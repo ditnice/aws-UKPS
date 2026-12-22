@@ -5,7 +5,7 @@ import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 import { buildMyDetailsHref } from '../navigation'
 
 import { ChangePasswordForm } from './_components/ChangePasswordForm'
-import { buildChangePasswordHref } from './navigations'
+import { buildChangePasswordHref } from './navigation'
 
 export const dynamic = 'force-dynamic'
 

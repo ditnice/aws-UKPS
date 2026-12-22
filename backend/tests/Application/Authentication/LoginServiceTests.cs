@@ -413,6 +413,42 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPendingEmailHasTimedOut_ShouldNotTrackTheSignIn()
+    {
+        _userServiceMock
+            .UpdateEmailToCompletePendingEmailChange(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Result<UpdateEmailToCompletePendingEmailError>.Err(
+                    new UpdateEmailToCompletePendingEmailError.PendingEmailExpired()
+                )
+            );
+
+        var newEmail = "pending@email.com";
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Username = newEmail,
+            }
+        );
+
+        _ = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                Username = newEmail,
+                AuthenticationSession = challenge.AuthenticationSession,
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .CompletedSignInAfter(null)
+            .ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldReturnError()
     {
         InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
@@ -1306,6 +1342,52 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmNewPassword_WhenSuccessful_ShouldDeleteThePasswordSignInAttempts()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        (await _harness.GetPasswordSignInAttempts(_user.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldNotDeleteThePasswordSignInAttempts()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        _ = await MakeValidConfirmPasswordRequest(x =>
+            x with
+            {
+                NewPassword = _harness.Cognito.InvalidPassword,
+            }
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .CompletedSignInAfter(null)
+            .ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenAResetRequestHasBeenInitiatedAndUserExistButPasswordUpdateFails_ShouldNotSendSecurityNotification()
     {
         Result<InitiateForgottenPasswordProcedureError> initiateResult =
@@ -1433,6 +1515,157 @@ public class LoginServiceTests : DatabaseTestBase
         Result<ConfirmNewPasswordError> result = await MakeValidConfirmPasswordRequest();
 
         result.ShouldBeError().ShouldBeOfType<ConfirmNewPasswordError.HistoryPolicyViolation>();
+    }
+
+    [Fact]
+    public async Task Login_WhenAnMfaChallengeIsReturned_ShouldTrackThePasswordCheckForThatSession()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(_user.Id)
+        ).ShouldNotBeNull();
+        session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash(challenge.AuthenticationSession));
+        session.PasswordCheckPassedAt.ShouldBe(_testTime);
+        session.MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaIsNotSetUp_ShouldTrackThePasswordCheckForTheSetupSession()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .SessionHash.ShouldBe(PasswordSignInAttempt.Hash(challenge.AuthenticationSession));
+    }
+
+    [Fact]
+    public async Task Login_WhenPasswordIsIncorrect_ShouldNotTrackAPasswordCheck()
+    {
+        await _harness.Service.Login(
+            _defaultLoginRequest with
+            {
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Login_WhenAPreviousSignInWasCompleted_ShouldNotStartANewSession()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
+
+        _ = await AttemptLoginAndGetChallenge();
+
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempts(_user.Id)
+        ).ShouldHaveSingleItem();
+        session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash("previous-session"));
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldTrackMfaCompleted()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        await CompleteFullLogin();
+
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(_user.Id)
+        ).ShouldNotBeNull();
+        session.MfaCompletedAt.ShouldBe(_testTime);
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotTrackMfaCompleted()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSessionDiffersFromThePasswordCheck_ShouldSucceedWithoutTrackingMfaCompleted()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        await AttemptLoginAndGetChallenge();
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = _harness.Cognito.ValidAuthenticationSession,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldTrackMfaCompleted()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(_user.Id)
+        ).ShouldNotBeNull();
+        session.MfaCompletedAt.ShouldBe(_testTime);
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldNotTrackMfaCompleted()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge) with
+            {
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
     }
 
     private Task<Result<ConfirmNewPasswordError>> MakeValidConfirmPasswordRequest(

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 
-import { getUsersMe } from '@/client/generated'
+import { getUsersMe, OrganisationType } from '@/client/generated'
 import { createServerApiClient } from '@/client/server-api'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
 
@@ -29,7 +29,7 @@ export default async function PortalDashboard({ searchParams }: PortalDashboardP
       return redirect(`/portal/worklist?action=${action}`)
     }
 
-    if (me.organisationType === 'HorizonScanning') {
+    if (me.organisationType === OrganisationType.HORIZON_SCANNING) {
       return redirect(`/portal/all-records?action=${action}`)
     }
 
@@ -40,7 +40,7 @@ export default async function PortalDashboard({ searchParams }: PortalDashboardP
     return redirect('/portal/worklist')
   }
 
-  if (me.organisationType === 'HorizonScanning') {
+  if (me.organisationType === OrganisationType.HORIZON_SCANNING) {
     return redirect('/portal/all-records')
   }
 

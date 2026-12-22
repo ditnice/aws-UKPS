@@ -1,5 +1,3 @@
-using UKPS.Api.Application.Organisations;
-using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Persistence.StateMachines;
 
@@ -114,25 +112,28 @@ internal sealed class Organisation
     }
 
     /// <summary>
-    /// Changes the scope to <paramref name="to"/>. The request's scope changes with it until the
-    /// request is approved. Changing a rejected organisation's scope approves its request.
+    /// Changes the scope from <paramref name="from"/>, which must be the organisation's current
+    /// scope, to <paramref name="to"/>. The request's scope changes with it until the request is
+    /// approved. Changing a rejected organisation's scope approves its request.
     /// </summary>
     internal StateMachineTransitionResult<UserOrgStatus> TryChangeScope(
         OrganisationRegistrationRequest request,
-        OrganisationRegistrationType to,
+        OrganisationScope from,
+        OrganisationScope to,
         ApprovalBody body,
         int reviewerId,
         DateTime now
     )
     {
-        OrganisationRegistrationType from =
-            OrganisationRegistrationTypeMapping.FromOrganisation(
-                OrganisationType,
-                AllowedPharmaceuticalEntity
-            )
-            ?? throw new InvalidOperationException(
-                "Cannot change the scope of an organisation that has none."
+        if (
+            from.OrganisationType != OrganisationType
+            || from.AllowedPharmaceuticalEntity != AllowedPharmaceuticalEntity
+        )
+        {
+            throw new InvalidOperationException(
+                "The scope being changed from is not the organisation's current scope."
             );
+        }
         StateMachineTransitionResult<UserOrgStatus> result = TryTransition(
             OrganisationStateMachine.Command.ChangeScope
         );
@@ -141,8 +142,8 @@ internal sealed class Organisation
             return result;
         }
 
-        (OrganisationType, AllowedPharmaceuticalEntity) =
-            OrganisationRegistrationTypeMapping.ToOrganisation(to);
+        OrganisationType = to.OrganisationType;
+        AllowedPharmaceuticalEntity = to.AllowedPharmaceuticalEntity;
         // Linked to the request only while its scope follows the organisation's.
         OrganisationRegistrationRequest? followingRequest = request.ScopeFollowsOrganisation
             ? request
@@ -155,8 +156,8 @@ internal sealed class Organisation
         AddAudit(
             IamEventType.ScopeChanged,
             OrganisationAuditFieldPaths.Scope,
-            from.ToString(),
-            to.ToString(),
+            from.Name,
+            to.Name,
             followingRequest,
             reviewerId,
             now

@@ -470,6 +470,7 @@ The QA user (15) rejects revision 1 with the note *"Public pipeline shows UK sub
 > - **Frozen.** Revision 1 is now frozen permanently and never returns to `draft`.
 > - **`records.reviewed_at` is not touched.** Rejection doesn't confirm the record is current.
 > - **One home for the note.** Keep it in `qa_reviews.note` only, rather than copying it into `record_events.note`, so the two can't drift.
+> - **Shown to the pharma user.** The task list shows the note in a "Changes to record required" alert while the record's newest QA review is this rejection (`RecordTaskListDto.RequiredChanges`). Resubmitting adds a pending review, which clears it.
 
 <br>
 
@@ -628,6 +629,8 @@ The QA user approves revision 2, and the record is published for the first time.
 
 > [!NOTE]
 > **Approving with requested changes** writes exactly the same rows. The only differences are that `qa_reviews.outcome` is `approved_with_changes` instead of `approved`, and `qa_reviews.note` holds the changes QA requests. The revision and record are still published.
+>
+> The view record page shows the note in a "Changes to record requested" alert (`RecordOverviewDto.RequestedChanges`) while the record is published, the newest QA review is this one, and `records.reviewed_at` is not later than the review's `reviewed_at`. Approval sets `reviewed_at` to the submission time, so a later status change, which sets it to now, clears the alert, as does a newly submitted update (a pending review).
 
 > [!NOTE]
 > Only one event is written, `record_published`. There is no extra `record_status_changed`, even though a status history row is written. This follows a general rule:

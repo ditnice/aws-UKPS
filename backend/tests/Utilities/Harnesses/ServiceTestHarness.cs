@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using UKPS.Api.Application;
+using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
@@ -17,6 +18,11 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
 {
     public TService Service =>
         _serviceCollection.BuildServiceProvider().GetRequiredService<TService>();
+
+    public PasswordSignInTracker PasswordSignIns =>
+        _serviceCollection.BuildServiceProvider().GetRequiredService<PasswordSignInTracker>();
+
+    public DateTime CurrentTime => _timeProvider.GetUtcNow();
 
     public MockEmailService Emails { get; } = new();
     public MockAmazonCognitoIdentityProvider Cognito { get; } = new();

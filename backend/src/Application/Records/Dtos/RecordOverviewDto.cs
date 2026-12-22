@@ -46,4 +46,10 @@ public sealed record RecordOverviewDto
 
     /// <summary>Gets the latest revision's record title; null when it has no product details.</summary>
     public required string? RecordTitle { get; init; }
+
+    /// <summary>
+    /// Gets the requested changes of the latest QA review if approved with changes;
+    /// null if no requested changes.
+    /// </summary>
+    public required string? RequestedChanges { get; init; }
 }
