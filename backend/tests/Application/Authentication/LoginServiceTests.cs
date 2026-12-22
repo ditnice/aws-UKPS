@@ -1045,11 +1045,16 @@ public class LoginServiceTests : DatabaseTestBase
         ) => throw new InvalidOperationException("Simulated database failure.");
     }
 
-    private async Task AddStepUpToken(int userId) =>
-        await Context.Database.ExecuteSqlInterpolatedAsync(
-            $"INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at) VALUES ({userId}, 'hash', {_testTime.AddMinutes(5)}, {_testTime})",
-            Ct
-        );
+    private async Task AddStepUpToken(int userId)
+    {
+        var token = new UserStepUpToken();
+        var entry = Context.Entry(token);
+        entry.Property(x => x.UserId).CurrentValue = userId;
+        entry.Property(x => x.TokenHash).CurrentValue = "hash";
+        entry.Property(x => x.ExpiresAt).CurrentValue = _testTime.AddMinutes(5);
+        entry.Property(x => x.IssuedAt).CurrentValue = _testTime;
+        await AddEntity(token, Ct);
+    }
 
     private Task<int[]> GetStepUpTokenUserIds() =>
         _harness.GetClearedContext().UserStepUpTokens.Select(x => x.UserId).ToArrayAsync(Ct);
