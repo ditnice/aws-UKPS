@@ -29,6 +29,7 @@ internal partial class LoginService : ILoginService
     private readonly IIdentityService _identityService;
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly PasswordSignInTracker _passwordSignInTracker;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -39,6 +40,7 @@ internal partial class LoginService : ILoginService
         IIdentityService identityService,
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
+        PasswordSignInTracker passwordSignInTracker,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -49,6 +51,7 @@ internal partial class LoginService : ILoginService
         _identityService = identityService;
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
+        _passwordSignInTracker = passwordSignInTracker;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -71,6 +74,7 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
+        DateTime passwordCheckedAt = _dateTimeProvider.GetUtcNow();
         InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
@@ -87,10 +91,19 @@ internal partial class LoginService : ILoginService
                 } setupChallenge
         )
         {
-            return await StartMultiFactorAuthenticationSetup(
+            result = await StartMultiFactorAuthenticationSetup(
                 lookupResult.User,
                 setupChallenge,
                 cancellationToken
+            );
+        }
+
+        if (result.IsErr && result.Error is InitiateAuthenticationError.Challenge challenge)
+        {
+            await _passwordSignInTracker.TrackPasswordChecked(
+                lookupResult.User.Id,
+                challenge.AuthenticationSession,
+                passwordCheckedAt
             );
         }
 
@@ -143,11 +156,15 @@ internal partial class LoginService : ILoginService
             );
         }
 
-        return await HandlePostAuthentication(
+        InitiateAuthenticationResult result = await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
             lookupResult,
             cancellationToken
         );
+
+        await TrackMfaCompletedIfSignedIn(result, user.Id, command.AuthenticationSession);
+
+        return result;
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
@@ -173,7 +190,15 @@ internal partial class LoginService : ILoginService
             cancellationToken
         );
 
-        return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+        result = await HandlePostAuthentication(result, lookupResult, cancellationToken);
+
+        await TrackMfaCompletedIfSignedIn(
+            result,
+            lookupResult.User.Id,
+            command.AuthenticationSession
+        );
+
+        return result;
     }
 
     public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
@@ -236,6 +261,8 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
+        await _passwordSignInTracker.TrackPasswordChanged(user.Id, _dateTimeProvider.GetUtcNow());
+
         await _emailService.SendEmail(
             new SendEmailCommand()
             {
@@ -254,6 +281,18 @@ internal partial class LoginService : ILoginService
         return string.IsNullOrWhiteSpace(refreshToken)
             ? Task.CompletedTask
             : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
+    }
+
+    private async Task TrackMfaCompletedIfSignedIn(
+        InitiateAuthenticationResult result,
+        int userId,
+        string authenticationSession
+    )
+    {
+        if (result.IsOk)
+        {
+            await _passwordSignInTracker.TrackMfaCompleted(userId, authenticationSession);
+        }
     }
 
     private async Task<InitiateAuthenticationResult> HandlePostAuthentication(

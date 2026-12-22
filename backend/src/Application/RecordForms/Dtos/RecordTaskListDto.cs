@@ -30,6 +30,11 @@ public sealed record RecordTaskListDto
     /// </summary>
     public required bool CanDiscard { get; init; }
 
+    /// <summary>
+    /// Gets the changes QA requires, when the latest review rejected the record; otherwise null.
+    /// </summary>
+    public required string? RequiredChanges { get; init; }
+
     /// <summary>Sections and their ordered tasks.</summary>
     public required IReadOnlyList<RecordTaskListSectionDto> Sections { get; init; }
 }

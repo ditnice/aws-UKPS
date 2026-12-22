@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
-import { buildUpdateUserMfaLink } from './navigate'
+import { buildUpdateUserMfaLink } from './navigation'
 import Page from './page'
 
 vi.mock('server-only', () => ({}))

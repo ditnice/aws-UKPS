@@ -56,6 +56,9 @@ internal sealed partial class User
     /// </summary>
     public DateTime? TokensValidAfter { get; }
 
+    // Sign-in attempts whose password check passed before this were made with an older password.
+    public DateTime? PasswordChangedAt { get; }
+
     public UserStepUpToken? StepUpToken { get; }
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 

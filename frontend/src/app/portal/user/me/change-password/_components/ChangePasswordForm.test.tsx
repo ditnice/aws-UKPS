@@ -8,7 +8,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'
 
 import { changePasswordAction } from '../changePasswordAction'
-import { buildChangePasswordHref } from '../navigations'
+import { buildChangePasswordHref } from '../navigation'
 
 import { ChangePasswordForm } from './ChangePasswordForm'
 
