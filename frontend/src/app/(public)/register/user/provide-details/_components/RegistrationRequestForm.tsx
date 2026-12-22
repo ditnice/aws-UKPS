@@ -1,0 +1,197 @@
+'use client'
+
+import { revalidateLogic, useForm } from '@tanstack/react-form'
+import { isValidPhoneNumber } from 'libphonenumber-js/max'
+import { useRouter } from 'next/navigation'
+import { ChangeEvent, useEffect, useState } from 'react'
+import { z } from 'zod'
+
+import {
+  getOrganisationsPublicOptions,
+  OrganisationListDto,
+  registerUser,
+} from '@/client/generated'
+import { Button } from '@/components/Button/Button'
+import { Input } from '@/components/Input/Input'
+import { Select, SelectOption } from '@/components/Select/Select'
+import { errorMessages } from '@/lib/form/errorMessages'
+import { submitForm } from '@/lib/form/formErrorHandling'
+import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
+
+const RegistrationRequest = z.object({
+  organisationId: z.string().min(1, errorMessages.organisationRequired).transform(Number),
+  fullName: z.string().trim().min(1, errorMessages.personalFullNameRequired),
+  workEmail: z
+    .string()
+    .trim()
+    .min(1, errorMessages.organisationEmailRequired)
+    .pipe(z.email(errorMessages.emailFormat)),
+  phoneNumber: z
+    .string()
+    .trim()
+    .min(1, errorMessages.personalContactNumberRequired)
+    .refine((value) => isValidPhoneNumber(value, 'GB'), errorMessages.phoneFormat),
+})
+
+type RegistrationRequestValues = z.input<typeof RegistrationRequest>
+
+export function RegistrationRequestForm() {
+  const [organisations, setOrganisations] = useState<OrganisationListDto[]>([])
+  useEffect(() => {
+    const fetchOrganisations = async () => {
+      const response = await getOrganisationsPublicOptions()
+      if (response.data) {
+        setOrganisations(response.data)
+      }
+    }
+    fetchOrganisations()
+  }, [])
+  const router = useRouter()
+  const form = useForm({
+    defaultValues: {
+      organisationId: '',
+      fullName: '',
+      workEmail: '',
+      phoneNumber: '',
+    } satisfies RegistrationRequestValues,
+    validationLogic: revalidateLogic({
+      mode: 'submit',
+      modeAfterSubmission: 'submit',
+    }),
+    validators: {
+      onDynamic: RegistrationRequest,
+    },
+    onSubmit: async ({ value }) => {
+      const validatedValue = RegistrationRequest.parse(value)
+
+      const response = await registerUser({
+        path: {
+          organisationId: validatedValue.organisationId,
+        },
+        body: {
+          fullName: validatedValue.fullName,
+          workEmail: validatedValue.workEmail,
+          phoneNumber: validatedValue.phoneNumber,
+        },
+      })
+      if (response.data) {
+        const REQUEST_STORAGE_KEY = 'registrationRequest'
+        sessionStorage.setItem(REQUEST_STORAGE_KEY, JSON.stringify(response.data))
+        router.push(`/register/user/request-submitted`)
+      }
+    },
+  })
+
+  return (
+    <>
+      <form
+        method="post"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          void submitForm(form)
+        }}
+      >
+        <form.Field name="organisationId">
+          {(field) => {
+            const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+            return (
+              <Select
+                value={field.state.value}
+                label="Select the organisation you are requesting access for"
+                name={field.name}
+                width="one-third"
+                hint="If your organisation is not registered, you must
+                  register your organisation before you can
+                  set up your account."
+                error={Boolean(errorMessage)}
+                errorMessage={errorMessage}
+                onChange={(event) => field.handleChange(event.target.value)}
+                onBlur={field.handleBlur}
+              >
+                <SelectOption value="">Choose organisation</SelectOption>
+                {organisations.map((organisation) => (
+                  <SelectOption key={organisation.id} value={organisation.id}>
+                    {organisation.organisationName}
+                  </SelectOption>
+                ))}
+              </Select>
+            )
+          }}
+        </form.Field>
+
+        <form.Field name="fullName">
+          {(field) => {
+            const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+            return (
+              <Input
+                autoComplete="name"
+                error={Boolean(errorMessage)}
+                errorMessage={errorMessage}
+                label="Full name"
+                name={field.name}
+                onBlur={field.handleBlur}
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  field.handleChange(event.target.value)
+                }
+                type="text"
+                value={field.state.value}
+                width="one-third"
+              />
+            )
+          }}
+        </form.Field>
+        <form.Field name="workEmail">
+          {(field) => {
+            const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+            return (
+              <Input
+                autoComplete="email"
+                error={Boolean(errorMessage)}
+                errorMessage={errorMessage}
+                label="Work email address"
+                name={field.name}
+                hint="We'll use this email address to contact you about your request. You must use an email address from your organisation."
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  field.handleChange(event.target.value)
+                }
+                onBlur={field.handleBlur}
+                type="email"
+                value={field.state.value}
+                width="one-third"
+              />
+            )
+          }}
+        </form.Field>
+        <form.Field name="phoneNumber">
+          {(field) => {
+            const errorMessage = getFieldErrorMessage(field.state.meta.errors)
+
+            return (
+              <Input
+                autoComplete="tel"
+                label="Contact number"
+                name={field.name}
+                onBlur={field.handleBlur}
+                type="tel"
+                onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                  field.handleChange(event.target.value)
+                }
+                error={Boolean(errorMessage)}
+                errorMessage={errorMessage}
+                hint="This number will be visible to horizon scanning organisations. For international numbers include the country code."
+                width="one-third"
+                required
+                value={field.state.value}
+              />
+            )
+          }}
+        </form.Field>
+        <Button type="submit" variant="cta">
+          Submit request
+        </Button>
+      </form>
+    </>
+  )
+}

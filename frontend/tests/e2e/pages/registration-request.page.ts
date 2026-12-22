@@ -17,8 +17,8 @@ export type SummaryKey = 'Organisation' | 'Full name' | 'Email address' | 'Conta
  * need a particular organisation avoid them and the organisation name stays the same mid-test. */
 const editedOrganisationIds = new Set(Object.values(devRoleOrganisationIds))
 
-/** The public "Request access to UK PharmaScan" flow: /register, /register/provide-details and
- * /register/request-submitted. */
+/** The public "Request access to UK PharmaScan" flow: /register/user,
+ * /register/user/provide-details and /register/user/request-submitted. */
 export class RegistrationRequestPage {
   readonly startHeading: Locator
   readonly startButton: Locator
@@ -49,13 +49,13 @@ export class RegistrationRequestPage {
   }
 
   async gotoStart() {
-    await this.page.goto('/register')
+    await this.page.goto('/register/user')
     await expect(this.startHeading).toBeVisible()
   }
 
   /** Opens the form and waits for the organisation list, which loads after the page mounts. */
   async gotoForm() {
-    await this.page.goto('/register/provide-details')
+    await this.page.goto('/register/user/provide-details')
     await this.expectFormLoaded()
   }
 
@@ -130,7 +130,7 @@ export class RegistrationRequestPage {
     await this.submit()
     const response = await saved
     expect(response.status(), 'The registration request is saved').toBe(200)
-    await expect(this.page).toHaveURL('/register/request-submitted')
+    await expect(this.page).toHaveURL('/register/user/request-submitted')
     await expect(this.submittedHeading).toBeVisible()
     return response
   }
