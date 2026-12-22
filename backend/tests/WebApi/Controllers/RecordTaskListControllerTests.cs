@@ -127,6 +127,7 @@ public class RecordTaskListControllerTests : IClassFixture<WebApplicationFactory
             RecordTitle = "COVID-19, adults 18+",
             RecordType = RecordType.Medicine,
             CanDiscard = true,
+            RequiredChanges = null,
             Sections =
             [
                 new RecordTaskListSectionDto

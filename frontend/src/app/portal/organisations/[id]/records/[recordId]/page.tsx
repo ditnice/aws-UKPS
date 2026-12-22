@@ -14,6 +14,7 @@ import OrganisationPageWrapper from '../../_components/OrganisationPageWrapper'
 import { recordStatusLabels, recordStatusTagColours } from '../labels'
 
 import { ManageRecordActionBanner } from './_components/ManageRecordActionBanner'
+import { QaFeedbackAlert } from './_components/QaFeedbackAlert'
 import { RecordDetails } from './_components/RecordDetails'
 import {
   parseRecordViewAlert,
@@ -115,6 +116,9 @@ const RecordView = async ({ organisationId, recordId, recordType, alert }: Recor
   return (
     <>
       {alert && <RecordViewAlert action={alert} />}
+      {record.requestedChanges && (
+        <QaFeedbackAlert variant="requested" note={record.requestedChanges} />
+      )}
       {backLink}
       {isOverdue && record.recordStatus !== 'Archived' && (
         <OverdueRecordAlert canEditOrConfirm={canEditOrConfirm} />
