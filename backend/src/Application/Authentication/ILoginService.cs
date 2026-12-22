@@ -100,7 +100,8 @@ public interface ILoginService
     );
 
     /// <summary>
-    /// Ends the current authentication session by revoking the supplied refresh token.
+    /// Ends the current authentication session by revoking the supplied refresh token and
+    /// deleting the signed-in user's step-up token.
     /// </summary>
     /// <param name="refreshToken">
     /// The refresh token for the session that should be revoked.

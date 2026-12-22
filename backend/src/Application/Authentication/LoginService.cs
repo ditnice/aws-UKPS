@@ -27,6 +27,7 @@ namespace UKPS.Api.Application.Authentication;
 internal partial class LoginService : ILoginService
 {
     private readonly IIdentityService _identityService;
+    private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly AppDbContext _appDbContext;
@@ -37,6 +38,7 @@ internal partial class LoginService : ILoginService
 
     public LoginService(
         IIdentityService identityService,
+        ICurrentUserInfoService currentUserInfoService,
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
         AppDbContext appDbContext,
@@ -47,6 +49,7 @@ internal partial class LoginService : ILoginService
     )
     {
         _identityService = identityService;
+        _currentUserInfoService = currentUserInfoService;
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
         _appDbContext = appDbContext;
@@ -249,11 +252,24 @@ internal partial class LoginService : ILoginService
         return result;
     }
 
-    public Task SignOut(string refreshToken, CancellationToken cancellationToken)
+    public async Task SignOut(string refreshToken, CancellationToken cancellationToken)
     {
-        return string.IsNullOrWhiteSpace(refreshToken)
-            ? Task.CompletedTask
-            : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            await _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
+        }
+
+        // Null when the access token has already expired: sign-out must still succeed, and the
+        // step-up token is left to its own short expiry.
+        if (_currentUserInfoService.FindCurrentCognitoUsername() is { } username)
+        {
+            // Not cancellable: the session has already been revoked.
+            await _appDbContext
+                .UserStepUpTokens.Where(x =>
+                    _appDbContext.Users.Any(u => u.Id == x.UserId && u.CognitoUsername == username)
+                )
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
     }
 
     private async Task<InitiateAuthenticationResult> HandlePostAuthentication(

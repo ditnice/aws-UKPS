@@ -958,6 +958,49 @@ public class LoginServiceTests : DatabaseTestBase
         exception.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("refresh-token")]
+    [InlineData("")]
+    public async Task SignOut_ShouldDeleteOnlyTheCurrentUsersStepUpToken(string refreshToken)
+    {
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        await AddStepUpToken(_user.Id);
+        await AddStepUpToken(otherUser.Id);
+        _harness.UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername });
+
+        await _harness.Service.SignOut(refreshToken, Ct);
+
+        (await GetStepUpTokenUserIds()).ShouldBe([otherUser.Id]);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenNotAuthenticated_ShouldStillRevokeTheRefreshToken()
+    {
+        await AddStepUpToken(_user.Id);
+        var anonymous = Substitute.For<ICurrentUserInfoService>();
+        anonymous.FindCurrentCognitoUsername().Returns((CognitoUsername?)null);
+        _harness.ConfigureServices(services => services.AddSingleton(anonymous));
+
+        await _harness.Service.SignOut("refresh-token", Ct);
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                Arg.Any<CancellationToken>()
+            );
+        (await GetStepUpTokenUserIds()).ShouldBe([_user.Id]);
+    }
+
+    private async Task AddStepUpToken(int userId) =>
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at) VALUES ({userId}, 'hash', {_testTime.AddMinutes(5)}, {_testTime})",
+            Ct
+        );
+
+    private Task<int[]> GetStepUpTokenUserIds() =>
+        _harness.GetClearedContext().UserStepUpTokens.Select(x => x.UserId).ToArrayAsync(Ct);
+
     [Fact]
     public async Task RespondToMultiFactorAuthenticationChallenge_WhenUserHasOneSelectableOrganisation_ShouldSelectIt()
     {

@@ -28,6 +28,11 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         return FindCognitoUsername(Principal);
     }
 
+    public CognitoUsername? FindCurrentCognitoUsername() =>
+        Principal.FindFirstValue(UkpsClaimTypes.Username) is { } username
+            ? CognitoUsername.Parse(username)
+            : null;
+
     public DateTime? GetCurrentSessionAuthenticatedAt() =>
         long.TryParse(
             Principal.FindFirstValue("auth_time"),

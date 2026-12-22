@@ -49,7 +49,8 @@ What the token guarantees:
   calls if its action then fails without changing anything.
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
   user's sessions (`AppDbContext.RevokeIssuedTokens`) deletes it, and a token earned in a
-  revoked session is rejected even if it was written after the revocation.
+  revoked session is rejected even if it was written after the revocation. Signing out also
+  deletes it, unless the access token has already expired.
 - **Not a sign-in.** Re-authenticating does not record a login, change the current
   organisation or replace the user's session cookies.
 

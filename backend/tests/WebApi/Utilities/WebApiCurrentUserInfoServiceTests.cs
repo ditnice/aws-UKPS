@@ -173,6 +173,20 @@ public class WebApiCurrentUserInfoServiceTests
     }
 
     [Fact]
+    public void FindCurrentCognitoUsername_ShouldReturnUsername_WhenClaimIsPresent()
+    {
+        CreateServiceWithOverrides(new Claim(UkpsClaimTypes.Username, "username"))
+            .FindCurrentCognitoUsername()
+            .ShouldBe(CognitoUsername.Parse("username"));
+    }
+
+    [Fact]
+    public void FindCurrentCognitoUsername_ShouldReturnNull_WhenClaimIsMissing()
+    {
+        CreateService().FindCurrentCognitoUsername().ShouldBeNull();
+    }
+
+    [Fact]
     public void GetCurrentSessionAuthenticatedAt_ShouldReturnAuthTime_WhenClaimIsValid()
     {
         var service = CreateService(new Claim("auth_time", "1796299200"));
