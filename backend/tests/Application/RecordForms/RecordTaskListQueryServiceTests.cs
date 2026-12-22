@@ -336,6 +336,37 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task GetTaskList_LatestReviewRejected_ReturnsTheNoteAsRequiredChanges()
+    {
+        await AddQaReview(QaOutcome.Rejected, "Fix the indication.", DateTime.UtcNow);
+
+        (await GetTaskList()).RequiredChanges.ShouldBe("Fix the indication.");
+    }
+
+    [Fact]
+    public async Task GetTaskList_RejectedThenResubmitted_HasNoRequiredChanges()
+    {
+        await AddQaReview(QaOutcome.Rejected, "Fix the indication.", DateTime.UtcNow);
+        await AddQaReview(outcome: null, note: null, reviewedAt: null);
+
+        (await GetTaskList()).RequiredChanges.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetTaskList_LatestReviewApprovedWithChanges_HasNoRequiredChanges()
+    {
+        await AddQaReview(QaOutcome.ApprovedWithChanges, "Consider rewording.", DateTime.UtcNow);
+
+        (await GetTaskList()).RequiredChanges.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task GetTaskList_NoReviews_HasNoRequiredChanges()
+    {
+        (await GetTaskList()).RequiredChanges.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetTaskList_SuperUser_CannotEdit()
     {
         (await CreateHarness(_organisation.Id, UserRole.Super).Service.GetTaskList(_record.Id, Ct))
@@ -584,6 +615,18 @@ public class RecordTaskListQueryServiceTests : DatabaseTestBase
         row.RevisionId = _revision.Id;
         await AddEntity(row, Ct);
     }
+
+    private async Task AddQaReview(QaOutcome? outcome, string? note, DateTime? reviewedAt) =>
+        await AddEntity(
+            new QaReview
+            {
+                RevisionId = _revision.Id,
+                Outcome = outcome,
+                Note = note,
+                ReviewedAt = reviewedAt,
+            },
+            Ct
+        );
 
     private async Task<RecordRevision> AddRevision(WorkflowStatus status, DateTime createdAt) =>
         await AddEntity(

@@ -28,6 +28,24 @@ authentication and challenge requests must include Cognito's calculated
 should also pass trusted originating user context so Cognito threat analysis
 does not see only the backend service.
 
+The backend client can write only `email` and `custom:no_client_write`
+through access-token APIs such as `UpdateUserAttributes`. Cognito treats an
+empty `write_attributes` list as permission to write every standard attribute,
+so the client's list names the placeholder `custom:no_client_write`, a
+one-character custom attribute. Without this, a user's access token could
+change `phone_number` and other attributes directly and bypass step-up
+authentication. The backend makes all attribute changes through `Admin*` APIs,
+which use IAM credentials and ignore the client's write permissions.
+
+`email` must stay in the list: Cognito rejects any app client that cannot write
+the pool's required attributes, and `email` is required. The required flag
+cannot be changed without recreating the pool. A user's access token can
+therefore still request an email change, but the pool keeps the old address
+until the new one is verified (`attributes_require_verification_before_update`).
+
+Cognito custom attributes cannot be removed or changed after creation, so keep
+the placeholder, and do not add any other real attributes to `write_attributes`.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 

@@ -34,6 +34,8 @@ type AnswerRow = {
   value: string | undefined
   /** The page the answer is given on. */
   path: string
+  /** The answer's field, when its page asks more than one question. */
+  fieldId?: string
   /** Read after "Change" by assistive technology, so each link is unique on the page. */
   changeText: string
   /**
@@ -74,6 +76,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Head office email address',
         value: answers.headOfficeEmail,
         path: registrationPaths.headOfficeContactDetails,
+        fieldId: 'headOfficeEmail',
         changeText: 'head office email address',
         missingMessage: 'Enter the head office email address',
       },
@@ -81,6 +84,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Head office phone number',
         value: answers.headOfficePhone,
         path: registrationPaths.headOfficeContactDetails,
+        fieldId: 'headOfficePhone',
         changeText: 'head office phone number',
         missingMessage: 'Enter the head office phone number',
       },
@@ -93,6 +97,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Full name',
         value: answers.signingAuthorityName,
         path: registrationPaths.signingAuthority,
+        fieldId: 'signingAuthorityName',
         changeText: 'signing authority full name',
         missingMessage: errorMessages.signingAuthorityNameRequired,
       },
@@ -100,6 +105,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Role',
         value: answers.signingAuthorityRole,
         path: registrationPaths.signingAuthority,
+        fieldId: 'signingAuthorityRole',
         changeText: 'signing authority role',
         missingMessage: errorMessages.signingAuthorityRoleRequired,
       },
@@ -107,6 +113,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Email address',
         value: answers.signingAuthorityEmail,
         path: registrationPaths.signingAuthority,
+        fieldId: 'signingAuthorityEmail',
         changeText: 'signing authority email address',
         missingMessage: 'Enter the email address of the signing authority',
       },
@@ -119,6 +126,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Full name',
         value: answers.championFullName,
         path: registrationPaths.yourDetails,
+        fieldId: 'championFullName',
         changeText: 'your full name',
         missingMessage: errorMessages.personalFullNameRequired,
       },
@@ -126,6 +134,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Email address',
         value: answers.championEmail,
         path: registrationPaths.yourDetails,
+        fieldId: 'championEmail',
         changeText: 'your email address',
         missingMessage: errorMessages.personalEmailRequired,
       },
@@ -133,6 +142,7 @@ const answerSections = (answers: RegistrationAnswers): { title: string; rows: An
         label: 'Phone number',
         value: answers.championPhone,
         path: registrationPaths.yourDetails,
+        fieldId: 'championPhone',
         changeText: 'your phone number',
         missingMessage: errorMessages.personalPhoneRequired,
       },
@@ -237,7 +247,10 @@ export function RegistrationAnswersSummary() {
         sections
           .flatMap((section) => section.rows)
           .filter((row) => !row.value)
-          .map((row) => ({ message: row.missingMessage, href: changeAnswerHref(row.path) })),
+          .map((row) => ({
+            message: row.missingMessage,
+            href: changeAnswerHref(row.path, row.fieldId),
+          })),
       )
       return
     }
@@ -295,7 +308,7 @@ export function RegistrationAnswersSummary() {
                 value={row.value || 'Not yet provided'}
               >
                 <SummaryListAction
-                  href={changeAnswerHref(row.path)}
+                  href={changeAnswerHref(row.path, row.fieldId)}
                   visuallyHiddenText={row.changeText}
                 >
                   Change

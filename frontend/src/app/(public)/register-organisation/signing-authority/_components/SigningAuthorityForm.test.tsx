@@ -22,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sessionStorage.clear()
+  window.location.hash = ''
 })
 
 const savedAnswers = () => JSON.parse(sessionStorage.getItem(registrationAnswersStorageKey) ?? '{}')
@@ -51,6 +52,14 @@ describe('SigningAuthorityForm', () => {
     expect(getEmailInput()).toHaveAccessibleDescription(
       'This must be a monitored email, as the agreement will be sent here for digital signing.',
     )
+  })
+
+  it('moves to the field a check your answers Change link names', () => {
+    window.location.hash = '#signingAuthorityRole'
+
+    render(<SigningAuthorityForm continueHref={continueHref} />)
+
+    expect(getRoleInput()).toHaveFocus()
   })
 
   it('shows an error for each empty field', async () => {

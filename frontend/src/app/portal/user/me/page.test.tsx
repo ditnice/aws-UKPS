@@ -10,12 +10,12 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { navigationState } from '@/test-utils/nextNavigation'
 
-import { buildAddBackupMfaLink } from './add-mfa/navigate'
-import { buildChangePasswordHref } from './change-password/navigations'
+import { buildAddBackupMfaLink } from './add-mfa/navigation'
+import { buildChangePasswordHref } from './change-password/navigation'
 import { SearchParams } from './navigation'
 import Me from './page'
-import { buildUpdateUserMfaLink } from './update-mfa/navigate'
-import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
+import { buildUpdateUserMfaLink } from './update-mfa/navigation'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
 
 vi.mock('@/client/generated/sdk.gen', () => ({
   getUsersMe: vi.fn(),
@@ -102,7 +102,7 @@ describe('Me (direct invocation)', () => {
           changePassword: confirmIdentityHref,
           changeMfa: {
             primary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserMfaLink() }),
-            secondary: buildUpdateUserSmsMfaLink(),
+            secondary: getConfirmIdentityPageHref({ returnTo: buildUpdateUserSmsMfaLink() }),
           },
           addBackupMfa: buildAddBackupMfaLink(exampleUser.mfaInformation),
         },

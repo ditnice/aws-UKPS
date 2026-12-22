@@ -1,8 +1,9 @@
 import type { MfaInformationDto } from '@/client/generated'
 
-import { type TotpMfaPageParams, withTotpMfaPageParams } from '../update-mfa/navigate'
+import { type TotpMfaPageParams, withTotpMfaPageParams } from '../update-mfa/navigation'
 
-export const addBackupSmsMfaHref = '/portal/user/me/add-mfa/sms/enter-phone-number'
+// The flow's root: the step-up cookie is scoped to it, so every step receives the token.
+export const addBackupSmsMfaHref = '/portal/user/me/add-mfa/sms'
 export const addBackupTotpMfaHref = '/portal/user/me/add-mfa/totp'
 
 export const buildAddBackupTotpMfaHref = (params: TotpMfaPageParams = {}) =>

@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { MfaInformationDto } from '@/client/generated'
 import { fakeAuthAppSet, fakeSmsSet } from '@/test-utils/mfaInformation'
 
-import { buildAddBackupMfaLink, buildAddBackupTotpMfaHref } from './navigate'
+import { buildAddBackupMfaLink, buildAddBackupTotpMfaHref } from './navigation'
 
 describe('buildAddBackupMfaLink', () => {
   it.each<[string, MfaInformationDto, string | undefined]>([
     [
       'SMS when only an authenticator app is set up',
       { authApp: fakeAuthAppSet(), sms: { $type: 'notEnabled' } },
-      '/portal/user/me/add-mfa/sms/enter-phone-number',
+      '/portal/user/me/add-mfa/sms',
     ],
     [
       'TOTP when only SMS is set up',

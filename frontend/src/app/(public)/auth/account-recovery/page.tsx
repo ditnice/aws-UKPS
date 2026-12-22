@@ -5,7 +5,7 @@ import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { getServerEnv } from '@/env/server'
 
-import { getSignInPageHref } from '../sign-in/navigations'
+import { getSignInPageHref } from '../sign-in/navigation'
 
 import { PageParams, parseAccountRecoveryArgs, searchParamNames } from './navigation'
 

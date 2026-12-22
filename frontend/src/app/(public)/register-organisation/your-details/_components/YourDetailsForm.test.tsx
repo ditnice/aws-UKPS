@@ -22,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   sessionStorage.clear()
+  window.location.hash = ''
 })
 
 const savedAnswers = () => JSON.parse(sessionStorage.getItem(registrationAnswersStorageKey) ?? '{}')
@@ -60,6 +61,14 @@ describe('YourDetailsForm', () => {
     expect(getPhoneInput()).toHaveAccessibleDescription(
       'This number will be visible to horizon scanning organisations. For international numbers include the country code.',
     )
+  })
+
+  it('moves to the field a check your answers Change link names', () => {
+    window.location.hash = '#championEmail'
+
+    render(<YourDetailsForm continueHref={continueHref} />)
+
+    expect(getEmailInput()).toHaveFocus()
   })
 
   it.each([

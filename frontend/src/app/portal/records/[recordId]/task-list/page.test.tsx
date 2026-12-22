@@ -39,6 +39,7 @@ const taskList = {
     recordTitle: 'COVID-19, 18+ who do not require supplemental oxygen',
     recordType: 'Medicine',
     canDiscard: false,
+    requiredChanges: null,
     sections: [
       {
         id: 'indication-and-development',
@@ -119,6 +120,28 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('RecordTaskListPage', () => {
+  it('shows the changes QA requires when the record was rejected', async () => {
+    vi.mocked(getRecordTaskList).mockResolvedValue({
+      ...taskList,
+      data: { ...taskList.data, requiredChanges: 'Fix the indication.' },
+    })
+
+    await renderPage()
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Changes to record required' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Fix the indication.')).toBeInTheDocument()
+  })
+
+  it('shows no QA alert when the record has no required changes', async () => {
+    await renderPage()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Changes to record required' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows section sub text and task hints when they are set', async () => {
     await renderPage()
 

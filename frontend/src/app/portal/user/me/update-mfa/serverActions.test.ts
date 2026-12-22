@@ -7,11 +7,11 @@ import { clearMfaMethodUsedCookieAction } from '@/lib/auth/clearMfaMethodUsedCoo
 import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
 import { redirect, RedirectType } from '@/test-utils/nextNavigation'
 
-import { buildAddBackupTotpMfaHref } from '../add-mfa/navigate'
+import { buildAddBackupTotpMfaHref } from '../add-mfa/navigation'
 import { buildMyDetailsHref } from '../navigation'
 
 import { clearOtpCookieData, setOtpCookieData } from './mfaHelpers'
-import { buildUpdateUserMfaLink } from './navigate'
+import { buildUpdateUserMfaLink } from './navigation'
 import { completeMfaSetup, generateOtp } from './serverActions'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))

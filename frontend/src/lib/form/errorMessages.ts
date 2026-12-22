@@ -12,6 +12,7 @@ export const errorMessages = {
     'You need to set up two-factor authentication before you can confirm your identity.',
   mfaCodeRequestFailed: 'We could not request a new security code. Try again later.',
   mfaCodeVerificationFailed: 'We could not verify your authentication code. Try again later.',
+  tooManyMfaCodeRequests: 'Too many security codes have been requested. Try again later.',
   tooManyInvalidMfaCodes:
     'The security code was not accepted. Enter your password again to continue.',
   tooManyIdentityAttempts: 'Too many attempts. Please try again later.',
@@ -35,7 +36,7 @@ export const errorMessages = {
   //// Organisation registration
   registeringOrganisationNameRequired: 'Enter your organisation name',
   organisationAlreadyRegistered:
-    'This organisation is already registered. To get access, ask your organisation’s champion user or contact the UK PharmaScan helpdesk.',
+    'This organisation is already registered. Contact your champion user or the UK PharmaScan helpdesk for access.',
   headOfficeAddressRequired: 'Enter your organisation’s address',
   phoneNumberRequired: 'Enter a phone number',
   signingAuthorityNameRequired: 'Enter the full name of the signing authority',

@@ -1,4 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
@@ -6,6 +10,7 @@ using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
@@ -455,6 +460,86 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             PharmaceuticalEntity.Medicines
         );
         (await Audits(organisation)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Approve_WhileAnotherDecisionHoldsTheOrganisation_ShouldWaitAndCheckItsOutcome()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Abpi);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        // Another reviewer's decision locks the organisation, as the service does.
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction otherDecision =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        Organisation held = (
+            await otherContext
+                .Organisations.FromSql(
+                    $"SELECT * FROM ukps.organisations WHERE id = {organisation.Id} FOR UPDATE"
+                )
+                .ToListAsync(cancellationToken)
+        ).Single();
+
+        Task<Result<OrganisationRegistrationActionError>> approving = Approve(request.Id);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        approving.IsCompleted.ShouldBeFalse();
+
+        held.Status = UserOrgStatus.Rejected;
+        await otherContext.SaveChangesAsync(cancellationToken);
+        await otherDecision.CommitAsync(cancellationToken);
+        var result = await approving;
+
+        result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.Rejected);
+        (await Audits(organisation)).ShouldBeEmpty();
+        _harness.Emails.SentCommands.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Approve_WhenTheEmailsCannotBeQueued_ShouldKeepTheDecisionAndLogTheFailure()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
+        ActAs(ApprovalBody.Abpi);
+        _harness
+            .Emails.Mock.SendEmails(
+                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InvalidOperationException());
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.ApprovedPendingSignature);
+        (await Audits(organisation)).ShouldHaveSingleItem();
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == LogLevel.Error
+            && string.Equals(
+                e.CategoryName,
+                typeof(OrganisationRegistrationActionService).FullName,
+                StringComparison.Ordinal
+            )
+            && e.Exception is InvalidOperationException
+        );
+    }
+
+    [Fact]
+    public async Task Approve_ShouldNotLetTheCallerCancelTheEmailsOnceDecided()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess
+        );
+        ActAs(ApprovalBody.Abpi);
+
+        (await Approve(request.Id)).ShouldBeSuccess();
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmails(Arg.Any<IReadOnlyCollection<SendEmailCommand>>(), CancellationToken.None);
     }
 
     public static TheoryData<OrganisationRegistrationAction> Actions() =>

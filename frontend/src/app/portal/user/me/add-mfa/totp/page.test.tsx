@@ -5,7 +5,7 @@ import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 import { redirect } from '@/test-utils/nextNavigation'
 
 import { getOtpCookieData } from '../../update-mfa/mfaHelpers'
-import { addBackupTotpMfaHref } from '../navigate'
+import { addBackupTotpMfaHref } from '../navigation'
 
 import Page from './page'
 

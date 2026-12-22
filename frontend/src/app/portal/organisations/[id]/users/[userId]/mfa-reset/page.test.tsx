@@ -7,7 +7,7 @@ import { createServerApiClient } from '@/client/server-api'
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 import { notFoundError } from '@/test-utils/nextNavigation'
 
-import { buildConfirmResetUsersMfaHref } from './navigations'
+import { buildConfirmResetUsersMfaHref } from './navigation'
 import ConfirmResetUsersMfaPage from './page'
 
 import type { ReactElement, ReactNode } from 'react'
