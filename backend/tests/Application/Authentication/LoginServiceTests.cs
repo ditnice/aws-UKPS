@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -990,6 +992,57 @@ public class LoginServiceTests : DatabaseTestBase
                 Arg.Any<CancellationToken>()
             );
         (await GetStepUpTokenUserIds()).ShouldBe([_user.Id]);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenClientHasDisconnected_ShouldStillDeleteTheStepUpTokenAndRevokeTheRefreshToken()
+    {
+        await AddStepUpToken(_user.Id);
+        _harness.UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername });
+        using var requestAborted = new CancellationTokenSource();
+        await requestAborted.CancelAsync();
+
+        await _harness.Service.SignOut("refresh-token", requestAborted.Token);
+
+        (await GetStepUpTokenUserIds()).ShouldBeEmpty();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenDeletionFails_ShouldLogAndStillRevokeTheRefreshToken()
+    {
+        await using var failingContext = Fixture.CreateContext(new FailingCommandInterceptor());
+        _harness
+            .UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername })
+            .ConfigureServices(services => services.AddScoped(_ => failingContext));
+
+        await _harness.Service.SignOut("refresh-token", Ct);
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                Arg.Any<CancellationToken>()
+            );
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("step-up token during sign-out", StringComparison.Ordinal)
+        );
+    }
+
+    private sealed class FailingCommandInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) => throw new InvalidOperationException("Simulated database failure.");
     }
 
     private async Task AddStepUpToken(int userId) =>

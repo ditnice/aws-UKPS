@@ -254,21 +254,40 @@ internal partial class LoginService : ILoginService
 
     public async Task SignOut(string refreshToken, CancellationToken cancellationToken)
     {
+        await TryDeleteStepUpToken();
+
         if (!string.IsNullOrWhiteSpace(refreshToken))
         {
-            await _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
+            // Not cancellable: a client disconnecting must not leave the session usable.
+            await _identityService.RevokeRefreshToken(refreshToken, CancellationToken.None);
         }
+    }
 
+    private async Task TryDeleteStepUpToken()
+    {
         // Null when the access token has already expired: sign-out must still succeed, and the
         // step-up token is left to its own short expiry.
-        if (_currentUserInfoService.FindCurrentCognitoUsername() is { } username)
+        if (_currentUserInfoService.FindCurrentCognitoUsername() is not { } username)
         {
-            // Not cancellable: the session has already been revoked.
+            return;
+        }
+
+        try
+        {
+            // Not cancellable: a client disconnecting must not leave the token usable.
+            // Intentionally clears the user's token whichever session earned it, so signing out on
+            // one device means re-authenticating on another.
             await _appDbContext
                 .UserStepUpTokens.Where(x =>
                     _appDbContext.Users.Any(u => u.Id == x.UserId && u.CognitoUsername == username)
                 )
                 .ExecuteDeleteAsync(CancellationToken.None);
+        }
+#pragma warning disable CA1031 // Sign-out must still succeed, and the token expires on its own.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogStepUpTokenDeletionFailed(ex);
         }
     }
 
@@ -447,4 +466,10 @@ internal partial class LoginService : ILoginService
         Message = "An error occurred whilst updating the user's MFA preference."
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to delete the user's step-up token during sign-out."
+    )]
+    private partial void LogStepUpTokenDeletionFailed(Exception exception);
 }
