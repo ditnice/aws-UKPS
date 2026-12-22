@@ -18,7 +18,14 @@ vi.mock('@/client/server-api', () => ({
   createServerApiClient: vi.fn(() => Promise.resolve({})),
 }))
 
-vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+vi.mock('next/navigation', async () => {
+  const navigation = await import('@/test-utils/nextNavigation')
+
+  return {
+    ...navigation,
+    useSearchParams: vi.fn(() => new URLSearchParams()),
+  }
+})
 
 const registration = {
   organisationName: 'Example Organisation',
@@ -27,8 +34,12 @@ const registration = {
   scopeChangeOptions: ['PreventativeVaccines', 'TreatmentMedicinesAndPreventativeVaccines'],
 }
 
-async function renderPage(id = '123') {
-  render(await ChangeOrganisationType({ params: Promise.resolve({ id }) }))
+async function renderPage(id: string = '123') {
+  render(
+    await ChangeOrganisationType({
+      params: Promise.resolve({ id }),
+    }),
+  )
 }
 
 beforeEach(() => {
@@ -76,7 +87,11 @@ describe('ChangeOrganisationType', () => {
   it('shows only the organisation types available to change to', async () => {
     await renderPage()
 
-    expect(screen.getByRole('radio', { name: 'Preventative vaccines organisation' })).toBeVisible()
+    expect(
+      screen.getByRole('radio', {
+        name: 'Preventative vaccines organisation',
+      }),
+    ).toBeVisible()
 
     expect(
       screen.getByRole('radio', {
@@ -85,15 +100,21 @@ describe('ChangeOrganisationType', () => {
     ).toBeVisible()
 
     expect(
-      screen.queryByRole('radio', { name: 'Treatment medicines organisation' }),
+      screen.queryByRole('radio', {
+        name: 'Treatment medicines organisation',
+      }),
     ).not.toBeInTheDocument()
 
     expect(
-      screen.queryByRole('radio', { name: 'Horizon scanning organisation' }),
+      screen.queryByRole('radio', {
+        name: 'Horizon scanning organisation',
+      }),
     ).not.toBeInTheDocument()
 
     expect(
-      screen.queryByRole('radio', { name: 'Strategic reporting organisation' }),
+      screen.queryByRole('radio', {
+        name: 'Strategic reporting organisation',
+      }),
     ).not.toBeInTheDocument()
 
     expect(screen.getAllByRole('radio')).toHaveLength(2)
