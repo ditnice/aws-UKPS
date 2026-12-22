@@ -9,11 +9,11 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { UserDetails } from '@/lib/users/UserDetails'
 
-import { buildAddBackupMfaLink } from './add-mfa/navigate'
-import { buildChangePasswordHref } from './change-password/navigations'
+import { buildAddBackupMfaLink } from './add-mfa/navigation'
+import { buildChangePasswordHref } from './change-password/navigation'
 import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
-import { buildUpdateUserMfaLink } from './update-mfa/navigate'
-import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
+import { buildUpdateUserMfaLink } from './update-mfa/navigation'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
 
 export const dynamic = 'force-dynamic'
 

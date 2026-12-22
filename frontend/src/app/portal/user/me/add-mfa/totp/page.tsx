@@ -10,7 +10,7 @@ import GenerateOtpButton from '../../update-mfa/GenerateOtpButton'
 import { getOtpCookieData } from '../../update-mfa/mfaHelpers'
 import { generateOtp } from '../../update-mfa/serverActions'
 import SetupMfaFormWrapper from '../../update-mfa/SetupMfaFormWrapper'
-import { addBackupTotpMfaHref } from '../navigate'
+import { addBackupTotpMfaHref } from '../navigation'
 
 type SearchParams = { error?: string; verify?: string }
 type PageProps = {

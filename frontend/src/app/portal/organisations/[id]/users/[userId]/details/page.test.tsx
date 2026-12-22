@@ -11,7 +11,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { fakeAuthAppSet, fakeSmsSet, unknownMfaInformation } from '@/test-utils/mfaInformation'
 import { navigationState, notFoundError } from '@/test-utils/nextNavigation'
 
-import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigations'
+import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigation'
 
 import { getUser } from './dataRetrieval'
 import { SearchParams } from './navigation'

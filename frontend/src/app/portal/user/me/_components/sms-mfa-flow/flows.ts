@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import { addBackupSmsMfaHref } from '../../add-mfa/navigate'
-import { buildUpdateUserSmsMfaLink } from '../../update-sms-mfa/navigate'
+import { addBackupSmsMfaHref } from '../../add-mfa/navigation'
+import { buildUpdateUserSmsMfaLink } from '../../update-sms-mfa/navigation'
 
 export const smsMfaFlowSchema = z.enum(['update', 'add'])
 

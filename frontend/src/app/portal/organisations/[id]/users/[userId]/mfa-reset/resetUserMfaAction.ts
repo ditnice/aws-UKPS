@@ -13,7 +13,7 @@ import { positiveIdSchema } from '@/lib/validation/positiveId'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
-import { buildConfirmResetUsersMfaHref } from './navigations'
+import { buildConfirmResetUsersMfaHref } from './navigation'
 
 const argsSchema = z.object({
   organisationId: positiveIdSchema,

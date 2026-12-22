@@ -10,7 +10,7 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { UserDetails } from '@/lib/users/UserDetails'
 
-import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigations'
+import { buildConfirmResetUsersMfaHref } from '../mfa-reset/navigation'
 
 import { getUser } from './dataRetrieval'
 import { PageParams, parseTypedParams, searchParamNames } from './navigation'
