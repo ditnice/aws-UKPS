@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Common;
+using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
+using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
 using UKPS.Api.Application.Users.Errors;
 using UKPS.Api.Persistence;
@@ -255,6 +258,66 @@ internal sealed partial class UserOnboardingService
             new UserOnboardingOutcome(existingUser, false)
         );
     }
+
+    /// <summary>
+    /// Returns null if the existing record was claimed or replaced concurrently.
+    /// </summary>
+    internal async Task<UserOnboardingRecord?> ReplaceUnusedOnboardingRecord(
+        UserOnboardingRecord existingRecord,
+        int resendCount,
+        CancellationToken cancellationToken
+    )
+    {
+        var newRecord = new UserOnboardingRecord()
+        {
+            OnboardingFlow = existingRecord.OnboardingFlow,
+            SetupToken = Guid.CreateVersion7(),
+            CorrelationId = Guid.CreateVersion7(),
+            CreatedByUserId = existingRecord.CreatedByUserId,
+            CreatedAt = _dateTimeProvider.GetUtcNow(),
+            ResultingUserId = existingRecord.ResultingUserId,
+            ResendCount = resendCount,
+        };
+
+        // Disposing the transaction without committing rolls back any changes.
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+            cancellationToken
+        );
+
+        int deletedCount = await _dbContext
+            .UserOnboardingRecords.Where(x =>
+                x.SetupToken == existingRecord.SetupToken
+                && x.ConsumedAt == null
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused
+            )
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deletedCount != 1)
+        {
+            return null;
+        }
+
+        // The existing record is already deleted, so stop tracking it.
+        _dbContext.Entry(existingRecord).State = EntityState.Detached;
+        _dbContext.UserOnboardingRecords.Add(newRecord);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return newRecord;
+    }
+
+    internal static IEmail CreateSetupLinkEmail(OnboardingFlow onboardingFlow, Uri link) =>
+        onboardingFlow switch
+        {
+            OnboardingFlow.Invite => new UserSignUpRequestEmail() { Link = link },
+            OnboardingFlow.SelfSignUp => new UserMembershipRequestApprovedNotificationEmail()
+            {
+                Link = link,
+            },
+            _ => throw new UnreachableException(
+                $"Unexpected onboarding flow [{onboardingFlow}] encountered when creating setup link email."
+            ),
+        };
 
     [LoggerMessage(
         Level = LogLevel.Information,

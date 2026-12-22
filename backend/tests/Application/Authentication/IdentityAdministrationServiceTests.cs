@@ -210,6 +210,23 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResendSetupToken_ShouldNotSendTheEmailWithTheRequestsCancellationToken()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 16);
+        using var request = new CancellationTokenSource();
+        _harness.Emails.Mock.ClearReceivedCalls();
+
+        await _harness.Service.ResendSetupToken(
+            new ResendSetupTokenCommand() { SetupToken = entity.SetupToken },
+            request.Token
+        );
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    [Fact]
     public async Task ResendSetupToken_WhenSetupTokenHasExpired_ShouldReplaceItWithANewToken()
     {
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 16);

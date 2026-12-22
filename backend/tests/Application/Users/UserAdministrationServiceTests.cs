@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Shouldly;
 using UKPS.Api.Application.Authentication;
+using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.Users;
@@ -20,6 +21,7 @@ using OnboardUserResult = UKPS.Api.Application.Common.Result<
     int,
     UKPS.Api.Application.Users.Errors.OnboardUserError
 >;
+using ResendOnboardingEmailResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Users.Errors.ResendOnboardingEmailError>;
 
 namespace UKPS.Api.Tests.Application.Users;
 
@@ -505,6 +507,268 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         foundUser.WorkEmail.ShouldBe(email.Trim());
     }
 
+    [Fact]
+    public async Task ResendOnboardingEmail_ShouldReplaceTheOnboardingRecordWithoutIncrementingResendCount()
+    {
+        User user = await AddUserAwaitingSetup();
+        UserOnboardingRecord oldRecord = user.OnboardingRecord.ShouldNotBeNull();
+        await Context
+            .UserOnboardingRecords.Where(x => x.SetupToken == oldRecord.SetupToken)
+            .ExecuteUpdateAsync(x => x.SetProperty(r => r.ResendCount, 2), Ct);
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        UserOnboardingRecord newRecord = await GetOnboardingRecord(user);
+        newRecord.SetupToken.ShouldNotBe(oldRecord.SetupToken);
+        newRecord.CreatedAt.ShouldBe(_currentTime);
+        newRecord.CreatedByUserId.ShouldBe(oldRecord.CreatedByUserId);
+        newRecord.OnboardingFlow.ShouldBe(oldRecord.OnboardingFlow);
+        newRecord.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Unused);
+        newRecord.ResendCount.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenInvited_ShouldEmailTheNewSetupLink()
+    {
+        (IEmail sent, Uri expectedLink) = await ResendAndGetEmail(OnboardingFlow.Invite);
+
+        sent.ShouldBeOfType<UserSignUpRequestEmail>().Link.ShouldBe(expectedLink);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenSelfSignedUp_ShouldEmailTheNewSetupLink()
+    {
+        (IEmail sent, Uri expectedLink) = await ResendAndGetEmail(OnboardingFlow.SelfSignUp);
+
+        sent.ShouldBeOfType<UserMembershipRequestApprovedNotificationEmail>()
+            .Link.ShouldBe(expectedLink);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Super, true)]
+    [InlineData(UserRole.Champion, true)]
+    [InlineData(UserRole.Standard, false)]
+    public async Task ResendOnboardingEmail_ForSameOrganisation_ShouldOnlyAllowSuperUsersAndChampions(
+        UserRole userRole,
+        bool allowed
+    )
+    {
+        User user = await AddUserAwaitingSetup();
+        ResendOnboardingEmailCommandDto command = CreateResendCommand(user);
+        var harness = GetTestHarness()
+            .UpdateCurrentUser(x =>
+                x with
+                {
+                    UserRole = userRole,
+                    OrganisationId = command.OrganisationId,
+                }
+            );
+
+        ResendOnboardingEmailResult result = await harness.Service.ResendOnboardingEmail(
+            command,
+            Ct
+        );
+
+        if (allowed)
+        {
+            result.ShouldBeSuccess();
+        }
+        else
+        {
+            result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.NotAllowed>();
+            await ShouldNotHaveResent(harness, user);
+        }
+    }
+
+    [Theory]
+    [InlineData(UserRole.Champion)]
+    [InlineData(UserRole.Standard)]
+    public async Task ResendOnboardingEmail_ForOtherOrganisation_WhenNotASuperUser_ShouldReturnNotAllowed(
+        UserRole userRole
+    )
+    {
+        User user = await AddUserAwaitingSetup();
+        var harness = GetTestHarness().UpdateCurrentUser(x => x with { UserRole = userRole });
+
+        ResendOnboardingEmailResult result = await harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.NotAllowed>();
+        await ShouldNotHaveResent(harness, user);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenOrganisationIsSelectableButNotSelected_ShouldThrowMismatch()
+    {
+        User user = await AddUserAwaitingSetup();
+        ResendOnboardingEmailCommandDto command = CreateResendCommand(user);
+        var harness = GetTestHarness()
+            .UpdateCurrentUser(x =>
+                x with
+                {
+                    SelectableOrganisationIds = [command.OrganisationId],
+                }
+            );
+
+        await Should.ThrowAsync<SelectedOrganisationMismatchException>(() =>
+            harness.Service.ResendOnboardingEmail(command, Ct)
+        );
+
+        await ShouldNotHaveResent(harness, user);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenUserDoesNotExist_ShouldReturnUserNotFound()
+    {
+        User user = await AddUserAwaitingSetup();
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user) with
+            {
+                UserId = 999_999,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.UserNotFound>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenUserIsNotAMemberOfTheOrganisation_ShouldReturnUserNotFound()
+    {
+        User user = await AddUserAwaitingSetup();
+        User otherOrganisationUser = await AddUserAwaitingSetup();
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(otherOrganisationUser) with
+            {
+                UserId = user.Id,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.UserNotFound>();
+        await ShouldNotHaveResent(_harness, user);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenMembershipIsNotAwaitingSetup_ShouldReturnSetupNotPending()
+    {
+        User user = await AddUserAwaitingSetup();
+        user.FinaliseSetup(_currentTime);
+        await Context.SaveChangesAsync(Ct);
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.SetupNotPending>();
+        await ShouldNotHaveResent(_harness, user);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenUserHasNoOnboardingRecord_ShouldReturnSetupNotPending()
+    {
+        User user = await AddUserAwaitingSetup();
+        await Context
+            .UserOnboardingRecords.Where(x => x.ResultingUserId == user.Id)
+            .ExecuteDeleteAsync(Ct);
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.SetupNotPending>();
+        _harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenSetupTokenIsConsumed_ShouldReturnSetupNotPending()
+    {
+        User user = await AddUserAwaitingSetup();
+        user.OnboardingRecord.ShouldNotBeNull().MarkAsConsumed(_currentTime);
+        await Context.SaveChangesAsync(Ct);
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.SetupNotPending>();
+        await ShouldNotHaveResent(_harness, user);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenSetupIsInProgress_ShouldReturnSetupNotPending()
+    {
+        User user = await AddUserAwaitingSetup();
+        await Context
+            .UserOnboardingRecords.Where(x => x.ResultingUserId == user.Id)
+            .ExecuteUpdateAsync(
+                x =>
+                    x.SetProperty(
+                        r => r.ConsumptionState,
+                        UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                    ),
+                Ct
+            );
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.SetupNotPending>();
+        await ShouldNotHaveResent(_harness, user);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_ShouldNotSendTheEmailWithTheRequestsCancellationToken()
+    {
+        User user = await AddUserAwaitingSetup();
+        using var request = new CancellationTokenSource();
+
+        await _harness.Service.ResendOnboardingEmail(CreateResendCommand(user), request.Token);
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenEmailFailsToSend_ShouldReturnEmailNotSentAndAllowRetry()
+    {
+        User user = await AddUserAwaitingSetup();
+        var harness = GetTestHarness();
+        harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Task.FromException(new InvalidOperationException("Queue unavailable.")),
+                Task.CompletedTask
+            );
+
+        ResendOnboardingEmailResult failed = await harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+        ResendOnboardingEmailResult retried = await harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        failed.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.EmailNotSent>();
+        retried.ShouldBeSuccess();
+    }
+
     private IServiceTestHarness<IUserAdministrationService> GetTestHarness()
     {
         var harness = new ServiceTestHarness<IUserAdministrationService>(Context)
@@ -573,4 +837,77 @@ public class UserAdministrationServiceTests : DatabaseTestBase
             .RuleFor(x => x.Status, _ => UserOrgMembershipStatus.Active)
             .RuleFor(x => x.Organisation, _ => new OrganisationFaker().Generate())
             .Generate();
+
+    private async Task<User> AddUserAwaitingSetup(
+        OnboardingFlow onboardingFlow = OnboardingFlow.Invite
+    )
+    {
+        OnboardUserCommandDto details = await GenerateValidOnboardingCommand();
+        return await AddEntity(
+            User.CreateInitialisedUser(
+                new()
+                {
+                    OnboardingFlow = onboardingFlow,
+                    CognitoUsername = CognitoUsername.GenerateNew(),
+                    FullName = details.FullName,
+                    WorkEmail = $"{Guid.NewGuid()}@email.com",
+                    WorkTelephone = details.ContactNumber,
+                    OrganisationId = details.OrganisationId,
+                    CurrentUserId = _creator.Id,
+                    Now = _currentTime.AddDays(-1),
+                }
+            ),
+            Ct
+        );
+    }
+
+    private static ResendOnboardingEmailCommandDto CreateResendCommand(User user) =>
+        new()
+        {
+            UserId = user.Id,
+            OrganisationId = user.UserOrgMemberships.ShouldHaveSingleItem().OrganisationId,
+        };
+
+    private async Task<(IEmail Email, Uri ExpectedLink)> ResendAndGetEmail(
+        OnboardingFlow onboardingFlow
+    )
+    {
+        _setupLinkCreator
+            .GetSetupLink(Arg.Any<Guid>())
+            .Returns(callInfo => CreateTestLink(callInfo.Arg<Guid>()));
+        User user = await AddUserAwaitingSetup(onboardingFlow);
+        ResendOnboardingEmailCommandDto command = CreateResendCommand(user);
+
+        ResendOnboardingEmailResult result = await _harness.Service.ResendOnboardingEmail(
+            command,
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
+        sent.PersonIdentifier.ShouldBe(user.CognitoUsername);
+        sent.RecipientAddress.ShouldBe(user.WorkEmail);
+        sent.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.Organisation, command.OrganisationId)
+        );
+        UserOnboardingRecord newRecord = await GetOnboardingRecord(user);
+        return (sent.Email, CreateTestLink(newRecord.SetupToken));
+    }
+
+    private static Uri CreateTestLink(Guid setupToken) => new($"https://example.com/{setupToken}");
+
+    private Task<UserOnboardingRecord> GetOnboardingRecord(User user) =>
+        _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.SingleAsync(x => x.ResultingUserId == user.Id, Ct);
+
+    private async Task ShouldNotHaveResent(
+        IServiceTestHarness<IUserAdministrationService> harness,
+        User user
+    )
+    {
+        harness.Emails.Sent.ShouldBeEmpty();
+        UserOnboardingRecord record = await GetOnboardingRecord(user);
+        record.SetupToken.ShouldBe(user.OnboardingRecord.ShouldNotBeNull().SetupToken);
+    }
 }
