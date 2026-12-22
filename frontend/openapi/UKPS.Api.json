@@ -3394,7 +3394,7 @@
         "tags": [
           "OrganisationRegistrationReview"
         ],
-        "summary": "Lists the registration requests the caller's approval body can see, whatever their status.",
+        "summary": "Lists the registration requests the caller's approval body can see, whatever their\norganisation's status, with whether it can manage each.",
         "operationId": "GetOrganisationRegistrations",
         "parameters": [
           {
@@ -3468,7 +3468,7 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Returns the matching requests.",
             "content": {
               "text/plain": {
                 "schema": {

@@ -47,6 +47,10 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.Property<int?>("RelatedEntityType")
                         .HasColumnType("integer")
+                        .HasColumnName("related_entity_type");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("timestamptz")
                         .HasColumnName("sent_at");
 
                     b.Property<string>("SesMessageId")
@@ -71,6 +75,8 @@ namespace UKPS.Api.Persistence.Migrations
 
                     b.HasIndex("RelatedEntityType", "RelatedEntityId")
                         .HasDatabaseName("ix_email_audits_related_entity_type_related_entity_id");
+
+
 
                     b.ToTable("email_audits", "ukps");
                 });

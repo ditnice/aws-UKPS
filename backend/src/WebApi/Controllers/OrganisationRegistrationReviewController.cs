@@ -24,11 +24,13 @@ public class OrganisationRegistrationReviewController(
 ) : ControllerBase
 {
     /// <summary>
-    /// Lists the registration requests the caller's approval body can see, whatever their status.
+    /// Lists the registration requests the caller's approval body can see, whatever their
+    /// organisation's status, with whether it can manage each.
     /// </summary>
-    /// <param name="query">The query parameters for listing registration requests.</param>
+    /// <param name="query">The search, filter, pagination and sort parameters.</param>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A page of registration requests.</returns>
+    /// <response code="200">Returns the matching requests.</response>
     /// <response code="400">The query parameters are invalid.</response>
     /// <response code="403">The caller isn't acting for an approval body.</response>
     [HttpGet(Name = nameof(GetOrganisationRegistrations))]
