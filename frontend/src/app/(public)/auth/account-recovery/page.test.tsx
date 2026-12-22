@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { navigationState } from '@/test-utils/nextNavigation'
 
-import { getSignInPageHref } from '../sign-in/navigations'
+import { getSignInPageHref } from '../sign-in/navigation'
 
 import { searchParamNames } from './navigation'
 import AccountRecovery from './page'

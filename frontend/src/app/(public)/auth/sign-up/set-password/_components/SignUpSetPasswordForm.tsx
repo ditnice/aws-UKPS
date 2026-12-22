@@ -6,7 +6,7 @@ import { useState, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
 import { useSignIn } from '@/app/(public)/auth/sign-in/_lib/useSignIn'
-import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
+import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigation'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'

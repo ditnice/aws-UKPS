@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { notFoundError } from '@/test-utils/nextNavigation'
 
-import { buildConfirmResetUsersMfaHref, parseTypedProps } from './navigations'
+import { buildConfirmResetUsersMfaHref, parseTypedProps } from './navigation'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 

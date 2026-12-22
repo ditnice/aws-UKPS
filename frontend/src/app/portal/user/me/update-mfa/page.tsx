@@ -12,7 +12,7 @@ import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
 import { getOtpCookieData } from './mfaHelpers'
-import { buildUpdateUserMfaLink } from './navigate'
+import { buildUpdateUserMfaLink } from './navigation'
 import { generateOtp } from './serverActions'
 import SetupMfaFormWrapper from './SetupMfaFormWrapper'
 

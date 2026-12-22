@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { MfaInformationDto } from '@/client/generated'
 import { fakeAuthAppSet, fakeSmsSet } from '@/test-utils/mfaInformation'
 
-import { buildAddBackupMfaLink, buildAddBackupTotpMfaHref } from './navigate'
+import { buildAddBackupMfaLink, buildAddBackupTotpMfaHref } from './navigation'
 
 describe('buildAddBackupMfaLink', () => {
   it.each<[string, MfaInformationDto, string | undefined]>([

@@ -11,7 +11,7 @@ import { redirect, RedirectType } from '@/test-utils/nextNavigation'
 import { buildMyDetailsHref } from '../navigation'
 
 import { changePasswordAction } from './changePasswordAction'
-import { buildChangePasswordHref } from './navigations'
+import { buildChangePasswordHref } from './navigation'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 vi.mock('@/client/generated', () => ({ changePassword: vi.fn() }))

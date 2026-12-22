@@ -15,7 +15,7 @@ import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { changePasswordAction, type ChangePasswordActionResult } from '../changePasswordAction'
-import { buildChangePasswordHref } from '../navigations'
+import { buildChangePasswordHref } from '../navigation'
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, errorMessages.currentPasswordRequired),
