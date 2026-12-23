@@ -44,9 +44,12 @@ What the token guarantees:
 - **Short-lived.** The default is 5 minutes. Set it with
   `Reauthentication:StepUpTokenLifetimeSeconds`, which accepts 30 to 3600.
 - **Single use.** The stored token is cleared on every consumption attempt, whatever the
-  result. A wrong guess also burns the real token, so the token cannot be brute-forced.
-  The only way back is `RestoreStepUpToken`, which the request that consumed a valid token
-  calls if its action then fails without changing anything.
+  result, so a wrong token also burns the real one. The only way back is
+  `RestoreStepUpToken`, which the request that consumed a valid token calls if its action
+  then fails without changing anything.
+- **Not guessable.** The token is 256 random bits. This is the only protection against
+  guessing: `GET /reauthenticate/step-up-token` checks a token without consuming it and does
+  not limit attempts, so never shorten the token.
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
   user's sessions (`AppDbContext.RevokeIssuedTokens`) deletes it, and a token earned in a
   revoked session is rejected even if it was written after the revocation. Signing out also
@@ -237,7 +240,11 @@ for an example):
 
 1. Link to `getConfirmIdentityPageHref({ returnTo })`, not to the page itself, so the user always
    starts with a fresh token.
-2. Call `requireStepUp({ returnTo })` at the top of the page. It redirects users who have no token.
+2. Call `requireStepUp({ returnTo })` at the top of the page. It redirects users who have no token,
+   or whose token the backend rejects (`GET /reauthenticate/step-up-token`), for example because
+   they signed out while the cookie was still live. That endpoint does not consume the token, so it
+   only guards the page: the action must still call `TryConsumeStepUpToken`. If the check itself
+   fails, it throws instead, as the token may still be valid.
 3. In the page's server action, send `getStepUpToken()` in the header. If there is no token, or
    `isReauthenticationRequired(error)` is true, redirect to
    `getConfirmIdentityPageHref({ returnTo, reason: 'expired' })`. On a `5xx` or no

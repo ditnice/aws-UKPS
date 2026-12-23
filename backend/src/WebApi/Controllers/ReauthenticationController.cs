@@ -154,6 +154,30 @@ public class ReauthenticationController : ControllerBase
         );
     }
 
+    /// <summary>
+    /// Checks the caller's step-up token without using it up, so a protected page can be refused
+    /// before it is shown. The protected request must still send the token.
+    /// </summary>
+    /// <response code="204">The step-up token is valid.</response>
+    /// <response code="403">
+    /// The step-up token is missing, wrong, expired, revoked or already used.
+    /// </response>
+    [HttpGet("step-up-token", Name = nameof(ValidateStepUpToken))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult> ValidateStepUpToken(
+        [FromHeader(Name = StepUpTokenHeader)] string? stepUpToken,
+        CancellationToken cancellationToken
+    ) =>
+        await _reauthenticationService.IsStepUpTokenValid(stepUpToken, cancellationToken)
+            ? NoContent()
+            : Problem(
+                type: ReauthenticationRequiredProblemType,
+                title: "Re-authentication required.",
+                detail: "Confirm your password and authentication code, then try again.",
+                statusCode: StatusCodes.Status403Forbidden
+            );
+
     private ObjectResult TooManyRequests() =>
         Problem(
             title: "Too many requests",

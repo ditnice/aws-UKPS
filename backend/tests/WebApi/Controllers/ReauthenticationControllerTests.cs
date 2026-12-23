@@ -10,6 +10,7 @@ using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
 using UKPS.Api.Tests.Utilities.Fixtures;
+using UKPS.Api.WebApi.Controllers;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using CompleteReauthenticationResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.StepUpTokenDto,
@@ -26,6 +27,7 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
 {
     private const string StartPath = "/reauthenticate";
     private const string VerifyPath = "/reauthenticate/verify";
+    private const string StepUpTokenPath = "/reauthenticate/step-up-token";
 
     private readonly WebApplicationFactory<Program> _factory;
     private readonly IReauthenticationService _mockedService =
@@ -187,6 +189,60 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
         await _mockedService
             .DidNotReceive()
             .Complete(Arg.Any<CompleteReauthenticationCommand>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ValidateStepUpToken_WhenValid_ShouldReturn204()
+    {
+        _mockedService.IsStepUpTokenValid("token", Arg.Any<CancellationToken>()).Returns(true);
+
+        var response = await GetStepUpToken(_client, "token");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("token")]
+    public async Task ValidateStepUpToken_WhenMissingOrInvalid_ShouldReturn403(string? token)
+    {
+        _mockedService
+            .IsStepUpTokenValid(Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns(false);
+
+        var response = await GetStepUpToken(_client, token);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(
+            TestContext.Current.CancellationToken
+        );
+        problem!.Type.ShouldBe(ReauthenticationController.ReauthenticationRequiredProblemType);
+        await _mockedService.Received(1).IsStepUpTokenValid(token, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ValidateStepUpToken_WhenNotAuthenticated_ShouldReturn401AndNotCallService()
+    {
+        var response = await GetStepUpToken(CreateClient(devAuthenticationEnabled: false), "token");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await _mockedService
+            .DidNotReceive()
+            .IsStepUpTokenValid(Arg.Any<string?>(), Arg.Any<CancellationToken>());
+    }
+
+    private static async Task<HttpResponseMessage> GetStepUpToken(HttpClient client, string? token)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            new Uri(StepUpTokenPath, UriKind.Relative)
+        );
+        if (token is not null)
+        {
+            request.Headers.Add(ReauthenticationController.StepUpTokenHeader, token);
+        }
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
     }
 
     private HttpClient CreateClient(bool devAuthenticationEnabled)
