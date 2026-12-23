@@ -9,6 +9,7 @@ import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { SmsDelayMessage } from '@/components/SmsDelayMessage/SmsDelayMessage'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { errorMessages } from '@/lib/form/errorMessages'
 
@@ -119,10 +120,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
       ) : formError ? (
         <ErrorState>{formError}</ErrorState>
       ) : null}
-      <p>
-        Text messages sometimes take a few minutes to arrive. If you do not receive the text
-        message, you can request a new one.
-      </p>
+      <SmsDelayMessage />
       <form
         method="post"
         noValidate
