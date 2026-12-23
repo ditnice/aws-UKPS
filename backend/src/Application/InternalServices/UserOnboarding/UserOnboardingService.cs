@@ -301,7 +301,8 @@ internal sealed partial class UserOnboardingService
         _dbContext.Entry(existingRecord).State = EntityState.Detached;
         _dbContext.UserOnboardingRecords.Add(newRecord);
         await _dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        // Cancelling mid-commit can throw after the commit has applied, losing the new link.
+        await transaction.CommitAsync(CancellationToken.None);
 
         return newRecord;
     }

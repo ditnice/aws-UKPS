@@ -158,7 +158,7 @@ describe('RequestNewLink', () => {
     expect(screen.queryByRole('button', { name: 'Send a new link' })).toBeNull()
   })
 
-  it('shows a contact-support message for a 404 response', async () => {
+  it('tells the user to check for a newer email for a 404 response', async () => {
     vi.mocked(resendSetupToken).mockResolvedValue({
       data: undefined,
       error: { status: 404 },
@@ -169,7 +169,8 @@ describe('RequestNewLink', () => {
 
     await user.click(getSendButton())
 
-    expect(await screen.findByText('Contact the support team')).toBeInTheDocument()
+    expect(await screen.findByText('Check your email')).toBeInTheDocument()
+    expect(screen.getByText(/This link has been replaced by a newer one/)).toBeInTheDocument()
     expect(getSupportEmailLink().getAttribute('href')).toBe(`mailto:${supportEmail}`)
     expect(screen.queryByRole('button', { name: 'Send a new link' })).toBeNull()
   })

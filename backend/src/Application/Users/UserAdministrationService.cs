@@ -123,9 +123,10 @@ internal sealed partial class UserAdministrationService(
         );
         if (newRecord is null)
         {
-            return ResendOnboardingEmailResult.Err(
-                new ResendOnboardingEmailError.SetupNotPending()
-            );
+            // A concurrent resend has already issued and emailed a new link.
+            return await HasBeenReplacedByUnusedRecord(existingRecord, cancellationToken)
+                ? ResendOnboardingEmailResult.Ok()
+                : ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.SetupNotPending());
         }
 
         // The old link is already dead, so the caller disconnecting must not stop the new one being sent.
@@ -139,6 +140,18 @@ internal sealed partial class UserAdministrationService(
             ? ResendOnboardingEmailResult.Ok()
             : ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.EmailNotSent());
     }
+
+    private Task<bool> HasBeenReplacedByUnusedRecord(
+        UserOnboardingRecord record,
+        CancellationToken cancellationToken
+    ) =>
+        dbContext.UserOnboardingRecords.AnyAsync(
+            x =>
+                x.ResultingUserId == record.ResultingUserId
+                && x.SetupToken != record.SetupToken
+                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused,
+            cancellationToken
+        );
 
 #pragma warning disable CA1031
     private async Task<bool> TrySendSetupLinkEmail(

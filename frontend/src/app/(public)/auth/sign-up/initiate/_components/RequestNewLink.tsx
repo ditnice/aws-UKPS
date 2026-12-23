@@ -80,6 +80,19 @@ function getPageContent(
         ),
       }
     case 'notFound':
+      return {
+        title: 'Check your email',
+        detail: (
+          <>
+            <p>
+              This link has been replaced by a newer one. Use the link in the most recent email we
+              sent you.
+            </p>
+            <p>If you cannot find the email, check your spam or junk folder.</p>
+            <p>{contactSupport}</p>
+          </>
+        ),
+      }
     case 'genericError':
       return { title: 'Contact the support team', detail: contactSupport }
   }

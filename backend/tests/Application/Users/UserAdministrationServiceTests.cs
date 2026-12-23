@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Amazon.CognitoIdentityProvider.Model;
 using Bogus;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Shouldly;
@@ -11,6 +13,7 @@ using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
 using UKPS.Api.Application.Users.Errors;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
@@ -769,9 +772,109 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         retried.ShouldBeSuccess();
     }
 
-    private IServiceTestHarness<IUserAdministrationService> GetTestHarness()
+    [Fact]
+    public async Task ResendOnboardingEmail_ShouldNotCommitWithTheRequestsCancellationToken()
     {
-        var harness = new ServiceTestHarness<IUserAdministrationService>(Context)
+        User user = await AddUserAwaitingSetup();
+        using var request = new CancellationTokenSource();
+        var interceptor = new TransactionInterceptor();
+        await using AppDbContext context = Fixture.CreateContext(interceptor);
+
+        await GetTestHarness(context)
+            .Service.ResendOnboardingEmail(CreateResendCommand(user), request.Token);
+
+        interceptor.CommitToken.ShouldBe(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenAnotherResendWinsTheRace_ShouldSucceedWithoutSendingAgain()
+    {
+        User user = await AddUserAwaitingSetup();
+        ResendOnboardingEmailCommandDto command = CreateResendCommand(user);
+        var interceptor = new TransactionInterceptor
+        {
+            BeforeStart = async () =>
+                (await _harness.Service.ResendOnboardingEmail(command, Ct)).ShouldBeSuccess(),
+        };
+        await using AppDbContext context = Fixture.CreateContext(interceptor);
+        var harness = GetTestHarness(context);
+
+        ResendOnboardingEmailResult result = await harness.Service.ResendOnboardingEmail(
+            command,
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        _harness.Emails.Sent.ShouldHaveSingleItem();
+        harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenSetupWinsTheRace_ShouldReturnSetupNotPending()
+    {
+        User user = await AddUserAwaitingSetup();
+        var interceptor = new TransactionInterceptor
+        {
+            BeforeStart = () =>
+                Context
+                    .UserOnboardingRecords.Where(x => x.ResultingUserId == user.Id)
+                    .ExecuteUpdateAsync(
+                        x =>
+                            x.SetProperty(
+                                r => r.ConsumptionState,
+                                UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                            ),
+                        Ct
+                    ),
+        };
+        await using AppDbContext context = Fixture.CreateContext(interceptor);
+        var harness = GetTestHarness(context);
+
+        ResendOnboardingEmailResult result = await harness.Service.ResendOnboardingEmail(
+            CreateResendCommand(user),
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendOnboardingEmailError.SetupNotPending>();
+        await ShouldNotHaveResent(harness, user);
+    }
+
+    private sealed class TransactionInterceptor : DbTransactionInterceptor
+    {
+        public Func<Task>? BeforeStart { get; init; }
+        public CancellationToken? CommitToken { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(
+            DbConnection connection,
+            TransactionStartingEventData eventData,
+            InterceptionResult<DbTransaction> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (BeforeStart is not null)
+            {
+                await BeforeStart();
+            }
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(
+            DbTransaction transaction,
+            TransactionEventData eventData,
+            InterceptionResult result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            CommitToken = cancellationToken;
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private IServiceTestHarness<IUserAdministrationService> GetTestHarness(
+        AppDbContext? context = null
+    )
+    {
+        var harness = new ServiceTestHarness<IUserAdministrationService>(context ?? Context)
             .UpdateCurrentUser(x =>
                 x with
                 {
