@@ -34,7 +34,7 @@ internal static class UkpsClaimTypes
     /// The claim type representing the user's sign-in session. Set by Cognito and shared by all
     /// tokens refreshed from the same sign-in.
     /// </summary>
-    public const string SessionId = "origin_jti";
+    public const string SessionId = "sid";
 
     /// <summary>
     /// The claim type indicating that the user is authenticated but an organisation could not be

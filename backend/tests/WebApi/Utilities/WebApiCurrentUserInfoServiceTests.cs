@@ -124,9 +124,9 @@ public class WebApiCurrentUserInfoServiceTests
     }
 
     [Fact]
-    public void GetCurrentUserInfo_ShouldReturnSessionIdFromOriginJtiClaim()
+    public void GetCurrentUserInfo_ShouldReturnSessionIdFromSidClaim()
     {
-        var service = CreateServiceWithOverrides(new Claim("origin_jti", "session-1"));
+        var service = CreateServiceWithOverrides(new Claim("sid", "session-1"));
 
         service.GetCurrentUserInfo().CurrentSessionId.ShouldBe(CognitoSessionId.Parse("session-1"));
     }
