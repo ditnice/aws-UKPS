@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { startReauthentication, type ReauthenticationChallengeDto } from '@/client/generated'
+import { fakeReauthenticationChallengeDto } from '@/client/generated/@faker-js/faker.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { confirmIdentityAction, type ConfirmIdentityActionResult } from './confirmIdentityAction'
@@ -29,13 +30,13 @@ type StartResult = Awaited<ReturnType<typeof startReauthentication>>
 
 const returnTo = '/portal/protected'
 const appChallenge: ReauthenticationChallengeDto = {
+  ...fakeReauthenticationChallengeDto(),
   challengeType: 'MultiFactorAuthenticationRequired',
-  authenticationSession: 'app-session',
   alternativeMfaMethods: [],
 }
 const smsChallenge: ReauthenticationChallengeDto = {
+  ...fakeReauthenticationChallengeDto(),
   challengeType: 'SmsMultiFactorAuthenticationRequired',
-  authenticationSession: 'sms-session',
   alternativeMfaMethods: [],
 }
 const smsSentText = 'We have sent you a text message with a security code.'

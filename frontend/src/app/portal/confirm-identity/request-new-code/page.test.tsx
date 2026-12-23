@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { startReauthentication, type ReauthenticationChallengeDto } from '@/client/generated'
+import { fakeReauthenticationChallengeDto } from '@/client/generated/@faker-js/faker.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { notFoundError, redirect, router } from '@/test-utils/nextNavigation'
 
@@ -24,8 +25,8 @@ type StartResult = Awaited<ReturnType<typeof startReauthentication>>
 
 const returnTo = '/portal/protected'
 const challenge: ReauthenticationChallengeDto = {
+  ...fakeReauthenticationChallengeDto(),
   challengeType: 'SmsMultiFactorAuthenticationRequired',
-  authenticationSession: 'first-session',
   alternativeMfaMethods: [],
 }
 
