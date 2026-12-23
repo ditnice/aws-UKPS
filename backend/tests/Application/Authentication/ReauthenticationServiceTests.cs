@@ -9,6 +9,7 @@ using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
@@ -30,6 +31,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static readonly CognitoSessionId _otherSession = CognitoSessionId.Parse(
+        "other-session"
+    );
     private readonly DateTime _testTime = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
     private readonly IServiceTestHarness<IReauthenticationService> _harness;
     private User _user = null!;
@@ -423,7 +427,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     public async Task IsStepUpTokenValid_WhenEarnedInAnotherSession_ShouldFail()
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-        _harness.UpdateSessionAuthenticatedAt(_testTime.AddMinutes(1));
+        _harness.UpdateSessionId(_otherSession);
 
         (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
     }
@@ -488,7 +492,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     public async Task TryConsumeStepUpToken_WhenEarnedInAnotherSession_ShouldFail()
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-        _harness.UpdateSessionAuthenticatedAt(_testTime.AddMinutes(1));
+        _harness.UpdateSessionId(_otherSession);
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
@@ -588,7 +592,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         _harness.UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
         StepUpTokenDto newer = (await CompleteWithValidCode()).ShouldBeSuccess();
 
-        _harness.UpdateSessionAuthenticatedAt(oldAuthenticatedAt);
+        _harness.UpdateSessionId(_otherSession).UpdateSessionAuthenticatedAt(oldAuthenticatedAt);
         (await CompleteWithValidCode())
             .ShouldBeError()
             .ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
@@ -596,7 +600,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         (await ReloadStepUpToken())
             .ShouldNotBeNull()
             .ExpiresAt.ShouldBe(newer.ExpiresAt.UtcDateTime);
-        _harness.UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
+        _harness
+            .UpdateSessionId(AuthorisationTestConstants.DefaultCurrentUser.CurrentSessionId)
+            .UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
         (await _harness.Service.TryConsumeStepUpToken(newer.StepUpToken, Ct)).ShouldNotBeNull();
     }
 
@@ -612,9 +618,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task Complete_WhenSessionAuthTimeUnknown_ShouldRefuse()
+    public async Task Complete_WhenSessionIdUnknown_ShouldRefuse()
     {
-        _harness.UpdateSessionAuthenticatedAt(null);
+        _harness.UpdateSessionId(null);
 
         (await CompleteWithValidCode())
             .ShouldBeError()
@@ -623,18 +629,42 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task TryConsumeStepUpToken_WhenBothSessionsAuthTimeUnknown_ShouldReject()
+    public async Task TryConsumeStepUpToken_WhenSessionIdUnknown_ShouldReject()
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-        await Context
-            .UserStepUpTokens.Where(x => x.UserId == _user.Id)
-            .ExecuteUpdateAsync(
-                s => s.SetProperty(x => x.SessionAuthenticatedAt, (DateTime?)null),
-                Ct
-            );
+        _harness.UpdateSessionId(null);
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Complete_WhenAuthTimeUnknownAndSessionsRevoked_ShouldRefuse()
+    {
+        await SetTokensValidAfter(_testTime);
+        _harness.UpdateSessionAuthenticatedAt(null);
+
+        (await CompleteWithValidCode())
+            .ShouldBeError()
+            .ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenAuthTimeUnknownAndSessionsRevoked_ShouldReject()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await SetTokensValidAfter(_testTime);
         _harness.UpdateSessionAuthenticatedAt(null);
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenAuthTimeUnknownAndNothingRevoked_ShouldAccept()
+    {
+        _harness.UpdateSessionAuthenticatedAt(null);
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
     }
 
     [Fact]

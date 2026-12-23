@@ -943,9 +943,9 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task SignOut_ShouldDeleteOnlyTheCurrentUsersStepUpToken(string refreshToken)
     {
         User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
-        await AddStepUpToken(_user.Id, _testTime);
-        await AddStepUpToken(otherUser.Id, _testTime);
-        SignInAt(_testTime);
+        await AddStepUpToken(_user.Id, _currentSession);
+        await AddStepUpToken(otherUser.Id, _currentSession);
+        SignInTo(_currentSession);
 
         await _harness.Service.SignOut(refreshToken);
 
@@ -955,8 +955,8 @@ public class LoginServiceTests : DatabaseTestBase
     [Fact]
     public async Task SignOut_WhenStepUpTokenEarnedInAnotherSession_ShouldKeepIt()
     {
-        await AddStepUpToken(_user.Id, _testTime);
-        SignInAt(_testTime.AddMinutes(-1));
+        await AddStepUpToken(_user.Id, _currentSession);
+        SignInTo(CognitoSessionId.Parse("another-session"));
 
         await _harness.Service.SignOut("refresh-token");
 
@@ -967,7 +967,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task SignOut_WhenStepUpTokenDeletionFails_ShouldLogAndStillRevokeTheRefreshToken()
     {
         await using var failingContext = Fixture.CreateContext(new FailingCommandInterceptor());
-        SignInAt(_testTime);
+        SignInTo(_currentSession);
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
 
         await _harness.Service.SignOut("refresh-token");
@@ -988,7 +988,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task SignOut_WhenStepUpTokenDeletionHangs_ShouldTimeOutAndStillRevokeTheRefreshToken()
     {
         await using var hangingContext = Fixture.CreateContext(new HangingCommandInterceptor());
-        SignInAt(_testTime);
+        SignInTo(_currentSession);
         _harness.ConfigureServices(services => services.AddScoped(_ => hangingContext));
 
         await _harness.Service.SignOut("refresh-token").WaitAsync(TimeSpan.FromSeconds(30), Ct);
@@ -1029,12 +1029,14 @@ public class LoginServiceTests : DatabaseTestBase
         ) => throw new InvalidOperationException("Simulated database failure.");
     }
 
-    private void SignInAt(DateTime authenticatedAt) =>
+    private static readonly CognitoSessionId _currentSession = CognitoSessionId.Parse("session-1");
+
+    private void SignInTo(CognitoSessionId sessionId) =>
         _harness
             .UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername })
-            .UpdateSessionAuthenticatedAt(authenticatedAt);
+            .UpdateSessionId(sessionId);
 
-    private async Task AddStepUpToken(int userId, DateTime sessionAuthenticatedAt)
+    private async Task AddStepUpToken(int userId, CognitoSessionId sessionId)
     {
         var token = new UserStepUpToken();
         var entry = Context.Entry(token);
@@ -1042,7 +1044,7 @@ public class LoginServiceTests : DatabaseTestBase
         entry.Property(x => x.TokenHash).CurrentValue = "hash";
         entry.Property(x => x.ExpiresAt).CurrentValue = _testTime.AddMinutes(5);
         entry.Property(x => x.IssuedAt).CurrentValue = _testTime;
-        entry.Property(x => x.SessionAuthenticatedAt).CurrentValue = sessionAuthenticatedAt;
+        entry.Property(x => x.SessionId).CurrentValue = sessionId;
         await AddEntity(token, Ct);
     }
 
@@ -1052,8 +1054,8 @@ public class LoginServiceTests : DatabaseTestBase
     [Fact]
     public async Task SignOut_ShouldDeleteTheStepUpTokenAndRevokeTheRefreshTokenWithoutCancellation()
     {
-        await AddStepUpToken(_user.Id, _testTime);
-        SignInAt(_testTime);
+        await AddStepUpToken(_user.Id, _currentSession);
+        SignInTo(_currentSession);
 
         await _harness.Service.SignOut("refresh-token");
 

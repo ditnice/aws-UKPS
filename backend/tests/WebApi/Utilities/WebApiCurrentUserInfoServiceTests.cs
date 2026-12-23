@@ -183,6 +183,20 @@ public class WebApiCurrentUserInfoServiceTests
     }
 
     [Fact]
+    public void GetCurrentSessionId_ShouldReturnSessionId_WhenOnlyTheSessionClaimIsPresent()
+    {
+        var service = CreateService(new Claim(UkpsClaimTypes.SessionId, "session-1"));
+
+        service.GetCurrentSessionId().ShouldBe(CognitoSessionId.Parse("session-1"));
+    }
+
+    [Fact]
+    public void GetCurrentSessionId_ShouldReturnNull_WhenClaimMissing()
+    {
+        CreateService().GetCurrentSessionId().ShouldBeNull();
+    }
+
+    [Fact]
     public void GetCurrentSessionAuthenticatedAt_ShouldReturnAuthTime_WhenClaimIsValid()
     {
         var service = CreateService(new Claim("auth_time", "1796299200"));

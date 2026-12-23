@@ -43,9 +43,8 @@ What the token guarantees:
   from the request. A token issued to one user is never accepted for another.
 - **Bound to the session.** It only works in the session that earned it, so it is useless
   once that session expires, even if the user signs in again. Refreshing the session does
-  not affect it: the match is on `auth_time`, the original sign-in time, which Cognito
-  keeps when it issues refreshed tokens. A session without an `auth_time` cannot earn or use
-  a token.
+  not affect it: the match is on the session ID (`origin_jti`), which Cognito keeps when it
+  issues refreshed tokens. A session without an `origin_jti` cannot earn or use a token.
 - **Short-lived.** The default is 5 minutes. Set it with
   `Reauthentication:StepUpTokenLifetimeSeconds`, which accepts 30 to 3600.
 - **Single use.** The stored token is cleared on every consumption attempt, whatever the

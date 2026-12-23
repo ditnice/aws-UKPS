@@ -282,19 +282,17 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             Hash(stepUpToken),
             _dateTimeProvider.GetUtcNow(),
             stored.TokensValidAfter,
+            _currentUserInfoService.GetCurrentSessionId(),
             _currentUserInfoService.GetCurrentSessionAuthenticatedAt()
         );
 
-    // Null when the current session was revoked or has no auth_time to bind the token to.
+    // Null when the current session was revoked or has no ID to bind the token to.
     private async Task<StepUpTokenDto?> IssueStepUpToken(
         CognitoUsername username,
         CancellationToken cancellationToken
     )
     {
-        if (
-            _currentUserInfoService.GetCurrentSessionAuthenticatedAt()
-            is not { } sessionAuthenticatedAt
-        )
+        if (_currentUserInfoService.GetCurrentSessionId() is not { } sessionId)
         {
             LogStepUpTokenIssueRefused();
             return null;
@@ -305,18 +303,19 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         DateTime expiresAt = issuedAt + _options.StepUpTokenLifetime;
 
         string tokenHash = Hash(token);
+        DateTime? authenticatedAt = _currentUserInfoService.GetCurrentSessionAuthenticatedAt();
 
         // Upsert: only one token is live per user, so concurrent completions simply leave the last
         // token issued live. Skipped if this session was revoked mid-verification, so it cannot
         // overwrite a valid token from a newer session (mirrors UserStepUpToken.IsValid).
         int updated = await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""
-            INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at, session_authenticated_at)
-            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionAuthenticatedAt} FROM ukps.app_user
+            INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at, session_id)
+            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionId.Value} FROM ukps.app_user
             WHERE cognito_username = {username.Value}
-              AND (tokens_valid_after IS NULL OR tokens_valid_after < {sessionAuthenticatedAt})
+              AND (tokens_valid_after IS NULL OR tokens_valid_after < {authenticatedAt})
             ON CONFLICT (user_id) DO UPDATE
-            SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, issued_at = EXCLUDED.issued_at, session_authenticated_at = EXCLUDED.session_authenticated_at
+            SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, issued_at = EXCLUDED.issued_at, session_id = EXCLUDED.session_id
             """,
             cancellationToken
         );
@@ -410,7 +409,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication or has no auth_time."
+        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication or has no ID."
     )]
     private partial void LogStepUpTokenIssueRefused();
 

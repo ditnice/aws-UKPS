@@ -12,6 +12,8 @@ namespace UKPS.Api.Application.InternalServices.Identity;
 /// </summary>
 internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
 {
+    private static readonly CognitoSessionId _sessionId = CognitoSessionId.Parse("mock-session");
+
     private readonly AppDbContext _appDbContext;
 
     public MockCurrentUserInfoService(AppDbContext appDbContext)
@@ -37,7 +39,7 @@ internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
             OrganisationType = OrganisationType.Internal,
             Email = sampleUser.User!.WorkEmail,
             CognitoUsername = sampleUser.User.CognitoUsername,
-            CurrentSessionId = CognitoSessionId.Parse("mock-session"),
+            CurrentSessionId = _sessionId,
         };
     }
 
@@ -46,5 +48,7 @@ internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
         return GetCurrentUserInfo().CognitoUsername;
     }
 
-    public DateTime? GetCurrentSessionAuthenticatedAt() => DateTime.UnixEpoch;
+    public CognitoSessionId? GetCurrentSessionId() => _sessionId;
+
+    public DateTime? GetCurrentSessionAuthenticatedAt() => null;
 }

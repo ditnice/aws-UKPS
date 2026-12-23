@@ -269,7 +269,7 @@ internal partial class LoginService : ILoginService
     {
         // Null when the access token has already expired: sign-out must still succeed, and the
         // step-up token only works in this session.
-        if (_currentUserInfoService.GetCurrentSessionAuthenticatedAt() is not { } authenticatedAt)
+        if (_currentUserInfoService.GetCurrentSessionId() is not { } sessionId)
         {
             return;
         }
@@ -282,7 +282,7 @@ internal partial class LoginService : ILoginService
             using var timeout = new CancellationTokenSource(_stepUpTokenDeletionTimeout);
             await _appDbContext
                 .UserStepUpTokens.Where(x =>
-                    x.SessionAuthenticatedAt == authenticatedAt
+                    x.SessionId == sessionId
                     && _appDbContext.Users.Any(u =>
                         u.Id == x.UserId && u.CognitoUsername == username
                     )
