@@ -21,6 +21,7 @@ import { Details } from '@/components/Details/Details'
 import { Input } from '@/components/Input/Input'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
+import { SmsDelayMessage } from '@/components/SmsDelayMessage/SmsDelayMessage'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { useSignInMfaSetupStore } from '../../_lib/signInMfaSetupStorage'
@@ -127,10 +128,7 @@ export default function RequestNewCode() {
         backLink={<BackLink href={buildSignInMfaSetupSmsCheckYourPhoneHref()}>Back</BackLink>}
         heading="Request a new security code"
       />
-      <p>
-        Text messages sometimes take a few minutes to arrive. If you do not receive the text
-        message, you can request a new one.
-      </p>
+      <SmsDelayMessage />
       <Details summary="Change where the text message is sent">
         <Input
           name="phoneNumber"

@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MfaMethod } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { SmsDelayMessage } from '@/components/SmsDelayMessage/SmsDelayMessage'
 
 import { useConfirmIdentity } from '../ConfirmIdentityContext'
 import { getConfirmIdentityPageHref } from '../navigation'
@@ -51,10 +52,7 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
   return (
     <>
       {error && <ErrorState>{error}</ErrorState>}
-      <p>
-        Text messages sometimes take a few minutes to arrive. If you do not receive the text
-        message, you can request a new one.
-      </p>
+      <SmsDelayMessage />
       <Button
         buttonType="button"
         variant="cta"
