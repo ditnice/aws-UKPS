@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { resendSetupToken } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 
+import { InvalidLinkMessage, invalidLinkTitle } from '../../_components/InvalidLinkMessage'
 import styles from '../page.module.scss'
 
 import { SignUpInitiateError } from './SignUpInitiateError'
@@ -81,17 +82,8 @@ function getPageContent(
       }
     case 'notFound':
       return {
-        title: 'Check your email',
-        detail: (
-          <>
-            <p>
-              This link has been replaced by a newer one. Use the link in the most recent email we
-              sent you.
-            </p>
-            <p>If you cannot find the email, check your spam or junk folder.</p>
-            <p>{contactSupport}</p>
-          </>
-        ),
+        title: invalidLinkTitle,
+        detail: <InvalidLinkMessage supportEmail={supportEmail} />,
       }
     case 'genericError':
       return { title: 'Contact the support team', detail: contactSupport }

@@ -13,6 +13,7 @@ import { SignUpSetPasswordForm } from './SignUpSetPasswordForm'
 
 const { push: mockPush } = router
 const setupToken = 'test-setup-token'
+const supportEmail = 'support@example.com'
 const workEmail = 'name@example.com'
 const signIn = vi.fn<ReturnType<typeof useSignIn>['signIn']>()
 
@@ -40,7 +41,7 @@ afterEach(() => {
 })
 
 function renderForm() {
-  render(<SignUpSetPasswordForm setupToken={setupToken} />)
+  render(<SignUpSetPasswordForm setupToken={setupToken} supportEmail={supportEmail} />)
 }
 
 async function enterPassword(password: string) {
@@ -302,7 +303,7 @@ describe('SignUpSetPasswordForm', () => {
     expect(mockPush).not.toHaveBeenCalled()
   })
 
-  it('shows a setup link error for a 404 response', async () => {
+  it('tells the user to use a newer email or contact support for a 404 response', async () => {
     vi.mocked(setupUser).mockResolvedValue({
       data: undefined,
       error: {
@@ -316,14 +317,19 @@ describe('SignUpSetPasswordForm', () => {
     await enterPassword('fourteen-chars')
     await clickContinue()
 
-    expect(await screen.findByText('The supplied setup token does not exist.')).toBeInTheDocument()
+    expect(await screen.findByText('This link is no longer valid.')).toBeInTheDocument()
+    expect(screen.getByText(/If we have sent you a newer email/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: supportEmail })).toHaveAttribute(
+      'href',
+      `mailto:${supportEmail}`,
+    )
+    expect(screen.queryByText('The supplied setup token does not exist.')).toBeNull()
     expect(mockPush).not.toHaveBeenCalled()
   })
 
   it.each([
     [410, 'This sign-up link has expired.'],
     [409, 'This sign-up link has already been used.'],
-    [404, 'This sign-up link could not be found.'],
     [500, 'We could not create your password. Try again later.'],
   ] as const)(
     'shows the fallback for a %i response without backend detail',

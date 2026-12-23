@@ -2,7 +2,7 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import { useRouter } from 'next/navigation'
-import { useState, type ChangeEvent } from 'react'
+import { useState, type ChangeEvent, type ReactNode } from 'react'
 import { z } from 'zod'
 
 import { useSignIn } from '@/app/(public)/auth/sign-in/_lib/useSignIn'
@@ -13,6 +13,8 @@ import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
+
+import { InvalidLinkMessage, invalidLinkTitle } from '../../_components/InvalidLinkMessage'
 
 const signUpSetPasswordSchema = z.object({
   password: z
@@ -27,12 +29,13 @@ type SignUpSetPasswordFormValues = z.input<typeof signUpSetPasswordSchema>
 
 type SignUpSetPasswordFormProps = {
   setupToken: string
+  supportEmail: string
 }
 
-export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps) {
+export function SignUpSetPasswordForm({ setupToken, supportEmail }: SignUpSetPasswordFormProps) {
   const router = useRouter()
   const { signIn } = useSignIn()
-  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitError, setSubmitError] = useState<ReactNode>(null)
   // Stays set while navigating away, as the setup token is consumed and resubmitting would fail.
   const [succeeded, setSucceeded] = useState(false)
   const form = useForm({
@@ -86,6 +89,16 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
           return
         }
 
+        if (result.response?.status === 404) {
+          setSubmitError(
+            <>
+              <p>{invalidLinkTitle}.</p>
+              <InvalidLinkMessage supportEmail={supportEmail} />
+            </>,
+          )
+          return
+        }
+
         setSubmitError(getSubmitError(result.error, result.response?.status))
       } catch {
         setSubmitError('We could not create your password. Try again later.')
@@ -131,7 +144,7 @@ export function SignUpSetPasswordForm({ setupToken }: SignUpSetPasswordFormProps
         }}
       </form.Field>
 
-      {submitError ? <p>{submitError}</p> : null}
+      {submitError ? <div>{submitError}</div> : null}
 
       <Button disabled={succeeded} type="submit" variant="cta">
         Continue
@@ -147,10 +160,6 @@ function getSubmitError(error: { detail?: null | string }, status?: number) {
 
   if (status === 409) {
     return error.detail ?? 'This sign-up link has already been used.'
-  }
-
-  if (status === 404) {
-    return error.detail ?? 'This sign-up link could not be found.'
   }
 
   return error.detail ?? 'We could not create your password. Try again later.'
