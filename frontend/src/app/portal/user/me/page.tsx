@@ -1,5 +1,3 @@
-import Link from 'next/link'
-
 import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
@@ -13,7 +11,7 @@ import { UserDetails } from '@/lib/users/UserDetails'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigation'
 import { buildChangePasswordHref } from './change-password/navigation'
-import { buildMyDetailsHref, parseTypedParamsFromSearchParams, SearchParams } from './navigation'
+import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigation'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
 
@@ -43,10 +41,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
       {updated && (
         <Alert type="success" showOnce="updated">
           <h3>Details changed successfully</h3>
-          <p>
-            You can update your details at any time from{' '}
-            <Link href={buildMyDetailsHref()}>manage my details</Link>.
-          </p>
+          <p>You can update your details at any time from manage my details.</p>
         </Alert>
       )}
       {requestedNewEmail && (
@@ -63,10 +58,7 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
         <Alert type="success" showOnce="mfaUpdated">
           <h3>Two-step verification updated</h3>
           <p>{mfaUpdatedMessages[mfaUpdated]}</p>
-          <p>
-            You can change your security settings at any time from{' '}
-            <Link href={buildMyDetailsHref()}>manage my details</Link>.
-          </p>
+          <p>You can change your security settings at any time from manage my details.</p>
         </Alert>
       )}
       <PageHeader backLink={<BackLink href="/portal">Back</BackLink>} heading="Manage details" />

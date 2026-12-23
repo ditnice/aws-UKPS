@@ -12,7 +12,7 @@ import { navigationState } from '@/test-utils/nextNavigation'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigation'
 import { buildChangePasswordHref } from './change-password/navigation'
-import { buildMyDetailsHref, SearchParams } from './navigation'
+import { SearchParams } from './navigation'
 import Me from './page'
 import { buildUpdateUserMfaLink } from './update-mfa/navigation'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
@@ -145,23 +145,9 @@ describe('Me (direct invocation)', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'Details changed successfully' }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'manage my details' })).toHaveAttribute(
-      'href',
-      buildMyDetailsHref(),
-    )
-  })
-
-  it('links to manage my details in the MFA updated alert', async () => {
-    mockedGetUsersMe.mockResolvedValue({
-      data: exampleUser,
-    } as Awaited<ReturnType<typeof getUsersMe>>)
-
-    await renderPage({ mfaUpdated: 'totp' })
-
-    expect(screen.getByRole('link', { name: 'manage my details' })).toHaveAttribute(
-      'href',
-      buildMyDetailsHref(),
-    )
+    expect(
+      screen.getByText('You can update your details at any time from manage my details.'),
+    ).toBeInTheDocument()
   })
 
   it.each([
