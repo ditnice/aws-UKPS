@@ -252,7 +252,7 @@ internal partial class LoginService : ILoginService
         return result;
     }
 
-    public async Task SignOut(string refreshToken, CancellationToken cancellationToken)
+    public async Task SignOut(string refreshToken)
     {
         await TryDeleteStepUpToken();
 

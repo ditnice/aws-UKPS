@@ -915,10 +915,7 @@ public class LoginServiceTests : DatabaseTestBase
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
 
-        await _harness.Service.SignOut(
-            credentials.RefreshToken,
-            TestContext.Current.CancellationToken
-        );
+        await _harness.Service.SignOut(credentials.RefreshToken);
 
         var result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
@@ -934,7 +931,7 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task SignOut_WhenRefreshTokenIsInvalid_ShouldCompleteSuccessfully()
     {
         Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut("invalid-token", TestContext.Current.CancellationToken)
+            _harness.Service.SignOut("invalid-token")
         );
 
         exception.ShouldBeNull();
@@ -950,7 +947,7 @@ public class LoginServiceTests : DatabaseTestBase
         await AddStepUpToken(otherUser.Id, _testTime);
         SignInAt(_testTime);
 
-        await _harness.Service.SignOut(refreshToken, Ct);
+        await _harness.Service.SignOut(refreshToken);
 
         (await GetStepUpTokenUserIds()).ShouldBe([otherUser.Id]);
     }
@@ -961,7 +958,7 @@ public class LoginServiceTests : DatabaseTestBase
         await AddStepUpToken(_user.Id, _testTime);
         SignInAt(_testTime.AddMinutes(-1));
 
-        await _harness.Service.SignOut("refresh-token", Ct);
+        await _harness.Service.SignOut("refresh-token");
 
         (await GetStepUpTokenUserIds()).ShouldBe([_user.Id]);
     }
@@ -973,7 +970,7 @@ public class LoginServiceTests : DatabaseTestBase
         SignInAt(_testTime);
         _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
 
-        await _harness.Service.SignOut("refresh-token", Ct);
+        await _harness.Service.SignOut("refresh-token");
 
         await _harness
             .Cognito.Mock.Received(1)
@@ -1018,14 +1015,12 @@ public class LoginServiceTests : DatabaseTestBase
         _harness.GetClearedContext().UserStepUpTokens.Select(x => x.UserId).ToArrayAsync(Ct);
 
     [Fact]
-    public async Task SignOut_WhenClientHasDisconnected_ShouldStillDeleteTheStepUpTokenAndRevokeTheRefreshToken()
+    public async Task SignOut_ShouldDeleteTheStepUpTokenAndRevokeTheRefreshTokenWithoutCancellation()
     {
         await AddStepUpToken(_user.Id, _testTime);
         SignInAt(_testTime);
-        using var requestAborted = new CancellationTokenSource();
-        await requestAborted.CancelAsync();
 
-        await _harness.Service.SignOut("refresh-token", requestAborted.Token);
+        await _harness.Service.SignOut("refresh-token");
 
         (await GetStepUpTokenUserIds()).ShouldBeEmpty();
         await _harness
@@ -1047,10 +1042,7 @@ public class LoginServiceTests : DatabaseTestBase
             .Throws(new TooManyRequestsException("Rate exceeded"));
 
         Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut(
-                _harness.Cognito.RefreshToken,
-                TestContext.Current.CancellationToken
-            )
+            _harness.Service.SignOut(_harness.Cognito.RefreshToken)
         );
 
         exception.ShouldBeNull();

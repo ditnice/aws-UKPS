@@ -106,10 +106,7 @@ public interface ILoginService
     /// <param name="refreshToken">
     /// The refresh token for the session that should be revoked.
     /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
-    Task SignOut(string refreshToken, CancellationToken cancellationToken);
+    Task SignOut(string refreshToken);
 
     /// <summary>
     /// Initiates the forgotten password flow for the user associated with the
