@@ -838,6 +838,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("full_name");
 
+                    b.Property<bool>("IsMfaResetPending")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_mfa_reset_pending");
+
                     b.Property<string>("JobTitle")
                         .HasColumnType("text")
                         .HasColumnName("job_title");

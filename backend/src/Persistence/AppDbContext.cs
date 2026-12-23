@@ -179,4 +179,26 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
         await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+
+    // Done in SQL as RevokeIssuedTokens leaves a tracked User stale.
+    internal async Task MarkMfaResetPending(int userId, CancellationToken cancellationToken)
+    {
+        await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
+        await Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.IsMfaResetPending, true),
+                cancellationToken
+            );
+        // Attempts used during onboarding must not count against the new setup.
+        await UserOnboardingRecords
+            .Where(x => x.ResultingUserId == userId)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(x => x.SmsSetupAttemptCount, 0)
+                        .SetProperty(x => x.LastSmsSetupAttemptAt, (DateTime?)null),
+                cancellationToken
+            );
+        await transaction.CommitAsync(cancellationToken);
+    }
 }

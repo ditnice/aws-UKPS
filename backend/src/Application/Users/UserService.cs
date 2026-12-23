@@ -1190,6 +1190,9 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
         }
 
+        // Only after Cognito succeeds: while set, a password alone is enough to replace the MFA.
+        await dbContext.MarkMfaResetPending(user.Id, CancellationToken.None);
+
         return await SendMfaRecoveryEmail(user);
     }
 
