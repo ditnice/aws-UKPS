@@ -1,4 +1,4 @@
-# ADR-007: Transactional outbox for external side effects
+# ADR-008: Transactional outbox for external side effects
 
 **Status:** Proposed
 
