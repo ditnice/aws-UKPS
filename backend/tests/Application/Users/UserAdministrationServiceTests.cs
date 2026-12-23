@@ -511,7 +511,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ResendOnboardingEmail_ShouldReplaceTheOnboardingRecordWithoutIncrementingResendCount()
+    public async Task ResendOnboardingEmail_ShouldReplaceTheOnboardingRecordAndResetResendCount()
     {
         User user = await AddUserAwaitingSetup();
         UserOnboardingRecord oldRecord = user.OnboardingRecord.ShouldNotBeNull();
@@ -531,7 +531,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         newRecord.CreatedByUserId.ShouldBe(oldRecord.CreatedByUserId);
         newRecord.OnboardingFlow.ShouldBe(oldRecord.OnboardingFlow);
         newRecord.ConsumptionState.ShouldBe(UserOnboardingRecord.SetupTokenConsumptionState.Unused);
-        newRecord.ResendCount.ShouldBe(2);
+        newRecord.ResendCount.ShouldBe(0);
     }
 
     [Fact]

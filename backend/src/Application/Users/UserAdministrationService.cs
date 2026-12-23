@@ -115,10 +115,10 @@ internal sealed partial class UserAdministrationService(
             );
         }
 
-        // Admin resends don't count towards the user's self-service resend limit.
+        // An admin resend restores the user's full self-service resend allowance.
         var newRecord = await userOnboardingService.ReplaceUnusedOnboardingRecord(
             existingRecord,
-            existingRecord.ResendCount,
+            resendCount: 0,
             cancellationToken
         );
         if (newRecord is null)
