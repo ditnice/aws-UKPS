@@ -1053,6 +1053,65 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task SetupSmsMfa_WhenMfaWasReset_ShouldAllowRetryAndCompletionThenBlockFurtherSetup()
+    {
+        var (setupToken, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+        await FinaliseUserSetup(setupToken);
+        await _harness.GetClearedContext().MarkMfaResetPending(await GetUserId(userIdentityId), Ct);
+        var command = new SetupSmsMfaCommand
+        {
+            WorkEmail = workEmail,
+            PhoneNumber = "07400123456",
+            Password = _validSetupUserCommand.NewPassword,
+        };
+
+        (await _harness.Service.SetupSmsMfa(command, Ct)).ShouldBeSuccess();
+        var laterHarness = _harness.UpdateCurrentTime(_testTime + TimeSpan.FromHours(1));
+        SetupSmsMfaResult retry = await laterHarness.Service.SetupSmsMfa(command, Ct);
+        var verifyCommand = new VerifySmsMultiFactorAuthenticationCommand
+        {
+            WorkEmail = workEmail,
+            Code = _harness.Cognito.ValidMfaCode,
+            AuthenticationSession = retry.ShouldBeSuccess().AuthenticationSession,
+        };
+        (
+            await laterHarness.Service.VerifySmsMultiFactorAuthentication(verifyCommand, Ct)
+        ).ShouldBeSuccess();
+
+        (await GetUserWithOrganisations(userIdentityId)).IsMfaResetPending.ShouldBeFalse();
+        (await laterHarness.Service.SetupSmsMfa(command, Ct))
+            .ShouldBeError()
+            .ShouldBeOfType<SetupSmsMfaError.PhoneNumberAlreadyVerified>();
+        (await laterHarness.Service.VerifySmsMultiFactorAuthentication(verifyCommand, Ct))
+            .ShouldBeError()
+            .ShouldBeOfType<VerifyMultiFactorAuthenticationError.AlreadyCompleted>();
+    }
+
+    [Fact]
+    public async Task MarkMfaResetPending_ShouldClearPreviousSmsSetupAttempts()
+    {
+        var (setupToken, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+        await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+
+        await _harness.GetClearedContext().MarkMfaResetPending(await GetUserId(userIdentityId), Ct);
+
+        UserOnboardingRecord record = await _harness
+            .GetClearedContext()
+            .UserOnboardingRecords.AsNoTracking()
+            .SingleAsync(x => x.SetupToken == setupToken, Ct);
+        record.SmsSetupAttemptCount.ShouldBe(0);
+        record.LastSmsSetupAttemptAt.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task SetupSmsMfa_WhenRetriedBeforeSetupIsComplete_ReturnsAuthenticationSession()
     {
         var (_, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();

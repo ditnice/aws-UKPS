@@ -59,6 +59,10 @@ internal sealed partial class User
     // Sign-in attempts whose password check passed before this were made with an older password.
     public DateTime? PasswordChangedAt { get; }
 
+    // Set by an admin reset until MFA is next completed. Cognito can't tell us this: SMS setup enables
+    // the number before its code is entered, so a retry would look like a user who already has MFA.
+    public bool IsMfaResetPending { get; private set; }
+
     public UserStepUpToken? StepUpToken { get; }
     public UserOnboardingRecord? OnboardingRecord { get; private set; }
 
@@ -69,6 +73,8 @@ internal sealed partial class User
         UserOrgMemberships is not null
         && UserOrgMemberships.Count > 0
         && UserOrgMemberships.All(m => m.Status != UserOrgMembershipStatus.AwaitingSetup);
+
+    internal bool CanSetupMfa => !IsSetupComplete || IsMfaResetPending;
 
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
     public uint Version { get; private set; }
@@ -133,6 +139,14 @@ internal sealed partial class User
         }
 
         return awaitingSetup.Count > 0;
+    }
+
+    // Returns whether a reset was pending.
+    internal bool CompleteMfaReset()
+    {
+        bool wasPending = IsMfaResetPending;
+        IsMfaResetPending = false;
+        return wasPending;
     }
 
     internal bool TryUpdateCurrentOrganisation(int organisationId)

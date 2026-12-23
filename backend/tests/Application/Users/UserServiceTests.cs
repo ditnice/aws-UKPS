@@ -3911,7 +3911,7 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenSuccessful_ShouldRevokeAccessTokensAlreadyIssued()
+    public async Task ResetUserMfa_WhenSuccessful_ShouldRevokeAccessTokensAndMarkResetPending()
     {
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
@@ -3926,6 +3926,7 @@ public class UserServiceTests : DatabaseTestBase
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
         // Truncated to whole seconds to match the precision of a JWT's iat claim.
         databaseUser.TokensValidAfter.ShouldBe(_currentDateTime);
+        databaseUser.IsMfaResetPending.ShouldBeTrue();
     }
 
     [Fact]

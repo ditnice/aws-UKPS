@@ -306,6 +306,12 @@ internal partial class LoginService : ILoginService
             return result;
         }
 
+        // Saved now as the pending email checks below can return early.
+        if (userLookupResult.User.CompleteMfaReset())
+        {
+            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        }
+
         if (userLookupResult.FoundFromPendingEmail)
         {
             var emailUpdateResult = await _userService.UpdateEmailToCompletePendingEmailChange(

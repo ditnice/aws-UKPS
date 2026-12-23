@@ -674,6 +674,26 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenMfaResetIsPending_ShouldCompleteTheReset()
+    {
+        await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        User saved = await _harness
+            .GetClearedContext()
+            .Users.AsNoTracking()
+            .SingleAsync(x => x.Id == _user.Id, Ct);
+        saved.IsMfaResetPending.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldReturnUnauthorisedAndNotFinaliseSetup()
     {
         UserOrgMembership membership = await AddMembershipAwaitingSetup();
