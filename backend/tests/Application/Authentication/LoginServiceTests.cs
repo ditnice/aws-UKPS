@@ -984,6 +984,41 @@ public class LoginServiceTests : DatabaseTestBase
         );
     }
 
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenDeletionHangs_ShouldTimeOutAndStillRevokeTheRefreshToken()
+    {
+        await using var hangingContext = Fixture.CreateContext(new HangingCommandInterceptor());
+        SignInAt(_testTime);
+        _harness.ConfigureServices(services => services.AddScoped(_ => hangingContext));
+
+        await _harness.Service.SignOut("refresh-token").WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("Timed out after 5s", StringComparison.Ordinal)
+        );
+    }
+
+    private sealed class HangingCommandInterceptor : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return result;
+        }
+    }
+
     private sealed class FailingCommandInterceptor : DbCommandInterceptor
     {
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(

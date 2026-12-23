@@ -26,6 +26,8 @@ namespace UKPS.Api.Application.Authentication;
 
 internal partial class LoginService : ILoginService
 {
+    private static readonly TimeSpan _stepUpTokenDeletionTimeout = TimeSpan.FromSeconds(5);
+
     private readonly IIdentityService _identityService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly IUserService _userService;
@@ -276,7 +278,8 @@ internal partial class LoginService : ILoginService
         {
             CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
-            // Not cancellable: a client disconnecting must not leave the token usable.
+            // Only cancelled by timeout: a client disconnecting must not leave the token usable.
+            using var timeout = new CancellationTokenSource(_stepUpTokenDeletionTimeout);
             await _appDbContext
                 .UserStepUpTokens.Where(x =>
                     x.SessionAuthenticatedAt == authenticatedAt
@@ -284,7 +287,11 @@ internal partial class LoginService : ILoginService
                         u.Id == x.UserId && u.CognitoUsername == username
                     )
                 )
-                .ExecuteDeleteAsync(CancellationToken.None);
+                .ExecuteDeleteAsync(timeout.Token);
+        }
+        catch (OperationCanceledException ex)
+        {
+            LogStepUpTokenDeletionTimedOut(ex, _stepUpTokenDeletionTimeout.TotalSeconds);
         }
 #pragma warning disable CA1031 // Sign-out must still succeed, and the token expires on its own.
         catch (Exception ex)
@@ -475,4 +482,10 @@ internal partial class LoginService : ILoginService
         Message = "Failed to delete the user's step-up token during sign-out."
     )]
     private partial void LogStepUpTokenDeletionFailed(Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Timed out after {TimeoutSeconds}s deleting the user's step-up token during sign-out."
+    )]
+    private partial void LogStepUpTokenDeletionTimedOut(Exception exception, double timeoutSeconds);
 }

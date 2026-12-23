@@ -58,7 +58,9 @@ What the token guarantees:
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
   user's sessions (`AppDbContext.RevokeIssuedTokens`) deletes it, and a token earned in a
   revoked session is rejected even if it was written after the revocation. Signing out
-  deletes a token earned in that session, unless the access token has already expired.
+  deletes a token earned in that session, unless the access token has already expired. This
+  is best effort: if the delete fails or takes longer than 5 seconds, sign-out still succeeds
+  and the token lasts until it expires.
 - **Not a sign-in.** Re-authenticating does not record a login, change the current
   organisation or replace the user's session cookies.
 
