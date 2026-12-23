@@ -26,8 +26,9 @@ same transaction as the state change, and a background process performs it after
 
 ### Writing
 
-- An `outbox_messages` table holds the message type, JSON payload, created time, attempt count, next
-  attempt time, last error and failed time.
+- An `outbox_messages` table holds the message type, created time, attempt count, next attempt time,
+  last error and failed time. It must also be able to hold the data each side effect needs; how that
+  data is stored is left to implementation.
 - Services add messages through the same `AppDbContext` as the state change and do not call the
   external system themselves.
 
@@ -48,7 +49,7 @@ same transaction as the state change, and a background process performs it after
   and a crash releases the message.
 - Each message type has one handler. The email handler publishes to the existing SQS queue; the path
   from SQS to SES is unchanged.
-- **On success** the row is deleted, because payloads can contain email addresses and live links,
+- **On success** the row is deleted, because messages can contain email addresses and live links,
   which `email_audits` deliberately does not store.
 - **On failure** the message is retried with increasing delays. After a maximum number of attempts
   it is marked as failed, kept for investigation and raises an alert.
@@ -62,8 +63,8 @@ same transaction as the state change, and a background process performs it after
 - **Prefer current state to a snapshot.** Read synced values from the database at run time, so a late
   retry does not restore an old value. If two messages for the same entity could run at once, lock
   that entity too.
-- **Backwards-compatible payloads.** Messages can outlive a deployment, so type names and payload
-  fields are a contract.
+- **Backwards-compatible messages.** Messages can outlive a deployment, so type names and message data
+  are a contract.
 
 ### When to use it
 
