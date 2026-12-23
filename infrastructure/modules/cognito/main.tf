@@ -74,7 +74,7 @@ resource "aws_cognito_user_pool" "users" {
     }
   }
 
-  # Placeholder so backend client write_attributes can't modify real attributes. Custom attributes can't be removed.
+  # Placeholder so backend client write_attributes can't modify other real attributes. Custom attributes can't be removed.
   schema {
     name                     = "no_client_write"
     attribute_data_type      = "String"
@@ -166,6 +166,16 @@ resource "aws_cognito_user_pool" "users" {
   }
 }
 
+# Adds the sid claim to tokens. Uses awscc because the aws provider does not support it yet.
+resource "awscc_cognito_user_pool_session_configuration_attachment" "users" {
+  user_pool_id          = aws_cognito_user_pool.users.id
+  user_session_tracking = "ENABLED"
+
+  token_session = {
+    max_per_user = 20
+  }
+}
+
 resource "aws_cognito_user_pool_client" "backend" {
   name         = "${local.name_prefix}-backend"
   user_pool_id = aws_cognito_user_pool.users.id
@@ -175,7 +185,12 @@ resource "aws_cognito_user_pool_client" "backend" {
   enable_propagate_additional_user_context_data = true
   prevent_user_existence_errors                 = "ENABLED"
   explicit_auth_flows                           = ["ALLOW_ADMIN_USER_PASSWORD_AUTH"]
-  write_attributes                              = ["custom:no_client_write"]
+  # TODO: remove "email" from write_attributes at a later date.
+  # It is only here because Cognito rejects app clients that cannot write the pool's required attributes,
+  # and email is required. Users' access tokens can therefore change email without step-up (verification
+  # of the new address is still enforced). Removing it needs a pool where email is not required, which
+  # means recreating the pool.
+  write_attributes = ["email", "custom:no_client_write"]
 
   access_token_validity  = 15
   id_token_validity      = 15

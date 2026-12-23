@@ -14,7 +14,7 @@ const Page = () => {
           Use your new password to sign in. You will need access to your authenticator to sign in
           with your new password.
         </p>
-        <p>You can your password at any time from manage my details.</p>
+        <p>You can change your password at any time from manage my details.</p>
       </Alert>
       <Link href={buildSignInHref(undefined)}>Sign in to your account</Link>
     </>

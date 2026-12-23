@@ -7,7 +7,7 @@ import { createServerApiClient } from '@/client/server-api'
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 import { notFoundError } from '@/test-utils/nextNavigation'
 
-import { buildConfirmResetUsersMfaHref } from './navigations'
+import { buildConfirmResetUsersMfaHref } from './navigation'
 import ConfirmResetUsersMfaPage from './page'
 
 import type { ReactElement, ReactNode } from 'react'
@@ -129,7 +129,7 @@ describe('ConfirmResetUsersMfaPage', () => {
 
     await renderPage()
 
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'An error occurred when trying to retrieve the user.',
     )
     expect(screen.queryByRole('button', { name: 'Reset authenticator' })).toBeNull()

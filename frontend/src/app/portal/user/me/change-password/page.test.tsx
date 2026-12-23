@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
-import { buildChangePasswordHref } from './navigations'
+import { buildChangePasswordHref } from './navigation'
 import ChangePassword from './page'
 
 vi.mock('@/lib/auth/step-up/stepUpToken', () => ({ requireStepUp: vi.fn() }))

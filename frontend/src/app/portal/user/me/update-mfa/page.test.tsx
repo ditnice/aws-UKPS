@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
-import { buildUpdateUserMfaLink } from './navigate'
+import { buildUpdateUserMfaLink } from './navigation'
 import Page from './page'
 
 vi.mock('server-only', () => ({}))
@@ -219,9 +219,9 @@ describe('Setup MFA page', () => {
       await renderPage({ verify: '1' })
 
       const wrapper = screen.getByTestId('setup-mfa-form-wrapper')
-      expect(wrapper).toHaveAttribute('data-redirect-on-success', '/my-details?mfaUpdated=primary')
+      expect(wrapper).toHaveAttribute('data-redirect-on-success', '/my-details?mfaUpdated=totp')
       expect(wrapper).toHaveAttribute('data-setup', JSON.stringify(setup))
-      expect(buildMyDetailsHrefMock).toHaveBeenCalledWith({ mfaUpdated: 'primary' })
+      expect(buildMyDetailsHrefMock).toHaveBeenCalledWith({ mfaUpdated: 'totp' })
     })
 
     it('does not require step-up, as the token is already used', async () => {

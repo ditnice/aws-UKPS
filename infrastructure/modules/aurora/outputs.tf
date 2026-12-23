@@ -48,3 +48,14 @@ output "subnet_group_name" {
   description = "Name of the Aurora DB subnet group"
   value       = var.db_subnet_group_name
 }
+
+output "iam_db_user_arn_prefix" {
+  description = "Prefix of the rds-db:connect resource ARN for a database user signing in with IAM authentication: append /<username>"
+  value = format(
+    "arn:%s:rds-db:%s:%s:dbuser:%s",
+    split(":", aws_rds_cluster.aurora.arn)[1],
+    split(":", aws_rds_cluster.aurora.arn)[3],
+    split(":", aws_rds_cluster.aurora.arn)[4],
+    aws_rds_cluster.aurora.cluster_resource_id
+  )
+}

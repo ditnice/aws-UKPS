@@ -111,3 +111,17 @@ The migrator Lambda owns all database migration and seeding; the backend ECS ser
 If the migrator throws, the apply fails at `module.db_migrator_lambda.aws_lambda_invocation.db_migrator` and the dependent backend rollout is blocked. Other independent changes may already have applied; Terraform does not roll them back automatically. Check the logs in the `/lambda/<project>/<environment>/db-migrator` CloudWatch log group, fix the cause, and review a new plan before retrying. A failed migration can have partially changed the database, so assess database recovery separately from Terraform rollback.
 
 The invocation is triggered by the published Lambda version. An unchanged image tag alone does not guarantee that migration will be skipped: other version-publishing configuration changes can also trigger it. If the Lambda version and invocation inputs/triggers are unchanged, Terraform does not re-run a successfully recorded invocation.
+
+## Database Access
+
+Each Aurora cluster has a master user whose password RDS manages in Secrets Manager and changes every 7 days. The old password stops working as soon as it changes, so nothing that runs for long should hold it.
+
+| Client | Signs in as | How |
+| ------ | ----------- | --- |
+| Migrator Lambda | Backend cluster's master user | Reads the managed secret each time it runs, so a changed password never affects it. |
+| Backend ECS service | `ukps_backend_app` | IAM database authentication. The task role has `rds-db:connect` for this user only, and the app signs a 15-minute token every 10 minutes. It has no password and cannot read the master secret. |
+| Frontend ECS service | Frontend cluster's master user | Reads the password from the managed secret itself (`DATABASE_PASSWORD_SECRET_ARN`) and refreshes it every minute. The username is still injected at task start, because it does not change. |
+
+`ukps_backend_app` is created by the `AddBackendAppDatabaseRole` EF Core migration, which the migrator runs, with read and write access to the `ukps` schema but no right to change it. Default privileges cover tables that later migrations create, as long as migrations keep running as the master user. The user name is written in three places that must match: `AppRoleName` in that migration, and `local.backend_db_app_user` in `environments/dev/main.tf` and `environments/test/main.tf`. The role belongs to the cluster rather than the database, so it survives a reseed, and the migrations put its grants back.
+
+To roll back the backend, revert the change and apply. Pointing the service back at an earlier task definition revision can fail: revisions from before IAM authentication inject the master password, which the backend's execution role can no longer read.

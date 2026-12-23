@@ -105,6 +105,7 @@ const medicineRecord: RecordDetailDto = {
     nextUpdateDue: null,
     companyCode: 'GC22',
     recordTitle: 'Early rheumatoid arthritis in adults',
+    requestedChanges: null,
   },
   sections: [
     { id: 'product-record-details', title: 'Product record details', optional: false, tasks: [] },
@@ -223,6 +224,32 @@ describe('RecordPage', () => {
       }),
     ).rejects.toThrow('NEXT_NOT_FOUND')
     expect(getRecordDetail).not.toHaveBeenCalled()
+  })
+
+  it('shows the changes QA requested when the record was approved with changes', async () => {
+    mockRecord({
+      data: {
+        ...medicineRecord,
+        overview: { ...medicineRecord.overview, requestedChanges: 'Consider rewording.' },
+      },
+      error: undefined,
+      response: new Response(),
+    })
+
+    await renderPage()
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Changes to record requested' }),
+    ).toBeDefined()
+    expect(screen.getByText('Consider rewording.')).toBeDefined()
+  })
+
+  it('shows no QA alert when there are no requested changes', async () => {
+    mockRecord({ data: medicineRecord, error: undefined, response: new Response() })
+
+    await renderPage()
+
+    expect(screen.queryByRole('heading', { name: 'Changes to record requested' })).toBeNull()
   })
 
   it('shows the alert for an action just taken', async () => {
