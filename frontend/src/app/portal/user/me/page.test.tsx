@@ -156,12 +156,25 @@ describe('Me (direct invocation)', () => {
       data: exampleUser,
     } as Awaited<ReturnType<typeof getUsersMe>>)
 
-    await renderPage({ mfaUpdated: 'primary' })
+    await renderPage({ mfaUpdated: 'totp' })
 
     expect(screen.getByRole('link', { name: 'manage my details' })).toHaveAttribute(
       'href',
       buildMyDetailsHref(),
     )
+  })
+
+  it.each([
+    { mfaUpdated: 'totp', message: 'Your authentication device has been updated.' },
+    { mfaUpdated: 'sms', message: 'Your SMS authenticator has been updated.' },
+  ])('names the updated method when mfaUpdated is $mfaUpdated', async ({ mfaUpdated, message }) => {
+    mockedGetUsersMe.mockResolvedValue({
+      data: exampleUser,
+    } as Awaited<ReturnType<typeof getUsersMe>>)
+
+    await renderPage({ mfaUpdated })
+
+    expect(screen.getByText(message)).toBeInTheDocument()
   })
 
   it.each(['true', 'TRUE'])(
