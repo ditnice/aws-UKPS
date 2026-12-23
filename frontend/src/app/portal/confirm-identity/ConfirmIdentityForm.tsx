@@ -1,16 +1,12 @@
 'use client'
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
+import Link from 'next/link'
 import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import {
-  MfaMethod,
-  startReauthentication,
-  UkpsChallengeType,
-  type ReauthenticationChallengeDto,
-} from '@/client/generated'
+import { MfaMethod, UkpsChallengeType, type ReauthenticationChallengeDto } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
@@ -21,7 +17,9 @@ import { getFieldErrorMessage, getFormErrorMessage } from '@/lib/form/getFieldEr
 import { securityCodeSchema } from '@/lib/validation/securityCode'
 
 import { confirmIdentityAction, type ConfirmIdentityActionResult } from './confirmIdentityAction'
+import { useConfirmIdentity, type FormErrors } from './ConfirmIdentityContext'
 import styles from './ConfirmIdentityForm.module.scss'
+import { getConfirmIdentityRequestNewCodePageHref } from './request-new-code/navigation'
 
 const passwordStepSchema = z.object({
   password: z.string().min(1, errorMessages.passwordRequired),
@@ -29,48 +27,12 @@ const passwordStepSchema = z.object({
 
 const codeStepSchema = z.object({ securityCode: securityCodeSchema })
 
-type StartArgs = {
-  password: string
-  preference?: MfaMethod
-}
-
-type FormErrors = { field?: string; form?: string }
-
-type VerifiedPassword = {
-  password: string
-  challenge: ReauthenticationChallengeDto
-}
-
 // The backend can't tell us a session has died: that looks the same as a wrong code.
 const maxInvalidCodes = 3
 
 const alternativeMethodLabels: Record<MfaMethod, string> = {
   Sms: 'Get a code by text message instead',
   AuthenticatorApp: 'Use your authenticator instead',
-}
-
-const getStartErrors = ({
-  status,
-  preference,
-}: {
-  status?: number
-  preference?: MfaMethod
-}): FormErrors => {
-  switch (status) {
-    case 400:
-      return { field: errorMessages.incorrectPassword }
-    case 403:
-      return { form: errorMessages.mfaRequiredToConfirmIdentity }
-    case 429:
-      return { form: errorMessages.tooManyIdentityAttempts }
-    default:
-      return {
-        form:
-          preference === MfaMethod.SMS
-            ? errorMessages.mfaCodeRequestFailed
-            : errorMessages.genericWithRetry,
-      }
-  }
 }
 
 const getCodeErrors = ({ status }: ConfirmIdentityActionResult): FormErrors => {
@@ -85,39 +47,24 @@ const getCodeErrors = ({ status }: ConfirmIdentityActionResult): FormErrors => {
 }
 
 export const ConfirmIdentityForm = ({ returnTo }: { returnTo: string }) => {
-  // In memory only, so a new code can be requested without asking for the password again.
-  const [verified, setVerified] = useState<VerifiedPassword>()
-
+  const { verified, start, recordInvalidCode, clear } = useConfirmIdentity()
   const [restartError, setRestartError] = useState<string>()
 
   const restart = (error?: string) => {
     setRestartError(error)
-    setVerified(undefined)
-  }
-
-  const start = async ({ password, preference }: StartArgs): Promise<FormErrors> => {
-    try {
-      const { data, response } = await startReauthentication({
-        body: { password, preference },
-        credentials: 'include',
-      })
-      if (!data) return getStartErrors({ status: response?.status, preference })
-
-      setVerified({ password, challenge: data })
-      return {}
-    } catch {
-      return getStartErrors({ preference })
-    }
+    clear()
   }
 
   if (!verified) return <PasswordStep initialError={restartError} onSubmit={start} />
 
-  const { challenge, password } = verified
+  const { challenge, password, invalidCodes } = verified
   return (
     <CodeStep
       key={challenge.authenticationSession}
       challenge={challenge}
       returnTo={returnTo}
+      invalidCodes={invalidCodes}
+      onInvalidCode={recordInvalidCode}
       onRequestCode={(preference) => start({ password, preference })}
       onStartAgain={() => restart()}
       onTooManyInvalidCodes={() => restart(errorMessages.tooManyInvalidMfaCodes)}
@@ -127,7 +74,7 @@ export const ConfirmIdentityForm = ({ returnTo }: { returnTo: string }) => {
 
 type PasswordStepProps = {
   initialError?: string
-  onSubmit: (args: StartArgs) => Promise<FormErrors>
+  onSubmit: (args: { password: string }) => Promise<FormErrors>
 }
 
 const PasswordStep = ({ initialError, onSubmit }: PasswordStepProps) => {
@@ -201,6 +148,8 @@ const PasswordStep = ({ initialError, onSubmit }: PasswordStepProps) => {
 type CodeStepProps = {
   challenge: ReauthenticationChallengeDto
   returnTo: string
+  invalidCodes: number
+  onInvalidCode: () => void
   onRequestCode: (preference: MfaMethod) => Promise<FormErrors>
   onStartAgain: () => void
   onTooManyInvalidCodes: () => void
@@ -209,13 +158,14 @@ type CodeStepProps = {
 const CodeStep = ({
   challenge,
   returnTo,
+  invalidCodes,
+  onInvalidCode,
   onRequestCode,
   onStartAgain,
   onTooManyInvalidCodes,
 }: CodeStepProps) => {
   const { authenticationSession, challengeType, alternativeMfaMethods } = challenge
   const isSms = challengeType === UkpsChallengeType.SMS_MULTI_FACTOR_AUTHENTICATION_REQUIRED
-  const [invalidCodes, setInvalidCodes] = useState(0)
   const [isPending, startTransition] = useTransition()
 
   const form = useForm({
@@ -238,7 +188,7 @@ const CodeStep = ({
             onTooManyInvalidCodes()
             return
           }
-          setInvalidCodes(invalidCodes + 1)
+          onInvalidCode()
         }
         setErrors(getCodeErrors(result))
       } catch (error) {
@@ -307,9 +257,9 @@ const CodeStep = ({
       <ul className={styles.helpLinks}>
         {isSms && (
           <li>
-            <Button variant="link" disabled={isPending} onClick={() => requestCode(MfaMethod.SMS)}>
+            <Link href={getConfirmIdentityRequestNewCodePageHref({ returnTo })}>
               Not received a text message?
-            </Button>
+            </Link>
           </li>
         )}
         {alternativeMfaMethods.map((method) => (

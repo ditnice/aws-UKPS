@@ -6,7 +6,9 @@ import { startReauthentication, type ReauthenticationChallengeDto } from '@/clie
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { confirmIdentityAction } from './confirmIdentityAction'
+import { ConfirmIdentityProvider } from './ConfirmIdentityContext'
 import { ConfirmIdentityForm } from './ConfirmIdentityForm'
+import { getConfirmIdentityRequestNewCodePageHref } from './request-new-code/navigation'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 vi.mock('./confirmIdentityAction', () => ({ confirmIdentityAction: vi.fn() }))
@@ -54,7 +56,7 @@ const submitCode = async (code = '123456') => {
 beforeEach(() => {
   user = userEvent.setup()
   mockStart(appChallenge)
-  render(<ConfirmIdentityForm returnTo={returnTo} />)
+  render(<ConfirmIdentityForm returnTo={returnTo} />, { wrapper: ConfirmIdentityProvider })
 })
 
 describe('password step', () => {
@@ -158,17 +160,13 @@ describe('code step', () => {
     expect(await screen.findByText(errorMessages.mfaCodeVerificationFailed)).toBeVisible()
   })
 
-  it('sends a new text message without asking for the password again', async () => {
+  it('links to requesting a new text message', async () => {
     mockStart(smsChallenge)
     await submitPassword()
-    expect(await screen.findByText(smsSentText)).toBeVisible()
 
-    await clickButton('Not received a text message?')
-
-    expect(startReauthentication).toHaveBeenLastCalledWith({
-      body: { password: 'secret', preference: 'Sms' },
-      credentials: 'include',
-    })
+    expect(
+      await screen.findByRole('link', { name: 'Not received a text message?' }),
+    ).toHaveAttribute('href', getConfirmIdentityRequestNewCodePageHref({ returnTo }))
   })
 
   it('switches to another method', async () => {
@@ -189,25 +187,25 @@ describe('code step', () => {
   it.each([
     [429, errorMessages.tooManyIdentityAttempts],
     [500, errorMessages.mfaCodeRequestFailed],
-  ])('shows an error when requesting a new code returns %s', async (status, message) => {
-    mockStart(smsChallenge)
+  ])('shows an error when switching method returns %s', async (status, message) => {
+    mockStart({ ...appChallenge, alternativeMfaMethods: ['Sms'] })
     await submitPassword()
     await screen.findByLabelText('Security code')
     mockStartFailure(status)
 
-    await clickButton('Not received a text message?')
+    await clickButton('Get a code by text message instead')
 
     expect(await screen.findByText(message)).toBeVisible()
   })
 
-  it('clears a code error when requesting a new code fails', async () => {
-    mockStart(smsChallenge)
+  it('clears a code error when switching method fails', async () => {
+    mockStart({ ...appChallenge, alternativeMfaMethods: ['Sms'] })
     await submitPassword()
     await submitCode('123')
     expect(await screen.findByText(errorMessages.securityCodeFormat)).toBeVisible()
     mockStartFailure(500)
 
-    await clickButton('Not received a text message?')
+    await clickButton('Get a code by text message instead')
 
     expect(await screen.findByText(errorMessages.mfaCodeRequestFailed)).toBeVisible()
     expect(screen.queryByText(errorMessages.securityCodeFormat)).not.toBeInTheDocument()
