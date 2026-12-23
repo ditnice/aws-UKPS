@@ -1,7 +1,7 @@
-import { BackLinkBrowser } from '@/components/BackLinkBrowser/BackLinkBrowser'
+import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 
-import { type PageParams, parseTypedPageParams } from '../navigation'
+import { getConfirmIdentityPageHref, type PageParams, parseTypedPageParams } from '../navigation'
 
 import { RequestNewCodeForm } from './RequestNewCodeForm'
 
@@ -10,7 +10,10 @@ const ConfirmIdentityRequestNewCodePage = async (pageParams: PageParams) => {
 
   return (
     <>
-      <PageHeader backLink={<BackLinkBrowser />} heading="Request a new security code" />
+      <PageHeader
+        backLink={<BackLink href={getConfirmIdentityPageHref({ returnTo })} replace />}
+        heading="Request a new security code"
+      />
       <RequestNewCodeForm returnTo={returnTo} />
     </>
   )

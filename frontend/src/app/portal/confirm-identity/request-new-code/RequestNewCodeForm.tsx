@@ -1,7 +1,7 @@
 'use client'
 
 import { redirect, RedirectType, useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { MfaMethod } from '@/client/generated'
 import { Button } from '@/components/Button/Button'
@@ -15,6 +15,14 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
   const { verified, start } = useConfirmIdentity()
   const [error, setError] = useState<string>()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const isMounted = useRef(false)
+
+  useEffect(() => {
+    isMounted.current = true
+    return () => {
+      isMounted.current = false
+    }
+  }, [])
 
   // The password is lost on a full page load.
   if (!verified) redirect(getConfirmIdentityPageHref({ returnTo }), RedirectType.replace)
@@ -24,6 +32,9 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
     setIsSubmitting(true)
 
     const errors = await start({ password: verified.password, preference: MfaMethod.SMS })
+    // The user may have left while waiting, so don't pull them back.
+    if (!isMounted.current) return
+
     // There is no password field here to show a password error on.
     const newError = errors.form ?? errors.field
     if (newError) {
@@ -33,7 +44,7 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
     }
 
     // Not `push`, which would make the confirm identity page's own back link return here.
-    router.back()
+    router.replace(getConfirmIdentityPageHref({ returnTo }))
   }
 
   return (

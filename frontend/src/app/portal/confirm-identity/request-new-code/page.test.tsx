@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -76,6 +76,10 @@ describe('ConfirmIdentityRequestNewCodePage', () => {
       'Request a new security code',
     )
     expect(startReauthentication).toHaveBeenCalledOnce()
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute(
+      'href',
+      getConfirmIdentityPageHref({ returnTo }),
+    )
     mockStart('second-session')
 
     await clickButton('Request a new code')
@@ -84,13 +88,34 @@ describe('ConfirmIdentityRequestNewCodePage', () => {
       body: { password: 'secret', preference: 'Sms' },
       credentials: 'include',
     })
-    expect(router.back).toHaveBeenCalledOnce()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(getConfirmIdentityPageHref({ returnTo }))
 
     showConfirmPage()
     await submitCode()
     expect(confirmIdentityAction).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ authenticationSession: 'second-session' }),
     )
+  })
+
+  it('does not navigate when a new code arrives after leaving', async () => {
+    const { showRequestPage, showConfirmPage } = await renderCodeStep()
+    await showRequestPage()
+    let resolve: (result: StartResult) => void = () => {}
+    const promise = new Promise<StartResult>((res) => {
+      resolve = res
+    })
+    vi.mocked(startReauthentication).mockReturnValue(
+      promise as ReturnType<typeof startReauthentication>,
+    )
+    await clickButton('Request a new code')
+    showConfirmPage()
+
+    await act(async () => {
+      resolve({ data: challenge } as StartResult)
+      await promise
+    })
+
+    expect(router.replace).not.toHaveBeenCalled()
   })
 
   it('keeps counting invalid codes when going back without a new code', async () => {
@@ -121,7 +146,7 @@ describe('ConfirmIdentityRequestNewCodePage', () => {
 
     expect(await screen.findByText(message)).toBeVisible()
     expect(screen.getByRole('button', { name: 'Request a new code' })).toBeEnabled()
-    expect(router.back).not.toHaveBeenCalled()
+    expect(router.replace).not.toHaveBeenCalled()
   })
 
   it('returns to the password when it is no longer in memory', async () => {

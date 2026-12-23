@@ -1,16 +1,24 @@
-import { render, screen } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { startReauthentication, type ReauthenticationChallengeDto } from '@/client/generated'
 import { errorMessages } from '@/lib/form/errorMessages'
 
-import { confirmIdentityAction } from './confirmIdentityAction'
+import { confirmIdentityAction, type ConfirmIdentityActionResult } from './confirmIdentityAction'
 import { ConfirmIdentityProvider } from './ConfirmIdentityContext'
 import { ConfirmIdentityForm } from './ConfirmIdentityForm'
 import { getConfirmIdentityRequestNewCodePageHref } from './request-new-code/navigation'
 
+import type { ComponentProps } from 'react'
+
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+// The real link always prevents the default, which would hide whether we blocked it.
+vi.mock('next/link', () => ({
+  default: ({ replace: _replace, ...props }: ComponentProps<'a'> & { replace?: boolean }) => (
+    <a {...props} />
+  ),
+}))
 vi.mock('./confirmIdentityAction', () => ({ confirmIdentityAction: vi.fn() }))
 vi.mock('@/client/generated', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/client/generated')>()),
@@ -167,6 +175,26 @@ describe('code step', () => {
     expect(
       await screen.findByRole('link', { name: 'Not received a text message?' }),
     ).toHaveAttribute('href', getConfirmIdentityRequestNewCodePageHref({ returnTo }))
+  })
+
+  it('blocks requesting a new text message while a code is being checked', async () => {
+    let resolve: (result: ConfirmIdentityActionResult) => void = () => {}
+    const promise = new Promise<ConfirmIdentityActionResult>((res) => {
+      resolve = res
+    })
+    vi.mocked(confirmIdentityAction).mockReturnValue(promise)
+    mockStart(smsChallenge)
+    await submitPassword()
+    await submitCode()
+
+    const link = screen.getByRole('link', { name: 'Not received a text message?' })
+    expect(link).toHaveAttribute('aria-disabled', 'true')
+    const click = createEvent.click(link)
+    fireEvent(link, click)
+    expect(click.defaultPrevented).toBe(true)
+
+    resolve({ status: 'invalidCode' })
+    await waitFor(() => expect(link).toHaveAttribute('aria-disabled', 'false'))
   })
 
   it('switches to another method', async () => {

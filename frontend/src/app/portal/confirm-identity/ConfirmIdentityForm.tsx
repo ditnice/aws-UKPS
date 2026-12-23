@@ -257,7 +257,14 @@ const CodeStep = ({
       <ul className={styles.helpLinks}>
         {isSms && (
           <li>
-            <Link href={getConfirmIdentityRequestNewCodePageHref({ returnTo })}>
+            <Link
+              href={getConfirmIdentityRequestNewCodePageHref({ returnTo })}
+              replace
+              aria-disabled={isPending}
+              onClick={(event) => {
+                if (isPending) event.preventDefault()
+              }}
+            >
               Not received a text message?
             </Link>
           </li>
