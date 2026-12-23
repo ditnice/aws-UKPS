@@ -16,6 +16,7 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
   const [error, setError] = useState<string>()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isMounted = useRef(false)
+  const confirmIdentityHref = getConfirmIdentityPageHref({ returnTo })
 
   useEffect(() => {
     isMounted.current = true
@@ -25,7 +26,7 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
   }, [])
 
   // The password is lost on a full page load.
-  if (!verified) redirect(getConfirmIdentityPageHref({ returnTo }), RedirectType.replace)
+  if (!verified) redirect(confirmIdentityHref, RedirectType.replace)
 
   const requestNewCode = async () => {
     setError(undefined)
@@ -44,7 +45,7 @@ export const RequestNewCodeForm = ({ returnTo }: { returnTo: string }) => {
     }
 
     // Not `push`, which would make the confirm identity page's own back link return here.
-    router.replace(getConfirmIdentityPageHref({ returnTo }))
+    router.replace(confirmIdentityHref)
   }
 
   return (
