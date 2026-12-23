@@ -1,3 +1,5 @@
+import Link from 'next/link'
+
 import { getConfirmIdentityPageHref } from '@/app/portal/confirm-identity/navigation'
 import { getUsersMe } from '@/client/generated/sdk.gen'
 import { createServerApiClient } from '@/client/server-api'
@@ -11,15 +13,15 @@ import { UserDetails } from '@/lib/users/UserDetails'
 
 import { buildAddBackupMfaLink } from './add-mfa/navigation'
 import { buildChangePasswordHref } from './change-password/navigation'
-import { parseTypedParamsFromSearchParams, SearchParams } from './navigation'
+import { buildMyDetailsHref, parseTypedParamsFromSearchParams, SearchParams } from './navigation'
 import { buildUpdateUserMfaLink } from './update-mfa/navigation'
 import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
 
 export const dynamic = 'force-dynamic'
 
 const mfaUpdatedMessages = {
-  primary: 'Your primary authentication method has been updated.',
-  secondary: 'Your backup authentication method has been updated.',
+  primary: 'Your authentication device has been updated.',
+  secondary: 'Your SMS authenticator has been updated.',
 } as const
 
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -41,7 +43,10 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
       {updated && (
         <Alert type="success" showOnce="updated">
           <h3>Details changed successfully</h3>
-          <p>You can update your details at any time from manage my details.</p>
+          <p>
+            You can update your details at any time from{' '}
+            <Link href={buildMyDetailsHref()}>manage my details</Link>.
+          </p>
         </Alert>
       )}
       {requestedNewEmail && (
@@ -58,7 +63,10 @@ export default async function Me({ searchParams }: { searchParams: Promise<Searc
         <Alert type="success" showOnce="mfaUpdated">
           <h3>Two-step verification updated</h3>
           <p>{mfaUpdatedMessages[mfaUpdated]}</p>
-          <p>You can change your security settings at any time from manage my details.</p>
+          <p>
+            You can change your security settings at any time from{' '}
+            <Link href={buildMyDetailsHref()}>manage my details</Link>.
+          </p>
         </Alert>
       )}
       <PageHeader backLink={<BackLink href="/portal">Back</BackLink>} heading="Manage details" />
