@@ -1223,7 +1223,9 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         return lookup.TryGetValue(challengeName, out UkpsChallengeType challengeType)
             ? new InitiateAuthenticationError.Challenge(challengeType, session)
             {
-                AlternativeMfaMethods = alternativeMfaMethods,
+                AlternativeMfaMethods = alternativeMfaMethods
+                    ?.Select(m => new AuthenticationAction.MfaMethodAction(m))
+                    .ToArray(),
             }
             : throw new NotSupportedException($"Unhandled challenge type [{challengeName}].");
     }
