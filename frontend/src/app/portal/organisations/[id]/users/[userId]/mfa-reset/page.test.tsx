@@ -129,7 +129,7 @@ describe('ConfirmResetUsersMfaPage', () => {
 
     await renderPage()
 
-    expect(screen.getByRole('alert').textContent).toBe(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'An error occurred when trying to retrieve the user.',
     )
     expect(screen.queryByRole('button', { name: 'Reset authenticator' })).toBeNull()
