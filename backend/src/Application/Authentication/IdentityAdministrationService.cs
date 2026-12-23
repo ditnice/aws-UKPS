@@ -418,7 +418,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         );
         if (newRecord is null)
         {
-            return ResendSetupTokenResult.Err(new ResendSetupTokenError.Consumed());
+            return await GetLostRaceResult(userRecord.SetupToken, cancellationToken);
         }
 
         // The old link is already dead, so the caller disconnecting must not stop the new one being sent.
@@ -428,6 +428,23 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 ?? throw new UnreachableException(
                     "ReplaceUnusedOnboardingRecord always assigns a CorrelationId to the new record."
                 )
+        );
+    }
+
+    private async Task<ResendSetupTokenResult> GetLostRaceResult(
+        Guid setupToken,
+        CancellationToken cancellationToken
+    )
+    {
+        // Consumed records are kept, whereas replaced ones are deleted.
+        bool stillExists = await _appDbContext.UserOnboardingRecords.AnyAsync(
+            x => x.SetupToken == setupToken,
+            cancellationToken
+        );
+        return ResendSetupTokenResult.Err(
+            stillExists
+                ? new ResendSetupTokenError.Consumed()
+                : new ResendSetupTokenError.DoesNotExist()
         );
     }
 

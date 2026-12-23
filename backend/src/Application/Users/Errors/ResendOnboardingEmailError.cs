@@ -26,8 +26,8 @@ public abstract record ResendOnboardingEmailError
     public sealed record SetupNotPending : ResendOnboardingEmailError;
 
     /// <summary>
-    /// The email could not be sent. The previous setup link no longer works, so the resend should
-    /// be retried.
+    /// This request did not send an email, because sending failed or another resend happened at the
+    /// same time. The previous setup link no longer works, so the resend should be retried.
     /// </summary>
     public sealed record EmailNotSent : ResendOnboardingEmailError;
 

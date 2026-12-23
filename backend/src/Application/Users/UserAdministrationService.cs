@@ -123,10 +123,9 @@ internal sealed partial class UserAdministrationService(
         );
         if (newRecord is null)
         {
-            // A concurrent resend has already issued and emailed a new link.
-            return await HasBeenReplacedByUnusedRecord(existingRecord, cancellationToken)
-                ? ResendOnboardingEmailResult.Ok()
-                : ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.SetupNotPending());
+            return ResendOnboardingEmailResult.Err(
+                await GetLostRaceError(existingRecord, cancellationToken)
+            );
         }
 
         // The old link is already dead, so the caller disconnecting must not stop the new one being sent.
@@ -141,17 +140,23 @@ internal sealed partial class UserAdministrationService(
             : ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.EmailNotSent());
     }
 
-    private Task<bool> HasBeenReplacedByUnusedRecord(
+    private async Task<ResendOnboardingEmailError> GetLostRaceError(
         UserOnboardingRecord record,
         CancellationToken cancellationToken
-    ) =>
-        dbContext.UserOnboardingRecords.AnyAsync(
+    )
+    {
+        bool replacedByAnotherResend = await dbContext.UserOnboardingRecords.AnyAsync(
             x =>
                 x.ResultingUserId == record.ResultingUserId
                 && x.SetupToken != record.SetupToken
                 && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused,
             cancellationToken
         );
+        // The other resend's email may still fail to send, so don't report success on its behalf.
+        return replacedByAnotherResend
+            ? new ResendOnboardingEmailError.EmailNotSent()
+            : new ResendOnboardingEmailError.SetupNotPending();
+    }
 
 #pragma warning disable CA1031
     private async Task<bool> TrySendSetupLinkEmail(
