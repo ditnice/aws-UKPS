@@ -5,6 +5,7 @@ import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
+import { getAlternativeMfaMethods } from '@/app/(public)/auth/sign-in/mfa/_components/getAlternativeMfaMethods'
 import {
   MfaMethod,
   startReauthentication,
@@ -312,7 +313,7 @@ const CodeStep = ({
             </Button>
           </li>
         )}
-        {alternativeMfaMethods.map((method) => (
+        {getAlternativeMfaMethods(alternativeMfaMethods)?.map((method) => (
           <li key={method}>
             <Button variant="link" disabled={isPending} onClick={() => requestCode(method)}>
               {alternativeMethodLabels[method]}

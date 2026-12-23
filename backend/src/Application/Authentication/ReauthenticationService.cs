@@ -329,12 +329,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                         {
                             ChallengeType = challenge.ChallengeType,
                             AuthenticationSession = challenge.AuthenticationSession,
-                            AlternativeMfaMethods =
-                            [
-                                .. (challenge.AlternativeMfaMethods ?? [])
-                                    .OfType<AuthenticationAction.MfaMethodAction>()
-                                    .Select(a => a.Method),
-                            ],
+                            AlternativeMfaMethods = challenge.AlternativeMfaMethods ?? [],
                         }
                     )
                     : StartReauthenticationResult.Err(

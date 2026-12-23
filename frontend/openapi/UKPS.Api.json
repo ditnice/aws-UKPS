@@ -10647,7 +10647,7 @@
           "alternativeMfaMethods": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MfaMethod"
+              "$ref": "#/components/schemas/AuthenticationAction"
             },
             "description": "Gets the user's other MFA methods, to restart with as `Preference` if this one is unavailable."
           }
