@@ -150,6 +150,19 @@ describe('Me (direct invocation)', () => {
     ).toBeInTheDocument()
   })
 
+  it.each([
+    { mfaUpdated: 'totp', message: 'Your authentication device has been updated.' },
+    { mfaUpdated: 'sms', message: 'Your SMS authenticator has been updated.' },
+  ])('names the updated method when mfaUpdated is $mfaUpdated', async ({ mfaUpdated, message }) => {
+    mockedGetUsersMe.mockResolvedValue({
+      data: exampleUser,
+    } as Awaited<ReturnType<typeof getUsersMe>>)
+
+    await renderPage({ mfaUpdated })
+
+    expect(screen.getByText(message)).toBeInTheDocument()
+  })
+
   it.each(['true', 'TRUE'])(
     'renders the email updated alert when requestedNewEmail is %s',
     async (requestedNewEmail) => {

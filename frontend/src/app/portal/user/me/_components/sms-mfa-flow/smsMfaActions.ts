@@ -132,5 +132,5 @@ export const verifySmsMfaCode = async (
     return { status: 'error' }
   }
 
-  redirect(buildMyDetailsHref({ mfaUpdated: 'secondary' }), RedirectType.replace)
+  redirect(buildMyDetailsHref({ mfaUpdated: 'sms' }), RedirectType.replace)
 }

@@ -18,8 +18,8 @@ import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
 export const dynamic = 'force-dynamic'
 
 const mfaUpdatedMessages = {
-  primary: 'Your primary authentication method has been updated.',
-  secondary: 'Your backup authentication method has been updated.',
+  totp: 'Your authentication device has been updated.',
+  sms: 'Your SMS authenticator has been updated.',
 } as const
 
 export default async function Me({ searchParams }: { searchParams: Promise<SearchParams> }) {
