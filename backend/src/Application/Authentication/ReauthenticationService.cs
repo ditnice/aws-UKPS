@@ -281,22 +281,30 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         stored.Token.IsValid(
             Hash(stepUpToken),
             _dateTimeProvider.GetUtcNow(),
-            stored.TokensValidAfter
+            stored.TokensValidAfter,
+            _currentUserInfoService.GetCurrentSessionAuthenticatedAt()
         );
 
-    // Null when the current session was revoked.
+    // Null when the current session was revoked or has no auth_time to bind the token to.
     private async Task<StepUpTokenDto?> IssueStepUpToken(
         CognitoUsername username,
         CancellationToken cancellationToken
     )
     {
+        if (
+            _currentUserInfoService.GetCurrentSessionAuthenticatedAt()
+            is not { } sessionAuthenticatedAt
+        )
+        {
+            LogStepUpTokenIssueRefused();
+            return null;
+        }
+
         string token = VerificationTokenGenerator.Generate();
         DateTime issuedAt = _dateTimeProvider.GetUtcNow();
         DateTime expiresAt = issuedAt + _options.StepUpTokenLifetime;
 
         string tokenHash = Hash(token);
-        DateTime? sessionAuthenticatedAt =
-            _currentUserInfoService.GetCurrentSessionAuthenticatedAt();
 
         // Upsert: only one token is live per user, so concurrent completions simply leave the last
         // token issued live. Skipped if this session was revoked mid-verification, so it cannot
@@ -402,7 +410,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication."
+        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication or has no auth_time."
     )]
     private partial void LogStepUpTokenIssueRefused();
 

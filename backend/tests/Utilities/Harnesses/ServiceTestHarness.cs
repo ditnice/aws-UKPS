@@ -38,9 +38,6 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
             .GetCurrentCognitoUsername()
             .Returns(_ => _currentUser.CognitoUsername);
         _mockCurrentUserInfoService
-            .FindCurrentCognitoUsername()
-            .Returns(_ => _currentUser.CognitoUsername);
-        _mockCurrentUserInfoService
             .GetCurrentSessionAuthenticatedAt()
             .Returns(_ => _sessionAuthenticatedAt);
         _serviceCollection = new ServiceCollection()

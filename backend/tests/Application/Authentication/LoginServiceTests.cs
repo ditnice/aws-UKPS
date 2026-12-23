@@ -940,35 +940,15 @@ public class LoginServiceTests : DatabaseTestBase
         exception.ShouldBeNull();
     }
 
-    [Fact]
-    public async Task SignOut_WhenCognitoIsThrottling_ShouldCompleteSuccessfully()
-    {
-        _harness
-            .Cognito.Mock.RevokeTokenAsync(
-                Arg.Any<RevokeTokenRequest>(),
-                Arg.Any<CancellationToken>()
-            )
-            .Throws(new TooManyRequestsException("Rate exceeded"));
-
-        Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut(
-                _harness.Cognito.RefreshToken,
-                TestContext.Current.CancellationToken
-            )
-        );
-
-        exception.ShouldBeNull();
-    }
-
     [Theory]
     [InlineData("refresh-token")]
     [InlineData("")]
     public async Task SignOut_ShouldDeleteOnlyTheCurrentUsersStepUpToken(string refreshToken)
     {
         User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
-        await AddStepUpToken(_user.Id);
-        await AddStepUpToken(otherUser.Id);
-        _harness.UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername });
+        await AddStepUpToken(_user.Id, _testTime);
+        await AddStepUpToken(otherUser.Id, _testTime);
+        SignInAt(_testTime);
 
         await _harness.Service.SignOut(refreshToken, Ct);
 
@@ -976,50 +956,22 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task SignOut_WhenNotAuthenticated_ShouldStillRevokeTheRefreshToken()
+    public async Task SignOut_WhenStepUpTokenEarnedInAnotherSession_ShouldKeepIt()
     {
-        await AddStepUpToken(_user.Id);
-        var anonymous = Substitute.For<ICurrentUserInfoService>();
-        anonymous.FindCurrentCognitoUsername().Returns((CognitoUsername?)null);
-        _harness.ConfigureServices(services => services.AddSingleton(anonymous));
+        await AddStepUpToken(_user.Id, _testTime);
+        SignInAt(_testTime.AddMinutes(-1));
 
         await _harness.Service.SignOut("refresh-token", Ct);
 
-        await _harness
-            .Cognito.Mock.Received(1)
-            .RevokeTokenAsync(
-                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
-                Arg.Any<CancellationToken>()
-            );
         (await GetStepUpTokenUserIds()).ShouldBe([_user.Id]);
-    }
-
-    [Fact]
-    public async Task SignOut_WhenClientHasDisconnected_ShouldStillDeleteTheStepUpTokenAndRevokeTheRefreshToken()
-    {
-        await AddStepUpToken(_user.Id);
-        _harness.UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername });
-        using var requestAborted = new CancellationTokenSource();
-        await requestAborted.CancelAsync();
-
-        await _harness.Service.SignOut("refresh-token", requestAborted.Token);
-
-        (await GetStepUpTokenUserIds()).ShouldBeEmpty();
-        await _harness
-            .Cognito.Mock.Received(1)
-            .RevokeTokenAsync(
-                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
-                CancellationToken.None
-            );
     }
 
     [Fact]
     public async Task SignOut_WhenStepUpTokenDeletionFails_ShouldLogAndStillRevokeTheRefreshToken()
     {
         await using var failingContext = Fixture.CreateContext(new FailingCommandInterceptor());
-        _harness
-            .UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername })
-            .ConfigureServices(services => services.AddScoped(_ => failingContext));
+        SignInAt(_testTime);
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
 
         await _harness.Service.SignOut("refresh-token", Ct);
 
@@ -1045,7 +997,12 @@ public class LoginServiceTests : DatabaseTestBase
         ) => throw new InvalidOperationException("Simulated database failure.");
     }
 
-    private async Task AddStepUpToken(int userId)
+    private void SignInAt(DateTime authenticatedAt) =>
+        _harness
+            .UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername })
+            .UpdateSessionAuthenticatedAt(authenticatedAt);
+
+    private async Task AddStepUpToken(int userId, DateTime sessionAuthenticatedAt)
     {
         var token = new UserStepUpToken();
         var entry = Context.Entry(token);
@@ -1053,11 +1010,51 @@ public class LoginServiceTests : DatabaseTestBase
         entry.Property(x => x.TokenHash).CurrentValue = "hash";
         entry.Property(x => x.ExpiresAt).CurrentValue = _testTime.AddMinutes(5);
         entry.Property(x => x.IssuedAt).CurrentValue = _testTime;
+        entry.Property(x => x.SessionAuthenticatedAt).CurrentValue = sessionAuthenticatedAt;
         await AddEntity(token, Ct);
     }
 
     private Task<int[]> GetStepUpTokenUserIds() =>
         _harness.GetClearedContext().UserStepUpTokens.Select(x => x.UserId).ToArrayAsync(Ct);
+
+    [Fact]
+    public async Task SignOut_WhenClientHasDisconnected_ShouldStillDeleteTheStepUpTokenAndRevokeTheRefreshToken()
+    {
+        await AddStepUpToken(_user.Id, _testTime);
+        SignInAt(_testTime);
+        using var requestAborted = new CancellationTokenSource();
+        await requestAborted.CancelAsync();
+
+        await _harness.Service.SignOut("refresh-token", requestAborted.Token);
+
+        (await GetStepUpTokenUserIds()).ShouldBeEmpty();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
+    }
+
+    [Fact]
+    public async Task SignOut_WhenCognitoIsThrottling_ShouldCompleteSuccessfully()
+    {
+        _harness
+            .Cognito.Mock.RevokeTokenAsync(
+                Arg.Any<RevokeTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Throws(new TooManyRequestsException("Rate exceeded"));
+
+        Exception? exception = await Record.ExceptionAsync(() =>
+            _harness.Service.SignOut(
+                _harness.Cognito.RefreshToken,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        exception.ShouldBeNull();
+    }
 
     [Fact]
     public async Task RespondToMultiFactorAuthenticationChallenge_WhenUserHasOneSelectableOrganisation_ShouldSelectIt()

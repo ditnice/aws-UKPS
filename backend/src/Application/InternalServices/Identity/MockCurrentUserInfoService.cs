@@ -45,7 +45,5 @@ internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
         return GetCurrentUserInfo().CognitoUsername;
     }
 
-    public CognitoUsername? FindCurrentCognitoUsername() => GetCurrentCognitoUsername();
-
-    public DateTime? GetCurrentSessionAuthenticatedAt() => null;
+    public DateTime? GetCurrentSessionAuthenticatedAt() => DateTime.UnixEpoch;
 }

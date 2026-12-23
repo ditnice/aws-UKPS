@@ -25,29 +25,34 @@ internal sealed class UserStepUpToken
     public DateTime IssuedAt { get; private set; }
 
     /// <summary>
-    /// The <c>auth_time</c> of the session that earned the token, so revoking that session also
-    /// rejects a token it was still earning when the revocation landed.
+    /// The <c>auth_time</c> of the session that earned the token. The token only works in that
+    /// session, so it cannot outlive it, and revoking the session also rejects a token it was
+    /// still earning when the revocation landed.
     /// </summary>
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
     public DateTime? SessionAuthenticatedAt { get; private set; }
 
     /// <summary>
-    /// Whether <paramref name="tokenHash"/> matches this token and it has not expired, been
-    /// consumed or been revoked. This does not consume it: issuing and consuming are single-row
-    /// statements in <c>ReauthenticationService</c>.
+    /// Whether <paramref name="tokenHash"/> matches this token, it was earned in the current
+    /// session, and it has not expired, been consumed or been revoked. This does not consume it:
+    /// issuing and consuming are single-row statements in <c>ReauthenticationService</c>.
     /// </summary>
     /// <remarks>
     /// Revoking deletes the row, but a verification already in progress can write a token after
     /// that delete, so the session it was earned in is checked against the cutoff here too, as
     /// <see cref="User.IsSessionRevoked"/> does for access tokens.
     /// </remarks>
-    internal bool IsValid(string tokenHash, DateTime now, DateTime? tokensValidAfter) =>
+    internal bool IsValid(
+        string tokenHash,
+        DateTime now,
+        DateTime? tokensValidAfter,
+        DateTime? currentSessionAuthenticatedAt
+    ) =>
         ExpiresAt is { } expiresAt
         && now < expiresAt
-        && (
-            tokensValidAfter is not { } cutoff
-            || SessionAuthenticatedAt is { } authenticatedAt && authenticatedAt > cutoff
-        )
+        && SessionAuthenticatedAt is { } authenticatedAt
+        && authenticatedAt == currentSessionAuthenticatedAt
+        && (tokensValidAfter is not { } cutoff || authenticatedAt > cutoff)
         && CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(TokenHash),
             Encoding.UTF8.GetBytes(tokenHash)

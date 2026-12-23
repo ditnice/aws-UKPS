@@ -41,6 +41,11 @@ What the token guarantees:
 
 - **Bound to the user.** The username always comes from the signed-in session, never
   from the request. A token issued to one user is never accepted for another.
+- **Bound to the session.** It only works in the session that earned it, so it is useless
+  once that session expires, even if the user signs in again. Refreshing the session does
+  not affect it: the match is on `auth_time`, the original sign-in time, which Cognito
+  keeps when it issues refreshed tokens. A session without an `auth_time` cannot earn or use
+  a token.
 - **Short-lived.** The default is 5 minutes. Set it with
   `Reauthentication:StepUpTokenLifetimeSeconds`, which accepts 30 to 3600.
 - **Single use.** The stored token is cleared on every consumption attempt, whatever the
@@ -52,8 +57,8 @@ What the token guarantees:
   not limit attempts, so never shorten the token.
 - **One at a time.** Re-authenticating again replaces any earlier token. Revoking the
   user's sessions (`AppDbContext.RevokeIssuedTokens`) deletes it, and a token earned in a
-  revoked session is rejected even if it was written after the revocation. Signing out also
-  deletes it, unless the access token has already expired.
+  revoked session is rejected even if it was written after the revocation. Signing out
+  deletes a token earned in that session, unless the access token has already expired.
 - **Not a sign-in.** Re-authenticating does not record a login, change the current
   organisation or replace the user's session cookies.
 
@@ -242,7 +247,7 @@ for an example):
    starts with a fresh token.
 2. Call `requireStepUp({ returnTo })` at the top of the page. It redirects users who have no token,
    or whose token the backend rejects (`GET /reauthenticate/step-up-token`), for example because
-   they signed out while the cookie was still live. That endpoint does not consume the token, so it
+   they signed out and back in while the cookie was still live. That endpoint does not consume the token, so it
    only guards the page: the action must still call `TryConsumeStepUpToken`. If the check itself
    fails, it throws instead, as the token may still be valid.
 3. In the page's server action, send `getStepUpToken()` in the header. If there is no token, or

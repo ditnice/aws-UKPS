@@ -266,20 +266,23 @@ internal partial class LoginService : ILoginService
     private async Task TryDeleteStepUpToken()
     {
         // Null when the access token has already expired: sign-out must still succeed, and the
-        // step-up token is left to its own short expiry.
-        if (_currentUserInfoService.FindCurrentCognitoUsername() is not { } username)
+        // step-up token only works in this session.
+        if (_currentUserInfoService.GetCurrentSessionAuthenticatedAt() is not { } authenticatedAt)
         {
             return;
         }
 
         try
         {
+            CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
+
             // Not cancellable: a client disconnecting must not leave the token usable.
-            // Intentionally clears the user's token whichever session earned it, so signing out on
-            // one device means re-authenticating on another.
             await _appDbContext
                 .UserStepUpTokens.Where(x =>
-                    _appDbContext.Users.Any(u => u.Id == x.UserId && u.CognitoUsername == username)
+                    x.SessionAuthenticatedAt == authenticatedAt
+                    && _appDbContext.Users.Any(u =>
+                        u.Id == x.UserId && u.CognitoUsername == username
+                    )
                 )
                 .ExecuteDeleteAsync(CancellationToken.None);
         }

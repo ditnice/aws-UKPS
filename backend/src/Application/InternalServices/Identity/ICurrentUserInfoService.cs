@@ -22,12 +22,6 @@ public interface ICurrentUserInfoService
     CognitoUsername GetCurrentCognitoUsername();
 
     /// <summary>
-    /// As <see cref="GetCurrentCognitoUsername"/>, but <see langword="null"/> when the request is
-    /// not authenticated, for endpoints that also serve anonymous callers.
-    /// </summary>
-    CognitoUsername? FindCurrentCognitoUsername();
-
-    /// <summary>
     /// When the current session was originally authenticated (the token's <c>auth_time</c>,
     /// which survives refreshes), or <see langword="null"/> if the token does not say.
     /// </summary>
