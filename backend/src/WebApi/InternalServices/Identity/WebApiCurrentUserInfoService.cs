@@ -45,6 +45,16 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
             ?? throw new InvalidOperationException($"Invalid {UkpsClaimTypes.Email} claim value.");
     }
 
+    private static CognitoSessionId FindSessionId(ClaimsPrincipal claimsPrincipal)
+    {
+        string sessionIdValue =
+            claimsPrincipal.FindFirstValue(UkpsClaimTypes.SessionId)
+            ?? throw new InvalidOperationException(
+                $"Invalid {UkpsClaimTypes.SessionId} claim value."
+            );
+        return CognitoSessionId.Parse(sessionIdValue);
+    }
+
     private static int FindOrganisationId(ClaimsPrincipal claimsPrincipal)
     {
         string? organisationIdClaim = claimsPrincipal.FindFirstValue(UkpsClaimTypes.OrganisationId);
@@ -112,6 +122,7 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
             OrganisationType = FindOrganisationType(claimsPrincipal),
             Email = FindUserEmail(claimsPrincipal),
             CognitoUsername = FindCognitoUsername(claimsPrincipal),
+            CurrentSessionId = FindSessionId(claimsPrincipal),
             SelectableOrganisationIds = FindSelectableOrganisationIds(claimsPrincipal),
             ApprovalBody = FindApprovalBody(claimsPrincipal),
         };

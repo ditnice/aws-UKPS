@@ -61,6 +61,7 @@ internal class DevAuthenticationClaims
         new Claim(UkpsClaimTypes.OrganisationId, $"{DefaultOrganisationId}"),
         new Claim(UkpsClaimTypes.Email, DefaultUserEmail),
         new Claim(UkpsClaimTypes.Username, DefaultUserCognitoUsername.Value),
+        new Claim(UkpsClaimTypes.SessionId, "dev-session"),
         // Step-up tokens only work in a session with an auth_time. Fixed, so they survive restarts.
         new Claim("auth_time", "1767225600"),
     ];

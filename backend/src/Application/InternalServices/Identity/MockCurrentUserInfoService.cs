@@ -37,6 +37,7 @@ internal sealed class MockCurrentUserInfoService : ICurrentUserInfoService
             OrganisationType = OrganisationType.Internal,
             Email = sampleUser.User!.WorkEmail,
             CognitoUsername = sampleUser.User.CognitoUsername,
+            CurrentSessionId = CognitoSessionId.Parse("mock-session"),
         };
     }
 
