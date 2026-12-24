@@ -31,6 +31,9 @@ same transaction as the state change, and a background process performs it after
   needs; how that data is stored is left to implementation.
 - Services add messages through the same `AppDbContext` as the state change and do not call the
   external system themselves.
+- **Messages hold IDs by default**, and the handler looks up the rest. Only values that cannot be
+  read later are copied into the message, such as the previous address for a security notification
+  after an email change. This limits the personal data held and keeps the message contract small.
 
 ### Draining
 
@@ -55,7 +58,7 @@ same transaction as the state change, and a background process performs it after
   drain cannot overwrite the result of a later one.
 - Each message type has one handler. The email handler publishes to the existing SQS queue; the path
   from SQS to SES is unchanged.
-- **On success** the row is deleted, because messages can contain email addresses and live links,
+- **On success** the row is deleted, because some messages contain email addresses or live links,
   which `email_audits` deliberately does not store.
 - **On failure** the message is retried with increasing delays. After a maximum number of attempts
   it is marked as failed, kept for investigation and raises an alert.
@@ -109,8 +112,9 @@ signing in, setting a password or checking an MFA code.
 - **Negative: failures are not visible to the user.** Someone must act on alerts for failed messages
   and for the age of the oldest pending message.
 - **Negative: duplicates are possible**, including the occasional repeated email.
-- **Negative: personal data at rest.** Pending and failed messages can hold email addresses and live
-  links. Failed messages need a retention limit, and removing a user must account for them.
+- **Negative: personal data at rest.** Storing IDs limits this, but some pending and failed messages
+  will still hold email addresses or live links. Failed messages need a retention
+  limit, and removing a user must account for them.
 - **Negative: shared resources.** The drain competes with API requests for CPU and database
   connections, and only runs while the API does.
 
