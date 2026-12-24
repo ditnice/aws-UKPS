@@ -253,8 +253,8 @@ internal sealed partial class OrganisationRegistrationActionService(
         if (notice.ToBody is { } body)
         {
             commands.AddRange(
-                await AwaitingApprovalEmails.For(
-                    dbContext,
+                await AwaitingApprovalEmails.BuildForEnabledMembers(
+                    dbContext.UserOrgMemberships,
                     body,
                     request.Id,
                     CancellationToken.None

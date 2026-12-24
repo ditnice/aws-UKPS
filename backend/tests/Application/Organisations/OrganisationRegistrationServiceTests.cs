@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using NSubstitute;
+using NSubstitute.ExceptionExtensions;
 using Shouldly;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
@@ -231,6 +234,89 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             == new EmailRelatedEntity(EmailRelatedEntityType.OrganisationRegistration, request.Id)
         );
     }
+
+    [Fact]
+    public async Task RegisterOrganisation_ReviewerEmailsCannotBeQueued_KeepsTheRegistrationAndLogsTheFailure()
+    {
+        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
+        _harness
+            .Emails.Mock.SendEmails(
+                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InvalidOperationException());
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeSuccess();
+        await ShouldHaveSavedOneRequest();
+        _harness
+            .Emails.SentCommands.ShouldHaveSingleItem()
+            .Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
+        ShouldHaveLoggedTheEmailFailure();
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_ChampionEmailCannotBeQueued_StillEmailsTheManagingBody()
+    {
+        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
+        _harness
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new InvalidOperationException());
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeSuccess();
+        await ShouldHaveSavedOneRequest();
+        _harness
+            .Emails.SentCommands.ShouldHaveSingleItem()
+            .Email.ShouldBeOfType<OrganisationAwaitingApprovalEmail>();
+        ShouldHaveLoggedTheEmailFailure();
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_OnceSaved_DoesNotLetTheCallerCancelTheEmails()
+    {
+        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
+        using var caller = new CancellationTokenSource();
+        // The caller disconnects while the first email is being sent.
+        _harness
+            .Emails.Mock.When(x =>
+                x.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            )
+            .Do(_ => caller.Cancel());
+
+        Result<RegisterOrganisationError> result = await _harness.Service.RegisterOrganisation(
+            CreateCommand(),
+            caller.Token
+        );
+
+        result.ShouldBeSuccess();
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmails(Arg.Any<IReadOnlyCollection<SendEmailCommand>>(), CancellationToken.None);
+    }
+
+    private async Task ShouldHaveSavedOneRequest() =>
+        (
+            await _harness
+                .GetClearedContext()
+                .OrganisationRegistrationRequests.CountAsync(TestContext.Current.CancellationToken)
+        ).ShouldBe(1);
+
+    private void ShouldHaveLoggedTheEmailFailure() =>
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == LogLevel.Error
+            && string.Equals(
+                e.CategoryName,
+                typeof(OrganisationRegistrationService).FullName,
+                StringComparison.Ordinal
+            )
+            && e.Exception is InvalidOperationException
+        );
 
     [Theory]
     [InlineData(
