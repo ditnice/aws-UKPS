@@ -52,7 +52,7 @@ test.describe('Requesting access without submitting', () => {
     await expect(page.getByRole('heading', { name: 'Before you start' })).toBeVisible()
     await registration.startButton.click()
 
-    await expect(page).toHaveURL('/register/user/provide-details')
+    await expect(page).toHaveURL('/register-user/provide-details')
     await registration.expectFormLoaded()
   })
 
@@ -62,7 +62,7 @@ test.describe('Requesting access without submitting', () => {
 
     await registration.backLink.click()
 
-    await expect(page).toHaveURL('/register/user')
+    await expect(page).toHaveURL('/register-user')
     await expect(registration.startHeading).toBeVisible()
   })
 
@@ -87,7 +87,7 @@ test.describe('Requesting access without submitting', () => {
     for (const field of [registration.fullName, registration.workEmail, registration.phoneNumber]) {
       await expect(field).toHaveAttribute('aria-invalid', 'true')
     }
-    await expect(page).toHaveURL('/register/user/provide-details')
+    await expect(page).toHaveURL('/register-user/provide-details')
   })
 
   test('shows errors for an email and phone number in the wrong format', async ({ page }) => {
@@ -107,7 +107,7 @@ test.describe('Requesting access without submitting', () => {
     await expect(registration.error('phoneNumber')).toContainText(errorMessages.phoneFormat)
     await expect(registration.error('organisationId')).toBeHidden()
     await expect(registration.error('fullName')).toBeHidden()
-    await expect(page).toHaveURL('/register/user/provide-details')
+    await expect(page).toHaveURL('/register-user/provide-details')
   })
 
   test('clears an error once the field is corrected and the form is submitted again', async ({
@@ -132,7 +132,7 @@ test.describe('Requesting access without submitting', () => {
 
   test('shows no summary when the confirmation page is opened directly', async ({ page }) => {
     const registration = new RegistrationRequestPage(page)
-    await page.goto('/register/user/request-submitted')
+    await page.goto('/register-user/request-submitted')
 
     await expect(registration.submittedHeading).toBeVisible()
     await expect(registration.summaryHeading).toBeHidden()

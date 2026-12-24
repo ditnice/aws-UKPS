@@ -16,8 +16,8 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
         <ApplicationLayout
           links={[
             { href: '/', label: 'Home' },
-            { href: '/register/organisation', label: 'Register your organisation' },
-            { href: '/register/user', label: 'Request a user account' },
+            { href: '/register-organisation', label: 'Register your organisation' },
+            { href: '/register-user', label: 'Request a user account' },
           ]}
         >
           {children}
