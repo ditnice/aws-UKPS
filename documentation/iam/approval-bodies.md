@@ -17,6 +17,7 @@ Who reviews organisation registrations, what each reviewer can see and do at eac
 - [Overturning a rejection](#overturning-a-rejection)
 - [Revoking and restoring access](#revoking-and-restoring-access)
 - [Registering again after a rejection](#registering-again-after-a-rejection)
+- [When another organisation with the name is approved](#when-another-organisation-with-the-name-is-approved)
 - [How decisions are recorded](#how-decisions-are-recorded)
 - [Open questions](#open-questions)
 - [Not built yet](#not-built-yet)
@@ -135,7 +136,7 @@ Each request is shown as it stands for its organisation:
 | Request | Type | Status | Actions |
 | --- | --- | --- | --- |
 | The latest (pending, rejected or approved) | The organisation's current scope | The organisation's status | From `GetPermittedActions` |
-| Earlier, superseded | The scope it was rejected under | Rejected, because only a rejected organisation registers again | None: it's [frozen](#registering-again-after-a-rejection) |
+| Superseded | The scope it had when it was superseded | Rejected: its organisation registered again, or another organisation with its name was approved | None: it's [frozen](#registering-again-after-a-rejection) |
 
 A body sees a request when it can see that type. So if JCVI rejected five vaccines requests and the organisation then asks for medicines and vaccines, JCVI sees all six, and can act on none: ABPI manages the new one. Had the organisation asked for treatment medicines instead, JCVI would see only its five.
 
@@ -197,6 +198,20 @@ To support this, each request stores its own scope (`organisation_type` and `all
 
 <br>
 
+## When another organisation with the name is approved
+
+Registrations awaiting review may share a name, so a registration made in another organisation's name can't block the genuine one. Only one of them can be approved, because an approved organisation holds its name.
+
+So approving an organisation (by its managing body, by a NICE overturn, or by NICE changing a rejected organisation's scope) supersedes the latest request of every other organisation with its name, ignoring case and surrounding spaces, that is awaiting review or rejected. Each of those organisations becomes rejected. This happens whichever body manages them. The superseded requests are [frozen](#registering-again-after-a-rejection) like any other, so nobody can act on them, overturn included.
+
+A request superseded while pending has no decision. One that was rejected keeps its rejection. Each organisation gets a `registration_superseded` audit row, by the approving user.
+
+The champion of each request that was pending is told it was not approved, unless they are also the approved request's champion. Champions of requests that were already rejected have been told.
+
+The organisations can't register again under the name, because it's now held.
+
+<br>
+
 ## How decisions are recorded
 
 There's no decisions table. As [Auditing](auditing.md#requests-record-their-own-decisions) describes, each request records its own decisions, and `organisation_audits` holds the history.
@@ -205,14 +220,14 @@ There's no decisions table. As [Auditing](auditing.md#requests-record-their-own-
 
 | Column | Set when |
 | --- | --- |
-| `status` | Always: `pending`, `approved`, `rejected`, or `superseded` once the organisation registers again after a rejection |
+| `status` | Always: `pending`, `approved`, `rejected`, or `superseded` once the organisation registers again after a rejection, or another organisation with its name is approved |
 | `organisation_type`, `allowed_pharmaceutical_entity` | Registered, and changed with the organisation's until the request is approved or superseded |
 | `approved_at`, `approved_by_user_id`, `approved_by_approval_body` | Approved: by the managing body, by a NICE overturn, or by NICE changing the scope of a rejected request |
 | `rejected_at`, `rejected_by_user_id`, `rejected_by_approval_body` | Rejected |
 
 Four check constraints apply:
 
-- `ck_organisation_registration_request_status_matches_decision`: `pending` has no decision; `approved` has an approval, and may keep an overturned rejection; `rejected` and `superseded` have a rejection only.
+- `ck_organisation_registration_request_status_matches_decision`: `pending` has no decision; `approved` has an approval, and may keep an overturned rejection; `rejected` has a rejection only; `superseded` has no approval, and keeps a rejection if it had one.
 - `ck_organisation_registration_request_rejection_before_approval`: both can be set only when the rejection came first. An overturn keeps the rejection, so "rejected by JCVI, overturned by NICE" can be read straight off the row. An approval can never be followed by a rejection.
 - `ck_organisation_registration_request_approved_by_approval_body`: an approval always records its body.
 - `ck_organisation_registration_request_rejected_by_approval_body`: a rejection always records its body.
@@ -226,6 +241,7 @@ Four check constraints apply:
 | NICE overturns a rejection | `rejection_overturned` | `Status` | `Rejected` → `ApprovedPendingSignature` | The request |
 | Change the scope | `scope_changed` | `Scope` | `PreventativeVaccines` → `TreatmentMedicinesAndPreventativeVaccines` | The latest request, or NULL when the organisation is active |
 | NICE changes the scope of a rejected organisation | `scope_changed`, then `registration_approved` | As above | As above | The request |
+| Another organisation with the name is approved | `registration_superseded` | `Status` | `RequestedAccess` → `Rejected`, or `Rejected` → `Rejected` | The superseded request |
 | NICE revokes access | `access_revoked` | `Status` | `Active` → `Removed` | NULL |
 | NICE restores access | `access_restored` | `Status` | `Removed` → `Active` | NULL |
 
