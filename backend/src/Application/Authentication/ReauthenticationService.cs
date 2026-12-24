@@ -25,7 +25,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 {
     private readonly IIdentityService _identityService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
+    private readonly CurrentDbUserEntityService _currentDbUserEntityService;
     private readonly AppDbContext _appDbContext;
+    private readonly PasswordSignInTracker _passwordSignInTracker;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ReauthenticationOptions _options;
     private readonly ILogger<ReauthenticationService> _logger;
@@ -34,6 +36,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         IIdentityService identityService,
         ICurrentUserInfoService currentUserInfoService,
         AppDbContext appDbContext,
+        PasswordSignInTracker passwordSignInTracker,
+        CurrentDbUserEntityService currentDbUserEntityService,
         IDateTimeProvider dateTimeProvider,
         IOptions<ReauthenticationOptions> options,
         ILogger<ReauthenticationService> logger
@@ -42,6 +46,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         _identityService = identityService;
         _currentUserInfoService = currentUserInfoService;
         _appDbContext = appDbContext;
+        _passwordSignInTracker = passwordSignInTracker;
+        _currentDbUserEntityService = currentDbUserEntityService;
         _dateTimeProvider = dateTimeProvider;
         _options = options.Value;
         _logger = logger;
@@ -55,6 +61,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         ArgumentNullException.ThrowIfNull(command);
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
+
+        // Before Cognito signs in: a failure afterwards would skip revoking an unchallenged session.
+        User user = await _currentDbUserEntityService.GetCurrentUser(cancellationToken);
 
         // Cognito's challenge, not AdminGetUser's UserMFASettingList, decides whether the user
         // has an MFA method. A TOTP device enrolled through the sign-in MFA_SETUP challenge never
@@ -70,7 +79,15 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                     command.Preference,
                     cancellationToken
                 );
-            result = identityResult.ToInitiatedAuthenticationResult();
+
+            result = identityResult.ToInitiatedAuthenticationResult(
+                new()
+                {
+                    CanSelfResetMfa =
+                        identityResult.IsMfaChallenge()
+                        && await _passwordSignInTracker.IsPasswordFullyVerified(user.Id),
+                }
+            );
         }
         catch (Exception ex) when (ToStartError(ex) is { } error)
         {
@@ -122,7 +139,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                         : MfaMethod.AuthenticatorApp,
                     cancellationToken
                 );
-            result = identityResult.ToInitiatedAuthenticationResult();
+            result = identityResult.ToInitiatedAuthenticationResult(
+                new() { CanSelfResetMfa = false }
+            );
         }
         catch (Exception ex) when (ToCompleteError(ex) is { } error)
         {

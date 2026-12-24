@@ -18,7 +18,7 @@ internal sealed class PasswordSignInAttemptConfiguration
         builder.Property(x => x.Version).IsRowVersion();
         builder
             .HasOne<User>()
-            .WithMany()
+            .WithMany(x => x.PasswordSignInAttempts)
             .HasForeignKey(x => x.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }

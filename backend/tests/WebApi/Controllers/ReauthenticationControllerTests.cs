@@ -9,6 +9,7 @@ using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.WebApi.InternalServices.Authentication;
 using CompleteReauthenticationResult = UKPS.Api.Application.Common.Result<
@@ -54,7 +55,11 @@ public class ReauthenticationControllerTests : IClassFixture<WebApplicationFacto
         {
             ChallengeType = UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
             AuthenticationSession = "session",
-            AlternativeMfaMethods = [MfaMethod.AuthenticatorApp],
+            AlternativeMfaMethods =
+            [
+                MfaMethod.AuthenticatorApp,
+                new AuthenticationAction.AccountRecoveryResetMfaAction(),
+            ],
         };
         MockStart(StartReauthenticationResult.Ok(challenge));
 

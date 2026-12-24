@@ -81,7 +81,14 @@ internal partial class LoginService : ILoginService
             request.Preference,
             cancellationToken
         );
-        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult();
+        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult(
+            new()
+            {
+                CanSelfResetMfa =
+                    identityResult.IsMfaChallenge()
+                    && await _passwordSignInTracker.IsPasswordFullyVerified(lookupResult.User.Id),
+            }
+        );
 
         if (
             result.IsErr
@@ -191,7 +198,14 @@ internal partial class LoginService : ILoginService
                 command.MfaMethod,
                 cancellationToken
             );
-        var result = identityResult.ToInitiatedAuthenticationResult();
+        var result = identityResult.ToInitiatedAuthenticationResult(
+            new()
+            {
+                CanSelfResetMfa =
+                    identityResult.IsMfaChallenge()
+                    && await _passwordSignInTracker.IsPasswordFullyVerified(lookupResult.User.Id),
+            }
+        );
 
         result = await HandlePostAuthentication(result, lookupResult, cancellationToken);
 

@@ -9,6 +9,8 @@ using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
@@ -132,6 +134,65 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         challenge.AlternativeMfaMethods.ShouldBe([expectedAlternative]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Start_ShouldOnlyOfferMfaResetWhenAPreviousSignInCompletedMfa(
+        bool mfaCompleted
+    )
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+        await TrackSignIn(_user.Id, mfaCompleted);
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        AuthenticationAction[] expected = mfaCompleted
+            ? [MfaMethod.Sms, new AuthenticationAction.AccountRecoveryResetMfaAction()]
+            : [MfaMethod.Sms];
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("SOFTWARE_TOKEN_MFA", true)]
+    [InlineData("SMS_MFA", true)]
+    [InlineData("SMS_MFA", false)]
+    public async Task Start_WhenUserHasOneMfaMethod_ShouldOnlyOfferMfaResetWhenAPreviousSignInCompletedMfa(
+        string cognitoChallenge,
+        bool mfaCompleted
+    )
+    {
+        ReturnChallengeOnInitiateAuth(new ChallengeNameType(cognitoChallenge), "session-1");
+        await TrackSignIn(_user.Id, mfaCompleted);
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        AuthenticationAction[] expected = mfaCompleted
+            ? [new AuthenticationAction.AccountRecoveryResetMfaAction()]
+            : [];
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Start_WhenOnlyAnotherUserCompletedASignIn_ShouldNotOfferMfaReset()
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        await TrackSignIn(otherUser.Id, mfaCompleted: true);
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
+    }
+
     [Fact]
     public async Task Start_WhenPasswordIncorrect_ShouldReturnIncorrectPassword()
     {
@@ -222,6 +283,61 @@ public class ReauthenticationServiceTests : DatabaseTestBase
                 Arg.Is<RevokeTokenRequest>(r => r.Token == Cognito.RefreshToken),
                 Arg.Any<CancellationToken>()
             );
+    }
+
+    [Fact]
+    public async Task Start_WhenSignedInWithoutChallengeAndRequestCancelled_ShouldStillRevokeSession()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        FailingDbContextFactory factory = UseFailingTrackerDatabase();
+        Cognito
+            .Mock.AdminInitiateAuthAsync(
+                Arg.Any<AdminInitiateAuthRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(_ =>
+            {
+                cancellation.Cancel();
+                return new AdminInitiateAuthResponse
+                {
+                    AuthenticationResult = new AuthenticationResultType
+                    {
+                        AccessToken = "access-token",
+                        RefreshToken = Cognito.RefreshToken,
+                    },
+                };
+            });
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            cancellation.Token
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<StartReauthenticationError.MultiFactorAuthenticationNotConfigured>();
+        factory.CallCount.ShouldBe(0);
+        await Cognito
+            .Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == Cognito.RefreshToken),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task Start_WhenTrackerDatabaseFails_ShouldStillReturnTheChallengeWithoutMfaReset()
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+        await TrackSignIn(_user.Id, mfaCompleted: true);
+        UseFailingTrackerDatabase();
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
     }
 
     [Fact]
@@ -781,6 +897,30 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             nameof(LimitExceededException) => new LimitExceededException(name),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
         };
+
+    private FailingDbContextFactory UseFailingTrackerDatabase()
+    {
+        var factory = new FailingDbContextFactory();
+        _harness.ConfigureServices(services =>
+            services.AddSingleton<IDbContextFactory<AppDbContext>>(factory)
+        );
+        return factory;
+    }
+
+    private async Task TrackSignIn(int userId, bool mfaCompleted)
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            userId,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        if (mfaCompleted)
+        {
+            (
+                await _harness.PasswordSignIns.TrackMfaCompleted(userId, "previous-session")
+            ).ShouldBeTrue();
+        }
+    }
 
     private Task<CompleteReauthenticationResult> CompleteWithValidCode() =>
         _harness.Service.Complete(

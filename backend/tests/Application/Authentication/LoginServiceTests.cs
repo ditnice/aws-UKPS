@@ -14,6 +14,7 @@ using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Errors;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
@@ -219,6 +220,141 @@ public class LoginServiceTests : DatabaseTestBase
         );
 
         challenge.AlternativeMfaMethods.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Login_WhenAPreviousSignInWasCompleted_ShouldOfferMfaReset()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+        await CompleteFullLogin();
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.AlternativeMfaMethods.ShouldBe([
+            MfaMethod.Sms,
+            new AuthenticationAction.AccountRecoveryResetMfaAction(),
+        ]);
+    }
+
+    [Fact]
+    public async Task Login_WhenUserHasOneMfaMethodAndAPreviousSignInWasCompleted_ShouldOfferOnlyMfaReset()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        await CompleteFullLogin();
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+        challenge.AlternativeMfaMethods.ShouldBe([
+            new AuthenticationAction.AccountRecoveryResetMfaAction(),
+        ]);
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaIsNotSetUpAndAPreviousSignInWasCompleted_ShouldNotOfferMfaReset()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        (
+            await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session")
+        ).ShouldBeTrue();
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        challenge.AlternativeMfaMethods.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Login_WhenThePreviousSignInDidNotCompleteMfa_ShouldNotOfferMfaReset()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+        await AttemptLoginAndGetChallenge();
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
+    }
+
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(1, false)]
+    public async Task Login_WhenThePasswordHasChanged_ShouldOnlyOfferMfaResetForSignInsSinceTheChange(
+        int passwordChangedOffsetHours,
+        bool shouldOfferReset
+    )
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+        await CompleteFullLogin();
+        // Set directly because changing the password also deletes the old attempts.
+        await Context
+            .Users.Where(x => x.Id == _user.Id)
+            .ExecuteUpdateAsync(
+                s =>
+                    s.SetProperty(
+                        x => x.PasswordChangedAt,
+                        _testTime.AddHours(passwordChangedOffsetHours)
+                    ),
+                Ct
+            );
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge
+            .AlternativeMfaMethods.ShouldNotBeNull()
+            .Contains(new AuthenticationAction.AccountRecoveryResetMfaAction())
+            .ShouldBe(shouldOfferReset);
+    }
+
+    [Fact]
+    public async Task Login_WhenTrackerDatabaseFails_ShouldStillReturnTheChallengeWithoutMfaReset()
+    {
+        RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
+        await CompleteFullLogin();
+        UseFailingTrackerDatabase();
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
+    }
+
+    [Fact]
+    public async Task Login_WhenPasswordIncorrect_ShouldNotQueryTheTracker()
+    {
+        FailingDbContextFactory factory = UseFailingTrackerDatabase();
+        _harness
+            .Cognito.Mock.AdminInitiateAuthAsync(
+                Arg.Any<AdminInitiateAuthRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new NotAuthorizedException("Incorrect username or password."));
+
+        LoginResult result = await _harness.Service.Login(_defaultLoginRequest, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        factory.CallCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenTrackerDatabaseFails_ShouldStillSignIn()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        FailingDbContextFactory factory = UseFailingTrackerDatabase();
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        // Only TrackMfaCompleted.
+        factory.CallCount.ShouldBe(1);
     }
 
     [Fact]
@@ -1812,6 +1948,15 @@ public class LoginServiceTests : DatabaseTestBase
                 ),
                 Arg.Any<CancellationToken>()
             );
+
+    private FailingDbContextFactory UseFailingTrackerDatabase()
+    {
+        var factory = new FailingDbContextFactory();
+        _harness.ConfigureServices(services =>
+            services.AddSingleton<IDbContextFactory<AppDbContext>>(factory)
+        );
+        return factory;
+    }
 
     private async Task<InitiateAuthenticationError.Challenge> AttemptLoginAndGetChallenge(
         LoginRequest? overrideLogin = null

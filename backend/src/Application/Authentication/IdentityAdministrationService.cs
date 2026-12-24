@@ -1008,8 +1008,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             preferredMfaMethod: null,
             cancellationToken
         );
-        InitiateAuthenticationResult restartResult =
-            identityResult.ToInitiatedAuthenticationResult();
+        InitiateAuthenticationResult restartResult = identityResult.ToInitiatedAuthenticationResult(
+            new() { CanSelfResetMfa = false }
+        );
 
         return restartResult.Match(
             _ => SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised()),
@@ -1050,7 +1051,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             preferredMfaMethod: null,
             cancellationToken
         );
-        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult();
+        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult(
+            new() { CanSelfResetMfa = false }
+        );
 
         return result.Match(
             _ => true,

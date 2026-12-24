@@ -268,6 +268,43 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     }
 
     [Fact]
+    public async Task Login_WhenAlternativeActionsAreAvailable_ShouldReturnThemWithTypeDiscriminators()
+    {
+        _mockedLoginService
+            .Login(Arg.Any<LoginRequest>(), Arg.Any<CancellationToken>())
+            .Returns(
+                InitiatedAuthenticationResult.Err(
+                    new InitiateAuthenticationError.Challenge(
+                        UkpsChallengeType.MultiFactorAuthenticationRequired,
+                        "session"
+                    )
+                    {
+                        AlternativeMfaMethods =
+                        [
+                            MfaMethod.Sms,
+                            new AuthenticationAction.AccountRecoveryResetMfaAction(),
+                        ],
+                    }
+                )
+            );
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(LoginUrl, UriKind.Relative),
+            _defaultLoginRequest,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using JsonDocument body = JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)
+        );
+        body.RootElement.GetProperty("alternativeMfaMethods")
+            .EnumerateArray()
+            .Select(x => x.GetProperty("$type").GetString())
+            .ShouldBe(["MfaMethod", "AccountRecoveryResetMfa"]);
+    }
+
+    [Fact]
     public async Task RespondToMultiFactorAuthenticationSetupChallenge_ShouldSetAccessTokenCookieOnSuccess()
     {
         _mockedLoginService
