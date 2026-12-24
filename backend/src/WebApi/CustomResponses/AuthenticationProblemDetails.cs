@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.InternalServices.Identity;
 
 namespace UKPS.Api.WebApi.CustomResponses;
 
@@ -28,7 +28,7 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
     /// <summary>
     /// Gets the other MFA methods the user can switch to instead of the current challenge.
     /// </summary>
-    public IReadOnlyCollection<MfaMethod>? AlternativeMfaMethods { get; init; }
+    public IReadOnlyCollection<AuthenticationAction>? AlternativeMfaMethods { get; init; }
 
     /// <summary>
     /// Gets the session identifier associated with the authentication challenge.
@@ -79,7 +79,7 @@ public sealed class AuthenticationProblemDetails : ProblemDetails
     public static AuthenticationProblemDetails Challenge(
         UkpsChallengeType challengeType,
         string authenticationSession,
-        IReadOnlyCollection<MfaMethod>? alternativeMfaMethods,
+        IReadOnlyCollection<AuthenticationAction>? alternativeMfaMethods,
         Uri? otpAuthUri = null
     ) =>
         new()

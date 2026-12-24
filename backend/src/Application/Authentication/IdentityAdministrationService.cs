@@ -1002,12 +1002,14 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        InitiateAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult identityResult = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
             preferredMfaMethod: null,
             cancellationToken
         );
+        InitiateAuthenticationResult restartResult =
+            identityResult.ToInitiatedAuthenticationResult();
 
         return restartResult.Match(
             _ => SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised()),
@@ -1042,12 +1044,13 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult identityResult = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
             preferredMfaMethod: null,
             cancellationToken
         );
+        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult();
 
         return result.Match(
             _ => true,

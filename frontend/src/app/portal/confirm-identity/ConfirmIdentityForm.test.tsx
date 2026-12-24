@@ -199,7 +199,13 @@ describe('code step', () => {
   })
 
   it('switches to another method', async () => {
-    mockStart({ ...appChallenge, alternativeMfaMethods: ['Sms'] })
+    mockStart({
+      ...appChallenge,
+      alternativeMfaMethods: [
+        { $type: 'MfaMethod', method: 'Sms' },
+        { $type: 'AccountRecoveryResetMfa' },
+      ],
+    })
     await submitPassword()
     await screen.findByLabelText('Security code')
     mockStart(smsChallenge)

@@ -6,7 +6,13 @@ import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition, type ChangeEvent } from 'react'
 import { z } from 'zod'
 
-import { MfaMethod, UkpsChallengeType, type ReauthenticationChallengeDto } from '@/client/generated'
+import { getAlternativeMfaMethods } from '@/app/(public)/auth/sign-in/mfa/_components/getAlternativeMfaMethods'
+import {
+  MfaMethod,
+  startReauthentication,
+  UkpsChallengeType,
+  type ReauthenticationChallengeDto,
+} from '@/client/generated'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
@@ -269,7 +275,7 @@ const CodeStep = ({
             </Link>
           </li>
         )}
-        {alternativeMfaMethods.map((method) => (
+        {getAlternativeMfaMethods(alternativeMfaMethods)?.map((method) => (
           <li key={method}>
             <Button variant="link" disabled={isPending} onClick={() => requestCode(method)}>
               {alternativeMethodLabels[method]}
