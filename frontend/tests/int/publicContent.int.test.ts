@@ -175,4 +175,57 @@ describe('public content access with real Payload', () => {
     expect(result.docs.map((page) => page.id)).toEqual([draft.id])
     expect(await getPageByPath('/private-page')).toBeNull()
   })
+
+  describe('content blocks', () => {
+    const table = {
+      blockType: 'table' as const,
+      caption: 'Dates',
+      columns: [{ heading: 'Event' }, { heading: 'Date' }],
+      rows: [{ cells: [{ text: 'Launch' }, {}] }],
+    }
+    const button = { blockType: 'button' as const, label: 'Go', url: '/public-page' }
+
+    const publish = (slug: string, layout: Page['layout']) =>
+      payload!.create({
+        collection: 'pages',
+        overrideAccess: true,
+        data: { title: slug, slug, _status: 'published', layout },
+      })
+
+    it('stores and serves every design system block', async () => {
+      const text = { heading: 'Heading', body: 'Body' }
+      await publish('all-blocks', [
+        {
+          blockType: 'cards',
+          items: [{ heading: 'Card', summary: 'Summary', url: '/a', tag: 'New' }],
+        },
+        { blockType: 'panel', ...text },
+        { blockType: 'actionBanner', ...text, buttonLabel: 'Go', buttonUrl: '/a' },
+        { blockType: 'alert', ...text, type: 'caution' },
+        table,
+        button,
+        { blockType: 'tag', text: 'New', colour: 'green' },
+        { blockType: 'fullBleed', ...text },
+      ])
+
+      expect((await getPageByPath('/all-blocks'))?.layout).toMatchObject([
+        { blockType: 'cards', items: [{ heading: 'Card', url: '/a', tag: 'New' }] },
+        { blockType: 'panel', variant: 'default' },
+        { blockType: 'actionBanner', buttonUrl: '/a', variant: 'default' },
+        { blockType: 'alert', type: 'caution' },
+        { blockType: 'table', columns: ['Event', 'Date'], rows: [['Launch', '']] },
+        { blockType: 'button', url: '/public-page', variant: 'primary' },
+        { blockType: 'tag', colour: 'green' },
+        { blockType: 'fullBleed', variant: 'light', padding: 'medium' },
+      ])
+    })
+
+    it.each<[string, Page['layout'][number]]>([
+      ['a script URL', { ...button, url: 'javascript:alert(1)' }],
+      ['a missing required URL', { ...button, url: '' }],
+      ['a table row without a cell per column', { ...table, rows: [{ cells: [{ text: 'A' }] }] }],
+    ])('refuses to publish %s', async (_, block) => {
+      await expect(publish('invalid-block', [block])).rejects.toMatchObject({ status: 400 })
+    })
+  })
 })

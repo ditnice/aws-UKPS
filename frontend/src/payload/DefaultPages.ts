@@ -1,3 +1,5 @@
+import type { TagColour } from '@/components/Tag/Tag'
+
 export type TextSectionLayoutBlock = {
   blockType: 'textSection'
   id?: string
@@ -34,6 +36,85 @@ export type ListLayoutBlock = {
   }[]
 }
 
+export type CardsLayoutBlock = {
+  blockType: 'cards'
+  id?: string
+  items: {
+    heading: string
+    summary: string
+    url?: string
+    tag?: string
+  }[]
+}
+
+export type PanelLayoutBlock = {
+  blockType: 'panel'
+  id?: string
+  heading: string
+  body: string
+  variant: 'default' | 'primary' | 'impact'
+}
+
+export type ActionBannerLayoutBlock = {
+  blockType: 'actionBanner'
+  id?: string
+  heading: string
+  body: string
+  buttonLabel: string
+  buttonUrl: string
+  variant: 'default' | 'subtle'
+}
+
+export type AlertLayoutBlock = {
+  blockType: 'alert'
+  id?: string
+  heading: string
+  body: string
+  type: 'info' | 'caution' | 'error' | 'success'
+}
+
+export type TableLayoutBlock = {
+  blockType: 'table'
+  id?: string
+  caption: string
+  columns: string[]
+  rows: string[][]
+}
+
+export type ButtonLayoutBlock = {
+  blockType: 'button'
+  id?: string
+  label: string
+  url: string
+  variant: 'cta' | 'primary' | 'secondary'
+}
+
+export type TagLayoutBlock = {
+  blockType: 'tag'
+  id?: string
+  text: string
+  colour: TagColour
+}
+
+export type FullBleedLayoutBlock = {
+  blockType: 'fullBleed'
+  id?: string
+  heading: string
+  body: string
+  variant: 'light' | 'dark' | 'transparent'
+  padding: 'small' | 'medium' | 'large'
+}
+
+export type ContentBlock =
+  | CardsLayoutBlock
+  | PanelLayoutBlock
+  | ActionBannerLayoutBlock
+  | AlertLayoutBlock
+  | TableLayoutBlock
+  | ButtonLayoutBlock
+  | TagLayoutBlock
+  | FullBleedLayoutBlock
+
 export type MediaAsset = {
   alt: string
   filename?: string
@@ -44,7 +125,7 @@ export type MediaAsset = {
 }
 
 export type SitePageBlock =
-  TextSectionLayoutBlock | TabsLayoutBlock | AccordionLayoutBlock | ListLayoutBlock
+  TextSectionLayoutBlock | TabsLayoutBlock | AccordionLayoutBlock | ListLayoutBlock | ContentBlock
 
 export type SitePageHeader = {
   preheading?: string
