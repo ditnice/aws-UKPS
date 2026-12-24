@@ -120,9 +120,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
                 Arg.Any<CancellationToken>()
             )
             .Returns(RefreshAuthenticationTokenResult.Ok(_validAuthenticationCredentials));
-        _mockedLoginService
-            .SignOut(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
+        _mockedLoginService.SignOut(Arg.Any<string>()).Returns(Task.CompletedTask);
         _mockedLoginService
             .InitiateForgottenPasswordProcedure(
                 Arg.Any<InitiateForgottenPasswordProcedureCommand>(),
@@ -818,9 +816,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         AssertCookiesAreCleared(response.Headers);
 
-        await _mockedLoginService
-            .Received(1)
-            .SignOut("test-refresh-token", Arg.Any<CancellationToken>());
+        await _mockedLoginService.Received(1).SignOut("test-refresh-token");
     }
 
     [Fact]
@@ -831,7 +827,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         AssertCookiesAreCleared(response.Headers);
 
-        await _mockedLoginService.Received(1).SignOut(string.Empty, Arg.Any<CancellationToken>());
+        await _mockedLoginService.Received(1).SignOut(string.Empty);
     }
 
     [Fact]

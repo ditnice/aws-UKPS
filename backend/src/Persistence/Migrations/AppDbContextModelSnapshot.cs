@@ -1205,9 +1205,11 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("issued_at");
 
-                    b.Property<DateTime?>("SessionAuthenticatedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("session_authenticated_at");
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("session_id");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()

@@ -163,7 +163,7 @@ erDiagram
             integer user_id PK, FK
             timestamptz expires_at "nullable"
             timestamptz issued_at
-            timestamptz session_authenticated_at "nullable"
+            varchar(64) session_id
             varchar(64) token_hash
         }
     end

@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -949,10 +951,7 @@ public class LoginServiceTests : DatabaseTestBase
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
 
-        await _harness.Service.SignOut(
-            credentials.RefreshToken,
-            TestContext.Current.CancellationToken
-        );
+        await _harness.Service.SignOut(credentials.RefreshToken);
 
         var result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
@@ -968,10 +967,141 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task SignOut_WhenRefreshTokenIsInvalid_ShouldCompleteSuccessfully()
     {
         Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut("invalid-token", TestContext.Current.CancellationToken)
+            _harness.Service.SignOut("invalid-token")
         );
 
         exception.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("refresh-token")]
+    [InlineData("")]
+    public async Task SignOut_ShouldDeleteOnlyTheCurrentUsersStepUpToken(string refreshToken)
+    {
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        await AddStepUpToken(_user.Id, _currentSession);
+        await AddStepUpToken(otherUser.Id, _currentSession);
+        SignInTo(_currentSession);
+
+        await _harness.Service.SignOut(refreshToken);
+
+        (await GetStepUpTokenUserIds()).ShouldBe([otherUser.Id]);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenEarnedInAnotherSession_ShouldKeepIt()
+    {
+        await AddStepUpToken(_user.Id, _currentSession);
+        SignInTo(CognitoSessionId.Parse("another-session"));
+
+        await _harness.Service.SignOut("refresh-token");
+
+        (await GetStepUpTokenUserIds()).ShouldBe([_user.Id]);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenDeletionFails_ShouldLogAndStillRevokeTheRefreshToken()
+    {
+        await using var failingContext = Fixture.CreateContext(new FailingCommandInterceptor());
+        SignInTo(_currentSession);
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+
+        await _harness.Service.SignOut("refresh-token");
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                Arg.Any<CancellationToken>()
+            );
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("step-up token during sign-out", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenDeletionHangs_ShouldTimeOutAndStillRevokeTheRefreshToken()
+    {
+        await using var hangingContext = Fixture.CreateContext(new HangingCommandInterceptor());
+        SignInTo(_currentSession);
+        _harness.ConfigureServices(services => services.AddScoped(_ => hangingContext));
+
+        await _harness.Service.SignOut("refresh-token").WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("Timed out after 5s", StringComparison.Ordinal)
+        );
+    }
+
+    private sealed class HangingCommandInterceptor : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return result;
+        }
+    }
+
+    private sealed class FailingCommandInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) => throw new InvalidOperationException("Simulated database failure.");
+    }
+
+    private static readonly CognitoSessionId _currentSession = CognitoSessionId.Parse("session-1");
+
+    private void SignInTo(CognitoSessionId sessionId) =>
+        _harness
+            .UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername })
+            .UpdateSessionId(sessionId);
+
+    private async Task AddStepUpToken(int userId, CognitoSessionId sessionId)
+    {
+        var token = new UserStepUpToken();
+        var entry = Context.Entry(token);
+        entry.Property(x => x.UserId).CurrentValue = userId;
+        entry.Property(x => x.TokenHash).CurrentValue = "hash";
+        entry.Property(x => x.ExpiresAt).CurrentValue = _testTime.AddMinutes(5);
+        entry.Property(x => x.IssuedAt).CurrentValue = _testTime;
+        entry.Property(x => x.SessionId).CurrentValue = sessionId;
+        await AddEntity(token, Ct);
+    }
+
+    private Task<int[]> GetStepUpTokenUserIds() =>
+        _harness.GetClearedContext().UserStepUpTokens.Select(x => x.UserId).ToArrayAsync(Ct);
+
+    [Fact]
+    public async Task SignOut_ShouldDeleteTheStepUpTokenAndRevokeTheRefreshTokenWithoutCancellation()
+    {
+        await AddStepUpToken(_user.Id, _currentSession);
+        SignInTo(_currentSession);
+
+        await _harness.Service.SignOut("refresh-token");
+
+        (await GetStepUpTokenUserIds()).ShouldBeEmpty();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
     }
 
     [Fact]
@@ -985,10 +1115,7 @@ public class LoginServiceTests : DatabaseTestBase
             .Throws(new TooManyRequestsException("Rate exceeded"));
 
         Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut(
-                _harness.Cognito.RefreshToken,
-                TestContext.Current.CancellationToken
-            )
+            _harness.Service.SignOut(_harness.Cognito.RefreshToken)
         );
 
         exception.ShouldBeNull();

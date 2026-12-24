@@ -36,6 +36,13 @@ public interface IReauthenticationService
     );
 
     /// <summary>
+    /// Whether <paramref name="stepUpToken"/> is the signed-in user's live step-up token. Nothing
+    /// is consumed, so this only decides whether to show a protected page. The protected action
+    /// must still call <see cref="TryConsumeStepUpToken"/>.
+    /// </summary>
+    Task<bool> IsStepUpTokenValid(string? stepUpToken, CancellationToken cancellationToken);
+
+    /// <summary>
     /// Consumes the signed-in user's step-up token. The stored token is used up whether or not
     /// <paramref name="stepUpToken"/> matches.
     /// </summary>
