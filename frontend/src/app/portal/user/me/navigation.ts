@@ -2,10 +2,10 @@ export type SearchParams = { updated?: string; requestedNewEmail?: string; mfaUp
 export type TypedParams = {
   updated?: true
   requestedNewEmail?: true
-  mfaUpdated?: 'primary' | 'secondary'
+  mfaUpdated?: 'totp' | 'sms'
 }
 
-const mfaUpdateValues = ['primary', 'secondary'] as const
+const mfaUpdateValues = ['totp', 'sms'] as const
 const myDetailsPath = '/portal/user/me'
 
 export const buildMyDetailsHref = (params?: TypedParams): string => {

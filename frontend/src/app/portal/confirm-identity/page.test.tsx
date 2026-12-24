@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { navigationState, notFoundError } from '@/test-utils/nextNavigation'
 
+import { ConfirmIdentityProvider } from './ConfirmIdentityContext'
 import ConfirmIdentityPage from './page'
 
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
@@ -10,7 +11,9 @@ vi.mock('./confirmIdentityAction', () => ({ confirmIdentityAction: vi.fn() }))
 
 const renderPage = async (searchParams: Record<string, string>) => {
   navigationState.searchParams = new URLSearchParams(searchParams)
-  render(await ConfirmIdentityPage({ searchParams: Promise.resolve(searchParams) }))
+  render(await ConfirmIdentityPage({ searchParams: Promise.resolve(searchParams) }), {
+    wrapper: ConfirmIdentityProvider,
+  })
 }
 
 const againHeading = { name: 'Confirm your identity again' }

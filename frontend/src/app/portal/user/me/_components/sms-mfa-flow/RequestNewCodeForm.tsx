@@ -10,6 +10,7 @@ import { BackLink } from '@/components/BackLink/BackLink'
 import { Button } from '@/components/Button/Button'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { ErrorState } from '@/components/Placeholder/ErrorState'
+import { SmsDelayMessage } from '@/components/SmsDelayMessage/SmsDelayMessage'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { smsMfaFlowPaths, type SmsMfaFlow } from './flows'
@@ -46,10 +47,7 @@ export const RequestNewCodeForm = ({ flow }: { flow: SmsMfaFlow }) => {
         backLink={<BackLink href={checkYourPhone}>Back</BackLink>}
         heading="Request a new security code"
       />
-      <p>
-        Text messages sometimes take a few minutes to arrive. If you do not receive the text
-        message, you can request a new one.
-      </p>
+      <SmsDelayMessage />
       {error ? <ErrorState>{error}</ErrorState> : null}
       {/* Sending the first code used up the step-up token, so a new number restarts the flow. */}
       <p>

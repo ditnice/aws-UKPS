@@ -1,0 +1,7 @@
+@use '@/styles/colours';
+
+// TODO: URP-904 - Temporary styling until confirmed by design.
+.error {
+  color: colours.$error;
+  font-weight: bold;
+}

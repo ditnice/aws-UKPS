@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using System.Text;
+using UKPS.Api.Application.InternalServices.Identity;
 
 namespace UKPS.Api.Persistence.Entities.Identity;
 
@@ -25,29 +26,34 @@ internal sealed class UserStepUpToken
     public DateTime IssuedAt { get; private set; }
 
     /// <summary>
-    /// The <c>auth_time</c> of the session that earned the token, so revoking that session also
-    /// rejects a token it was still earning when the revocation landed.
+    /// The session that earned the token. The token only works in that session, so it cannot
+    /// outlive it.
     /// </summary>
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
-    public DateTime? SessionAuthenticatedAt { get; private set; }
+    public CognitoSessionId SessionId { get; private set; }
 
     /// <summary>
-    /// Whether <paramref name="tokenHash"/> matches this token and it has not expired, been
-    /// consumed or been revoked. This does not consume it: issuing and consuming are single-row
-    /// statements in <c>ReauthenticationService</c>.
+    /// Whether <paramref name="tokenHash"/> matches this token, it was earned in the current
+    /// session, and it has not expired, been consumed or been revoked. This does not consume it:
+    /// issuing and consuming are single-row statements in <c>ReauthenticationService</c>.
     /// </summary>
     /// <remarks>
     /// Revoking deletes the row, but a verification already in progress can write a token after
-    /// that delete, so the session it was earned in is checked against the cutoff here too, as
-    /// <see cref="User.IsSessionRevoked"/> does for access tokens.
+    /// that delete, so the session is checked against the cutoff here too, as
+    /// <see cref="User.IsSessionRevoked"/> does for access tokens. The token's session is the
+    /// current one by then, so the current session's authentication time is the one to check.
     /// </remarks>
-    internal bool IsValid(string tokenHash, DateTime now, DateTime? tokensValidAfter) =>
+    internal bool IsValid(
+        string tokenHash,
+        DateTime now,
+        DateTime? tokensValidAfter,
+        CognitoSessionId? currentSessionId,
+        DateTime? currentSessionAuthenticatedAt
+    ) =>
         ExpiresAt is { } expiresAt
         && now < expiresAt
-        && (
-            tokensValidAfter is not { } cutoff
-            || SessionAuthenticatedAt is { } authenticatedAt && authenticatedAt > cutoff
-        )
+        && SessionId == currentSessionId
+        && (tokensValidAfter is not { } cutoff || currentSessionAuthenticatedAt > cutoff)
         && CryptographicOperations.FixedTimeEquals(
             Encoding.UTF8.GetBytes(TokenHash),
             Encoding.UTF8.GetBytes(tokenHash)

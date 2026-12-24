@@ -34,6 +34,11 @@ public sealed record CurrentUser
     public required string Email { get; init; }
 
     /// <summary>
+    /// Gets the identifier of the current sign-in session. Stays the same when tokens are refreshed.
+    /// </summary>
+    public required CognitoSessionId CurrentSessionId { get; init; }
+
+    /// <summary>
     /// Gets the identifiers of the organisations the current user can select.
     /// </summary>
     public IReadOnlyCollection<int> SelectableOrganisationIds { get; init; } = [];
