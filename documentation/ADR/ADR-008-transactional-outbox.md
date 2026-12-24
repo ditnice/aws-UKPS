@@ -63,6 +63,16 @@ same transaction as the state change, and a background process performs it after
 - **On failure** the message is retried with increasing delays. After a maximum number of attempts
   it is marked as failed, kept for investigation and raises an alert.
 
+### Failed messages
+
+- **Alerting.** Marking a message as failed logs an `Error`, which the existing backend log alarm
+  picks up. The scheduled drain also logs an `Error` when the oldest pending message is older than a
+  configurable threshold (TBD). Logs include the message ID and type, never its data.
+- **Ownership.** The DIT team owns these alerts and acts on them.
+- **Replay.** Once the cause is fixed, the DIT team resets the message's attempt count, next attempt
+  time and failed time, and the next drain picks it up. This is a manual database update following a
+  runbook; an admin screen can be added if it is needed often.
+
 ### Rules for handlers
 
 - **Idempotent.** Delivery is at least once. For example, deleting a Cognito user who is already
@@ -109,8 +119,8 @@ signing in, setting a password or checking an MFA code.
 - **Negative: eventual consistency.** Systems disagree until the message is drained, usually for
   seconds but longer in an outage or if the trigger is missed. Each flow that moves must
   be safe in that window.
-- **Negative: failures are not visible to the user.** Someone must act on alerts for failed messages
-  and for the age of the oldest pending message.
+- **Negative: failures are not visible to the user.** The DIT team must act on alerts for failed
+  messages and for the age of the oldest pending message.
 - **Negative: duplicates are possible**, including the occasional repeated email.
 - **Negative: personal data at rest.** Storing IDs limits this, but some pending and failed messages
   will still hold email addresses or live links. Failed messages need a retention
