@@ -28,6 +28,24 @@ internal sealed partial class PasswordSignInTracker
         _logger = logger;
     }
 
+    // False when the lookup failed.
+    public Task<bool> IsPasswordFullyVerified(int userId) =>
+        TryExecute(
+            nameof(IsPasswordFullyVerified),
+            userId,
+            fallback: false,
+            async (context, ct) =>
+            {
+                User user = await context
+                    .Users.AsNoTracking()
+                    .Include(x => x.PasswordSignInAttempts)
+                    .SingleAsync(x => x.Id == userId, ct);
+                return user.PasswordSignInAttempts.Any(x =>
+                    x.CompletedSignInAfter(user.PasswordChangedAt)
+                );
+            }
+        );
+
     // Tracking is best effort: by the time it runs Cognito has accepted the password or MFA code,
     // so a tracking failure or client cancel must not fail the sign-in. passwordCheckedAt must be
     // taken before the Cognito call, so a check racing a password change dates before the change.
