@@ -96,8 +96,14 @@ signing in, setting a password or checking an MFA code.
 |---|---|---|
 | Email on a state change, e.g. a record or registration decision | The email cannot be lost once the change is saved | A failed send is no longer reported to the user |
 | Changing a user's email address | Cognito catches up with the database | Until it does, Cognito sends password reset codes to the old address |
-| Removing a user | The database can commit first; `RemoveUser` notes that this needs durable retries | The database must block access from the moment of commit |
+| Removing a user | The database can commit first; `RemoveUser` notes that this needs durable retries | The database must block access from the moment of commit; see the prerequisite below |
 | Creating a user | No orphaned Cognito users | The setup link must only be emailed once the Cognito user exists |
+
+**Prerequisite for removing a user:** `RemoveUser` must revoke issued tokens in the same transaction
+as the removal before this flow moves to the outbox. The API already rejects users with no authorised
+membership, but the Cognito user and their refresh tokens will outlive the commit until the message
+is drained, so access should not depend on that check alone. `RevokeIssuedTokens` currently opens its
+own transaction, so it must first be changed to join an existing one.
 
 ### Alternatives rejected
 
