@@ -1,5 +1,8 @@
+using System.Data.Common;
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -8,6 +11,7 @@ using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
@@ -24,20 +28,34 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private readonly DateTime _testTime = new(2026, 12, 24, 9, 0, 0, DateTimeKind.Utc);
-    private readonly IServiceTestHarness<MfaRecoveryService> _harness;
+    private readonly ServiceTestHarness<MfaRecoveryService> _harness;
 
     public MfaRecoveryServiceTests(PostgresFixture fixture)
         : base(fixture)
+    {
+        _harness = CreateHarness(Context);
+    }
+
+    private ServiceTestHarness<MfaRecoveryService> CreateHarness(
+        AppDbContext context,
+        int minimumDurationMilliseconds = 0
+    )
     {
         IMfaResetLinkCreator linkCreator = Substitute.For<IMfaResetLinkCreator>();
         linkCreator
             .GetMfaResetLink(Arg.Any<string>())
             .Returns(x => new Uri(LinkPrefix + x.Arg<string>()));
-        _harness = new ServiceTestHarness<MfaRecoveryService>(Context)
+        var harness = new ServiceTestHarness<MfaRecoveryService>(context);
+        harness
             .UpdateCurrentTime(_testTime)
             .ConfigureServices(x =>
-                x.AddScoped<MfaRecoveryService>().AddSingleton(_ => linkCreator)
+                x.AddScoped<MfaRecoveryService>()
+                    .AddSingleton(_ => linkCreator)
+                    .Configure<AccountRecoveryOptions>(options =>
+                        options.MfaResetMinimumDurationMilliseconds = minimumDurationMilliseconds
+                    )
             );
+        return harness;
     }
 
     [Theory]
@@ -174,6 +192,54 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         log.Message.ShouldNotContain(user.WorkEmail);
     }
 
+    [Fact]
+    public async Task RequestMfaReset_WhenTheTokenCannotBeIssued_ShouldLogWithoutThrowing()
+    {
+        User user = await AddUser(UserOrgMembershipStatus.Active);
+        await SignIn(user);
+        await using AppDbContext context = Fixture.CreateContext(new FailingTokenInterceptor());
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
+
+        await Should.NotThrowAsync(() =>
+            harness.Service.RequestMfaReset(new() { Email = user.WorkEmail }, Ct)
+        );
+
+        harness.Emails.Sent.ShouldBeEmpty();
+        (await GetTokens()).ShouldBeEmpty();
+        LogEntry log = harness
+            .Logs.Entries.Where(x =>
+                x.Message.Contains("MFA reset token", StringComparison.Ordinal)
+            )
+            .ShouldHaveSingleItem();
+        log.LogLevel.ShouldBe(LogLevel.Error);
+        log.Message.ShouldContain($"user {user.Id}");
+        log.Message.ShouldNotContain(user.WorkEmail);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RequestMfaReset_ShouldTakeAtLeastTheMinimumDuration(bool isEligible)
+    {
+        User user = await AddUser(UserOrgMembershipStatus.Active);
+        if (isEligible)
+        {
+            await SignIn(user);
+        }
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(
+            Context,
+            minimumDurationMilliseconds: 1_000
+        );
+        MfaRecoveryService service = harness.Service;
+
+        long start = Stopwatch.GetTimestamp();
+        await service.RequestMfaReset(new() { Email = user.WorkEmail }, Ct);
+
+        // Timers may fire slightly early.
+        Stopwatch.GetElapsedTime(start).ShouldBeGreaterThan(TimeSpan.FromMilliseconds(950));
+        harness.Emails.Sent.Count.ShouldBe(isEligible ? 1 : 0);
+    }
+
     private Task Request(string email) =>
         _harness.Service.RequestMfaReset(new() { Email = email }, Ct);
 
@@ -214,5 +280,21 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     {
         _harness.Emails.Sent.ShouldBeEmpty();
         (await GetTokens()).ShouldBeEmpty();
+    }
+
+    private sealed class FailingTokenInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) =>
+            command.CommandText.Contains(
+                "INSERT INTO ukps.user_mfa_reset_token",
+                StringComparison.Ordinal
+            )
+                ? throw new InvalidOperationException("Token could not be stored")
+                : ValueTask.FromResult(result);
     }
 }

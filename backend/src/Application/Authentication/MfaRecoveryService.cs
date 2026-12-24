@@ -39,7 +39,17 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         _logger = logger;
     }
 
-    public async Task RequestMfaReset(
+    // Pads every outcome to the same minimum, so timing does not reveal whether the account exists.
+    public Task RequestMfaReset(
+        RequestMfaResetCommand command,
+        CancellationToken cancellationToken
+    ) =>
+        Task.WhenAll(
+            Task.Delay(_options.MfaResetMinimumDuration, cancellationToken),
+            ProcessMfaResetRequest(command, cancellationToken)
+        );
+
+    private async Task ProcessMfaResetRequest(
         RequestMfaResetCommand command,
         CancellationToken cancellationToken
     )
@@ -58,8 +68,25 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             return;
         }
 
-        string token = await IssueToken(user.Id, cancellationToken);
-        await SendMfaResetEmail(user, token);
+        string? token = await TryIssueToken(user.Id, cancellationToken);
+        if (token is not null)
+        {
+            await SendMfaResetEmail(user, token);
+        }
+    }
+
+    // A failure is only logged: surfacing it would reveal that the account exists.
+    private async Task<string?> TryIssueToken(int userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await IssueToken(userId, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            LogMfaResetTokenFailed(ex, userId);
+            return null;
+        }
     }
 
     private async Task<string> IssueToken(int userId, CancellationToken cancellationToken)
@@ -110,6 +137,12 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
     }
 #pragma warning restore CA1031
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to issue an MFA reset token for user {UserId}."
+    )]
+    private partial void LogMfaResetTokenFailed(Exception ex, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,
