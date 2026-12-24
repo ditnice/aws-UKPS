@@ -12,7 +12,7 @@ import { buildMyDetailsHref } from '../navigation'
 
 import GenerateOtpButton from './GenerateOtpButton'
 import { getOtpCookieData } from './mfaHelpers'
-import { buildUpdateUserMfaLink } from './navigate'
+import { buildUpdateUserMfaLink } from './navigation'
 import { generateOtp } from './serverActions'
 import SetupMfaFormWrapper from './SetupMfaFormWrapper'
 
@@ -50,7 +50,7 @@ const Page = async ({ searchParams }: PageProps) => {
     return (
       <PageWrapper>
         <SetupMfaFormWrapper
-          redirectOnSuccess={buildMyDetailsHref({ mfaUpdated: 'primary' })}
+          redirectOnSuccess={buildMyDetailsHref({ mfaUpdated: 'totp' })}
           setup={setup}
         />
       </PageWrapper>

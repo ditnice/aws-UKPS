@@ -28,16 +28,23 @@ authentication and challenge requests must include Cognito's calculated
 should also pass trusted originating user context so Cognito threat analysis
 does not see only the backend service.
 
-The backend client cannot write any real user attribute through access-token
-APIs such as `UpdateUserAttributes`. Cognito treats an empty `write_attributes`
-list as permission to write every standard attribute, so the client's list
-names only `custom:no_client_write`, a one-character placeholder attribute.
-Without this, a user's access token could change `email` or `phone_number`
-directly and bypass step-up authentication. The backend makes all attribute
-changes through `Admin*` APIs, which use IAM credentials and ignore the
-client's write permissions. Cognito custom attributes cannot be removed or changed after
-creation, so keep the placeholder, and do not add real attributes to
-`write_attributes`.
+The backend client can write only `email` and `custom:no_client_write`
+through access-token APIs such as `UpdateUserAttributes`. Cognito treats an
+empty `write_attributes` list as permission to write every standard attribute,
+so the client's list names the placeholder `custom:no_client_write`, a
+one-character custom attribute. Without this, a user's access token could
+change `phone_number` and other attributes directly and bypass step-up
+authentication. The backend makes all attribute changes through `Admin*` APIs,
+which use IAM credentials and ignore the client's write permissions.
+
+`email` must stay in the list: Cognito rejects any app client that cannot write
+the pool's required attributes, and `email` is required. The required flag
+cannot be changed without recreating the pool. A user's access token can
+therefore still request an email change, but the pool keeps the old address
+until the new one is verified (`attributes_require_verification_before_update`).
+
+Cognito custom attributes cannot be removed or changed after creation, so keep
+the placeholder, and do not add any other real attributes to `write_attributes`.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -46,12 +53,14 @@ creation, so keep the placeholder, and do not add real attributes to
 | ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.11, < 2.0 |
 | <a name="requirement_aws"></a> [aws](#requirement\_aws) | ~> 6.0 |
+| <a name="requirement_awscc"></a> [awscc](#requirement\_awscc) | ~> 1.111 |
 
 ## Providers
 
 | Name | Version |
 | ---- | ------- |
 | <a name="provider_aws"></a> [aws](#provider\_aws) | ~> 6.0 |
+| <a name="provider_awscc"></a> [awscc](#provider\_awscc) | ~> 1.111 |
 
 ## Modules
 
@@ -71,6 +80,7 @@ No modules.
 | [aws_iam_role_policy.cognito_sms](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy) | resource |
 | [aws_secretsmanager_secret.client](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/secretsmanager_secret) | resource |
 | [aws_secretsmanager_secret_version.client](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/secretsmanager_secret_version) | resource |
+| [awscc_cognito_user_pool_session_configuration_attachment.users](https://registry.terraform.io/providers/hashicorp/awscc/latest/docs/resources/cognito_user_pool_session_configuration_attachment) | resource |
 | [aws_caller_identity.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/caller_identity) | data source |
 | [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
 | [aws_region.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/region) | data source |

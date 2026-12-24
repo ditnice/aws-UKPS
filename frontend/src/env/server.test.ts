@@ -80,6 +80,15 @@ describe('validateServerEnv', () => {
     )
   })
 
+  it('does not require DATABASE_PASSWORD when DATABASE_PASSWORD_SECRET_ARN is set', () => {
+    const env = validateServerEnv({
+      ...ecsEnv,
+      DATABASE_PASSWORD: '',
+      DATABASE_PASSWORD_SECRET_ARN: 'arn:aws:secretsmanager:eu-west-2:123456789012:secret:x',
+    })
+    expect(env.DATABASE_PASSWORD).toBeUndefined()
+  })
+
   it('rejects a split database host containing URL syntax', () => {
     expect(() =>
       validateServerEnv({ ...ecsEnv, DATABASE_HOST: 'db/other?sslmode=disable#' }),

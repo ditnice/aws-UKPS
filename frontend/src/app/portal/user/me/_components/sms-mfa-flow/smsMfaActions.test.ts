@@ -166,7 +166,7 @@ describe.each(['update', 'add'] as const)('the %s flow', (flow) => {
       })
       expect(clearStepUpToken).not.toHaveBeenCalled()
       expect(redirect).toHaveBeenCalledExactlyOnceWith(
-        buildMyDetailsHref({ mfaUpdated: 'secondary' }),
+        buildMyDetailsHref({ mfaUpdated: 'sms' }),
         RedirectType.replace,
       )
     })

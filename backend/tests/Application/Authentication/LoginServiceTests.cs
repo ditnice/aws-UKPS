@@ -1,6 +1,8 @@
+using System.Data.Common;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -410,6 +412,42 @@ public class LoginServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
         result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.PendingEmailExpired>();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenPendingEmailHasTimedOut_ShouldNotTrackTheSignIn()
+    {
+        _userServiceMock
+            .UpdateEmailToCompletePendingEmailChange(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(
+                Result<UpdateEmailToCompletePendingEmailError>.Err(
+                    new UpdateEmailToCompletePendingEmailError.PendingEmailExpired()
+                )
+            );
+
+        var newEmail = "pending@email.com";
+        await RequestEmailChange(newEmail, DateTime.UtcNow);
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge(
+            _defaultLoginRequest with
+            {
+                Username = newEmail,
+            }
+        );
+
+        _ = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                Username = newEmail,
+                AuthenticationSession = challenge.AuthenticationSession,
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .CompletedSignInAfter(null)
+            .ShouldBeFalse();
     }
 
     [Fact]
@@ -913,10 +951,7 @@ public class LoginServiceTests : DatabaseTestBase
     {
         AuthenticationCredentialsDto credentials = await CompleteFullLogin();
 
-        await _harness.Service.SignOut(
-            credentials.RefreshToken,
-            TestContext.Current.CancellationToken
-        );
+        await _harness.Service.SignOut(credentials.RefreshToken);
 
         var result = await _harness.Service.RefreshAuthenticationToken(
             new RefreshAuthenticationTokenCommand() { RefreshToken = credentials.RefreshToken },
@@ -932,10 +967,141 @@ public class LoginServiceTests : DatabaseTestBase
     public async Task SignOut_WhenRefreshTokenIsInvalid_ShouldCompleteSuccessfully()
     {
         Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut("invalid-token", TestContext.Current.CancellationToken)
+            _harness.Service.SignOut("invalid-token")
         );
 
         exception.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData("refresh-token")]
+    [InlineData("")]
+    public async Task SignOut_ShouldDeleteOnlyTheCurrentUsersStepUpToken(string refreshToken)
+    {
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        await AddStepUpToken(_user.Id, _currentSession);
+        await AddStepUpToken(otherUser.Id, _currentSession);
+        SignInTo(_currentSession);
+
+        await _harness.Service.SignOut(refreshToken);
+
+        (await GetStepUpTokenUserIds()).ShouldBe([otherUser.Id]);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenEarnedInAnotherSession_ShouldKeepIt()
+    {
+        await AddStepUpToken(_user.Id, _currentSession);
+        SignInTo(CognitoSessionId.Parse("another-session"));
+
+        await _harness.Service.SignOut("refresh-token");
+
+        (await GetStepUpTokenUserIds()).ShouldBe([_user.Id]);
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenDeletionFails_ShouldLogAndStillRevokeTheRefreshToken()
+    {
+        await using var failingContext = Fixture.CreateContext(new FailingCommandInterceptor());
+        SignInTo(_currentSession);
+        _harness.ConfigureServices(services => services.AddScoped(_ => failingContext));
+
+        await _harness.Service.SignOut("refresh-token");
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                Arg.Any<CancellationToken>()
+            );
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("step-up token during sign-out", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task SignOut_WhenStepUpTokenDeletionHangs_ShouldTimeOutAndStillRevokeTheRefreshToken()
+    {
+        await using var hangingContext = Fixture.CreateContext(new HangingCommandInterceptor());
+        SignInTo(_currentSession);
+        _harness.ConfigureServices(services => services.AddScoped(_ => hangingContext));
+
+        await _harness.Service.SignOut("refresh-token").WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
+        _harness.Logs.Entries.ShouldContain(e =>
+            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
+            && e.Message.Contains("Timed out after 5s", StringComparison.Ordinal)
+        );
+    }
+
+    private sealed class HangingCommandInterceptor : DbCommandInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        )
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return result;
+        }
+    }
+
+    private sealed class FailingCommandInterceptor : DbCommandInterceptor
+    {
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken cancellationToken = default
+        ) => throw new InvalidOperationException("Simulated database failure.");
+    }
+
+    private static readonly CognitoSessionId _currentSession = CognitoSessionId.Parse("session-1");
+
+    private void SignInTo(CognitoSessionId sessionId) =>
+        _harness
+            .UpdateCurrentUser(x => x with { CognitoUsername = _user.CognitoUsername })
+            .UpdateSessionId(sessionId);
+
+    private async Task AddStepUpToken(int userId, CognitoSessionId sessionId)
+    {
+        var token = new UserStepUpToken();
+        var entry = Context.Entry(token);
+        entry.Property(x => x.UserId).CurrentValue = userId;
+        entry.Property(x => x.TokenHash).CurrentValue = "hash";
+        entry.Property(x => x.ExpiresAt).CurrentValue = _testTime.AddMinutes(5);
+        entry.Property(x => x.IssuedAt).CurrentValue = _testTime;
+        entry.Property(x => x.SessionId).CurrentValue = sessionId;
+        await AddEntity(token, Ct);
+    }
+
+    private Task<int[]> GetStepUpTokenUserIds() =>
+        _harness.GetClearedContext().UserStepUpTokens.Select(x => x.UserId).ToArrayAsync(Ct);
+
+    [Fact]
+    public async Task SignOut_ShouldDeleteTheStepUpTokenAndRevokeTheRefreshTokenWithoutCancellation()
+    {
+        await AddStepUpToken(_user.Id, _currentSession);
+        SignInTo(_currentSession);
+
+        await _harness.Service.SignOut("refresh-token");
+
+        (await GetStepUpTokenUserIds()).ShouldBeEmpty();
+        await _harness
+            .Cognito.Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == "refresh-token"),
+                CancellationToken.None
+            );
     }
 
     [Fact]
@@ -949,10 +1115,7 @@ public class LoginServiceTests : DatabaseTestBase
             .Throws(new TooManyRequestsException("Rate exceeded"));
 
         Exception? exception = await Record.ExceptionAsync(() =>
-            _harness.Service.SignOut(
-                _harness.Cognito.RefreshToken,
-                TestContext.Current.CancellationToken
-            )
+            _harness.Service.SignOut(_harness.Cognito.RefreshToken)
         );
 
         exception.ShouldBeNull();
@@ -1306,6 +1469,52 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmNewPassword_WhenSuccessful_ShouldDeleteThePasswordSignInAttempts()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        (await _harness.GetPasswordSignInAttempts(_user.Id)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldNotDeleteThePasswordSignInAttempts()
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
+        await _harness.Service.InitiateForgottenPasswordProcedure(
+            new() { Email = _user.WorkEmail },
+            Ct
+        );
+
+        _ = await MakeValidConfirmPasswordRequest(x =>
+            x with
+            {
+                NewPassword = _harness.Cognito.InvalidPassword,
+            }
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .CompletedSignInAfter(null)
+            .ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenAResetRequestHasBeenInitiatedAndUserExistButPasswordUpdateFails_ShouldNotSendSecurityNotification()
     {
         Result<InitiateForgottenPasswordProcedureError> initiateResult =
@@ -1433,6 +1642,157 @@ public class LoginServiceTests : DatabaseTestBase
         Result<ConfirmNewPasswordError> result = await MakeValidConfirmPasswordRequest();
 
         result.ShouldBeError().ShouldBeOfType<ConfirmNewPasswordError.HistoryPolicyViolation>();
+    }
+
+    [Fact]
+    public async Task Login_WhenAnMfaChallengeIsReturned_ShouldTrackThePasswordCheckForThatSession()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(_user.Id)
+        ).ShouldNotBeNull();
+        session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash(challenge.AuthenticationSession));
+        session.PasswordCheckPassedAt.ShouldBe(_testTime);
+        session.MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaIsNotSetUp_ShouldTrackThePasswordCheckForTheSetupSession()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .SessionHash.ShouldBe(PasswordSignInAttempt.Hash(challenge.AuthenticationSession));
+    }
+
+    [Fact]
+    public async Task Login_WhenPasswordIsIncorrect_ShouldNotTrackAPasswordCheck()
+    {
+        await _harness.Service.Login(
+            _defaultLoginRequest with
+            {
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Login_WhenAPreviousSignInWasCompleted_ShouldNotStartANewSession()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            _user.Id,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        await _harness.PasswordSignIns.TrackMfaCompleted(_user.Id, "previous-session");
+
+        _ = await AttemptLoginAndGetChallenge();
+
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempts(_user.Id)
+        ).ShouldHaveSingleItem();
+        session.SessionHash.ShouldBe(PasswordSignInAttempt.Hash("previous-session"));
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSuccessful_ShouldTrackMfaCompleted()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        await CompleteFullLogin();
+
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(_user.Id)
+        ).ShouldNotBeNull();
+        session.MfaCompletedAt.ShouldBe(_testTime);
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenCodeIsIncorrect_ShouldNotTrackMfaCompleted()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = challenge.AuthenticationSession,
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationChallenge_WhenSessionDiffersFromThePasswordCheck_ShouldSucceedWithoutTrackingMfaCompleted()
+    {
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        await AttemptLoginAndGetChallenge();
+
+        LoginResult result = await _harness.Service.RespondToMultiFactorAuthenticationChallenge(
+            _defaultResponseToMfaCommand with
+            {
+                AuthenticationSession = _harness.Cognito.ValidAuthenticationSession,
+            },
+            Ct
+        );
+
+        result.ShouldBeSuccess();
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSuccessful_ShouldTrackMfaCompleted()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        PasswordSignInAttempt session = (
+            await _harness.GetPasswordSignInAttempt(_user.Id)
+        ).ShouldNotBeNull();
+        session.MfaCompletedAt.ShouldBe(_testTime);
+        session.CompletedSignInAfter(null).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenCodeIsIncorrect_ShouldNotTrackMfaCompleted()
+    {
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+            CreateSetupCommand(challenge) with
+            {
+                Code = "incorrect-code",
+            },
+            Ct
+        );
+
+        (await _harness.GetPasswordSignInAttempt(_user.Id))
+            .ShouldNotBeNull()
+            .MfaCompletedAt.ShouldBeNull();
     }
 
     private Task<Result<ConfirmNewPasswordError>> MakeValidConfirmPasswordRequest(

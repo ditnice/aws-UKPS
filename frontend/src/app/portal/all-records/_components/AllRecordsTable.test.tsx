@@ -111,7 +111,7 @@ describe('AllRecordsTable', () => {
   ])('shows the licence date %s as %s', (ukLicenceDate, expected) => {
     renderTable({ ukLicenceDate })
 
-    expect(screen.getByText(expected)).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: expected })).toBeInTheDocument()
   })
 
   it('shows no licence date when none has been entered', () => {

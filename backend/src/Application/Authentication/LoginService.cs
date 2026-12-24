@@ -26,9 +26,13 @@ namespace UKPS.Api.Application.Authentication;
 
 internal partial class LoginService : ILoginService
 {
+    private static readonly TimeSpan _stepUpTokenDeletionTimeout = TimeSpan.FromSeconds(5);
+
     private readonly IIdentityService _identityService;
+    private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
+    private readonly PasswordSignInTracker _passwordSignInTracker;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -37,8 +41,10 @@ internal partial class LoginService : ILoginService
 
     public LoginService(
         IIdentityService identityService,
+        ICurrentUserInfoService currentUserInfoService,
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
+        PasswordSignInTracker passwordSignInTracker,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -47,8 +53,10 @@ internal partial class LoginService : ILoginService
     )
     {
         _identityService = identityService;
+        _currentUserInfoService = currentUserInfoService;
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
+        _passwordSignInTracker = passwordSignInTracker;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -71,6 +79,7 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
+        DateTime passwordCheckedAt = _dateTimeProvider.GetUtcNow();
         InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
@@ -87,10 +96,19 @@ internal partial class LoginService : ILoginService
                 } setupChallenge
         )
         {
-            return await StartMultiFactorAuthenticationSetup(
+            result = await StartMultiFactorAuthenticationSetup(
                 lookupResult.User,
                 setupChallenge,
                 cancellationToken
+            );
+        }
+
+        if (result.IsErr && result.Error is InitiateAuthenticationError.Challenge challenge)
+        {
+            await _passwordSignInTracker.TrackPasswordChecked(
+                lookupResult.User.Id,
+                challenge.AuthenticationSession,
+                passwordCheckedAt
             );
         }
 
@@ -143,11 +161,15 @@ internal partial class LoginService : ILoginService
             );
         }
 
-        return await HandlePostAuthentication(
+        InitiateAuthenticationResult result = await HandlePostAuthentication(
             InitiateAuthenticationResult.Ok(credentials),
             lookupResult,
             cancellationToken
         );
+
+        await TrackMfaCompletedIfSignedIn(result, user.Id, command.AuthenticationSession);
+
+        return result;
     }
 
     public async Task<InitiateAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
@@ -173,7 +195,15 @@ internal partial class LoginService : ILoginService
             cancellationToken
         );
 
-        return await HandlePostAuthentication(result, lookupResult, cancellationToken);
+        result = await HandlePostAuthentication(result, lookupResult, cancellationToken);
+
+        await TrackMfaCompletedIfSignedIn(
+            result,
+            lookupResult.User.Id,
+            command.AuthenticationSession
+        );
+
+        return result;
     }
 
     public Task<RefreshAuthenticationTokenResult> RefreshAuthenticationToken(
@@ -236,6 +266,8 @@ internal partial class LoginService : ILoginService
         if (user is null || !result.IsOk)
             return result;
 
+        await _passwordSignInTracker.TrackPasswordChanged(user.Id, _dateTimeProvider.GetUtcNow());
+
         await _emailService.SendEmail(
             new SendEmailCommand()
             {
@@ -249,11 +281,63 @@ internal partial class LoginService : ILoginService
         return result;
     }
 
-    public Task SignOut(string refreshToken, CancellationToken cancellationToken)
+    public async Task SignOut(string refreshToken)
     {
-        return string.IsNullOrWhiteSpace(refreshToken)
-            ? Task.CompletedTask
-            : _identityService.RevokeRefreshToken(refreshToken, cancellationToken);
+        await TryDeleteStepUpToken();
+
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            // Not cancellable: a client disconnecting must not leave the session usable.
+            await _identityService.RevokeRefreshToken(refreshToken, CancellationToken.None);
+        }
+    }
+
+    private async Task TryDeleteStepUpToken()
+    {
+        // Null when the access token has already expired: sign-out must still succeed, and the
+        // step-up token only works in this session.
+        if (_currentUserInfoService.GetCurrentSessionId() is not { } sessionId)
+        {
+            return;
+        }
+
+        try
+        {
+            CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
+
+            // Only cancelled by timeout: a client disconnecting must not leave the token usable.
+            using var timeout = new CancellationTokenSource(_stepUpTokenDeletionTimeout);
+            await _appDbContext
+                .UserStepUpTokens.Where(x =>
+                    x.SessionId == sessionId
+                    && _appDbContext.Users.Any(u =>
+                        u.Id == x.UserId && u.CognitoUsername == username
+                    )
+                )
+                .ExecuteDeleteAsync(timeout.Token);
+        }
+        catch (OperationCanceledException ex)
+        {
+            LogStepUpTokenDeletionTimedOut(ex, _stepUpTokenDeletionTimeout.TotalSeconds);
+        }
+#pragma warning disable CA1031 // Sign-out must still succeed, and the token expires on its own.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogStepUpTokenDeletionFailed(ex);
+        }
+    }
+
+    private async Task TrackMfaCompletedIfSignedIn(
+        InitiateAuthenticationResult result,
+        int userId,
+        string authenticationSession
+    )
+    {
+        if (result.IsOk)
+        {
+            await _passwordSignInTracker.TrackMfaCompleted(userId, authenticationSession);
+        }
     }
 
     private async Task<InitiateAuthenticationResult> HandlePostAuthentication(
@@ -431,4 +515,16 @@ internal partial class LoginService : ILoginService
         Message = "An error occurred whilst updating the user's MFA preference."
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to delete the user's step-up token during sign-out."
+    )]
+    private partial void LogStepUpTokenDeletionFailed(Exception exception);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Timed out after {TimeoutSeconds}s deleting the user's step-up token during sign-out."
+    )]
+    private partial void LogStepUpTokenDeletionTimedOut(Exception exception, double timeoutSeconds);
 }

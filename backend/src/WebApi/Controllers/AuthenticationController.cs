@@ -238,7 +238,6 @@ public class AuthenticationController : ControllerBase
     /// <summary>
     /// Ends the current authentication session and clears authentication cookies.
     /// </summary>
-    /// <param name="cancellationToken">A token used to cancel the asynchronous operation.</param>
     /// <returns>
     /// An <see cref="OkResult"/> when sign-out completes, or an unauthorized response when CSRF validation fails.
     /// </returns>
@@ -247,7 +246,7 @@ public class AuthenticationController : ControllerBase
     [HttpPost("sign-out", Name = nameof(SignOut))]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    public async Task<ActionResult> SignOut(CancellationToken cancellationToken)
+    public new async Task<ActionResult> SignOut()
     {
         if (!PassesCsrfValidation())
         {
@@ -256,8 +255,7 @@ public class AuthenticationController : ControllerBase
 
         ClearAuthenticationCookies();
         await _loginService.SignOut(
-            Request.Cookies[AuthenticationCookies.RefreshCookieName] ?? string.Empty,
-            cancellationToken
+            Request.Cookies[AuthenticationCookies.RefreshCookieName] ?? string.Empty
         );
 
         return Ok();

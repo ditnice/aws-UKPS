@@ -28,6 +28,8 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         return FindCognitoUsername(Principal);
     }
 
+    public CognitoSessionId? GetCurrentSessionId() => FindSessionIdOrDefault(Principal);
+
     public DateTime? GetCurrentSessionAuthenticatedAt() =>
         long.TryParse(
             Principal.FindFirstValue("auth_time"),
@@ -44,6 +46,15 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
         return userEmailClaim
             ?? throw new InvalidOperationException($"Invalid {UkpsClaimTypes.Email} claim value.");
     }
+
+    private static CognitoSessionId? FindSessionIdOrDefault(ClaimsPrincipal claimsPrincipal) =>
+        claimsPrincipal.FindFirstValue(UkpsClaimTypes.SessionId) is { } sessionId
+            ? CognitoSessionId.Parse(sessionId)
+            : null;
+
+    private static CognitoSessionId FindSessionId(ClaimsPrincipal claimsPrincipal) =>
+        FindSessionIdOrDefault(claimsPrincipal)
+        ?? throw new InvalidOperationException($"Invalid {UkpsClaimTypes.SessionId} claim value.");
 
     private static int FindOrganisationId(ClaimsPrincipal claimsPrincipal)
     {
@@ -112,6 +123,7 @@ internal class WebApiCurrentUserInfoService : ICurrentUserInfoService
             OrganisationType = FindOrganisationType(claimsPrincipal),
             Email = FindUserEmail(claimsPrincipal),
             CognitoUsername = FindCognitoUsername(claimsPrincipal),
+            CurrentSessionId = FindSessionId(claimsPrincipal),
             SelectableOrganisationIds = FindSelectableOrganisationIds(claimsPrincipal),
             ApprovalBody = FindApprovalBody(claimsPrincipal),
         };

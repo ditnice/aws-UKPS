@@ -10,12 +10,12 @@ import { errorMessages } from '@/lib/form/errorMessages'
 import { UserAuthenticationDetails } from '@/lib/users/UserAuthenticationDetails'
 import { navigationState } from '@/test-utils/nextNavigation'
 
-import { buildAddBackupMfaLink } from './add-mfa/navigate'
-import { buildChangePasswordHref } from './change-password/navigations'
+import { buildAddBackupMfaLink } from './add-mfa/navigation'
+import { buildChangePasswordHref } from './change-password/navigation'
 import { SearchParams } from './navigation'
 import Me from './page'
-import { buildUpdateUserMfaLink } from './update-mfa/navigate'
-import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigate'
+import { buildUpdateUserMfaLink } from './update-mfa/navigation'
+import { buildUpdateUserSmsMfaLink } from './update-sms-mfa/navigation'
 
 vi.mock('@/client/generated/sdk.gen', () => ({
   getUsersMe: vi.fn(),
@@ -148,6 +148,19 @@ describe('Me (direct invocation)', () => {
     expect(
       screen.getByText('You can update your details at any time from manage my details.'),
     ).toBeInTheDocument()
+  })
+
+  it.each([
+    { mfaUpdated: 'totp', message: 'Your authentication device has been updated.' },
+    { mfaUpdated: 'sms', message: 'Your SMS authenticator has been updated.' },
+  ])('names the updated method when mfaUpdated is $mfaUpdated', async ({ mfaUpdated, message }) => {
+    mockedGetUsersMe.mockResolvedValue({
+      data: exampleUser,
+    } as Awaited<ReturnType<typeof getUsersMe>>)
+
+    await renderPage({ mfaUpdated })
+
+    expect(screen.getByText(message)).toBeInTheDocument()
   })
 
   it.each(['true', 'TRUE'])(

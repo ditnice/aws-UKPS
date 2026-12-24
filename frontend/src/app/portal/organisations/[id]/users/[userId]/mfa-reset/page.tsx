@@ -9,7 +9,7 @@ import { requireStepUp } from '@/lib/auth/step-up/stepUpToken'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
-import { buildConfirmResetUsersMfaHref, parseTypedProps } from './navigations'
+import { buildConfirmResetUsersMfaHref, parseTypedProps } from './navigation'
 import ResetUserMfaControls from './ResetUserMfaControls'
 
 type ConfirmResetUsersMfaPageProps = {

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using UKPS.Api.Application;
+using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
@@ -18,12 +19,20 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
     public TService Service =>
         _serviceCollection.BuildServiceProvider().GetRequiredService<TService>();
 
+    public PasswordSignInTracker PasswordSignIns =>
+        _serviceCollection.BuildServiceProvider().GetRequiredService<PasswordSignInTracker>();
+
+    public DateTime CurrentTime => _timeProvider.GetUtcNow();
+
     public MockEmailService Emails { get; } = new();
     public MockAmazonCognitoIdentityProvider Cognito { get; } = new();
     public MockLoggerProvider Logs { get; } = new();
 
     private readonly ICurrentUserInfoService _mockCurrentUserInfoService;
     private CurrentUser _currentUser = AuthorisationTestConstants.DefaultCurrentUser;
+    private CognitoSessionId? _sessionId = AuthorisationTestConstants
+        .DefaultCurrentUser
+        .CurrentSessionId;
     private DateTime? _sessionAuthenticatedAt;
     private IDateTimeProvider _timeProvider = new SystemDateTimeProvider();
     private IServiceCollection _serviceCollection;
@@ -37,6 +46,7 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
         _mockCurrentUserInfoService
             .GetCurrentCognitoUsername()
             .Returns(_ => _currentUser.CognitoUsername);
+        _mockCurrentUserInfoService.GetCurrentSessionId().Returns(_ => _sessionId);
         _mockCurrentUserInfoService
             .GetCurrentSessionAuthenticatedAt()
             .Returns(_ => _sessionAuthenticatedAt);
@@ -87,6 +97,12 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
     public IServiceTestHarness<TService> UpdateCurrentTime(DateTime dateTime)
     {
         _timeProvider = new FakeDateTimeProvider(dateTime);
+        return this;
+    }
+
+    public IServiceTestHarness<TService> UpdateSessionId(CognitoSessionId? sessionId)
+    {
+        _sessionId = sessionId;
         return this;
     }
 

@@ -9,7 +9,7 @@ import { redirect, RedirectType } from '@/test-utils/nextNavigation'
 
 import { buildViewUserDetailsHref } from '../details/navigation'
 
-import { buildConfirmResetUsersMfaHref } from './navigations'
+import { buildConfirmResetUsersMfaHref } from './navigation'
 import { resetUserMfaAction } from './resetUserMfaAction'
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))

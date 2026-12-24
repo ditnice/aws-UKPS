@@ -13,7 +13,7 @@ import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken
 
 import { buildMyDetailsHref } from '../navigation'
 
-import { buildChangePasswordHref } from './navigations'
+import { buildChangePasswordHref } from './navigation'
 
 const argsSchema = z.object({
   currentPassword: z.string().min(1),

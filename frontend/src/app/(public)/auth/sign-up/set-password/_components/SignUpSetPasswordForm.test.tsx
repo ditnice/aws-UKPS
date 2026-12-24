@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useSignIn } from '@/app/(public)/auth/sign-in/_lib/useSignIn'
-import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
+import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigation'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { router } from '@/test-utils/nextNavigation'

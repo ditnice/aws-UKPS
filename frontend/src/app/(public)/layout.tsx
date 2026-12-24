@@ -17,7 +17,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
           links={[
             { href: '/', label: 'Home' },
             { href: '/register-organisation', label: 'Register your organisation' },
-            { href: '/register', label: 'Request a user account' },
+            { href: '/register-user', label: 'Request a user account' },
           ]}
         >
           {children}

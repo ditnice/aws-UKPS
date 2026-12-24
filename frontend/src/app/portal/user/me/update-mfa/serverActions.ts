@@ -11,10 +11,10 @@ import { isReauthenticationRequired } from '@/lib/auth/step-up/isReauthenticatio
 import { isStepUpTokenRetained } from '@/lib/auth/step-up/isStepUpTokenRetained'
 import { clearStepUpToken, getStepUpToken } from '@/lib/auth/step-up/stepUpToken'
 
-import { buildAddBackupTotpMfaHref } from '../add-mfa/navigate'
+import { buildAddBackupTotpMfaHref } from '../add-mfa/navigation'
 
 import { clearOtpCookieData, setOtpCookieData } from './mfaHelpers'
-import { buildUpdateUserMfaLink } from './navigate'
+import { buildUpdateUserMfaLink } from './navigation'
 
 const flowSchema = z.enum(['update', 'add'])
 
