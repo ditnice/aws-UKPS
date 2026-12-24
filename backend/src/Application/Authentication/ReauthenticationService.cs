@@ -27,7 +27,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly CurrentDbUserEntityService _currentDbUserEntityService;
     private readonly AppDbContext _appDbContext;
-    private readonly PasswordSignInTracker _passwordSignInTracker;
+    private readonly IdentityAuthenticationResultMapper _identityAuthenticationResultMapper;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ReauthenticationOptions _options;
     private readonly ILogger<ReauthenticationService> _logger;
@@ -36,7 +36,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         IIdentityService identityService,
         ICurrentUserInfoService currentUserInfoService,
         AppDbContext appDbContext,
-        PasswordSignInTracker passwordSignInTracker,
+        IdentityAuthenticationResultMapper identityAuthenticationResultMapper,
         CurrentDbUserEntityService currentDbUserEntityService,
         IDateTimeProvider dateTimeProvider,
         IOptions<ReauthenticationOptions> options,
@@ -46,7 +46,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         _identityService = identityService;
         _currentUserInfoService = currentUserInfoService;
         _appDbContext = appDbContext;
-        _passwordSignInTracker = passwordSignInTracker;
+        _identityAuthenticationResultMapper = identityAuthenticationResultMapper;
         _currentDbUserEntityService = currentDbUserEntityService;
         _dateTimeProvider = dateTimeProvider;
         _options = options.Value;
@@ -80,14 +80,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                     cancellationToken
                 );
 
-            result = identityResult.ToInitiatedAuthenticationResult(
-                new()
-                {
-                    CanSelfResetMfa =
-                        identityResult.IsMfaChallenge()
-                        && await _passwordSignInTracker.IsPasswordFullyVerified(user.Id),
-                }
-            );
+            result = await _identityAuthenticationResultMapper.Map(identityResult, user.Id);
         }
         catch (Exception ex) when (ToStartError(ex) is { } error)
         {
@@ -139,9 +132,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                         : MfaMethod.AuthenticatorApp,
                     cancellationToken
                 );
-            result = identityResult.ToInitiatedAuthenticationResult(
-                new() { CanSelfResetMfa = false }
-            );
+            result = IdentityAuthenticationResultMapper.MapWithoutMfaReset(identityResult);
         }
         catch (Exception ex) when (ToCompleteError(ex) is { } error)
         {
