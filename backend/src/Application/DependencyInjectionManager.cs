@@ -32,6 +32,7 @@ internal static class DependencyInjectionManager
         services.TryAddScoped<PasswordSignInTracker>();
         services.TryAddScoped<IdentityAuthenticationResultMapper>();
         services.TryAddScoped<ILoginService, LoginService>();
+        services.TryAddScoped<IMfaRecoveryService, MfaRecoveryService>();
         services.TryAddScoped<IDateTimeProvider, SystemDateTimeProvider>();
         services.TryAddScoped<IOrganisationAuthoriser, OrganisationAuthoriser>();
         services.TryAddScoped<IOrganisationService, OrganisationService>();
