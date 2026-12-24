@@ -63,12 +63,14 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         InitiatedAuthenticationResult result;
         try
         {
-            result = await _identityService.InitiateAuthentication(
-                username,
-                command.Password,
-                command.Preference,
-                cancellationToken
-            );
+            IdentityAuthenticationResult identityResult =
+                await _identityService.InitiateAuthentication(
+                    username,
+                    command.Password,
+                    command.Preference,
+                    cancellationToken
+                );
+            result = identityResult.ToInitiatedAuthenticationResult();
         }
         catch (Exception ex) when (ToStartError(ex) is { } error)
         {
@@ -110,15 +112,17 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             // AdminGetUser, which misses TOTP devices enrolled through MFA_SETUP. Cognito checks
             // the session against USERNAME, so a session started by another user cannot be
             // completed here.
-            result = await _identityService.RespondToMultiFactorAuthenticationChallenge(
-                username,
-                command.AuthenticationSession,
-                command.Code,
-                command.ChallengeType == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
-                    ? MfaMethod.Sms
-                    : MfaMethod.AuthenticatorApp,
-                cancellationToken
-            );
+            IdentityAuthenticationResult identityResult =
+                await _identityService.RespondToMultiFactorAuthenticationChallenge(
+                    username,
+                    command.AuthenticationSession,
+                    command.Code,
+                    command.ChallengeType == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
+                        ? MfaMethod.Sms
+                        : MfaMethod.AuthenticatorApp,
+                    cancellationToken
+                );
+            result = identityResult.ToInitiatedAuthenticationResult();
         }
         catch (Exception ex) when (ToCompleteError(ex) is { } error)
         {

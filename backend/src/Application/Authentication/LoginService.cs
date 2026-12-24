@@ -75,12 +75,13 @@ internal partial class LoginService : ILoginService
         }
 
         DateTime passwordCheckedAt = _dateTimeProvider.GetUtcNow();
-        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult identityResult = await _identityService.InitiateAuthentication(
             lookupResult.User.CognitoUsername,
             request.Password,
             request.Preference,
             cancellationToken
         );
+        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult();
 
         if (
             result.IsErr
@@ -182,13 +183,15 @@ internal partial class LoginService : ILoginService
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
 
-        var result = await _identityService.RespondToMultiFactorAuthenticationChallenge(
-            lookupResult.User.CognitoUsername,
-            command.AuthenticationSession,
-            command.Code,
-            command.MfaMethod,
-            cancellationToken
-        );
+        IdentityAuthenticationResult identityResult =
+            await _identityService.RespondToMultiFactorAuthenticationChallenge(
+                lookupResult.User.CognitoUsername,
+                command.AuthenticationSession,
+                command.Code,
+                command.MfaMethod,
+                cancellationToken
+            );
+        var result = identityResult.ToInitiatedAuthenticationResult();
 
         result = await HandlePostAuthentication(result, lookupResult, cancellationToken);
 

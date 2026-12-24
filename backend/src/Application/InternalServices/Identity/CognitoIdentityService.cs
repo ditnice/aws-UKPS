@@ -12,10 +12,6 @@ using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
 using UKPS.Api.Persistence.Entities.Identity;
 using CreateNewUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.CreateNewUserError>;
-using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
->;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
@@ -110,7 +106,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         return UpdatePasswordResult.Ok();
     }
 
-    public Task<InitiatedAuthenticationResult> InitiateAuthentication(
+    public Task<IdentityAuthenticationResult> InitiateAuthentication(
         CognitoUsername cognitoUsername,
         string newPassword,
         MfaMethod? preferredMfaMethod,
@@ -512,7 +508,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         );
     }
 
-    public async Task<InitiatedAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
+    public async Task<IdentityAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
         CognitoUsername cognitoUsername,
         string authenticationSession,
         string code,
@@ -561,21 +557,15 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
         catch (EnableSoftwareTokenMFAException)
         {
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
-            );
+            return IdentityAuthenticationResult.Err(new IdentityAuthenticationError.Unauthorised());
         }
         catch (CodeMismatchException)
         {
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
-            );
+            return IdentityAuthenticationResult.Err(new IdentityAuthenticationError.Unauthorised());
         }
         catch (NotAuthorizedException)
         {
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
-            );
+            return IdentityAuthenticationResult.Err(new IdentityAuthenticationError.Unauthorised());
         }
     }
 
@@ -1157,7 +1147,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         }
     }
 
-    private async Task<InitiatedAuthenticationResult> SendCognitoAuthRequest(
+    private async Task<IdentityAuthenticationResult> SendCognitoAuthRequest(
         Func<Task<AuthResponse?>> func
     )
     {
@@ -1172,7 +1162,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                     ?? throw new InvalidOperationException(
                         "Cognito response challenge has no session."
                     );
-                return InitiatedAuthenticationResult.Err(
+                return IdentityAuthenticationResult.Err(
                     ConvertChallengeToError(
                         cognitoResponse.ChallengeName,
                         session,
@@ -1185,8 +1175,8 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
             if (auth is null)
             {
-                return InitiatedAuthenticationResult.Err(
-                    new InitiateAuthenticationError.Unauthorised()
+                return IdentityAuthenticationResult.Err(
+                    new IdentityAuthenticationError.Unauthorised()
                 );
             }
 
@@ -1195,18 +1185,16 @@ internal sealed partial class CognitoIdentityService : IIdentityService
                 AccessToken = auth.AccessToken,
                 RefreshToken = auth.RefreshToken,
             };
-            return InitiatedAuthenticationResult.Ok(response);
+            return IdentityAuthenticationResult.Ok(response);
         }
         catch (NotAuthorizedException ex)
         {
             LogCognitoAuthenticationFailed(ex.Message);
-            return InitiatedAuthenticationResult.Err(
-                new InitiateAuthenticationError.Unauthorised()
-            );
+            return IdentityAuthenticationResult.Err(new IdentityAuthenticationError.Unauthorised());
         }
     }
 
-    private static InitiateAuthenticationError.Challenge ConvertChallengeToError(
+    private static IdentityAuthenticationError.Challenge ConvertChallengeToError(
         ChallengeNameType challengeName,
         string session,
         MfaMethod[]? alternativeMfaMethods
@@ -1221,11 +1209,11 @@ internal sealed partial class CognitoIdentityService : IIdentityService
             [ChallengeNameType.SMS_MFA] = UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
         };
         return lookup.TryGetValue(challengeName, out UkpsChallengeType challengeType)
-            ? new InitiateAuthenticationError.Challenge(challengeType, session)
+            ? new IdentityAuthenticationError.Challenge
             {
-                AlternativeMfaMethods = alternativeMfaMethods
-                    ?.Select(m => new AuthenticationAction.MfaMethodAction(m))
-                    .ToArray(),
+                ChallengeType = challengeType,
+                AuthenticationSession = session,
+                AlternativeMfaMethods = alternativeMfaMethods,
             }
             : throw new NotSupportedException($"Unhandled challenge type [{challengeName}].");
     }
