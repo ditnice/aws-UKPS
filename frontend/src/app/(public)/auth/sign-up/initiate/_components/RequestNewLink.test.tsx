@@ -158,7 +158,7 @@ describe('RequestNewLink', () => {
     expect(screen.queryByRole('button', { name: 'Send a new link' })).toBeNull()
   })
 
-  it('shows a contact-support message for a 404 response', async () => {
+  it('says the link is no longer valid for a 404 response', async () => {
     vi.mocked(resendSetupToken).mockResolvedValue({
       data: undefined,
       error: { status: 404 },
@@ -169,7 +169,8 @@ describe('RequestNewLink', () => {
 
     await user.click(getSendButton())
 
-    expect(await screen.findByText('Contact the support team')).toBeInTheDocument()
+    expect(await screen.findByText('This link is no longer valid')).toBeInTheDocument()
+    expect(screen.getByText(/If we have sent you a newer email/)).toBeInTheDocument()
     expect(getSupportEmailLink().getAttribute('href')).toBe(`mailto:${supportEmail}`)
     expect(screen.queryByRole('button', { name: 'Send a new link' })).toBeNull()
   })
