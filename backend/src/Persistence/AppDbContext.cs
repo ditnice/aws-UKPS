@@ -180,12 +180,13 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
         await transaction.CommitAsync(cancellationToken);
     }
 
-    // Done in SQL as RevokeIssuedTokens leaves a tracked User stale.
-    internal async Task MarkMfaResetPending(int userId, CancellationToken cancellationToken)
+    // Done in SQL as RevokeIssuedTokens leaves a tracked User stale. Returns false if a reset was
+    // already pending.
+    internal async Task<bool> MarkMfaResetPending(int userId, CancellationToken cancellationToken)
     {
         await using var transaction = await Database.BeginTransactionAsync(cancellationToken);
-        await Users
-            .Where(x => x.Id == userId)
+        int updated = await Users
+            .Where(x => x.Id == userId && !x.IsMfaResetPending)
             .ExecuteUpdateAsync(
                 s => s.SetProperty(x => x.IsMfaResetPending, true),
                 cancellationToken
@@ -200,5 +201,14 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
                 cancellationToken
             );
         await transaction.CommitAsync(cancellationToken);
+        return updated == 1;
     }
+
+    internal Task ClearMfaResetPending(int userId, CancellationToken cancellationToken) =>
+        Users
+            .Where(x => x.Id == userId)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.IsMfaResetPending, false),
+                cancellationToken
+            );
 }

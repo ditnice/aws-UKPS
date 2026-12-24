@@ -1092,15 +1092,7 @@ internal sealed partial class CognitoIdentityService : IIdentityService
 
             // The pool requires MFA and phone numbers are auto-verified. If a verified number
             // stayed on the user, Cognito would issue SMS_MFA instead of MFA_SETUP.
-            await _cognito.AdminDeleteUserAttributesAsync(
-                new AdminDeleteUserAttributesRequest
-                {
-                    UserPoolId = _options.Value.UserPoolId,
-                    Username = cognitoUsername.Value,
-                    UserAttributeNames = ["phone_number"],
-                },
-                cancellationToken
-            );
+            await DeletePhoneNumber(cognitoUsername, cancellationToken);
 
             // The old device may be lost or compromised, so revoke the user's refresh tokens.
             // Access tokens already issued are rejected by the caller setting TokensValidAfter.
@@ -1119,6 +1111,51 @@ internal sealed partial class CognitoIdentityService : IIdentityService
         {
             return false;
         }
+    }
+
+    public async Task RemoveMfaPhoneNumber(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        var user = await _cognito.AdminGetUserAsync(
+            new AdminGetUserRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+            },
+            cancellationToken
+        );
+        bool hasPhoneNumber = user.UserAttributes.Any(x =>
+            x.Name.Equals("phone_number", StringComparison.Ordinal)
+        );
+        if (!hasPhoneNumber)
+        {
+            return;
+        }
+
+        await SetUserMfaPreference(
+            cognitoUsername,
+            new MfaOptions() { SmsEnabled = false },
+            cancellationToken
+        );
+        await DeletePhoneNumber(cognitoUsername, cancellationToken);
+    }
+
+    private async Task DeletePhoneNumber(
+        CognitoUsername cognitoUsername,
+        CancellationToken cancellationToken
+    )
+    {
+        await _cognito.AdminDeleteUserAttributesAsync(
+            new AdminDeleteUserAttributesRequest
+            {
+                UserPoolId = _options.Value.UserPoolId,
+                Username = cognitoUsername.Value,
+                UserAttributeNames = ["phone_number"],
+            },
+            cancellationToken
+        );
     }
 
     private static string ObfuscatePhoneNumber(string phoneNumber)

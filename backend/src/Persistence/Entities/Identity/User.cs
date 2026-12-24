@@ -76,6 +76,9 @@ internal sealed partial class User
 
     internal bool CanSetupMfa => !IsSetupComplete || IsMfaResetPending;
 
+    // Unlike CanSetupMfa, false for users without memberships, who may already have working MFA.
+    internal bool IsMfaUnconfirmed => IsMfaResetPending || IsSetupPending();
+
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
     public uint Version { get; private set; }
 

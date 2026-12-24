@@ -1179,10 +1179,7 @@ internal partial class UserService(
         // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
         await dbContext.RevokeIssuedTokens(user.Id, timeProvider.GetUtcNow(), cancellationToken);
 
-        bool cognitoUserExists = await identityService.ResetUserMfa(
-            user.CognitoUsername,
-            cancellationToken
-        );
+        bool cognitoUserExists = await MarkPendingAndResetCognitoMfa(user, cancellationToken);
 
         if (!cognitoUserExists)
         {
@@ -1190,10 +1187,36 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
         }
 
-        // Only after Cognito succeeds: while set, a password alone is enough to replace the MFA.
-        await dbContext.MarkMfaResetPending(user.Id, CancellationToken.None);
-
         return await SendMfaRecoveryEmail(user);
+    }
+
+    private async Task<bool> MarkPendingAndResetCognitoMfa(
+        User user,
+        CancellationToken cancellationToken
+    )
+    {
+        // Before Cognito: marking afterwards could land after the user has already set up MFA again,
+        // and while set, a password alone is enough to replace the MFA.
+        bool newlyPending = await dbContext.MarkMfaResetPending(user.Id, cancellationToken);
+
+        bool cognitoUserExists = false;
+        try
+        {
+            cognitoUserExists = await identityService.ResetUserMfa(
+                user.CognitoUsername,
+                cancellationToken
+            );
+        }
+        finally
+        {
+            // An earlier reset stays pending, as the user still has to finish it.
+            if (!cognitoUserExists && newlyPending)
+            {
+                await dbContext.ClearMfaResetPending(user.Id, CancellationToken.None);
+            }
+        }
+
+        return cognitoUserExists;
     }
 
     /// <summary>
