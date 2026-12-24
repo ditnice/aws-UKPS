@@ -45,6 +45,7 @@ public class AuthenticationController : ControllerBase
 
     private readonly ILoginService _loginService;
     private readonly IIdentityAdministrationService _authorisationAdministrationService;
+    private readonly IMfaRecoveryService _mfaRecoveryService;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ProblemDetails _setupTokenExpiredDetails = new ProblemDetails
     {
@@ -116,6 +117,9 @@ public class AuthenticationController : ControllerBase
     /// The service responsible for managing authorisation administration operations,
     /// such as user onboarding, setup token validation, and password management.
     /// </param>
+    /// <param name="mfaRecoveryService">
+    /// The service that lets users who can no longer use their MFA device reset it themselves.
+    /// </param>
     /// <param name="dateTimeProvider">
     /// The provider used to obtain the current date and time, allowing time-dependent
     /// logic (such as token expiry) to be abstracted and tested.
@@ -123,11 +127,13 @@ public class AuthenticationController : ControllerBase
     public AuthenticationController(
         ILoginService loginService,
         IIdentityAdministrationService authorisationAdministrationService,
+        IMfaRecoveryService mfaRecoveryService,
         IDateTimeProvider dateTimeProvider
     )
     {
         _loginService = loginService;
         _authorisationAdministrationService = authorisationAdministrationService;
+        _mfaRecoveryService = mfaRecoveryService;
         _dateTimeProvider = dateTimeProvider;
     }
 
@@ -623,6 +629,31 @@ public class AuthenticationController : ControllerBase
                     )
                 )
         );
+    }
+
+    /// <summary>
+    /// Emails an MFA reset link to a signed-out user who can no longer use their MFA device.
+    /// </summary>
+    /// <remarks>
+    /// The response is the same whether or not an email was sent, so that it does not reveal
+    /// whether an account exists.
+    /// </remarks>
+    /// <param name="command">The command identifying the user.</param>
+    /// <param name="cancellationToken">A token that can be used to cancel the operation.</param>
+    /// <returns>An empty <c>200 OK</c> response.</returns>
+    /// <response code="200">The request was accepted.</response>
+    /// <response code="400">The email address is missing or malformed.</response>
+    [HttpPost("request-mfa-reset", Name = nameof(RequestMfaReset))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult> RequestMfaReset(
+        RequestMfaResetCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        await _mfaRecoveryService.RequestMfaReset(command, cancellationToken);
+
+        return Ok();
     }
 
     /// <summary>

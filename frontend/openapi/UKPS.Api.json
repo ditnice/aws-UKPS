@@ -1481,6 +1481,62 @@
         }
       }
     },
+    "/auth/request-mfa-reset": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Emails an MFA reset link to a signed-out user who can no longer use their MFA device.",
+        "description": "The response is the same whether or not an email was sent, so that it does not reveal\nwhether an account exists.",
+        "operationId": "RequestMfaReset",
+        "requestBody": {
+          "description": "A token that can be used to cancel the operation.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request was accepted."
+          },
+          "400": {
+            "description": "The email address is missing or malformed.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/confirm-new-password": {
       "post": {
         "tags": [
@@ -11867,6 +11923,19 @@
           }
         },
         "description": "The result of removing a user."
+      },
+      "RequestMfaResetCommand": {
+        "required": [
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Gets the work email address of the user."
+          }
+        },
+        "description": "Represents a request from a signed-out user to reset their own MFA."
       },
       "ResendSetupTokenCommand": {
         "type": "object",
