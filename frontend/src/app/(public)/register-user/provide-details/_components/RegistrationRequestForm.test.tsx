@@ -112,7 +112,7 @@ describe('RegistrationRequestForm', () => {
 
     await waitFor(() => {
       expect(sessionStorage.getItem(`registrationRequest`)).toBe(JSON.stringify(confirmation))
-      expect(mockPush).toHaveBeenCalledWith(`/register/request-submitted`)
+      expect(mockPush).toHaveBeenCalledWith(`/register-user/request-submitted`)
     })
   })
 

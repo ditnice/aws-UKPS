@@ -77,7 +77,7 @@ export function RegistrationRequestForm() {
       if (response.data) {
         const REQUEST_STORAGE_KEY = 'registrationRequest'
         sessionStorage.setItem(REQUEST_STORAGE_KEY, JSON.stringify(response.data))
-        router.push(`/register/request-submitted`)
+        router.push(`/register-user/request-submitted`)
       }
     },
   })
