@@ -1197,8 +1197,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
         catch (Exception ex) when (ex is NotAuthorizedException or ExpiredCodeException)
         {
-            await RevertSmsMfaPreferenceAsync(cognitoUsername);
-
+            // Don't touch the MFA preference: the caller is unauthenticated and the session may
+            // not be this user's.
             return VerifySmsMultiFactorAuthenticationResult.Err(
                 new VerifyMultiFactorAuthenticationError.SessionExpired()
             );

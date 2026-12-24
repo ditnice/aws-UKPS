@@ -75,10 +75,9 @@ internal partial class LoginService : ILoginService
         }
 
         DateTime passwordCheckedAt = _dateTimeProvider.GetUtcNow();
-        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
-            lookupResult.User.CognitoUsername,
-            request.Password,
-            request.Preference,
+        InitiateAuthenticationResult result = await InitiateAuthentication(
+            lookupResult.User,
+            request,
             cancellationToken
         );
 
@@ -353,6 +352,43 @@ internal partial class LoginService : ILoginService
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
         return result;
+    }
+
+    private async Task<InitiateAuthenticationResult> InitiateAuthentication(
+        User user,
+        LoginRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
+            user.CognitoUsername,
+            request.Password,
+            request.Preference,
+            cancellationToken
+        );
+
+        bool hasUnconfirmedPhoneNumber =
+            user.IsMfaResetPending
+            && result.IsErr
+            && result.Error
+                is InitiateAuthenticationError.Challenge
+                {
+                    ChallengeType: UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
+                };
+        if (!hasUnconfirmedPhoneNumber)
+        {
+            return result;
+        }
+
+        // SMS setup enables the number before its code is entered, so it may be mistyped. Only
+        // cleared once the password is accepted, so nobody else can trigger it.
+        await _identityService.ResetUserMfa(user.CognitoUsername, cancellationToken);
+        return await _identityService.InitiateAuthentication(
+            user.CognitoUsername,
+            request.Password,
+            request.Preference,
+            cancellationToken
+        );
     }
 
     private async Task<InitiateAuthenticationResult> StartMultiFactorAuthenticationSetup(

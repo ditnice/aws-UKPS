@@ -1341,6 +1341,47 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task VerifySmsMultiFactorAuthentication_WhenSessionIsRejected_ShouldNotChangeTheMfaPreference()
+    {
+        var (setupToken, workEmail, userIdentityId) = await CreateAndDoInitialUserSetup();
+        await FinaliseUserSetup(setupToken);
+        await _harness.GetClearedContext().MarkMfaResetPending(await GetUserId(userIdentityId), Ct);
+        SetupSmsMfaResult setupResult = await _harness.Service.SetupSmsMfa(
+            new SetupSmsMfaCommand
+            {
+                WorkEmail = workEmail,
+                PhoneNumber = "07400123456",
+                Password = _validSetupUserCommand.NewPassword,
+            },
+            Ct
+        );
+        var command = new VerifySmsMultiFactorAuthenticationCommand
+        {
+            WorkEmail = workEmail,
+            Code = _harness.Cognito.ValidMfaCode,
+            AuthenticationSession = "made-up-session",
+        };
+
+        (await _harness.Service.VerifySmsMultiFactorAuthentication(command, Ct))
+            .ShouldBeError()
+            .ShouldBeOfType<VerifyMultiFactorAuthenticationError.SessionExpired>();
+
+        GetMfaPreferenceRequests()
+            .ShouldHaveSingleItem()
+            .SMSMfaSettings.ShouldNotBeNull()
+            .Enabled.ShouldBe(true);
+        (
+            await _harness.Service.VerifySmsMultiFactorAuthentication(
+                command with
+                {
+                    AuthenticationSession = setupResult.ShouldBeSuccess().AuthenticationSession,
+                },
+                Ct
+            )
+        ).ShouldBeSuccess();
+    }
+
+    [Fact]
     public async Task VerifySmsMultiFactorAuthentication_WhenWorkEmailDoesNotExist_ReturnsSessionExpiredError()
     {
         await CreateAndDoInitialUserSetup();

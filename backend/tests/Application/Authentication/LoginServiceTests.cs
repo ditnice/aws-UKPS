@@ -125,6 +125,37 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Login_WhenMfaResetIsPendingWithAnUnconfirmedPhoneNumber_ShouldRemoveItAndOfferSetupAgain()
+    {
+        await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        challenge.OtpAuthUri.ShouldNotBeNull();
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaResetIsPendingAndPasswordIsIncorrect_ShouldKeepThePhoneNumber()
+    {
+        await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        LoginResult result = await _harness.Service.Login(
+            _defaultLoginRequest with
+            {
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Login_WhenUserMustSelectAnMfaTypeAndPrefersSms_ShouldRespondWithAnSmsMfaChallenge()
     {
         RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
