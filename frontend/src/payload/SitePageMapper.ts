@@ -1,3 +1,4 @@
+import { mapContentBlock } from '@/payload/contentBlockMapper'
 import type { SitePage, SitePageBlock } from '@/payload/DefaultPages'
 import type { Page } from '@/payload-types'
 
@@ -88,7 +89,7 @@ function mapBlock(block: Record<string, unknown>): SitePageBlock | null {
     }
   }
 
-  return null
+  return mapContentBlock(block)
 }
 
 export function mapPage(doc: Page, path: string): SitePage | null {

@@ -232,6 +232,100 @@ export interface Page {
         blockName?: string | null;
         blockType: 'columnList';
       }
+    | {
+        items: {
+          heading: string;
+          summary: string;
+          /**
+           * A path on this site, e.g. /about-us, or a full URL, e.g. https://www.nice.org.uk
+           */
+          url?: string | null;
+          tag?: string | null;
+          id?: string | null;
+        }[];
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'cards';
+      }
+    | {
+        heading: string;
+        body: string;
+        variant?: ('default' | 'primary' | 'impact') | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'panel';
+      }
+    | {
+        heading: string;
+        body: string;
+        buttonLabel: string;
+        /**
+         * A path on this site, e.g. /about-us, or a full URL, e.g. https://www.nice.org.uk
+         */
+        buttonUrl: string;
+        variant?: ('default' | 'subtle') | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'actionBanner';
+      }
+    | {
+        heading: string;
+        body: string;
+        type?: ('info' | 'caution' | 'error' | 'success') | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'alert';
+      }
+    | {
+        /**
+         * Shown above the table and announced by screen readers.
+         */
+        caption: string;
+        columns: {
+          heading: string;
+          id?: string | null;
+        }[];
+        /**
+         * Each row needs one cell for each column. Cells can be left blank.
+         */
+        rows: {
+          cells: {
+            text?: string | null;
+            id?: string | null;
+          }[];
+          id?: string | null;
+        }[];
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'table';
+      }
+    | {
+        label: string;
+        /**
+         * A path on this site, e.g. /about-us, or a full URL, e.g. https://www.nice.org.uk
+         */
+        url: string;
+        variant?: ('cta' | 'primary' | 'secondary') | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'button';
+      }
+    | {
+        text: string;
+        colour?: ('grey' | 'green' | 'teal' | 'blue' | 'purple' | 'magenta' | 'red' | 'orange' | 'yellow') | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'tag';
+      }
+    | {
+        heading: string;
+        body: string;
+        variant?: ('light' | 'dark' | 'transparent') | null;
+        padding?: ('small' | 'medium' | 'large') | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'fullBleed';
+      }
   )[];
   updatedAt: string;
   createdAt: string;
@@ -421,6 +515,101 @@ export interface PagesSelect<T extends boolean = true> {
                     text?: T;
                     id?: T;
                   };
+              id?: T;
+              blockName?: T;
+            };
+        cards?:
+          | T
+          | {
+              items?:
+                | T
+                | {
+                    heading?: T;
+                    summary?: T;
+                    url?: T;
+                    tag?: T;
+                    id?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
+        panel?:
+          | T
+          | {
+              heading?: T;
+              body?: T;
+              variant?: T;
+              id?: T;
+              blockName?: T;
+            };
+        actionBanner?:
+          | T
+          | {
+              heading?: T;
+              body?: T;
+              buttonLabel?: T;
+              buttonUrl?: T;
+              variant?: T;
+              id?: T;
+              blockName?: T;
+            };
+        alert?:
+          | T
+          | {
+              heading?: T;
+              body?: T;
+              type?: T;
+              id?: T;
+              blockName?: T;
+            };
+        table?:
+          | T
+          | {
+              caption?: T;
+              columns?:
+                | T
+                | {
+                    heading?: T;
+                    id?: T;
+                  };
+              rows?:
+                | T
+                | {
+                    cells?:
+                      | T
+                      | {
+                          text?: T;
+                          id?: T;
+                        };
+                    id?: T;
+                  };
+              id?: T;
+              blockName?: T;
+            };
+        button?:
+          | T
+          | {
+              label?: T;
+              url?: T;
+              variant?: T;
+              id?: T;
+              blockName?: T;
+            };
+        tag?:
+          | T
+          | {
+              text?: T;
+              colour?: T;
+              id?: T;
+              blockName?: T;
+            };
+        fullBleed?:
+          | T
+          | {
+              heading?: T;
+              body?: T;
+              variant?: T;
+              padding?: T;
               id?: T;
               blockName?: T;
             };
