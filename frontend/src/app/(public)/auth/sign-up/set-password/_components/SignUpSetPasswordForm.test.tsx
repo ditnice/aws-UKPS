@@ -317,8 +317,9 @@ describe('SignUpSetPasswordForm', () => {
     await enterPassword('fourteen-chars')
     await clickContinue()
 
-    expect(await screen.findByText('This link is no longer valid.')).toBeInTheDocument()
-    expect(screen.getByText(/If we have sent you a newer email/)).toBeInTheDocument()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('This link is no longer valid.')
+    expect(alert).toHaveTextContent(/If we have sent you a newer email/)
     expect(screen.getByRole('link', { name: supportEmail })).toHaveAttribute(
       'href',
       `mailto:${supportEmail}`,
@@ -344,7 +345,7 @@ describe('SignUpSetPasswordForm', () => {
       await enterPassword('fourteen-chars')
       await clickContinue()
 
-      expect(await screen.findByText(message)).toBeInTheDocument()
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
       expect(mockPush).not.toHaveBeenCalled()
     },
   )

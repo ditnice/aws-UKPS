@@ -10,6 +10,7 @@ import { getSignInPageHref } from '@/app/(public)/auth/sign-in/navigations'
 import { setupUser } from '@/client/generated/sdk.gen'
 import { Button } from '@/components/Button/Button'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
+import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
 import { submitForm } from '@/lib/form/formErrorHandling'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
@@ -144,7 +145,7 @@ export function SignUpSetPasswordForm({ setupToken, supportEmail }: SignUpSetPas
         }}
       </form.Field>
 
-      {submitError ? <div>{submitError}</div> : null}
+      {submitError ? <ErrorState>{submitError}</ErrorState> : null}
 
       <Button disabled={succeeded} type="submit" variant="cta">
         Continue
