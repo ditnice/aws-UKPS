@@ -7,35 +7,50 @@ using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
 
 namespace UKPS.Api.Application.Authentication;
 
-internal static class IdentityAuthenticationResultExtensions
+internal sealed class IdentityAuthenticationResultMapper
 {
-    public static InitiatedAuthenticationResult ToInitiatedAuthenticationResult(
-        this IdentityAuthenticationResult result,
-        AuthenticationOptions authenticationOptions
-    )
+    private readonly PasswordSignInTracker _passwordSignInTracker;
+
+    public IdentityAuthenticationResultMapper(PasswordSignInTracker passwordSignInTracker)
     {
-        return result.Match(
-            onOk: InitiatedAuthenticationResult.Ok,
-            onErr: x => MapOnError(x, authenticationOptions)
-        );
+        _passwordSignInTracker = passwordSignInTracker;
     }
 
-    public static bool IsMfaChallenge(this IdentityAuthenticationResult result) =>
+    public async Task<InitiatedAuthenticationResult> Map(
+        IdentityAuthenticationResult result,
+        int userId
+    )
+    {
+        bool canSelfResetMfa =
+            IsMfaChallenge(result) && await _passwordSignInTracker.IsPasswordFullyVerified(userId);
+
+        return Map(result, canSelfResetMfa);
+    }
+
+    private static InitiatedAuthenticationResult Map(
+        IdentityAuthenticationResult result,
+        bool canSelfResetMfa
+    ) =>
+        result.Match(
+            onOk: InitiatedAuthenticationResult.Ok,
+            onErr: error => MapOnError(error, canSelfResetMfa)
+        );
+
+    private static bool IsMfaChallenge(IdentityAuthenticationResult result) =>
         result.Match(
             onOk: _ => false,
             onErr: error =>
-                error is IdentityAuthenticationError.Challenge challenge
-                && IsMfaChallenge(challenge)
+                error
+                    is IdentityAuthenticationError.Challenge
+                    {
+                        ChallengeType: UkpsChallengeType.MultiFactorAuthenticationRequired
+                            or UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
+                    }
         );
-
-    private static bool IsMfaChallenge(IdentityAuthenticationError.Challenge challenge) =>
-        challenge.ChallengeType
-            is UkpsChallengeType.MultiFactorAuthenticationRequired
-                or UkpsChallengeType.SmsMultiFactorAuthenticationRequired;
 
     private static InitiatedAuthenticationResult MapOnError(
         IdentityAuthenticationError error,
-        AuthenticationOptions authenticationOptions
+        bool canSelfResetMfa
     )
     {
         return InitiatedAuthenticationResult.Err(
@@ -45,7 +60,7 @@ internal static class IdentityAuthenticationResultExtensions
                 {
                     ChallengeType = c.ChallengeType,
                     AuthenticationSession = c.AuthenticationSession,
-                    AlternativeMfaMethods = GetAlternativeActions(c, authenticationOptions),
+                    AlternativeMfaMethods = GetAlternativeActions(c, canSelfResetMfa),
                 }
             )
         );
@@ -53,16 +68,14 @@ internal static class IdentityAuthenticationResultExtensions
 
     private static AuthenticationAction[]? GetAlternativeActions(
         IdentityAuthenticationError.Challenge challenge,
-        AuthenticationOptions authenticationOptions
+        bool canSelfResetMfa
     )
     {
         AuthenticationAction[]? switchActions = challenge
             .AlternativeMfaMethods?.Select(AuthenticationAction.FromMfaMethod)
             .ToArray();
 
-        bool canResetMfa = authenticationOptions.CanSelfResetMfa && IsMfaChallenge(challenge);
-
-        return canResetMfa
+        return canSelfResetMfa
             ? [.. switchActions ?? [], new AuthenticationAction.AccountRecoveryResetMfaAction()]
             : switchActions;
     }
