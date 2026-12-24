@@ -27,8 +27,8 @@ same transaction as the state change, and a background process performs it after
 ### Writing
 
 - An `outbox_messages` table holds the message type, created time, attempt count, next attempt time,
-  last error and failed time. It must also be able to hold the data each side effect needs; how that
-  data is stored is left to implementation.
+  `locked_until`, last error and failed time. It must also be able to hold the data each side effect
+  needs; how that data is stored is left to implementation.
 - Services add messages through the same `AppDbContext` as the state change and do not call the
   external system themselves.
 
@@ -44,9 +44,15 @@ same transaction as the state change, and a background process performs it after
 - **Every drain handles all unhandled messages**, however it was started, not only those added by the
   call that triggered it. It keeps going until none are left, skipping only messages that are waiting
   for their next attempt time, marked as failed or already claimed by another drain.
-- A drain claims one message at a time with `FOR UPDATE SKIP LOCKED`, holding the row lock while the
-  handler runs, with a timeout. Triggered and scheduled drains can overlap, across several API tasks,
-  and a crash releases the message.
+- **Claiming.** A drain claims one message at a time in a short transaction that commits before the
+  handler runs. It selects the row with `FOR UPDATE SKIP LOCKED`, increments the attempt count and
+  sets `locked_until`. Triggered and scheduled drains can therefore overlap, across several API
+  tasks, and no transaction is held open during external calls.
+- **Crashes.** The message is released when `locked_until` expires, which must be longer than the
+  handler timeout. The attempt still counts, so a message that crashes the process cannot be retried
+  forever: if it has no attempts left, the next drain marks it as failed instead of running it.
+- **Finishing.** A drain only deletes or reschedules a message if it still holds the claim, so a slow
+  drain cannot overwrite the result of a later one.
 - Each message type has one handler. The email handler publishes to the existing SQS queue; the path
   from SQS to SES is unchanged.
 - **On success** the row is deleted, because messages can contain email addresses and live links,
