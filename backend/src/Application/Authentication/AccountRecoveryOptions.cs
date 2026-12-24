@@ -15,4 +15,12 @@ internal sealed record AccountRecoveryOptions : IAppOptions
 
     public TimeSpan PendingEmailChangeTimeout =>
         TimeSpan.FromSeconds(PendingEmailChangeTimeoutSeconds);
+
+    /// <summary>
+    /// How long an emailed MFA reset link remains usable. Defaults to 30 minutes.
+    /// </summary>
+    [Range(60, int.MaxValue)]
+    public int MfaResetTokenLifetimeSeconds { get; set; } = 30 * 60;
+
+    public TimeSpan MfaResetTokenLifetime => TimeSpan.FromSeconds(MfaResetTokenLifetimeSeconds);
 }

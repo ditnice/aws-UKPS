@@ -123,6 +123,12 @@ erDiagram
             integer updated_by FK "nullable"
             integer user_id FK
         }
+        user_mfa_reset_token:::identity {
+            integer user_id PK, FK
+            timestamptz expires_at
+            timestamptz issued_at
+            varchar(64) token_hash
+        }
         user_onboarding_records:::identity {
             uuid setup_token PK
             timestamptz consumed_at "nullable"
@@ -622,6 +628,7 @@ erDiagram
     app_user ||..o{ report_presets : "created_by"
     app_user |o..o{ user_audits : "updated_by"
     app_user ||..o{ user_audits : "user_id"
+    app_user ||--o| user_mfa_reset_token : "user_id"
     app_user ||..o{ user_onboarding_records : "created_by_user_id"
     app_user ||..o| user_onboarding_records : "resulting_user_id"
     app_user ||..o{ user_org_memberships : "user_id"

@@ -24,6 +24,7 @@ groups:
       - user_registration_requests
       - password_sign_in_attempt
       - user_step_up_token
+      - user_mfa_reset_token
 
   record_workflow:
     title: Record Workflow

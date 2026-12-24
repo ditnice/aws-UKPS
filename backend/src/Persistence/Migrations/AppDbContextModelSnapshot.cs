@@ -997,6 +997,32 @@ namespace UKPS.Api.Persistence.Migrations
                     b.ToTable("user_audits", "ukps");
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("issued_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_user_mfa_reset_token");
+
+                    b.ToTable("user_mfa_reset_token", "ukps");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserOnboardingRecord", b =>
                 {
                     b.Property<Guid>("SetupToken")
@@ -3428,6 +3454,16 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("UpdatedByUser");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                        .WithOne()
+                        .HasForeignKey("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_mfa_reset_token_app_user_user_id");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserOnboardingRecord", b =>
