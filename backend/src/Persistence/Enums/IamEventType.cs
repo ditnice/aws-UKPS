@@ -88,4 +88,9 @@ public enum IamEventType
 
     /// <summary>NICE restored a removed organisation's access.</summary>
     AccessRestored = 17,
+
+    /// <summary>
+    /// Indicates that an admin has reset the user's multi-factor authentication.
+    /// </summary>
+    MfaReset = 18,
 }

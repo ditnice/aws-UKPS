@@ -52,6 +52,30 @@ internal sealed partial class MfaAuditWriter(
             LogMfaAuditFailed(ex, method, cognitoUsername);
         }
     }
+
+    public async Task TryAddMfaResetAuditAsync(int userId, int resetByUserId)
+    {
+        try
+        {
+            await using AppDbContext context = await dbContextFactory.CreateDbContextAsync(
+                CancellationToken.None
+            );
+            context.UserAudits.Add(
+                new UserAudit()
+                {
+                    UserId = userId,
+                    EventType = IamEventType.MfaReset,
+                    UpdatedBy = resetByUserId,
+                    UpdatedAt = dateTimeProvider.GetUtcNow(),
+                }
+            );
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMfaResetAuditFailed(ex, userId, resetByUserId);
+        }
+    }
 #pragma warning restore CA1031
 
     [LoggerMessage(
@@ -69,4 +93,10 @@ internal sealed partial class MfaAuditWriter(
         MfaMethod method,
         CognitoUsername cognitoUsername
     );
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to save MFA reset audit for user {UserId}, reset by user {ResetByUserId}."
+    )]
+    private partial void LogMfaResetAuditFailed(Exception ex, int userId, int resetByUserId);
 }

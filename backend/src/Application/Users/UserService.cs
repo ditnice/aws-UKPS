@@ -50,6 +50,7 @@ internal partial class UserService(
     IDateTimeProvider timeProvider,
     IIdentityService identityService,
     IReauthenticationService reauthenticationService,
+    MfaAuditWriter mfaAuditWriter,
     CurrentDbUserEntityService currentDbUserEntityService,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
@@ -1165,7 +1166,7 @@ internal partial class UserService(
         // a refused request, and never needs restoring, which would let it be used on another user.
         if (
             await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
-            is null
+            is not { } consumedToken
         )
         {
             return Result<ResetUserMfaError>.Err(
@@ -1189,6 +1190,8 @@ internal partial class UserService(
             LogMfaResetCognitoUserNotFound(userId);
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
         }
+
+        await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, consumedToken.UserId);
 
         return await SendMfaRecoveryEmail(user);
     }
