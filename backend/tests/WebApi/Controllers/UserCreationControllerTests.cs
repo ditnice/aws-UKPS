@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,6 +12,7 @@ using UKPS.Api.Application.Users.Errors;
 using UKPS.Api.Tests.Application.Users;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.WebApi.InternalServices.Authentication;
+using ResendOnboardingEmailResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Users.Errors.ResendOnboardingEmailError>;
 using UserOnboardingResult = UKPS.Api.Application.Common.Result<
     int,
     UKPS.Api.Application.Users.Errors.OnboardUserError
@@ -21,6 +23,7 @@ namespace UKPS.Api.Tests.WebApi.Controllers;
 public class UserCreationControllerTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private const string OnboardEndpoint = "users/onboard";
+    private const string ResendEndpoint = "users/7/organisations/3/onboarding-email/resend";
 
     private readonly OnboardUserCommandDtoFaker _onboardUserCommandDtoFaker = new();
     private readonly HttpClient _client;
@@ -198,4 +201,80 @@ public class UserCreationControllerTests : IClassFixture<WebApplicationFactory<P
             errors.ShouldContainKey(modifier.Label);
         }
     }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenSuccessful_ShouldReturnOkForTheRoutedUserAndOrganisation()
+    {
+        var response = await PostResend(ResendOnboardingEmailResult.Ok());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        await _mockService
+            .Received(1)
+            .ResendOnboardingEmail(
+                new ResendOnboardingEmailCommandDto { UserId = 7, OrganisationId = 3 },
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenNotAllowedOrUserNotFound_ShouldReturnTheSameNotFound()
+    {
+        var notAllowed = await PostResend(
+            ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.NotAllowed())
+        );
+        var notFound = await PostResend(
+            ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.UserNotFound())
+        );
+
+        notAllowed.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        notFound.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        ProblemDetails notAllowedProblem = await ReadProblem(notAllowed);
+        ProblemDetails notFoundProblem = await ReadProblem(notFound);
+        notAllowedProblem.Title.ShouldBe(notFoundProblem.Title);
+        notAllowedProblem.Detail.ShouldBe(notFoundProblem.Detail);
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenSetupNotPending_ShouldReturnConflict()
+    {
+        var response = await PostResend(
+            ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.SetupNotPending())
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        (await ReadProblem(response)).Title.ShouldBe("Setup not pending");
+    }
+
+    [Fact]
+    public async Task ResendOnboardingEmail_WhenEmailNotSent_ShouldReturnServiceUnavailable()
+    {
+        var response = await PostResend(
+            ResendOnboardingEmailResult.Err(new ResendOnboardingEmailError.EmailNotSent())
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        (await ReadProblem(response)).Title.ShouldBe("Email not sent");
+    }
+
+    private async Task<HttpResponseMessage> PostResend(ResendOnboardingEmailResult result)
+    {
+        _mockService
+            .ResendOnboardingEmail(
+                Arg.Any<ResendOnboardingEmailCommandDto>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(result);
+        return await _client.PostAsync(
+            new Uri(ResendEndpoint, UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+    }
+
+    private static async Task<ProblemDetails> ReadProblem(HttpResponseMessage response) =>
+        (
+            await response.Content.ReadFromJsonAsync<ProblemDetails>(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldNotBeNull();
 }

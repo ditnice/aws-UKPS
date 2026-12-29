@@ -4,6 +4,7 @@ using UKPS.Api.Application.Common;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
 using UKPS.Api.Application.Users.Errors;
+using UKPS.Api.WebApi.CustomResponses;
 
 namespace UKPS.Api.WebApi.Controllers;
 
@@ -87,4 +88,72 @@ public class UserCreationController(IUserAdministrationService userAdministratio
                 )
         );
     }
+
+    /// <summary>
+    /// Resends the onboarding email to a user who has not yet set up their account. A new setup
+    /// link is issued, so any previously sent link stops working.
+    /// </summary>
+    /// <param name="userId">The unique identifier of the user to resend the email to.</param>
+    /// <param name="organisationId">The organisation the resend is being made on behalf of.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>An empty 200 response when the onboarding email has been resent.</returns>
+    /// <response code="200">The onboarding email was resent.</response>
+    /// <response code="404">The user does not exist in this organisation or is not accessible to the caller (ADR-004).</response>
+    /// <response code="409">
+    /// The user's account setup is not pending, or the organisation is not the caller's selected
+    /// organisation.
+    /// </response>
+    /// <response code="503">
+    /// The email was not sent. The previous setup link no longer works, so the request should be retried.
+    /// </response>
+    [Authorize]
+    [HttpPost(
+        "{userId:int}/organisations/{organisationId:int}/onboarding-email/resend",
+        Name = nameof(ResendOnboardingEmail)
+    )]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult> ResendOnboardingEmail(
+        [FromRoute] int userId,
+        [FromRoute] int organisationId,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<ResendOnboardingEmailError> result =
+            await userAdministrationService.ResendOnboardingEmail(
+                new ResendOnboardingEmailCommandDto
+                {
+                    UserId = userId,
+                    OrganisationId = organisationId,
+                },
+                cancellationToken
+            );
+
+        return result.Match<ActionResult>(
+            Ok,
+            err =>
+                err.Match<ActionResult>(
+                    // Conceal inaccessible users using the same response as missing users (ADR-004).
+                    notAllowed: _ => UserNotFound(),
+                    userNotFound: _ => UserNotFound(),
+                    setupNotPending: _ =>
+                        Problem(
+                            title: "Setup not pending",
+                            detail: "This user's account setup is not pending.",
+                            statusCode: StatusCodes.Status409Conflict
+                        ),
+                    emailNotSent: _ =>
+                        Problem(
+                            title: "Email not sent",
+                            detail: "The onboarding email could not be sent. Please try again.",
+                            statusCode: StatusCodes.Status503ServiceUnavailable
+                        )
+                )
+        );
+    }
+
+    private ObjectResult UserNotFound() =>
+        this.NotFoundProblem("The specified user could not be found.");
 }
