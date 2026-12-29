@@ -10,6 +10,7 @@ import { fillInput } from '@/test-utils/userInteractions'
 
 import { PasswordProvider } from '../../../_lib/PasswordContext'
 
+import { requestMfaResetAction } from './requestMfaResetAction'
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 import { SignInMfaForm } from './SignInMfaForm'
 
@@ -29,6 +30,10 @@ vi.mock('@/client/generated', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/client/generated')>()),
   login: vi.fn(),
   respondToMultiFactorAuthenticationChallenge: vi.fn(),
+}))
+
+vi.mock('./requestMfaResetAction', () => ({
+  requestMfaResetAction: vi.fn(),
 }))
 
 vi.mock('./setSignInMfaChallengeAction', () => ({
@@ -353,6 +358,7 @@ describe('SignInMfaForm', () => {
           username: exampleUserEmail,
           session: 'new-sms-session',
           alternativeAvailableMethods: ['AuthenticatorApp', 'Sms'],
+          canResetMfa: false,
         }),
       )
       expect(router.push).toHaveBeenCalledWith(
@@ -420,6 +426,56 @@ describe('SignInMfaForm', () => {
       expect(
         await screen.findByText('We could not switch authentication method. Try again later.'),
       ).toBeInTheDocument()
+    })
+  })
+
+  describe('requesting an MFA reset', () => {
+    it.each([
+      ['Sms', 'I do not have access to my phone'],
+      ['AuthenticatorApp', 'I do not have access to my authenticator'],
+    ] as const)('requests a reset from the %s form', async (method, name) => {
+      let resolve: (result: { error: string }) => void = () => {}
+      vi.mocked(requestMfaResetAction).mockReturnValue(
+        new Promise((promiseResolve) => {
+          resolve = promiseResolve
+        }),
+      )
+      renderForm({ method, canResetMfa: true })
+
+      await user.click(screen.getByRole('button', { name }))
+
+      expect(requestMfaResetAction).toHaveBeenCalledOnce()
+      expect(screen.getByRole('button', { name })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
+
+      // React entangles async transitions, so an unsettled one would keep later tests pending.
+      resolve({ error: errorMessages.mfaResetRequestFailed })
+      await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+    })
+
+    it('offers SMS before a reset when SMS is available', () => {
+      renderForm({ alternativeAvailableMethods: ['Sms'], canResetMfa: true })
+
+      const name = 'I do not have access to my authenticator'
+      expect(screen.getByRole('link', { name })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    })
+
+    it.each([
+      ['returns an error', () => Promise.resolve({ error: errorMessages.mfaResetRequestFailed })],
+      ['throws', () => Promise.reject(new Error('network'))],
+    ])('shows an error and allows a retry when the request %s', async (_, outcome) => {
+      vi.mocked(requestMfaResetAction).mockImplementation(outcome)
+      renderForm({ method: 'Sms', canResetMfa: true })
+
+      await user.click(screen.getByRole('button', { name: 'I do not have access to my phone' }))
+
+      expect(await screen.findByText(errorMessages.mfaResetRequestFailed)).toBeInTheDocument()
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'I do not have access to my phone' }),
+        ).toBeEnabled(),
+      )
     })
   })
 })

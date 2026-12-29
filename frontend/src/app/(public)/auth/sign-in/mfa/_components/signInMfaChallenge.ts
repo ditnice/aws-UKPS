@@ -9,6 +9,7 @@ export const signInMfaChallengeSchema = z.object({
   username: z.string().min(1),
   session: z.string().min(1),
   alternativeAvailableMethods: z.array(z.nativeEnum(MfaMethod)).optional().nullish(),
+  canResetMfa: z.boolean().optional(),
 })
 
 export type SignInMfaChallenge = z.infer<typeof signInMfaChallengeSchema>

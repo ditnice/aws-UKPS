@@ -9,12 +9,12 @@ import {
 } from './signInMfaChallenge'
 
 export async function setSignInMfaChallengeAction(challenge: SignInMfaChallenge) {
-  const { username, session, alternativeAvailableMethods } =
+  const { username, session, alternativeAvailableMethods, canResetMfa } =
     signInMfaChallengeSchema.parse(challenge)
   const myCookies = await cookies()
   myCookies.set(
     signInMfaChallengeCookieName,
-    JSON.stringify({ username, session, alternativeAvailableMethods }),
+    JSON.stringify({ username, session, alternativeAvailableMethods, canResetMfa }),
     {
       httpOnly: true,
       secure: true,

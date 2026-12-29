@@ -25,6 +25,7 @@ export default async function SignInMfa(pageParams: PageParams) {
         session={challenge.session}
         returnTo={getSafeReturnTo(returnTo)}
         alternativeAvailableMethods={challenge.alternativeAvailableMethods}
+        canResetMfa={challenge.canResetMfa}
       />
     </>
   )

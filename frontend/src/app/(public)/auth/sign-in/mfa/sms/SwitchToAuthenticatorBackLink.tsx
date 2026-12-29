@@ -9,7 +9,7 @@ import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 import { buildSignInHref } from '@/lib/auth/routing'
 
 import { usePassword } from '../../../_lib/PasswordContext'
-import { getAlternativeMfaMethods } from '../_components/getAlternativeMfaMethods'
+import { canResetMfa, getAlternativeMfaMethods } from '../_components/getAlternativeMfaMethods'
 import { setSignInMfaChallengeAction } from '../_components/setSignInMfaChallengeAction'
 import { buildSignInMfaHref } from '../navigation'
 
@@ -64,6 +64,7 @@ export function SwitchToAuthenticatorBackLink({ returnTo, username }: Props) {
           username,
           session: authenticationSession,
           alternativeAvailableMethods: getAlternativeMfaMethods(alternativeMfaMethods),
+          canResetMfa: canResetMfa(alternativeMfaMethods),
         })
         router.push(buildSignInMfaHref({ returnTo }))
         return

@@ -6,7 +6,7 @@ import { login, MfaMethod } from '@/client/generated'
 import { navigateOnSuccessfulAuth } from '@/lib/auth/navigateOnSuccessfulAuth'
 
 import { usePassword } from '../../_lib/PasswordContext'
-import { getAlternativeMfaMethods } from '../mfa/_components/getAlternativeMfaMethods'
+import { canResetMfa, getAlternativeMfaMethods } from '../mfa/_components/getAlternativeMfaMethods'
 import { setSignInMfaChallengeAction } from '../mfa/_components/setSignInMfaChallengeAction'
 import { buildSignInMfaHref } from '../mfa/navigation'
 import { useSignInMfaSetupStore } from '../mfa/setup/_lib/signInMfaSetupStorage'
@@ -96,6 +96,7 @@ export const useSignIn = () => {
         username: email,
         session: authenticationSession,
         alternativeAvailableMethods: getAlternativeMfaMethods(alternativeMfaMethods),
+        canResetMfa: canResetMfa(alternativeMfaMethods),
       })
 
       // Kept in memory only, so the user is not asked for it again to request a new SMS code.

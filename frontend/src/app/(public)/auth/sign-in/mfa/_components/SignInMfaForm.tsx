@@ -2,8 +2,8 @@
 
 import { revalidateLogic, useForm } from '@tanstack/react-form'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { unstable_rethrow, useRouter } from 'next/navigation'
+import { useState, useTransition } from 'react'
 import { z } from 'zod'
 
 import { login, MfaMethod, respondToMultiFactorAuthenticationChallenge } from '@/client/generated'
@@ -24,7 +24,8 @@ import { buildSignInMfaHref } from '../navigation'
 import { buildSignInMfaSmsHref } from '../sms/navigation'
 import { buildSignInSmsMfaRequestNewCodeHref } from '../sms/request-new-code/navigation'
 
-import { getAlternativeMfaMethods } from './getAlternativeMfaMethods'
+import { canResetMfa, getAlternativeMfaMethods } from './getAlternativeMfaMethods'
+import { requestMfaResetAction } from './requestMfaResetAction'
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 import styles from './SignInMfaForm.module.scss'
 
@@ -53,6 +54,7 @@ type SignInFormProps = {
   session: string
   method: MfaMethod
   alternativeAvailableMethods: MfaMethod[] | undefined | null
+  canResetMfa?: boolean
 }
 export function SignInMfaForm({
   username,
@@ -60,12 +62,15 @@ export function SignInMfaForm({
   session,
   method,
   alternativeAvailableMethods,
+  canResetMfa: isMfaResetAvailable = false,
 }: SignInFormProps) {
   // The authentication session is single-use, so once it has been accepted the form stays disabled
   // while the full page load to the portal is in progress.
   const [succeeded, setSucceeded] = useState(false)
   const [switchError, setSwitchError] = useState('')
   const [isSwitching, setIsSwitching] = useState(false)
+  const [isRequestingReset, startResetTransition] = useTransition()
+  const isBusy = succeeded || isSwitching || isRequestingReset
   const router = useRouter()
   const { password } = usePassword()
 
@@ -109,6 +114,7 @@ export function SignInMfaForm({
           username,
           session: authenticationSession,
           alternativeAvailableMethods: getAlternativeMfaMethods(alternativeMfaMethods),
+          canResetMfa: canResetMfa(alternativeMfaMethods),
         })
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'
@@ -129,6 +135,22 @@ export function SignInMfaForm({
     } finally {
       setIsSwitching(false)
     }
+  }
+
+  const requestMfaReset = () => {
+    if (isBusy) return
+
+    form.setErrorMap({ onDynamic: { fields: {} }, onSubmit: { fields: {} } })
+    setSwitchError('')
+    startResetTransition(async () => {
+      try {
+        const { error } = await requestMfaResetAction()
+        setSwitchError(error)
+      } catch (error) {
+        unstable_rethrow(error)
+        setSwitchError(errorMessages.mfaResetRequestFailed)
+      }
+    })
   }
 
   const form = useForm({
@@ -190,7 +212,7 @@ export function SignInMfaForm({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        if (succeeded || isSwitching) return
+        if (isBusy) return
         setSwitchError('')
         void submitForm(form)
       }}
@@ -230,7 +252,7 @@ export function SignInMfaForm({
         }}
       </form.Field>
 
-      <Button disabled={succeeded || isSwitching} type="submit" variant="cta">
+      <Button disabled={isBusy} type="submit" variant="cta">
         Continue
       </Button>
 
@@ -247,8 +269,10 @@ export function SignInMfaForm({
           <RecoveryLink
             {...{ method, alternativeAvailableMethods, returnTo }}
             hasPassword={Boolean(password)}
-            isSwitching={isSwitching}
+            canResetMfa={isMfaResetAvailable}
+            isBusy={isBusy}
             onSwitchToSms={() => switchMfaMethod('Sms')}
+            onRequestReset={requestMfaReset}
           />
         </li>
       </ul>
@@ -261,19 +285,36 @@ type RecoveryLinkProps = {
   alternativeAvailableMethods: MfaMethod[] | undefined | null
   returnTo: string | undefined
   hasPassword: boolean
-  isSwitching: boolean
-  onSwitchToSms?: () => void
+  canResetMfa: boolean
+  isBusy: boolean
+  onSwitchToSms: () => void
+  onRequestReset: () => void
 }
 const RecoveryLink = ({
   method,
   alternativeAvailableMethods,
   returnTo,
   hasPassword,
-  isSwitching,
+  canResetMfa,
+  isBusy,
   onSwitchToSms,
+  onRequestReset,
 }: RecoveryLinkProps) => {
   const smsAvailable = alternativeAvailableMethods?.includes('Sms')
-  const shouldSwitchToSms = Boolean(onSwitchToSms) && method === 'AuthenticatorApp' && smsAvailable
+  const shouldSwitchToSms = method === 'AuthenticatorApp' && smsAvailable
+  const label =
+    method === 'Sms'
+      ? 'I do not have access to my phone'
+      : 'I do not have access to my authenticator'
+
+  if (canResetMfa && !shouldSwitchToSms) {
+    return (
+      <Button variant="link" disabled={isBusy} onClick={onRequestReset}>
+        {label}
+      </Button>
+    )
+  }
+
   const link = shouldSwitchToSms
     ? buildSignInHref(returnTo, { mfaPreference: 'Sms' })
     : createAccountRecoveryHref()
@@ -284,13 +325,11 @@ const RecoveryLink = ({
         if (!shouldSwitchToSms) return
         if (!hasPassword) return
         event.preventDefault()
-        if (isSwitching) return
-        onSwitchToSms!()
+        if (isBusy) return
+        onSwitchToSms()
       }}
     >
-      {method === 'Sms'
-        ? 'I do not have access to my phone'
-        : 'I do not have access to my authenticator'}
+      {label}
     </Link>
   )
 }
