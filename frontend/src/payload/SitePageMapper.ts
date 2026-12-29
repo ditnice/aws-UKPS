@@ -1,8 +1,8 @@
-import { mapContentBlock } from '@/payload/contentBlockMapper'
+import { mapContentBlock, type UnmappedBlock } from '@/payload/contentBlockMapper'
 import type { SitePage, SitePageBlock } from '@/payload/DefaultPages'
 import type { Page } from '@/payload-types'
 
-function mapBlock(block: Record<string, unknown>): SitePageBlock | null {
+function mapBlock(block: UnmappedBlock): SitePageBlock | null {
   const blockType = block.blockType
 
   if (
@@ -100,7 +100,7 @@ export function mapPage(doc: Page, path: string): SitePage | null {
   const layout = Array.isArray(doc.layout)
     ? doc.layout
         .map((block) =>
-          block && typeof block === 'object' ? mapBlock(block as Record<string, unknown>) : null,
+          block && typeof block === 'object' ? mapBlock(block as UnmappedBlock) : null,
         )
         .filter((block): block is SitePageBlock => Boolean(block))
     : []

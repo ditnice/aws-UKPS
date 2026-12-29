@@ -1,5 +1,13 @@
-import type { BadgeColour } from '@/components/Badge/Badge'
-import type { TagColour } from '@/components/Tag/Tag'
+import type { BadgeColour } from '@/components/Badge/badgeColours'
+import type { TagColour } from '@/components/Tag/tagColours'
+import type {
+  actionBannerVariants,
+  alertTypes,
+  buttonVariants,
+  fullBleedPaddings,
+  fullBleedVariants,
+  panelVariants,
+} from '@/payload/contentBlockOptions'
 
 export type TextSectionLayoutBlock = {
   blockType: 'textSection'
@@ -53,7 +61,7 @@ export type PanelLayoutBlock = {
   id?: string
   heading: string
   body: string
-  variant: 'default' | 'primary' | 'impact'
+  variant: (typeof panelVariants)[number]
 }
 
 export type ActionBannerLayoutBlock = {
@@ -63,7 +71,7 @@ export type ActionBannerLayoutBlock = {
   body: string
   buttonLabel: string
   buttonUrl: string
-  variant: 'default' | 'subtle'
+  variant: (typeof actionBannerVariants)[number]
 }
 
 export type AlertLayoutBlock = {
@@ -71,7 +79,7 @@ export type AlertLayoutBlock = {
   id?: string
   heading: string
   body: string
-  type: 'info' | 'caution' | 'error' | 'success'
+  type: (typeof alertTypes)[number]
 }
 
 export type TableLayoutBlock = {
@@ -87,7 +95,7 @@ export type ButtonLayoutBlock = {
   id?: string
   label: string
   url: string
-  variant: 'cta' | 'primary' | 'secondary'
+  variant: (typeof buttonVariants)[number]
 }
 
 export type TagLayoutBlock = {
@@ -110,8 +118,8 @@ export type FullBleedLayoutBlock = {
   id?: string
   heading: string
   body: string
-  variant: 'light' | 'dark' | 'transparent'
-  padding: 'small' | 'medium' | 'large'
+  variant: (typeof fullBleedVariants)[number]
+  padding: (typeof fullBleedPaddings)[number]
 }
 
 export type ContentBlock =

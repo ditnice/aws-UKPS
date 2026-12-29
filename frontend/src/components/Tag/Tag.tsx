@@ -1,9 +1,9 @@
 import { Tag as NdsTag } from '@nice-digital/nds-tag'
 
+import type { TagColour } from './tagColours'
 import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from 'react'
 
-export type TagColour =
-  'grey' | 'green' | 'teal' | 'blue' | 'purple' | 'magenta' | 'red' | 'orange' | 'yellow'
+export type { TagColour }
 
 export type TagProps = Omit<HTMLAttributes<HTMLSpanElement>, 'color'> & {
   children: ReactNode

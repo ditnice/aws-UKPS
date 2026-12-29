@@ -1,5 +1,15 @@
 import { array, text } from 'payload/shared'
 
+import { badgeColours } from '@/components/Badge/badgeColours'
+import { tagColours } from '@/components/Tag/tagColours'
+import {
+  actionBannerVariants,
+  alertTypes,
+  buttonVariants,
+  fullBleedPaddings,
+  fullBleedVariants,
+  panelVariants,
+} from '@/payload/contentBlockOptions'
 import { isAllowedLinkUrl } from '@/payload/linkUrl'
 import { validateTableRows } from '@/payload/tableValidation'
 
@@ -54,7 +64,7 @@ const panel: Block = {
       name: 'variant',
       type: 'select',
       defaultValue: 'default',
-      options: ['default', 'primary', 'impact'],
+      options: [...panelVariants],
     },
   ],
 }
@@ -70,7 +80,7 @@ const actionBanner: Block = {
       name: 'variant',
       type: 'select',
       defaultValue: 'default',
-      options: ['default', 'subtle'],
+      options: [...actionBannerVariants],
     },
   ],
 }
@@ -84,7 +94,7 @@ const alert: Block = {
       name: 'type',
       type: 'select',
       defaultValue: 'info',
-      options: ['info', 'caution', 'error', 'success'],
+      options: [...alertTypes],
     },
   ],
 }
@@ -136,7 +146,7 @@ const button: Block = {
       name: 'variant',
       type: 'select',
       defaultValue: 'primary',
-      options: ['cta', 'primary', 'secondary'],
+      options: [...buttonVariants],
     },
   ],
 }
@@ -149,7 +159,7 @@ const tag: Block = {
       name: 'colour',
       type: 'select',
       defaultValue: 'grey',
-      options: ['grey', 'green', 'teal', 'blue', 'purple', 'magenta', 'red', 'orange', 'yellow'],
+      options: [...tagColours],
     },
   ],
 }
@@ -162,7 +172,7 @@ const badge: Block = {
       name: 'colour',
       type: 'select',
       defaultValue: 'blue',
-      options: ['blue', 'purple', 'bright-purple', 'red', 'green', 'black', 'grey'],
+      options: [...badgeColours],
     },
     { name: 'large', type: 'checkbox', defaultValue: false },
   ],
@@ -178,13 +188,13 @@ const fullBleed: Block = {
       name: 'variant',
       type: 'select',
       defaultValue: 'light',
-      options: ['light', 'dark', 'transparent'],
+      options: [...fullBleedVariants],
     },
     {
       name: 'padding',
       type: 'select',
       defaultValue: 'medium',
-      options: ['small', 'medium', 'large'],
+      options: [...fullBleedPaddings],
     },
   ],
 }

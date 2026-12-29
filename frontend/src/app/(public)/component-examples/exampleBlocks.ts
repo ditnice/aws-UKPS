@@ -1,3 +1,12 @@
+import { badgeColours } from '@/components/Badge/badgeColours'
+import { tagColours } from '@/components/Tag/tagColours'
+import {
+  actionBannerVariants,
+  alertTypes,
+  buttonVariants,
+  fullBleedVariants,
+  panelVariants,
+} from '@/payload/contentBlockOptions'
 import type { SitePageBlock } from '@/payload/DefaultPages'
 
 type BlocksByType = {
@@ -6,7 +15,7 @@ type BlocksByType = {
 
 const body = 'This is some example text.\n\n- First item\n- Second item'
 
-// Keyed by type so that adding a block to Payload without an example here is a type error.
+// Keyed by type so that every block type needs an example here.
 const blocksByType: BlocksByType = {
   textSection: [
     { blockType: 'textSection', heading: 'Text section', body },
@@ -55,13 +64,13 @@ const blocksByType: BlocksByType = {
       ],
     },
   ],
-  panel: (['default', 'primary', 'impact'] as const).map((variant) => ({
+  panel: panelVariants.map((variant) => ({
     blockType: 'panel',
     heading: `Panel: ${variant}`,
     body,
     variant,
   })),
-  actionBanner: (['default', 'subtle'] as const).map((variant) => ({
+  actionBanner: actionBannerVariants.map((variant) => ({
     blockType: 'actionBanner',
     heading: `Action banner: ${variant}`,
     body: 'This is some example text.',
@@ -69,7 +78,7 @@ const blocksByType: BlocksByType = {
     buttonUrl: '/',
     variant,
   })),
-  alert: (['info', 'caution', 'error', 'success'] as const).map((type) => ({
+  alert: alertTypes.map((type) => ({
     blockType: 'alert',
     heading: `Alert: ${type}`,
     body: 'This is some example text.',
@@ -86,26 +95,22 @@ const blocksByType: BlocksByType = {
       ],
     },
   ],
-  button: (['cta', 'primary', 'secondary'] as const).map((variant) => ({
+  button: buttonVariants.map((variant) => ({
     blockType: 'button',
     label: `Button: ${variant}`,
     url: '/',
     variant,
   })),
-  tag: (
-    ['grey', 'green', 'teal', 'blue', 'purple', 'magenta', 'red', 'orange', 'yellow'] as const
-  ).map((colour) => ({ blockType: 'tag', text: `Tag: ${colour}`, colour })),
+  tag: tagColours.map((colour) => ({ blockType: 'tag', text: `Tag: ${colour}`, colour })),
   badge: [false, true].flatMap((large) =>
-    (['blue', 'purple', 'bright-purple', 'red', 'green', 'black', 'grey'] as const).map(
-      (colour) => ({
-        blockType: 'badge' as const,
-        text: `Badge: ${colour}${large ? ' (large)' : ''}`,
-        colour,
-        large,
-      }),
-    ),
+    badgeColours.map((colour) => ({
+      blockType: 'badge' as const,
+      text: `Badge: ${colour}${large ? ' (large)' : ''}`,
+      colour,
+      large,
+    })),
   ),
-  fullBleed: (['light', 'dark', 'transparent'] as const).map((variant) => ({
+  fullBleed: fullBleedVariants.map((variant) => ({
     blockType: 'fullBleed',
     heading: `Full bleed: ${variant}`,
     body,

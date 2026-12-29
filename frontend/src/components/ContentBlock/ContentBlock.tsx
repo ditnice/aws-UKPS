@@ -147,5 +147,10 @@ export function ContentBlock({ block, id }: ContentBlockProps) {
           </Container>
         </FullBleed>
       )
+
+    default:
+      // A type error here means a block type is not rendered.
+      block satisfies never
+      return null
   }
 }

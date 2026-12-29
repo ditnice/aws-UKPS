@@ -1,7 +1,21 @@
+import { badgeColours } from '@/components/Badge/badgeColours'
+import { tagColours } from '@/components/Tag/tagColours'
+import {
+  actionBannerVariants,
+  alertTypes,
+  buttonVariants,
+  fullBleedPaddings,
+  fullBleedVariants,
+  panelVariants,
+} from '@/payload/contentBlockOptions'
 import type { ContentBlock } from '@/payload/DefaultPages'
 import { isAllowedLinkUrl } from '@/payload/linkUrl'
+import type { Page } from '@/payload-types'
 
 type Fields = Record<string, unknown>
+
+/** A block from Payload. Only its type is trusted: drafts can hold missing or invalid fields. */
+export type UnmappedBlock = Fields & { blockType: Page['layout'][number]['blockType'] }
 
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null
 
@@ -46,11 +60,18 @@ function mapTable(block: Fields) {
 }
 
 /** Maps the design system content blocks. Returns null when a block is unknown or malformed. */
-export function mapContentBlock(block: Fields): ContentBlock | null {
+export function mapContentBlock(block: UnmappedBlock): ContentBlock | null {
   const { blockType, heading, body } = block
   const id = optionalString(block.id)
 
   switch (blockType) {
+    // SitePageMapper maps these, so any that reach here are malformed.
+    case 'textSection':
+    case 'tabs':
+    case 'accordion':
+    case 'columnList':
+      return null
+
     case 'cards': {
       const items = mapAll(block.items, mapCard)
       return items && { blockType, id, items }
@@ -64,29 +85,21 @@ export function mapContentBlock(block: Fields): ContentBlock | null {
     case 'button': {
       const { label, url } = block
       if (typeof label !== 'string' || !isLinkUrl(url)) return null
-      const variant = oneOf(block.variant, ['cta', 'primary', 'secondary'], 'primary')
+      const variant = oneOf(block.variant, buttonVariants, 'primary')
       return { blockType, id, label, url, variant }
     }
 
     case 'tag': {
       const { text } = block
       if (typeof text !== 'string') return null
-      const colour = oneOf(
-        block.colour,
-        ['grey', 'green', 'teal', 'blue', 'purple', 'magenta', 'red', 'orange', 'yellow'],
-        'grey',
-      )
+      const colour = oneOf(block.colour, tagColours, 'grey')
       return { blockType, id, text, colour }
     }
 
     case 'badge': {
       const { text } = block
       if (typeof text !== 'string') return null
-      const colour = oneOf(
-        block.colour,
-        ['blue', 'purple', 'bright-purple', 'red', 'green', 'black', 'grey'],
-        'blue',
-      )
+      const colour = oneOf(block.colour, badgeColours, 'blue')
       return { blockType, id, text, colour, large: block.large === true }
     }
   }
@@ -96,29 +109,31 @@ export function mapContentBlock(block: Fields): ContentBlock | null {
 
   switch (blockType) {
     case 'panel': {
-      const variant = oneOf(block.variant, ['default', 'primary', 'impact'], 'default')
+      const variant = oneOf(block.variant, panelVariants, 'default')
       return { blockType, id, heading, body, variant }
     }
 
     case 'actionBanner': {
       const { buttonLabel, buttonUrl } = block
       if (typeof buttonLabel !== 'string' || !isLinkUrl(buttonUrl)) return null
-      const variant = oneOf(block.variant, ['default', 'subtle'], 'default')
+      const variant = oneOf(block.variant, actionBannerVariants, 'default')
       return { blockType, id, heading, body, buttonLabel, buttonUrl, variant }
     }
 
     case 'alert': {
-      const type = oneOf(block.type, ['info', 'caution', 'error', 'success'], 'info')
+      const type = oneOf(block.type, alertTypes, 'info')
       return { blockType, id, heading, body, type }
     }
 
     case 'fullBleed': {
-      const variant = oneOf(block.variant, ['light', 'dark', 'transparent'], 'light')
-      const padding = oneOf(block.padding, ['small', 'medium', 'large'], 'medium')
+      const variant = oneOf(block.variant, fullBleedVariants, 'light')
+      const padding = oneOf(block.padding, fullBleedPaddings, 'medium')
       return { blockType, id, heading, body, variant, padding }
     }
 
     default:
+      // A type error here means a block was added to Payload but is not mapped.
+      blockType satisfies never
       return null
   }
 }

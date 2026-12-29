@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { mapContentBlock } from './contentBlockMapper'
+import { mapContentBlock as mapTypedBlock, type UnmappedBlock } from './contentBlockMapper'
+
+// Tests pass blocks that the parameter type would reject, such as unknown block types.
+const mapContentBlock = (block: Record<string, unknown>) => mapTypedBlock(block as UnmappedBlock)
 
 const text = { heading: 'Heading', body: 'Body' }
 const card = { heading: 'Card', summary: 'Summary' }

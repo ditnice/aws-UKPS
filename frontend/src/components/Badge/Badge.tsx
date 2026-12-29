@@ -2,9 +2,10 @@ import clsx from 'clsx'
 
 import styles from './Badge.module.scss'
 
+import type { BadgeColour } from './badgeColours'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 
-export type BadgeColour = 'blue' | 'purple' | 'bright-purple' | 'red' | 'green' | 'black' | 'grey'
+export type { BadgeColour }
 
 export type BadgeProps = Omit<ComponentPropsWithoutRef<'span'>, 'children'> & {
   children: ReactNode
