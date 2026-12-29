@@ -1,8 +1,12 @@
+using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using UKPS.Api.Application.Authentication.Dtos;
+using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
+using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Persistence;
@@ -14,6 +18,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
 {
     private readonly AppDbContext _appDbContext;
     private readonly PasswordSignInTracker _passwordSignInTracker;
+    private readonly IIdentityService _identityService;
+    private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly IMfaResetLinkCreator _mfaResetLinkCreator;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -23,6 +29,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     public MfaRecoveryService(
         AppDbContext appDbContext,
         PasswordSignInTracker passwordSignInTracker,
+        IIdentityService identityService,
+        MfaAuditWriter mfaAuditWriter,
         IMfaResetLinkCreator mfaResetLinkCreator,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -32,6 +40,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     {
         _appDbContext = appDbContext;
         _passwordSignInTracker = passwordSignInTracker;
+        _identityService = identityService;
+        _mfaAuditWriter = mfaAuditWriter;
         _mfaResetLinkCreator = mfaResetLinkCreator;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -89,6 +99,123 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
     }
 
+    public async Task<Result<CompleteMfaResetError>> CompleteMfaReset(
+        CompleteMfaResetCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        User? user = await _appDbContext
+            .Users.AsNoTracking()
+            .Include(x => x.UserOrgMemberships)
+            .GetByEmailOrDefault(command.Email, cancellationToken);
+
+        if (user is null || !user.HasEnabledMembership())
+        {
+            return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
+        }
+
+        // Checked before the password, so passwords cannot be tested without a live link.
+        string tokenHash = UserMfaResetToken.Hash(command.Token);
+        if (!await LiveToken(user.Id, tokenHash).AnyAsync(cancellationToken))
+        {
+            return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
+        }
+
+        CompleteMfaResetError? passwordError = await VerifyPassword(
+            user.CognitoUsername,
+            command.Password,
+            cancellationToken
+        );
+        if (passwordError is not null)
+        {
+            return Result<CompleteMfaResetError>.Err(passwordError);
+        }
+
+        // Not cancellable from here: the link is used up, so a dropped request must not stop the reset.
+        int consumed = await LiveToken(user.Id, tokenHash)
+            .ExecuteDeleteAsync(CancellationToken.None);
+        if (consumed == 0)
+        {
+            return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
+        }
+
+        // Before Cognito, so a failure part-way through cannot leave old sessions alive.
+        await _appDbContext.RevokeIssuedTokens(
+            user.Id,
+            _dateTimeProvider.GetUtcNow(),
+            CancellationToken.None
+        );
+
+        if (!await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None))
+        {
+            LogMfaResetCognitoUserNotFound(user.Id);
+            return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
+        }
+
+        await _mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, user.Id, completed: true);
+        await SendMfaResetCompletedEmail(user);
+
+        return Result<CompleteMfaResetError>.Ok();
+    }
+
+    private IQueryable<UserMfaResetToken> LiveToken(int userId, string tokenHash)
+    {
+        DateTime now = _dateTimeProvider.GetUtcNow();
+        return _appDbContext.UserMfaResetTokens.Where(x =>
+            x.UserId == userId && x.TokenHash == tokenHash && x.ExpiresAt > now
+        );
+    }
+
+    // Null when the password is correct.
+    private async Task<CompleteMfaResetError?> VerifyPassword(
+        CognitoUsername cognitoUsername,
+        string password,
+        CancellationToken cancellationToken
+    )
+    {
+        IdentityAuthenticationResult result;
+        try
+        {
+            result = await _identityService.InitiateAuthentication(
+                cognitoUsername,
+                password,
+                preferredMfaMethod: null,
+                cancellationToken
+            );
+        }
+        catch (Exception ex) when (ex is TooManyRequestsException or LimitExceededException)
+        {
+            return new CompleteMfaResetError.TooManyRequests();
+        }
+        catch (Exception ex)
+            when (ex
+                    is PasswordResetRequiredException
+                        or UserNotConfirmedException
+                        or UserNotFoundException
+            )
+        {
+            return new CompleteMfaResetError.IncorrectPassword();
+        }
+
+        return await result.Match(
+            onOk: async credentials =>
+            {
+                // Only the password was being checked, so never leave this session live.
+                await _identityService.RevokeRefreshToken(
+                    credentials.RefreshToken,
+                    CancellationToken.None
+                );
+                return (CompleteMfaResetError?)null;
+            },
+            onErr: error =>
+                Task.FromResult<CompleteMfaResetError?>(
+                    error is IdentityAuthenticationError.Challenge
+                        ? null
+                        : new CompleteMfaResetError.IncorrectPassword()
+                )
+        );
+    }
+
     private async Task<string> IssueToken(int userId, CancellationToken cancellationToken)
     {
         string token = VerificationTokenGenerator.Generate();
@@ -136,6 +263,26 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             LogMfaResetEmailFailed(ex, user.Id);
         }
     }
+
+    private async Task SendMfaResetCompletedEmail(User user)
+    {
+        try
+        {
+            await _emailService.SendEmail(
+                new SendEmailCommand()
+                {
+                    RecipientAddress = user.WorkEmail,
+                    PersonIdentifier = user.CognitoUsername,
+                    Email = new MfaResetCompletedEmail(),
+                },
+                CancellationToken.None
+            );
+        }
+        catch (Exception ex)
+        {
+            LogMfaResetCompletedEmailFailed(ex, user.Id);
+        }
+    }
 #pragma warning restore CA1031
 
     [LoggerMessage(
@@ -149,4 +296,16 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         Message = "Failed to send the MFA reset request email for user {UserId}."
     )]
     private partial void LogMfaResetEmailFailed(Exception ex, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to send the MFA reset completed email for user {UserId}."
+    )]
+    private partial void LogMfaResetCompletedEmailFailed(Exception ex, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Could not reset MFA for user {UserId} because they do not exist in Cognito."
+    )]
+    private partial void LogMfaResetCognitoUserNotFound(int userId);
 }
