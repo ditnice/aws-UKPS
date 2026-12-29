@@ -13,6 +13,7 @@ namespace UKPS.Api.WebApi.Controllers;
 /// onboarding process.
 /// </summary>
 [ApiController]
+[Authorize]
 [Route("users")]
 public class UserCreationController(IUserAdministrationService userAdministrationService)
     : ControllerBase
@@ -46,7 +47,6 @@ public class UserCreationController(IUserAdministrationService userAdministratio
     /// A user with the supplied username already exists, or the email address
     /// already belongs to a user in the specified organisation.
     /// </response>
-    [Authorize]
     [HttpPost("onboard")]
     [ProducesResponseType<OnboardedUserDto>(StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -106,7 +106,6 @@ public class UserCreationController(IUserAdministrationService userAdministratio
     /// <response code="503">
     /// The email was not sent. The previous setup link no longer works, so the request should be retried.
     /// </response>
-    [Authorize]
     [HttpPost(
         "{userId:int}/organisations/{organisationId:int}/onboarding-email/resend",
         Name = nameof(ResendOnboardingEmail)
