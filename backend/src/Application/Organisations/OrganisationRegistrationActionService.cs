@@ -19,9 +19,10 @@ using ScopeResult = UKPS.Api.Application.Common.Result<
 
 namespace UKPS.Api.Application.Organisations;
 
-// Each action locks the organisation, and every other with its name, then checks
-// RegistrationReviewPolicy against it as it now stands. So two decisions on organisations sharing a
-// name are made one after the other, and the second is refused if the first changed what it allows.
+// Each action locks the organisation's name, as registering does, then the organisation and every
+// other with its name, and checks RegistrationReviewPolicy against it as it now stands. So two
+// decisions on organisations sharing a name are made one after the other, and the second is refused
+// if the first changed what it allows.
 // Approving an organisation supersedes the latest request of each other organisation with its name,
 // as only one of them can hold it.
 // A request is found as the review list shows it: by the organisation's scope while it is the
@@ -409,38 +410,52 @@ internal sealed partial class OrganisationRegistrationActionService(
             : ScopeResult.Err(new OrganisationRegistrationActionError.NotPermitted());
     }
 
-    // The request's organisation, and every other with its name. Locked in id order, so two
-    // actions on organisations sharing a name wait for each other rather than deadlock. Held until
-    // the transaction ends. Not composed into a larger query, which would move the lock into a
-    // subquery.
+    // The request's organisation, and every other with its name. The name is locked first, so no
+    // organisation can register under it meanwhile. The rows are locked in id order, so that
+    // actions wait for each other rather than deadlock. Held until the transaction ends. Not
+    // composed into a larger query, which would move the lock into a subquery.
     private async Task<(
         Organisation Organisation,
         List<Organisation> Namesakes
     )?> LockOrganisationsNamedAs(int requestId, CancellationToken cancellationToken)
     {
-        int? organisationId = await dbContext
+        var found = await dbContext
             .OrganisationRegistrationRequests.Where(r => r.Id == requestId)
-            .Select(r => (int?)r.OrganisationId)
+            .Select(r => new { r.OrganisationId, r.Organisation!.OrganisationName })
             .SingleOrDefaultAsync(cancellationToken);
-        if (organisationId is null)
+        if (found is null)
         {
             return null;
         }
+        await dbContext.LockOrganisationName(found.OrganisationName, cancellationToken);
 
         List<Organisation> locked = await dbContext
             .Organisations.FromSql(
                 $"""
                 SELECT * FROM ukps.organisations
-                WHERE normalised_organisation_name = (
-                    SELECT normalised_organisation_name FROM ukps.organisations WHERE id = {organisationId}
-                )
+                WHERE id = {found.OrganisationId}
+                    OR normalised_organisation_name = ukps.normalise_organisation_name({found.OrganisationName})
                 ORDER BY id
                 FOR UPDATE
                 """
             )
             .ToListAsync(cancellationToken);
-        Organisation organisation = locked.Single(o => o.Id == organisationId);
-        return (organisation, [.. locked.Where(o => o != organisation)]);
+        Organisation organisation = locked.Single(o => o.Id == found.OrganisationId);
+        // An active organisation may have been renamed since its name was read. It is found by its
+        // id, and those with its old name are no longer its namesakes.
+        return (
+            organisation,
+            [
+                .. locked.Where(o =>
+                    o != organisation
+                    && string.Equals(
+                        o.NormalisedOrganisationName,
+                        organisation.NormalisedOrganisationName,
+                        StringComparison.Ordinal
+                    )
+                ),
+            ]
+        );
     }
 
     private sealed record ActionTarget(

@@ -13,7 +13,7 @@ using UKPS.Api.Persistence;
 namespace UKPS.Api.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261218152433_AllowSupersedingPendingRegistrationRequests")]
+    [Migration("20261224123722_AllowSupersedingPendingRegistrationRequests")]
     partial class AllowSupersedingPendingRegistrationRequests
     {
         /// <inheritdoc />
@@ -704,6 +704,48 @@ namespace UKPS.Api.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.PasswordSignInAttempt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("MfaCompletedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("mfa_completed_at");
+
+                    b.Property<DateTime?>("PasswordCheckPassedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("password_check_passed_at");
+
+                    b.Property<string>("SessionHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("session_hash");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id")
+                        .HasName("pk_password_sign_in_attempt");
+
+                    b.HasIndex("UserId", "SessionHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_password_sign_in_attempt_user_id_session_hash");
+
+                    b.ToTable("password_sign_in_attempt", "ukps");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.TermsAcceptance", b =>
                 {
                     b.Property<int>("Id")
@@ -819,6 +861,10 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("normalised_work_email")
                         .HasComputedColumnSql("ukps.normalise_email(work_email)", true);
+
+                    b.Property<DateTime?>("PasswordChangedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("password_changed_at");
 
                     b.Property<string>("Title")
                         .HasColumnType("text")
@@ -1162,9 +1208,11 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("issued_at");
 
-                    b.Property<DateTime?>("SessionAuthenticatedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("session_authenticated_at");
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("session_id");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()
@@ -3327,6 +3375,16 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("RejectedByUser");
 
                     b.Navigation("ResultingChampionUser");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.PasswordSignInAttempt", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_password_sign_in_attempt_users_user_id");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.TermsAcceptance", b =>

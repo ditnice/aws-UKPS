@@ -678,6 +678,143 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Approve_WhenTwoWithTheSameNameAreApprovedAtOnce_ShouldApproveOneAndSupersedeTheOther()
+    {
+        (Organisation first, OrganisationRegistrationRequest firstRequest) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        (Organisation second, OrganisationRegistrationRequest secondRequest) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.RequestedAccess,
+                name: "ACME pharma ltd"
+            );
+        ActAs(ApprovalBody.Abpi);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        IServiceTestHarness<IOrganisationRegistrationActionService> otherReviewer =
+            new ServiceTestHarness<IOrganisationRegistrationActionService>(otherContext)
+                .UpdateCurrentUser(x => x with { ApprovalBody = ApprovalBody.Abpi })
+                .UpdateCurrentTime(_now);
+
+        // Holds the name until both approvals are waiting for it.
+        await using AppDbContext holdingContext = Fixture.CreateContext();
+        await using IDbContextTransaction holding =
+            await holdingContext.Database.BeginTransactionAsync(cancellationToken);
+        await holdingContext.LockOrganisationName("Acme Pharma Ltd", cancellationToken);
+        Task<Result<OrganisationRegistrationActionError>[]> approving = Task.WhenAll(
+            Approve(firstRequest.Id),
+            otherReviewer.Service.Approve(secondRequest.Id, cancellationToken)
+        );
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        approving.IsCompleted.ShouldBeFalse();
+        await holding.CommitAsync(cancellationToken);
+        Result<OrganisationRegistrationActionError>[] results = await approving;
+
+        results
+            .Where(r => !r.IsOk)
+            .ShouldHaveSingleItem()
+            .ShouldBeError()
+            .ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        bool firstWon = results[0].IsOk;
+        (await Reload(firstWon ? first : second)).Status.ShouldBe(
+            UserOrgStatus.ApprovedPendingSignature
+        );
+        (await Reload(firstWon ? second : first)).Status.ShouldBe(UserOrgStatus.Rejected);
+        (await Reload(firstWon ? firstRequest : secondRequest)).Status.ShouldBe(
+            RegistrationRequestStatus.Approved
+        );
+        (await Reload(firstWon ? secondRequest : firstRequest)).Status.ShouldBe(
+            RegistrationRequestStatus.Superseded
+        );
+    }
+
+    [Fact]
+    public async Task Approve_WhileAnotherRegistersWithItsName_ShouldWaitAndSupersedeIt()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        ActAs(ApprovalBody.Abpi);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        // A registration locks the name, as OrganisationRegistrationService does.
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction registration =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        await otherContext.LockOrganisationName(" ACME pharma ltd ", cancellationToken);
+        Organisation registering = _organisationFaker.Generate();
+        registering.OrganisationName = "ACME pharma ltd";
+        registering.Status = UserOrgStatus.RequestedAccess;
+        OrganisationRegistrationRequest newRequest = new()
+        {
+            OrganisationType = OrganisationType.PharmaCompany,
+            AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
+            ChampionFullName = "Sam Jones",
+            ChampionEmail = "sam@squatter.example",
+            ChampionTelephone = "07700 900 222",
+            SignatoryName = "Kim Smith",
+            SignatoryEmail = "kim@squatter.example",
+            SignatoryJobTitle = "Director",
+            CreatedAt = _registeredAt,
+        };
+        registering.RegistrationRequests.Add(newRequest);
+        otherContext.Organisations.Add(registering);
+        await otherContext.SaveChangesAsync(cancellationToken);
+
+        Task<Result<OrganisationRegistrationActionError>> approving = Approve(request.Id);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        approving.IsCompleted.ShouldBeFalse();
+
+        await registration.CommitAsync(cancellationToken);
+        var result = await approving;
+
+        result.ShouldBeSuccess();
+        (await Reload(registering)).Status.ShouldBe(UserOrgStatus.Rejected);
+        (await Reload(newRequest)).Status.ShouldBe(RegistrationRequestStatus.Superseded);
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhileTheOrganisationIsRenamed_ShouldWaitAndChangeTheScope()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.Active,
+                name: "Acme Pharma Ltd"
+            );
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction rename =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        Organisation renamed = await otherContext.Organisations.SingleAsync(
+            o => o.Id == organisation.Id,
+            cancellationToken
+        );
+        renamed.OrganisationName = "Acme Group Ltd";
+        await otherContext.SaveChangesAsync(cancellationToken);
+
+        Task<Result<OrganisationRegistrationActionError>> changing = ChangeScope(
+            request.Id,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+        );
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        changing.IsCompleted.ShouldBeFalse();
+
+        await rename.CommitAsync(cancellationToken);
+        var result = await changing;
+
+        result.ShouldBeSuccess();
+        Organisation reloaded = await Reload(organisation);
+        reloaded.OrganisationName.ShouldBe("Acme Group Ltd");
+        reloaded.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
+    }
+
+    [Fact]
     public async Task Approve_WhenTheEmailsCannotBeQueued_ShouldKeepTheDecisionAndLogTheFailure()
     {
         (Organisation organisation, OrganisationRegistrationRequest request) =

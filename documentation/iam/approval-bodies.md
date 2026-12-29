@@ -208,7 +208,7 @@ A request superseded while pending has no decision. One that was rejected keeps 
 
 The champion of each request that was pending is told it was not approved, unless they are also the approved request's champion. Champions of requests that were already rejected have been told.
 
-The organisations can't register again under the name, because it's now held.
+The organisations can't register again under the name, because it's now held. Registrations and decisions under one name are made one at a time (`OrganisationNameLock`), so a registration made during an approval is either superseded by it or refused with a 409.
 
 <br>
 
