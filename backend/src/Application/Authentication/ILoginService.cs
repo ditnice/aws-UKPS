@@ -100,15 +100,13 @@ public interface ILoginService
     );
 
     /// <summary>
-    /// Ends the current authentication session by revoking the supplied refresh token.
+    /// Ends the current authentication session by revoking the supplied refresh token and
+    /// deleting the step-up token earned in that session.
     /// </summary>
     /// <param name="refreshToken">
     /// The refresh token for the session that should be revoked.
     /// </param>
-    /// <param name="cancellationToken">
-    /// The token used to cancel the operation.
-    /// </param>
-    Task SignOut(string refreshToken, CancellationToken cancellationToken);
+    Task SignOut(string refreshToken);
 
     /// <summary>
     /// Initiates the forgotten password flow for the user associated with the

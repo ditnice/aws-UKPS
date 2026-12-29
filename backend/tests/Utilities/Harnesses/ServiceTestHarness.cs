@@ -30,6 +30,9 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
 
     private readonly ICurrentUserInfoService _mockCurrentUserInfoService;
     private CurrentUser _currentUser = AuthorisationTestConstants.DefaultCurrentUser;
+    private CognitoSessionId? _sessionId = AuthorisationTestConstants
+        .DefaultCurrentUser
+        .CurrentSessionId;
     private DateTime? _sessionAuthenticatedAt;
     private IDateTimeProvider _timeProvider = new SystemDateTimeProvider();
     private IServiceCollection _serviceCollection;
@@ -43,6 +46,7 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
         _mockCurrentUserInfoService
             .GetCurrentCognitoUsername()
             .Returns(_ => _currentUser.CognitoUsername);
+        _mockCurrentUserInfoService.GetCurrentSessionId().Returns(_ => _sessionId);
         _mockCurrentUserInfoService
             .GetCurrentSessionAuthenticatedAt()
             .Returns(_ => _sessionAuthenticatedAt);
@@ -93,6 +97,12 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
     public IServiceTestHarness<TService> UpdateCurrentTime(DateTime dateTime)
     {
         _timeProvider = new FakeDateTimeProvider(dateTime);
+        return this;
+    }
+
+    public IServiceTestHarness<TService> UpdateSessionId(CognitoSessionId? sessionId)
+    {
+        _sessionId = sessionId;
         return this;
     }
 

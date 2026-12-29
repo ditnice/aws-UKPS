@@ -50,7 +50,7 @@ const Page = async ({ searchParams }: PageProps) => {
     return (
       <PageWrapper>
         <SetupMfaFormWrapper
-          redirectOnSuccess={buildMyDetailsHref({ mfaUpdated: 'primary' })}
+          redirectOnSuccess={buildMyDetailsHref({ mfaUpdated: 'totp' })}
           setup={setup}
         />
       </PageWrapper>
