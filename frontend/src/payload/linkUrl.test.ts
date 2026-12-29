@@ -7,7 +7,6 @@ describe('isAllowedLinkUrl', () => {
     '/',
     '/about-us/history?tab=1#top',
     'https://www.nice.org.uk',
-    'http://example.com/page',
     'mailto:support@example.test',
     'tel:+441234567890',
   ])('allows %s', (url) => {
@@ -18,6 +17,7 @@ describe('isAllowedLinkUrl', () => {
     '',
     'about-us',
     'www.nice.org.uk',
+    'http://example.com/page',
     '//example.com',
     '/\\example.com',
     '/\t/example.com',

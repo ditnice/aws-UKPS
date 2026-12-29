@@ -30,7 +30,7 @@ function linkUrlField({ name, required }: { name: string; required: boolean }): 
       if (result !== true || !value) return result
       return (
         isAllowedLinkUrl(value) ||
-        'Enter a path starting with / or a full URL starting with https://, http://, mailto: or tel:'
+        'Enter a path starting with / or a full URL starting with https://, mailto: or tel:'
       )
     },
   } as TextField
