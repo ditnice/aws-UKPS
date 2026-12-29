@@ -233,7 +233,7 @@ Token behaviour (expiry, single use, cross-user use, replacement) is already cov
    `POST /reauthenticate/verify` with `authenticationSession`, `challengeType` (echoed back
    unchanged) and the code. A `400` here means a wrong or expired code. After repeated
    failures, start again from the password. If the user can't use this method, offer
-   `alternativeMfaMethods` and restart step 1 with the chosen one as `preference`.
+   `alternativeMfaMethods` and restart step 1 with the chosen action's `method` as `preference`.
 3. Send the protected request with `X-Step-Up-Token: <stepUpToken>`. The token is kept in an
    `httpOnly`, `SameSite=Strict` cookie that expires with it. Its path is the protected page's,
    so it is never sent to another page. Never expose it to browser JavaScript, and delete the
