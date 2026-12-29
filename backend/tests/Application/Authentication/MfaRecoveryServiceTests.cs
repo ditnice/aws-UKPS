@@ -4,6 +4,7 @@ using System.Globalization;
 using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -368,6 +369,45 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         await ShouldRefuseLink(user.WorkEmail, token, user);
     }
 
+    // The change is recorded directly, so the link is still live: deleting it is only best effort.
+    [Fact]
+    public async Task CompleteMfaReset_WhenPasswordChangedButLinkSurvived_ShouldRefuse()
+    {
+        (User user, string token) = await AddUserWithLink();
+        await _harness
+            .GetClearedContext()
+            .Users.Where(x => x.Id == user.Id)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(x => x.PasswordChangedAt, _testTime.AddMinutes(1)),
+                Ct
+            );
+
+        await ShouldRefuseLink(user.WorkEmail, token, user);
+        (await GetTokens()).ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task TrackPasswordChanged_ShouldDeleteOnlyThatUsersLink()
+    {
+        (User user, _) = await AddUserWithLink();
+        (User other, _) = await AddUserWithLink();
+
+        await _harness.PasswordSignIns.TrackPasswordChanged(user.Id, _testTime.AddMinutes(1));
+
+        (await GetTokens()).ShouldHaveSingleItem().UserId.ShouldBe(other.Id);
+    }
+
+    [Fact]
+    public async Task RevokeIssuedTokens_ShouldDeleteOnlyThatUsersLink()
+    {
+        (User user, _) = await AddUserWithLink();
+        (User other, _) = await AddUserWithLink();
+
+        await _harness.GetClearedContext().RevokeIssuedTokens(user.Id, _testTime, Ct);
+
+        (await GetTokens()).ShouldHaveSingleItem().UserId.ShouldBe(other.Id);
+    }
+
     [Fact]
     public async Task CompleteMfaReset_WhenLinkIsReused_ShouldRefuse()
     {
@@ -462,9 +502,14 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     public async Task CompleteMfaReset_WhenTheAuditFails_ShouldStillSucceedAndNotify()
     {
         (User user, string token) = await AddUserWithLink();
-        _harness.ConfigureServices(x =>
-            x.AddSingleton<IDbContextFactory<AppDbContext>>(new FailingDbContextFactory())
+        // The first call is the password sign-in check, the second the audit.
+        var factory = new FailingDbContextFactory(
+            new SharedOptionsDbContextFactory(
+                (DbContextOptions<AppDbContext>)Context.GetService<IDbContextOptions>()
+            ),
+            successfulCalls: 1
         );
+        _harness.ConfigureServices(x => x.AddSingleton<IDbContextFactory<AppDbContext>>(factory));
 
         (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
 

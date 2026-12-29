@@ -20,6 +20,7 @@ namespace UKPS.Api.Application.InternalServices.Communication;
 [JsonDerivedType(typeof(RecordOnHoldNotificationEmail), "RecordOnHoldNotification")]
 [JsonDerivedType(typeof(MfaRecoveryEmail), "MfaRecoveryEmail")]
 [JsonDerivedType(typeof(MfaResetRequestEmail), "MfaResetRequestEmail")]
+[JsonDerivedType(typeof(MfaResetCompletedEmail), "MfaResetCompletedEmail")]
 [JsonDerivedType(
     typeof(UserMembershipRequestApprovedExistingUserEmail),
     "UserMembershipRequestApprovedExistingUser"

@@ -69,11 +69,16 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             .Include(x => x.UserOrgMemberships)
             .GetByEmailOrDefault(command.Email, cancellationToken);
 
-        if (
-            user is null
-            || !user.HasEnabledMembership()
-            || !await _passwordSignInTracker.IsPasswordFullyVerified(user.Id, cancellationToken)
-        )
+        if (user is null)
+        {
+            return;
+        }
+
+        bool userHasFullyVerifiedPassword = await _passwordSignInTracker.IsPasswordFullyVerified(
+            user.Id,
+            cancellationToken
+        );
+        if (!user.HasEnabledMembership() || !userHasFullyVerifiedPassword)
         {
             return;
         }
@@ -117,6 +122,12 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         // Checked before the password, so passwords cannot be tested without a live link.
         string tokenHash = UserMfaResetToken.Hash(command.Token);
         if (!await LiveToken(user.Id, tokenHash).AnyAsync(cancellationToken))
+        {
+            return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
+        }
+
+        // Otherwise mailbox access alone would be enough: request a link, then reset the password.
+        if (!await _passwordSignInTracker.IsPasswordFullyVerified(user.Id, cancellationToken))
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }

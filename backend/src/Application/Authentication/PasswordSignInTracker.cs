@@ -175,6 +175,14 @@ internal sealed partial class PasswordSignInTracker
                     )
                     .ExecuteDeleteAsync(ct)
         );
+
+        await TryExecute(
+            nameof(TrackPasswordChanged),
+            userId,
+            fallback: 0,
+            (context, ct) =>
+                context.UserMfaResetTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct)
+        );
     }
 
     private static Task<DateTime?> GetPasswordChangedAt(
