@@ -1,20 +1,9 @@
 'use client'
 
-import { Tag, type TagColour } from '@/components/Tag/Tag'
+import { Tag } from '@/components/Tag/Tag'
+import { tagColours } from '@/components/Tag/tagColours'
 
 import { Example } from '../../_components/Example'
-
-const tagColours: TagColour[] = [
-  'grey',
-  'green',
-  'teal',
-  'blue',
-  'purple',
-  'magenta',
-  'red',
-  'orange',
-  'yellow',
-]
 
 export function Examples() {
   return (

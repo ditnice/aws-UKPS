@@ -67,4 +67,7 @@ internal sealed class OrganisationRegistrationRequest
         RejectedByUserId = reviewerId;
         RejectedByApprovalBody = body;
     }
+
+    // Keeps any rejection: a pending request is superseded without a decision.
+    internal void Supersede() => Status = RegistrationRequestStatus.Superseded;
 }

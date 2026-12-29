@@ -3,6 +3,8 @@ import { slugField } from 'payload'
 import { authenticated } from '@/access/authenticated'
 import { authenticatedOrPublished } from '@/access/authenticatedOrPublished'
 
+import { contentBlocks } from './contentBlocks'
+
 import type { CollectionConfig } from 'payload'
 
 export const Pages: CollectionConfig = {
@@ -117,6 +119,7 @@ export const Pages: CollectionConfig = {
             },
           ],
         },
+        ...contentBlocks,
       ],
     },
   ],

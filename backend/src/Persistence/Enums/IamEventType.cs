@@ -90,7 +90,13 @@ public enum IamEventType
     AccessRestored = 17,
 
     /// <summary>
+    /// Another organisation with the same name was approved, so this organisation's latest
+    /// registration was superseded and the organisation rejected.
+    /// </summary>
+    RegistrationSuperseded = 18,
+
+    /// <summary>
     /// Indicates that an admin has reset the user's multi-factor authentication.
     /// </summary>
-    MfaReset = 18,
+    MfaReset = 19,
 }

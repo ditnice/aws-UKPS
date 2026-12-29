@@ -1,18 +1,9 @@
 'use client'
 
-import { Badge, type BadgeColour } from '@/components/Badge/Badge'
+import { Badge } from '@/components/Badge/Badge'
+import { badgeColours } from '@/components/Badge/badgeColours'
 
 import { Example } from '../../_components/Example'
-
-const badgeColours: BadgeColour[] = [
-  'blue',
-  'purple',
-  'bright-purple',
-  'red',
-  'green',
-  'black',
-  'grey',
-]
 
 export function Examples() {
   return (
