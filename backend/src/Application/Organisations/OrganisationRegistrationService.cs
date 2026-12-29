@@ -228,17 +228,20 @@ internal sealed partial class OrganisationRegistrationService(
 
     private async Task SendAwaitingApprovalEmails(int requestId, OrganisationRegistrationType scope)
     {
+        ApprovalBody managingBody = RegistrationReviewPolicy.GetManagingBody(scope);
         IReadOnlyCollection<SendEmailCommand> commands =
             await AwaitingApprovalEmails.BuildForEnabledMembers(
                 dbContext.UserOrgMemberships,
-                RegistrationReviewPolicy.GetManagingBody(scope),
+                managingBody,
                 requestId,
                 CancellationToken.None
             );
-        if (commands.Count > 0)
+        if (commands.Count == 0)
         {
-            await emailService.SendEmails(commands, CancellationToken.None);
+            LogNoReviewers(requestId, managingBody);
+            return;
         }
+        await emailService.SendEmails(commands, CancellationToken.None);
     }
 
     [LoggerMessage(
@@ -246,6 +249,12 @@ internal sealed partial class OrganisationRegistrationService(
         Message = "Emails for new registration request {RequestId} could not be sent."
     )]
     private partial void LogEmailsFailed(Exception ex, int requestId);
+
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "No reviewer was told about registration request {RequestId}: {ManagingBody} has no enabled members."
+    )]
+    private partial void LogNoReviewers(int requestId, ApprovalBody managingBody);
 
     private static OrganisationRegistrationRequest NewRequest(
         RegisterOrganisationCommandDto command,

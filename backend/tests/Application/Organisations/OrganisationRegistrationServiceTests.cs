@@ -301,6 +301,73 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             .SendEmails(Arg.Any<IReadOnlyCollection<SendEmailCommand>>(), CancellationToken.None);
     }
 
+    [Fact]
+    public async Task RegisterOrganisation_ManagingBodyHasNoEnabledMembers_LogsAWarning()
+    {
+        await AddMember(
+            await AddApprovalBody(ApprovalBody.Abpi),
+            UserOrgMembershipStatus.Deactivated
+        );
+
+        Result<RegisterOrganisationError> result = await Register(CreateCommand());
+
+        result.ShouldBeSuccess();
+        OrganisationRegistrationRequest request = await _harness
+            .GetClearedContext()
+            .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        _harness
+            .Emails.SentCommands.ShouldHaveSingleItem()
+            .Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
+        _harness
+            .Logs.Entries.Where(e =>
+                e.LogLevel == LogLevel.Warning
+                && string.Equals(
+                    e.CategoryName,
+                    typeof(OrganisationRegistrationService).FullName,
+                    StringComparison.Ordinal
+                )
+            )
+            .ShouldHaveSingleItem()
+            .Message.ShouldBe(
+                $"No reviewer was told about registration request {request.Id}: Abpi has no enabled members."
+            );
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_RejectedOrganisationWithANewScope_EmailsTheNewManagingBody()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        Organisation rejected = await Context.Organisations.SingleAsync(
+            TestContext.Current.CancellationToken
+        );
+        rejected.OrganisationType = OrganisationType.PharmaCompany;
+        rejected.AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines;
+        await Context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
+        User reviewer = await AddMember(
+            await AddApprovalBody(ApprovalBody.Jcvi),
+            UserOrgMembershipStatus.Active
+        );
+
+        Result<RegisterOrganisationError> result = await Register(
+            CreateCommand(organisationType: OrganisationRegistrationType.PreventativeVaccines)
+        );
+
+        result.ShouldBeSuccess();
+        OrganisationRegistrationRequest request = await _harness
+            .GetClearedContext()
+            .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        // The rejected organisation was reopened, not registered afresh.
+        request.OrganisationId.ShouldBe(rejected.Id);
+        SendEmailCommand toReviewer = _harness
+            .Emails.SentCommands.Where(c => c.Email is OrganisationAwaitingApprovalEmail)
+            .ShouldHaveSingleItem();
+        toReviewer.RecipientAddress.ShouldBe(reviewer.WorkEmail);
+        toReviewer.RelatedEntity.ShouldBe(
+            new EmailRelatedEntity(EmailRelatedEntityType.OrganisationRegistration, request.Id)
+        );
+    }
+
     private async Task ShouldHaveSavedOneRequest() =>
         (
             await _harness
