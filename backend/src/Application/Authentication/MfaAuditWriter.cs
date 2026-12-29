@@ -7,7 +7,7 @@ using UKPS.Api.Persistence.Enums;
 
 namespace UKPS.Api.Application.Authentication;
 
-// Called after Cognito has changed the user's MFA, so audit failure must not fail the request.
+// Called after Cognito has, or may have, changed the user's MFA, so audit failure must not fail the request.
 // Own context so unrelated pending changes on the request's context are never saved with it.
 // CancellationToken.None: once Cognito is updated, a client cancel must not skip the audit.
 internal sealed partial class MfaAuditWriter(
@@ -16,6 +16,9 @@ internal sealed partial class MfaAuditWriter(
     ILogger<MfaAuditWriter> logger
 )
 {
+    internal const string MfaResetIncompleteNote =
+        "The reset did not complete. Some changes may have been made.";
+
 #pragma warning disable CA1031
     public async Task TryAddMfaUpdatedAuditAsync(CognitoUsername cognitoUsername, MfaMethod method)
     {
@@ -52,6 +55,31 @@ internal sealed partial class MfaAuditWriter(
             LogMfaAuditFailed(ex, method, cognitoUsername);
         }
     }
+
+    public async Task TryAddMfaResetAuditAsync(int userId, int resetByUserId, bool completed)
+    {
+        try
+        {
+            await using AppDbContext context = await dbContextFactory.CreateDbContextAsync(
+                CancellationToken.None
+            );
+            context.UserAudits.Add(
+                new UserAudit()
+                {
+                    UserId = userId,
+                    EventType = IamEventType.MfaReset,
+                    UpdatedBy = resetByUserId,
+                    UpdatedAt = dateTimeProvider.GetUtcNow(),
+                    Notes = completed ? null : MfaResetIncompleteNote,
+                }
+            );
+            await context.SaveChangesAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMfaResetAuditFailed(ex, userId, resetByUserId);
+        }
+    }
 #pragma warning restore CA1031
 
     [LoggerMessage(
@@ -69,4 +97,10 @@ internal sealed partial class MfaAuditWriter(
         MfaMethod method,
         CognitoUsername cognitoUsername
     );
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to save MFA reset audit for user {UserId}, reset by user {ResetByUserId}."
+    )]
+    private partial void LogMfaResetAuditFailed(Exception ex, int userId, int resetByUserId);
 }

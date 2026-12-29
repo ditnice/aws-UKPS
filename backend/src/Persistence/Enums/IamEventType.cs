@@ -94,4 +94,9 @@ public enum IamEventType
     /// registration was superseded and the organisation rejected.
     /// </summary>
     RegistrationSuperseded = 18,
+
+    /// <summary>
+    /// Indicates that an admin has reset the user's multi-factor authentication.
+    /// </summary>
+    MfaReset = 19,
 }

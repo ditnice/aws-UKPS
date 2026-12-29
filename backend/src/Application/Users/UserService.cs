@@ -50,6 +50,7 @@ internal partial class UserService(
     IDateTimeProvider timeProvider,
     IIdentityService identityService,
     IReauthenticationService reauthenticationService,
+    MfaAuditWriter mfaAuditWriter,
     CurrentDbUserEntityService currentDbUserEntityService,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
@@ -1165,7 +1166,7 @@ internal partial class UserService(
         // a refused request, and never needs restoring, which would let it be used on another user.
         if (
             await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
-            is null
+            is not { } consumedToken
         )
         {
             return Result<ResetUserMfaError>.Err(
@@ -1179,8 +1180,9 @@ internal partial class UserService(
         // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
         await dbContext.RevokeIssuedTokens(user.Id, timeProvider.GetUtcNow(), cancellationToken);
 
-        bool cognitoUserExists = await identityService.ResetUserMfa(
-            user.CognitoUsername,
+        bool cognitoUserExists = await ResetCognitoMfaWithAudit(
+            user,
+            consumedToken.UserId,
             cancellationToken
         );
 
@@ -1191,6 +1193,35 @@ internal partial class UserService(
         }
 
         return await SendMfaRecoveryEmail(user);
+    }
+
+    private async Task<bool> ResetCognitoMfaWithAudit(
+        User user,
+        int resetByUserId,
+        CancellationToken cancellationToken
+    )
+    {
+        bool cognitoUserExists;
+        try
+        {
+            cognitoUserExists = await identityService.ResetUserMfa(
+                user.CognitoUsername,
+                cancellationToken
+            );
+        }
+        catch
+        {
+            // The reset is several Cognito calls, so some may already have taken effect.
+            await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, resetByUserId, completed: false);
+            throw;
+        }
+
+        if (cognitoUserExists)
+        {
+            await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, resetByUserId, completed: true);
+        }
+
+        return cognitoUserExists;
     }
 
     /// <summary>
