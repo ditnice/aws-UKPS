@@ -107,7 +107,7 @@ describe('SignUpInitiate (direct invocation)', () => {
     expect(redirect).not.toHaveBeenCalled()
   })
 
-  it('renders backend content for a setup token that cannot be found', async () => {
+  it('tells the user to use a newer email or contact support for a setup token that cannot be found', async () => {
     vi.mocked(validateSetupToken).mockResolvedValue({
       data: undefined,
       error: {
@@ -120,8 +120,13 @@ describe('SignUpInitiate (direct invocation)', () => {
 
     render(await SignUpInitiate({ searchParams: Promise.resolve({ setupToken: 'test-token' }) }))
 
-    expect(screen.getByText('Setup token not found.')).toBeInTheDocument()
-    expect(screen.getByText('The supplied setup token does not exist.')).toBeInTheDocument()
+    expect(screen.getByText('This link is no longer valid')).toBeInTheDocument()
+    expect(screen.getByText(/If we have sent you a newer email/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'support@example.com' })).toHaveAttribute(
+      'href',
+      'mailto:support@example.com',
+    )
+    expect(screen.queryByText('The supplied setup token does not exist.')).toBeNull()
     expect(redirect).not.toHaveBeenCalled()
   })
 

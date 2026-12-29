@@ -33,6 +33,7 @@ An organisation can have several requests (one per registration attempt) and sev
 | --- | --- | --- | --- | --- |
 | `requested_access` | `pending` | None, or from an earlier approval | Awaiting review | 1, 3 |
 | `rejected` | `rejected` | None | Rejected; may request access again | 2 |
+| `rejected` | `superseded` | None | Another organisation with its name was approved | 4 |
 | `approved_pending_signature` | `approved` | `sent` | Agreement sent, awaiting signature | 4, 5 |
 | `approved_pending_signature` | `approved` | `expired` | Link expired; awaiting a resend (expiry deferred) | 5 |
 | `awaiting_setup` | `approved` | `signed` | Agreement signed; champion invited, not yet set up | 6 |
@@ -55,7 +56,8 @@ An earlier agreement only appears on a `requested_access` organisation if onboar
 | `approved` | Set | NULL | Approved |
 | `approved` | Set, after `rejected_at` | Set | Rejection overturned by NICE |
 | `rejected` | NULL | Set | Rejected, and still the latest request |
-| `superseded` | NULL | Set | Rejected, then the organisation registered again. Frozen: visible, but nobody can act on it |
+| `superseded` | NULL | Set | Rejected, then the organisation registered again or another organisation with its name was approved. Frozen: visible, but nobody can act on it |
+| `superseded` | NULL | NULL | Pending when another organisation with its name was approved. Frozen |
 
 Any other combination is refused, including an approval before a rejection.
 
@@ -66,7 +68,8 @@ stateDiagram-v2
     Pending --> Approved: 4. reviewer approves
     Pending --> Rejected: 2. reviewer rejects
     Rejected --> Approved: NICE overturns, or changes the scope
-    Rejected --> Superseded: 3. registers again
+    Pending --> Superseded: another with its name approved
+    Rejected --> Superseded: 3. registers again, or another with its name approved
     Approved --> [*]
     Superseded --> [*]
 ```
@@ -104,6 +107,7 @@ stateDiagram-v2
 | (new) | `requested_access` | Registers | Anyone, not signed in | Built |
 | `requested_access` | `rejected` | Rejects the latest request | Reviewer | Built |
 | `rejected` | `requested_access` | Registers again under the same name | Anyone, not signed in | Built |
+| `requested_access` | `rejected` | Another organisation with its name is approved | The approving body | Built |
 | `requested_access` | `approved_pending_signature` | Approves the latest request; agreement sent | Managing body | Built, except the agreement |
 | `rejected` | `approved_pending_signature` | Overturns the rejection, or changes the scope; agreement sent | NICE | Built, except the agreement |
 | `approved_pending_signature` | `awaiting_setup` | Agreement signed; champion invited | Signing authority, not signed in | Proposed |
@@ -111,7 +115,7 @@ stateDiagram-v2
 | `active` | `removed` | Revokes access | NICE | Proposed |
 | `removed` | `active` | Restores access | NICE | Proposed |
 
-Every status except `requested_access` and `rejected` holds the organisation's name, and registering under a held name is refused with a 409. Registrations awaiting review may share a name with each other, and registering under a rejected organisation's name reopens it. Approving a request is refused when another organisation already holds the name.
+Every status except `requested_access` and `rejected` holds the organisation's name, and registering under a held name is refused with a 409. Registrations awaiting review may share a name with each other, and registering under a rejected organisation's name reopens it. Approving a request is refused when another organisation already holds the name. Otherwise it supersedes the latest request of every other organisation with the name that is awaiting review or rejected, and those organisations become (or stay) `rejected` ([Approval bodies](approval-bodies.md#when-another-organisation-with-the-name-is-approved)).
 
 Who can do what in each status is in [Approval bodies](approval-bodies.md#what-each-body-can-do). Organisations are never `inactive` or `deactivated`.
 

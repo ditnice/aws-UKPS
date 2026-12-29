@@ -10,9 +10,6 @@ export function getSetupTokenErrorContent(error: ProblemDetails, status?: number
   let fallbackDetail: string
 
   switch (status) {
-    case 404:
-      fallbackDetail = 'This sign-up link could not be found.'
-      break
     case 409:
       fallbackDetail = 'This sign-up link has already been used.'
       break

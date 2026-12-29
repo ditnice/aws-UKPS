@@ -5,7 +5,6 @@ import { getSetupTokenErrorContent } from './setupTokenErrorContent'
 describe('getSetupTokenErrorContent', () => {
   it.each([
     [400, 'This sign-up link is not valid.'],
-    [404, 'This sign-up link could not be found.'],
     [409, 'This sign-up link has already been used.'],
     [500, 'We could not check your sign-up link. Try again later.'],
     [undefined, 'We could not check your sign-up link. Try again later.'],
@@ -16,7 +15,7 @@ describe('getSetupTokenErrorContent', () => {
     })
   })
 
-  it.each([400, 404, 409, 500, undefined])(
+  it.each([400, 409, 500, undefined])(
     'preserves backend title and detail for status %s',
     (status) => {
       const error = { title: 'Backend title.', detail: 'Backend explanation.' }
@@ -25,7 +24,7 @@ describe('getSetupTokenErrorContent', () => {
   )
 
   it('falls back independently for a missing title', () => {
-    expect(getSetupTokenErrorContent({ title: null, detail: 'Backend explanation.' }, 404)).toEqual(
+    expect(getSetupTokenErrorContent({ title: null, detail: 'Backend explanation.' }, 409)).toEqual(
       { title: 'There is a problem with your sign-up link', detail: 'Backend explanation.' },
     )
   })

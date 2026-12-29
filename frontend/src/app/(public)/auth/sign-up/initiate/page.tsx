@@ -4,6 +4,8 @@ import { validateSetupToken } from '@/client/generated/sdk.gen'
 import { createPublicServerApiClient } from '@/client/server-api'
 import { getServerEnv } from '@/env/server'
 
+import { InvalidLinkMessage, invalidLinkTitle } from '../_components/InvalidLinkMessage'
+
 import { RequestNewLink } from './_components/RequestNewLink'
 import { SignUpInitiateError } from './_components/SignUpInitiateError'
 import { getSetupTokenErrorContent } from './_lib/setupTokenErrorContent'
@@ -38,6 +40,15 @@ export default async function SignUpInitiate({ searchParams }: SignUpInitiatePro
 
   if (result.response?.status === 410) {
     return <RequestNewLink setupToken={setupToken} supportEmail={getServerEnv().QA_SUPPORT_EMAIL} />
+  }
+
+  if (result.response?.status === 404) {
+    return (
+      <SignUpInitiateError
+        title={invalidLinkTitle}
+        detail={<InvalidLinkMessage supportEmail={getServerEnv().QA_SUPPORT_EMAIL} />}
+      />
+    )
   }
 
   return (

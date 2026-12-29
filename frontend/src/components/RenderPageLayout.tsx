@@ -4,6 +4,7 @@ import { Accordion, AccordionGroup } from '@nice-digital/nds-accordion'
 import { ColumnList } from '@nice-digital/nds-column-list'
 import { Tab, Tabs } from '@nice-digital/nds-tabs'
 
+import { ContentBlock } from '@/components/ContentBlock/ContentBlock'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
 import PlainTextContent from '@/components/PlainText/PlainTextContent'
 import type { SitePageBlock, SitePageHeader } from '@/payload/DefaultPages'
@@ -80,7 +81,7 @@ export default function RenderPageLayout({ blocks, pageHeader, title }: RenderPa
             )
 
           default:
-            return null
+            return <ContentBlock block={block} id={key} key={key} />
         }
       })}
     </>

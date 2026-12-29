@@ -215,6 +215,186 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Approve_ShouldSupersedeTheOtherRegistrationsWithItsName()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        (Organisation pending, OrganisationRegistrationRequest pendingRequest) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.RequestedAccess,
+                name: " ACME pharma ltd ",
+                championEmail: "sam@squatter.example"
+            );
+        // Managed by another body, which doesn't stop it being superseded.
+        (Organisation otherBodys, OrganisationRegistrationRequest otherBodysRequest) =
+            await AddRegistration(
+                PharmaceuticalEntity.Vaccines,
+                UserOrgStatus.RequestedAccess,
+                name: "acme pharma ltd",
+                championEmail: "alex@squatter.example"
+            );
+        (Organisation rejected, OrganisationRegistrationRequest rejectedRequest) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.Rejected,
+                name: "Acme Pharma Ltd",
+                championEmail: "kim@squatter.example"
+            );
+        (Organisation unrelated, OrganisationRegistrationRequest unrelatedRequest) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.RequestedAccess,
+                name: "Acme Pharma Group",
+                championEmail: "lee@other.example"
+            );
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeSuccess();
+        foreach (
+            (Organisation organisation, OrganisationRegistrationRequest superseded) in new[]
+            {
+                (pending, pendingRequest),
+                (otherBodys, otherBodysRequest),
+            }
+        )
+        {
+            (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.Rejected);
+            OrganisationRegistrationRequest reloaded = await Reload(superseded);
+            reloaded.Status.ShouldBe(RegistrationRequestStatus.Superseded);
+            reloaded.RejectedAt.ShouldBeNull();
+            ShouldBeAudit(
+                (await Audits(organisation)).ShouldHaveSingleItem(),
+                IamEventType.RegistrationSuperseded,
+                OrganisationAuditFieldPaths.Status,
+                nameof(UserOrgStatus.RequestedAccess),
+                nameof(UserOrgStatus.Rejected),
+                superseded.Id
+            );
+        }
+        (await Reload(rejected)).Status.ShouldBe(UserOrgStatus.Rejected);
+        OrganisationRegistrationRequest reloadedRejected = await Reload(rejectedRequest);
+        reloadedRejected.Status.ShouldBe(RegistrationRequestStatus.Superseded);
+        reloadedRejected.RejectedByApprovalBody.ShouldBe(ApprovalBody.Jcvi);
+        ShouldBeAudit(
+            (await Audits(rejected)).ShouldHaveSingleItem(),
+            IamEventType.RegistrationSuperseded,
+            OrganisationAuditFieldPaths.Status,
+            nameof(UserOrgStatus.Rejected),
+            nameof(UserOrgStatus.Rejected),
+            rejectedRequest.Id
+        );
+        (await Reload(unrelated)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        (await Reload(unrelatedRequest)).Status.ShouldBe(RegistrationRequestStatus.Pending);
+
+        // Only the champions still waiting for a decision are told.
+        List<SendEmailCommand> sent = [.. _harness.Emails.SentCommands];
+        sent.Where(c => c.Email is OrganisationRegistrationRejectedEmail)
+            .Select(c => (c.RecipientAddress, c.PersonIdentifier, c.RelatedEntity))
+            .ShouldBe(
+                [
+                    (
+                        "sam@squatter.example",
+                        PersonIdentifier.FromOrganisationRegistrationId(pendingRequest.Id),
+                        RegistrationEntity(pendingRequest)
+                    ),
+                    (
+                        "alex@squatter.example",
+                        PersonIdentifier.FromOrganisationRegistrationId(otherBodysRequest.Id),
+                        RegistrationEntity(otherBodysRequest)
+                    ),
+                ],
+                ignoreOrder: true
+            );
+        sent.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public async Task Approve_WhenANamesakeHasTheSameChampion_ShouldNotTellThemItWasRejected()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        (_, OrganisationRegistrationRequest duplicate) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd",
+            championEmail: "JO.BLOGGS@acme.example"
+        );
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await Approve(request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(duplicate)).Status.ShouldBe(RegistrationRequestStatus.Superseded);
+        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
+    }
+
+    [Theory]
+    [InlineData(OrganisationRegistrationAction.OverturnRejection)]
+    [InlineData(OrganisationRegistrationAction.ChangeScope)]
+    public async Task ApprovingARejection_ShouldSupersedeTheOtherRegistrationsWithItsName(
+        OrganisationRegistrationAction action
+    )
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.Rejected,
+            name: "Acme Pharma Ltd"
+        );
+        (_, OrganisationRegistrationRequest pending) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd",
+            championEmail: "sam@squatter.example"
+        );
+
+        var result = await Run(action, request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(pending)).Status.ShouldBe(RegistrationRequestStatus.Superseded);
+        _harness
+            .Emails.SentCommands.Where(c => c.Email is OrganisationRegistrationRejectedEmail)
+            .ShouldHaveSingleItem()
+            .RecipientAddress.ShouldBe("sam@squatter.example");
+    }
+
+    [Theory]
+    [InlineData(OrganisationRegistrationAction.Reject)]
+    [InlineData(OrganisationRegistrationAction.ChangeScope)]
+    public async Task DecisionsThatDoNotApprove_ShouldLeaveTheOtherRegistrationsWithItsName(
+        OrganisationRegistrationAction action
+    )
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        (Organisation other, OrganisationRegistrationRequest otherRequest) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd",
+            championEmail: "sam@squatter.example"
+        );
+        ActAs(ApprovalBody.Abpi);
+
+        var result = await Run(action, request.Id);
+
+        result.ShouldBeSuccess();
+        (await Reload(other)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
+        (await Reload(otherRequest)).Status.ShouldBe(RegistrationRequestStatus.Pending);
+        (await Audits(other)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task Reject_ShouldRejectTheRequestAuditItAndEmailTheChampion()
     {
         (Organisation organisation, OrganisationRegistrationRequest request) =
@@ -498,6 +678,143 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Approve_WhenTwoWithTheSameNameAreApprovedAtOnce_ShouldApproveOneAndSupersedeTheOther()
+    {
+        (Organisation first, OrganisationRegistrationRequest firstRequest) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        (Organisation second, OrganisationRegistrationRequest secondRequest) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.RequestedAccess,
+                name: "ACME pharma ltd"
+            );
+        ActAs(ApprovalBody.Abpi);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        IServiceTestHarness<IOrganisationRegistrationActionService> otherReviewer =
+            new ServiceTestHarness<IOrganisationRegistrationActionService>(otherContext)
+                .UpdateCurrentUser(x => x with { ApprovalBody = ApprovalBody.Abpi })
+                .UpdateCurrentTime(_now);
+
+        // Holds the name until both approvals are waiting for it.
+        await using AppDbContext holdingContext = Fixture.CreateContext();
+        await using IDbContextTransaction holding =
+            await holdingContext.Database.BeginTransactionAsync(cancellationToken);
+        await holdingContext.LockOrganisationName("Acme Pharma Ltd", cancellationToken);
+        Task<Result<OrganisationRegistrationActionError>[]> approving = Task.WhenAll(
+            Approve(firstRequest.Id),
+            otherReviewer.Service.Approve(secondRequest.Id, cancellationToken)
+        );
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        approving.IsCompleted.ShouldBeFalse();
+        await holding.CommitAsync(cancellationToken);
+        Result<OrganisationRegistrationActionError>[] results = await approving;
+
+        results
+            .Where(r => !r.IsOk)
+            .ShouldHaveSingleItem()
+            .ShouldBeError()
+            .ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        bool firstWon = results[0].IsOk;
+        (await Reload(firstWon ? first : second)).Status.ShouldBe(
+            UserOrgStatus.ApprovedPendingSignature
+        );
+        (await Reload(firstWon ? second : first)).Status.ShouldBe(UserOrgStatus.Rejected);
+        (await Reload(firstWon ? firstRequest : secondRequest)).Status.ShouldBe(
+            RegistrationRequestStatus.Approved
+        );
+        (await Reload(firstWon ? secondRequest : firstRequest)).Status.ShouldBe(
+            RegistrationRequestStatus.Superseded
+        );
+    }
+
+    [Fact]
+    public async Task Approve_WhileAnotherRegistersWithItsName_ShouldWaitAndSupersedeIt()
+    {
+        (_, OrganisationRegistrationRequest request) = await AddRegistration(
+            PharmaceuticalEntity.Medicines,
+            UserOrgStatus.RequestedAccess,
+            name: "Acme Pharma Ltd"
+        );
+        ActAs(ApprovalBody.Abpi);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        // A registration locks the name, as OrganisationRegistrationService does.
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction registration =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        await otherContext.LockOrganisationName(" ACME pharma ltd ", cancellationToken);
+        Organisation registering = _organisationFaker.Generate();
+        registering.OrganisationName = "ACME pharma ltd";
+        registering.Status = UserOrgStatus.RequestedAccess;
+        OrganisationRegistrationRequest newRequest = new()
+        {
+            OrganisationType = OrganisationType.PharmaCompany,
+            AllowedPharmaceuticalEntity = PharmaceuticalEntity.Medicines,
+            ChampionFullName = "Sam Jones",
+            ChampionEmail = "sam@squatter.example",
+            ChampionTelephone = "07700 900 222",
+            SignatoryName = "Kim Smith",
+            SignatoryEmail = "kim@squatter.example",
+            SignatoryJobTitle = "Director",
+            CreatedAt = _registeredAt,
+        };
+        registering.RegistrationRequests.Add(newRequest);
+        otherContext.Organisations.Add(registering);
+        await otherContext.SaveChangesAsync(cancellationToken);
+
+        Task<Result<OrganisationRegistrationActionError>> approving = Approve(request.Id);
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        approving.IsCompleted.ShouldBeFalse();
+
+        await registration.CommitAsync(cancellationToken);
+        var result = await approving;
+
+        result.ShouldBeSuccess();
+        (await Reload(registering)).Status.ShouldBe(UserOrgStatus.Rejected);
+        (await Reload(newRequest)).Status.ShouldBe(RegistrationRequestStatus.Superseded);
+    }
+
+    [Fact]
+    public async Task ChangeScope_WhileTheOrganisationIsRenamed_ShouldWaitAndChangeTheScope()
+    {
+        (Organisation organisation, OrganisationRegistrationRequest request) =
+            await AddRegistration(
+                PharmaceuticalEntity.Medicines,
+                UserOrgStatus.Active,
+                name: "Acme Pharma Ltd"
+            );
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction rename =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        Organisation renamed = await otherContext.Organisations.SingleAsync(
+            o => o.Id == organisation.Id,
+            cancellationToken
+        );
+        renamed.OrganisationName = "Acme Group Ltd";
+        await otherContext.SaveChangesAsync(cancellationToken);
+
+        Task<Result<OrganisationRegistrationActionError>> changing = ChangeScope(
+            request.Id,
+            OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines
+        );
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        changing.IsCompleted.ShouldBeFalse();
+
+        await rename.CommitAsync(cancellationToken);
+        var result = await changing;
+
+        result.ShouldBeSuccess();
+        Organisation reloaded = await Reload(organisation);
+        reloaded.OrganisationName.ShouldBe("Acme Group Ltd");
+        reloaded.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Both);
+    }
+
+    [Fact]
     public async Task Approve_WhenTheEmailsCannotBeQueued_ShouldKeepTheDecisionAndLogTheFailure()
     {
         (Organisation organisation, OrganisationRegistrationRequest request) =
@@ -679,7 +996,8 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         UserOrgStatus status,
         OrganisationType type = OrganisationType.PharmaCompany,
         string? name = null,
-        ApprovalBody? approvalBody = null
+        ApprovalBody? approvalBody = null,
+        string championEmail = "jo.bloggs@acme.example"
     )
     {
         Organisation organisation = _organisationFaker.Generate();
@@ -695,14 +1013,18 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             UserOrgStatus.Rejected => RegistrationRequestStatus.Rejected,
             _ => RegistrationRequestStatus.Approved,
         };
-        return (organisation, await AddRequest(organisation, requestStatus, type, entity));
+        return (
+            organisation,
+            await AddRequest(organisation, requestStatus, type, entity, championEmail)
+        );
     }
 
     private Task<OrganisationRegistrationRequest> AddRequest(
         Organisation organisation,
         RegistrationRequestStatus status,
         OrganisationType type,
-        PharmaceuticalEntity entity
+        PharmaceuticalEntity entity,
+        string championEmail = "jo.bloggs@acme.example"
     )
     {
         bool isRejected =
@@ -716,7 +1038,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
                 OrganisationType = type,
                 AllowedPharmaceuticalEntity = entity,
                 ChampionFullName = "Jo Bloggs",
-                ChampionEmail = "jo.bloggs@acme.example",
+                ChampionEmail = championEmail,
                 ChampionTelephone = "07700 900 111",
                 SignatoryName = "Jane Smith",
                 SignatoryEmail = "jane.smith@acme.example",
