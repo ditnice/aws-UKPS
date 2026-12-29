@@ -318,6 +318,14 @@ export interface Page {
         blockType: 'tag';
       }
     | {
+        text: string;
+        colour?: ('blue' | 'purple' | 'bright-purple' | 'red' | 'green' | 'black' | 'grey') | null;
+        large?: boolean | null;
+        id?: string | null;
+        blockName?: string | null;
+        blockType: 'badge';
+      }
+    | {
         heading: string;
         body: string;
         variant?: ('light' | 'dark' | 'transparent') | null;
@@ -600,6 +608,15 @@ export interface PagesSelect<T extends boolean = true> {
           | {
               text?: T;
               colour?: T;
+              id?: T;
+              blockName?: T;
+            };
+        badge?:
+          | T
+          | {
+              text?: T;
+              colour?: T;
+              large?: T;
               id?: T;
               blockName?: T;
             };

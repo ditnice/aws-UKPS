@@ -7,6 +7,7 @@ import { Panel } from '@nice-digital/nds-panel'
 
 import { ActionBanner } from '@/components/ActionBanner/ActionBanner'
 import { Alert } from '@/components/Alert/Alert'
+import { Badge } from '@/components/Badge/Badge'
 import { Button } from '@/components/Button/Button'
 import PlainTextContent from '@/components/PlainText/PlainTextContent'
 import { Table } from '@/components/Table/Table'
@@ -123,6 +124,15 @@ export function ContentBlock({ block, id }: ContentBlockProps) {
           <Tag colour={block.colour} flush>
             {block.text}
           </Tag>
+        </p>
+      )
+
+    case 'badge':
+      return (
+        <p>
+          <Badge colour={block.colour} large={block.large}>
+            {block.text}
+          </Badge>
         </p>
       )
 

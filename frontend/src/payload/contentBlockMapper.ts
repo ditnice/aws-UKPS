@@ -78,6 +78,17 @@ export function mapContentBlock(block: Fields): ContentBlock | null {
       )
       return { blockType, id, text, colour }
     }
+
+    case 'badge': {
+      const { text } = block
+      if (typeof text !== 'string') return null
+      const colour = oneOf(
+        block.colour,
+        ['blue', 'purple', 'bright-purple', 'red', 'green', 'black', 'grey'],
+        'blue',
+      )
+      return { blockType, id, text, colour, large: block.large === true }
+    }
   }
 
   // The remaining blocks all have a heading and body.

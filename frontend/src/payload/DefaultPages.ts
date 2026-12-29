@@ -1,3 +1,4 @@
+import type { BadgeColour } from '@/components/Badge/Badge'
 import type { TagColour } from '@/components/Tag/Tag'
 
 export type TextSectionLayoutBlock = {
@@ -96,6 +97,14 @@ export type TagLayoutBlock = {
   colour: TagColour
 }
 
+export type BadgeLayoutBlock = {
+  blockType: 'badge'
+  id?: string
+  text: string
+  colour: BadgeColour
+  large: boolean
+}
+
 export type FullBleedLayoutBlock = {
   blockType: 'fullBleed'
   id?: string
@@ -113,6 +122,7 @@ export type ContentBlock =
   | TableLayoutBlock
   | ButtonLayoutBlock
   | TagLayoutBlock
+  | BadgeLayoutBlock
   | FullBleedLayoutBlock
 
 export type MediaAsset = {

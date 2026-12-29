@@ -99,6 +99,14 @@ describe('ContentBlock', () => {
     expect(screen.getByText('Updated')).toHaveAttribute('data-component', 'tag')
   })
 
+  it.each([true, false])('renders a badge with large set to %s', (large) => {
+    renderBlock({ blockType: 'badge', text: 'Urgent', colour: 'red', large })
+
+    const badge = screen.getByText('Urgent')
+    expect(badge).toHaveAttribute('data-component', 'badge')
+    expect(badge.className.includes('large')).toBe(large)
+  })
+
   it('renders a full bleed section labelled by its heading', () => {
     const { container } = renderBlock({
       blockType: 'fullBleed',

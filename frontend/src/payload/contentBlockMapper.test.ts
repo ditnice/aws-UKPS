@@ -40,6 +40,10 @@ describe('mapContentBlock', () => {
       { blockType: 'tag', text: 'New', colour: 'green' },
     ],
     [
+      { blockType: 'badge', text: 'Urgent', colour: 'bright-purple', large: true },
+      { blockType: 'badge', text: 'Urgent', colour: 'bright-purple', large: true },
+    ],
+    [
       { blockType: 'fullBleed', ...text, variant: 'dark', padding: 'large' },
       { blockType: 'fullBleed', ...text, variant: 'dark', padding: 'large' },
     ],
@@ -56,6 +60,10 @@ describe('mapContentBlock', () => {
     [
       { blockType: 'fullBleed', ...text },
       { variant: 'light', padding: 'medium' },
+    ],
+    [
+      { blockType: 'badge', text: 'Urgent', large: null },
+      { colour: 'blue', large: false },
     ],
   ])('uses default options for $blockType when unset or unknown', (block, expected) => {
     expect(mapContentBlock(block)).toMatchObject(expected)
@@ -75,6 +83,7 @@ describe('mapContentBlock', () => {
     [{ blockType: 'button', label: 'Go', url: 'javascript:alert(1)' }],
     [{ blockType: 'button', url: '/go' }],
     [{ blockType: 'tag' }],
+    [{ blockType: 'badge' }],
   ])('returns null for a malformed or unknown block: %j', (block) => {
     expect(mapContentBlock(block)).toBeNull()
   })

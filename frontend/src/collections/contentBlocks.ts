@@ -154,6 +154,20 @@ const tag: Block = {
   ],
 }
 
+const badge: Block = {
+  slug: 'badge',
+  fields: [
+    { name: 'text', type: 'text', required: true },
+    {
+      name: 'colour',
+      type: 'select',
+      defaultValue: 'blue',
+      options: ['blue', 'purple', 'bright-purple', 'red', 'green', 'black', 'grey'],
+    },
+    { name: 'large', type: 'checkbox', defaultValue: false },
+  ],
+}
+
 const fullBleed: Block = {
   slug: 'fullBleed',
   labels: { singular: 'Full bleed section', plural: 'Full bleed sections' },
@@ -183,5 +197,6 @@ export const contentBlocks: Block[] = [
   table,
   button,
   tag,
+  badge,
   fullBleed,
 ]

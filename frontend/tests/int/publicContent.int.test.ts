@@ -205,6 +205,7 @@ describe('public content access with real Payload', () => {
         table,
         button,
         { blockType: 'tag', text: 'New', colour: 'green' },
+        { blockType: 'badge', text: 'Urgent', colour: 'bright-purple' },
         { blockType: 'fullBleed', ...text },
       ])
 
@@ -216,6 +217,7 @@ describe('public content access with real Payload', () => {
         { blockType: 'table', columns: ['Event', 'Date'], rows: [['Launch', '']] },
         { blockType: 'button', url: '/public-page', variant: 'primary' },
         { blockType: 'tag', colour: 'green' },
+        { blockType: 'badge', colour: 'bright-purple', large: false },
         { blockType: 'fullBleed', variant: 'light', padding: 'medium' },
       ])
     })
