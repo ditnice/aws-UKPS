@@ -80,7 +80,11 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                     cancellationToken
                 );
 
-            result = await _identityAuthenticationResultMapper.Map(identityResult, user.Id);
+            result = await _identityAuthenticationResultMapper.Map(
+                identityResult,
+                user.Id,
+                cancellationToken
+            );
         }
         catch (Exception ex) when (ToStartError(ex) is { } error)
         {

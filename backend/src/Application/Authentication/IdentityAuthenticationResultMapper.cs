@@ -18,11 +18,13 @@ internal sealed class IdentityAuthenticationResultMapper
 
     public async Task<InitiatedAuthenticationResult> Map(
         IdentityAuthenticationResult result,
-        int userId
+        int userId,
+        CancellationToken cancellationToken
     )
     {
         bool canSelfResetMfa =
-            IsMfaChallenge(result) && await _passwordSignInTracker.IsPasswordFullyVerified(userId);
+            IsMfaChallenge(result)
+            && await _passwordSignInTracker.IsPasswordFullyVerified(userId, cancellationToken);
 
         return Map(result, canSelfResetMfa);
     }

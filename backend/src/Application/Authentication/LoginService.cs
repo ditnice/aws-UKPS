@@ -91,7 +91,8 @@ internal partial class LoginService : ILoginService
         );
         InitiateAuthenticationResult result = await _identityAuthenticationResultMapper.Map(
             identityResult,
-            lookupResult.User.Id
+            lookupResult.User.Id,
+            cancellationToken
         );
 
         if (
@@ -204,7 +205,8 @@ internal partial class LoginService : ILoginService
             );
         var result = await _identityAuthenticationResultMapper.Map(
             identityResult,
-            lookupResult.User.Id
+            lookupResult.User.Id,
+            cancellationToken
         );
 
         result = await HandlePostAuthentication(result, lookupResult, cancellationToken);

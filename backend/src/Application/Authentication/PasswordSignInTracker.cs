@@ -28,8 +28,11 @@ internal sealed partial class PasswordSignInTracker
         _logger = logger;
     }
 
-    // False when the lookup failed.
-    public Task<bool> IsPasswordFullyVerified(int userId) =>
+    // False when the lookup failed. Throws if cancelled.
+    public Task<bool> IsPasswordFullyVerified(
+        int userId,
+        CancellationToken cancellationToken = default
+    ) =>
         TryExecute(
             nameof(IsPasswordFullyVerified),
             userId,
@@ -43,7 +46,8 @@ internal sealed partial class PasswordSignInTracker
                 return user.PasswordSignInAttempts.Any(x =>
                     x.CompletedSignInAfter(user.PasswordChangedAt)
                 );
-            }
+            },
+            cancellationToken
         );
 
     // Tracking is best effort: by the time it runs Cognito has accepted the password or MFA code,
@@ -207,14 +211,17 @@ internal sealed partial class PasswordSignInTracker
         string operationName,
         int userId,
         T fallback,
-        Func<AppDbContext, CancellationToken, Task<T>> operation
+        Func<AppDbContext, CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken = default
     )
     {
         try
         {
-            return await ExecuteWithRetry(operation, CancellationToken.None);
+            return await ExecuteWithRetry(operation, cancellationToken);
         }
         catch (Exception ex)
+            when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested
+            )
         {
             LogTrackingFailed(ex, operationName, userId);
             return fallback;
