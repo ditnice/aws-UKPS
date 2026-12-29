@@ -16,6 +16,7 @@
 
   > :last-child {
     flex-shrink: 0;
+    margin-right: 0; // NDS .btn has a default right margin
   }
 }
 

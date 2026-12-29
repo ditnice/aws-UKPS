@@ -24,6 +24,7 @@ using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Tests.Application.Users;
+using UKPS.Api.Tests.Utilities;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Fixtures;
 using UKPS.Api.Tests.Utilities.Harnesses;
@@ -210,6 +211,23 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResendSetupToken_ShouldNotSendTheEmailWithTheRequestsCancellationToken()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 16);
+        using var request = new CancellationTokenSource();
+        _harness.Emails.Mock.ClearReceivedCalls();
+
+        await _harness.Service.ResendSetupToken(
+            new ResendSetupTokenCommand() { SetupToken = entity.SetupToken },
+            request.Token
+        );
+
+        await _harness
+            .Emails.Mock.Received(1)
+            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
+    }
+
+    [Fact]
     public async Task ResendSetupToken_WhenSetupTokenHasExpired_ShouldReplaceItWithANewToken()
     {
         UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 16);
@@ -378,6 +396,55 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         record.ConsumptionState.ShouldBe(
             UserOnboardingRecord.SetupTokenConsumptionState.InProgress
         );
+    }
+
+    [Fact]
+    public async Task ResendSetupToken_WhenAnotherResendWinsTheRace_ShouldReturnDoesNotExistError()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        var command = new ResendSetupTokenCommand() { SetupToken = entity.SetupToken };
+        var interceptor = new TransactionInterceptor
+        {
+            BeforeStart = async () =>
+                (await _harness.Service.ResendSetupToken(command, Ct)).ShouldBeSuccess(),
+        };
+        await using AppDbContext context = Fixture.CreateContext(interceptor);
+        var harness = CreateTestHarness(context);
+
+        ResendSetupTokenResult result = await harness.Service.ResendSetupToken(command, Ct);
+
+        result.ShouldBeError().ShouldBeOfType<ResendSetupTokenError.DoesNotExist>();
+        harness.Emails.Sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ResendSetupToken_WhenSetupWinsTheRace_ShouldReturnConsumedError()
+    {
+        UserOnboardingRecord entity = await CreateUserOnboardingRecord(createdMinutesInThePast: 10);
+        var interceptor = new TransactionInterceptor
+        {
+            BeforeStart = () =>
+                Context
+                    .UserOnboardingRecords.Where(x => x.SetupToken == entity.SetupToken)
+                    .ExecuteUpdateAsync(
+                        x =>
+                            x.SetProperty(
+                                r => r.ConsumptionState,
+                                UserOnboardingRecord.SetupTokenConsumptionState.InProgress
+                            ),
+                        Ct
+                    ),
+        };
+        await using AppDbContext context = Fixture.CreateContext(interceptor);
+        var harness = CreateTestHarness(context);
+
+        ResendSetupTokenResult result = await harness.Service.ResendSetupToken(
+            new ResendSetupTokenCommand() { SetupToken = entity.SetupToken },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<ResendSetupTokenError.Consumed>();
+        harness.Emails.Sent.ShouldBeEmpty();
     }
 
     [Fact]
@@ -2840,10 +2907,12 @@ public class IdentityAdministrationServiceTests : DatabaseTestBase
         return onboardingRecord;
     }
 
-    private IServiceTestHarness<IIdentityAdministrationService> CreateTestHarness()
+    private IServiceTestHarness<IIdentityAdministrationService> CreateTestHarness(
+        AppDbContext? context = null
+    )
     {
         return ConfigureTestHarness(
-            new ServiceTestHarness<IIdentityAdministrationService>(Context)
+            new ServiceTestHarness<IIdentityAdministrationService>(context ?? Context)
         );
     }
 

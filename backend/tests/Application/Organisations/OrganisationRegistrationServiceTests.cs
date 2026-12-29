@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
@@ -592,6 +593,48 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
                     TestContext.Current.CancellationToken
                 )
         ).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task RegisterOrganisation_WhileAnotherWithItsNameIsBeingApproved_WaitsAndReturnsConflict()
+    {
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.RequestedAccess);
+        await SeedOrganisation("Acme Pharma Ltd", UserOrgStatus.Rejected);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        // An approval locks the name, as OrganisationRegistrationActionService does.
+        await using AppDbContext otherContext = Fixture.CreateContext();
+        await using IDbContextTransaction approval =
+            await otherContext.Database.BeginTransactionAsync(cancellationToken);
+        await otherContext.LockOrganisationName("Acme Pharma Ltd", cancellationToken);
+        Organisation approved = await otherContext.Organisations.SingleAsync(
+            o => o.Status == UserOrgStatus.RequestedAccess,
+            cancellationToken
+        );
+        approved.Status = UserOrgStatus.ApprovedPendingSignature;
+        await otherContext.SaveChangesAsync(cancellationToken);
+
+        Task<Result<RegisterOrganisationError>> registering = Register(
+            CreateCommand(organisationName: " ACME pharma ltd ")
+        );
+        await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
+        registering.IsCompleted.ShouldBeFalse();
+
+        await approval.CommitAsync(cancellationToken);
+        Result<RegisterOrganisationError> result = await registering;
+
+        result.ShouldBeError().ShouldBeOfType<RegisterOrganisationError.OrganisationNameConflict>();
+        AppDbContext context = _harness.GetClearedContext();
+        (
+            await context
+                .Organisations.OrderBy(o => o.Id)
+                .Select(o => o.Status)
+                .ToListAsync(cancellationToken)
+        ).ShouldBe([UserOrgStatus.ApprovedPendingSignature, UserOrgStatus.Rejected]);
+        (
+            await context.OrganisationRegistrationRequests.AnyAsync(cancellationToken)
+        ).ShouldBeFalse();
+        _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
     [Theory]

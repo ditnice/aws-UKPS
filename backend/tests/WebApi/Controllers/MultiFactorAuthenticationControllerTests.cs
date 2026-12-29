@@ -64,9 +64,7 @@ public class MultiFactorAuthenticationControllerTests
                 Arg.Any<CancellationToken>()
             )
             .Returns(RefreshAuthenticationTokenResult.Ok(_validAuthenticationCredentials));
-        _mockedLoginService
-            .SignOut(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
+        _mockedLoginService.SignOut(Arg.Any<string>()).Returns(Task.CompletedTask);
         _mockedLoginService
             .InitiateForgottenPasswordProcedure(
                 Arg.Any<InitiateForgottenPasswordProcedureCommand>(),

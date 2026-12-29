@@ -145,7 +145,7 @@ Email sends are listed under each stage. Each email sent is recorded in `email_a
 
 Jo, without signing in, works through the registration journey and selects **Agree and send** on check your answers (4 January, 10:15). The your details page asks for Jo's full name, email address and phone number. The organisation is created awaiting review, with a registration request holding Jo's and Jane's details.
 
-The request is refused with a 409 only if an organisation that holds its name has the same name, ignoring case and surrounding spaces. Every status holds the name except `requested_access` (awaiting review) and `rejected`. Registration is anonymous, so a registration made in another organisation's name must not block the genuine one: several registrations awaiting review may share a name, and the reviewer approves the genuine one. A rejected organisation with the same name is reopened instead (see [stage 3](#stage-3-rejected-organisation-requests-access-again)).
+The request is refused with a 409 only if an organisation that holds its name has the same name, ignoring case and surrounding spaces. Every status holds the name except `requested_access` (awaiting review) and `rejected`. Registration is anonymous, so a registration made in another organisation's name must not block the genuine one: several registrations awaiting review may share a name, and the reviewer approves the genuine one. Approving it supersedes the others with its name (see [Approval bodies](approval-bodies.md#when-another-organisation-with-the-name-is-approved)). A rejected organisation with the same name is reopened instead (see [stage 3](#stage-3-rejected-organisation-requests-access-again)).
 
 **`organisations`: inserted**
 

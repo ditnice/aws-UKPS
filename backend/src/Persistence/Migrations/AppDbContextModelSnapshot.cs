@@ -697,7 +697,7 @@ namespace UKPS.Api.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_organisation_registration_request_rejection_before_approval", "approved_at IS NULL OR rejected_at IS NULL OR rejected_at < approved_at");
 
-                            t.HasCheckConstraint("ck_organisation_registration_request_status_matches_decision", "(status = 0 AND approved_at IS NULL AND rejected_at IS NULL)\nOR (status = 1 AND approved_at IS NOT NULL)\nOR (status IN (2, 3) AND approved_at IS NULL AND rejected_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_organisation_registration_request_status_matches_decision", "(status = 0 AND approved_at IS NULL AND rejected_at IS NULL)\nOR (status = 1 AND approved_at IS NOT NULL)\nOR (status = 2 AND approved_at IS NULL AND rejected_at IS NOT NULL)\nOR (status = 3 AND approved_at IS NULL)");
                         });
                 });
 
@@ -1205,9 +1205,11 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasColumnType("timestamptz")
                         .HasColumnName("issued_at");
 
-                    b.Property<DateTime?>("SessionAuthenticatedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("session_authenticated_at");
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("session_id");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()

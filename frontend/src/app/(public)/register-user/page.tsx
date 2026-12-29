@@ -29,7 +29,7 @@ export default function RegistrationInfo() {
         <Link href="/register-organisation">register your organisation</Link>.
       </p>
       <p>It takes around 5 minutes to request access.</p>
-      <Button elementType={Link} href="/register/provide-details" variant="cta">
+      <Button elementType={Link} href="/register-user/provide-details" variant="cta">
         Start now
       </Button>
     </>

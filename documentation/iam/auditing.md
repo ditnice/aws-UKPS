@@ -23,6 +23,7 @@ What `user_audits` and `organisation_audits` record for each onboarding and acce
 | A user changes their details or completes an email change | `user_audits` | `User.UpdateDetails`, `User.CompletePendingEmail` |
 | A super user removes a user | `user_audits` | `UserService.AddUserRemovedAudit` |
 | An approval body approves, rejects, overturns a rejection or changes the scope | `organisation_audits` | `Organisation` `TryApprove`, `TryReject`, `TryOverturnRejection`, `TryChangeScope` |
+| Another organisation with the same name is approved | `organisation_audits` | `Organisation.TrySupersede` |
 
 Revoking and restoring access, the agreement and signing aren't built, so nothing writes their rows yet. Nothing marks a membership inactive, so that has no row either. The [event matrix](#event-matrix) has every action.
 
@@ -68,6 +69,7 @@ Links to other rows are real FK columns rather than IDs in `notes`, so they're e
 | `registration_approved`, `registration_rejected`, `rejection_overturned` | An [approval body](approval-bodies.md#how-decisions-are-recorded) decided a registration. The row carries the status change |
 | `scope_changed` | An approval body changed an organisation's scope. `field_path` `Scope`, values are registration types |
 | `access_revoked`, `access_restored` | NICE removed an active organisation's access, or gave it back. The row carries the status change |
+| `registration_superseded` | Another organisation with the same name was approved, so this one's latest request was superseded. The row carries the status change |
 | `information_requested` | Unused. Kept for a reviewer asking for more information, if that's wanted |
 
 ### `field_path`
@@ -104,6 +106,7 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Reviewer approves; agreement sent | Organisation | `registration_approved` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | Reviewer | Built, except the agreement | Built, except `terms_requested` |
 | Reviewer changes the scope | Organisation | `scope_changed` `Scope`, the latest `registration_request_id` (NULL when active); plus the approval rows when NICE changes a rejected organisation | Reviewer | Built, except the agreement | Built, except `terms_requested` |
 | NICE overturns a rejection; agreement sent | Organisation | `rejection_overturned` `Status`, `registration_request_id`; `terms_requested`, `terms_acceptance_id` | NICE user | Built, except the agreement | Built, except `terms_requested` |
+| Another organisation with the name is approved | Organisation | `registration_superseded` `Status`, the superseded `registration_request_id` | Reviewer | Built | Built |
 | NICE revokes an organisation's access | Organisation | `access_revoked` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
 | NICE restores an organisation's access | Organisation | `access_restored` `Status`, `registration_request_id` NULL | NICE user | Proposed | Proposed |
 | Champion sets up their account | Organisation | `status_changed` `Status` (`AwaitingSetup` → `Active`) | The champion | Proposed | Proposed |

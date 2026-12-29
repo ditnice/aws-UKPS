@@ -640,7 +640,7 @@ describe('CreateMedicineRecordForm', () => {
       clickSubmitButton()
 
       await waitFor(() => {
-        expect(screen.getByText(/error/i)).toBeDefined()
+        expect(screen.getByText(errorMessages.creatingNewRecordError)).toBeDefined()
       })
     })
   })
