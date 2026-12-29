@@ -121,13 +121,19 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
 
         // Checked before the password, so passwords cannot be tested without a live link.
         string tokenHash = UserMfaResetToken.Hash(command.Token);
-        if (!await LiveToken(user.Id, tokenHash).AnyAsync(cancellationToken))
+        IQueryable<UserMfaResetToken> tokensToCheck = GetLiveTokens(user.Id, tokenHash);
+        bool hasLiveToken = await tokensToCheck.AnyAsync(cancellationToken);
+        if (!hasLiveToken)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
 
         // Otherwise mailbox access alone would be enough: request a link, then reset the password.
-        if (!await _passwordSignInTracker.IsPasswordFullyVerified(user.Id, cancellationToken))
+        bool userHasFullyVerifiedPassword = await _passwordSignInTracker.IsPasswordFullyVerified(
+            user.Id,
+            cancellationToken
+        );
+        if (!userHasFullyVerifiedPassword)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
@@ -143,13 +149,19 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
 
         // Not cancellable from here: the link is used up, so a dropped request must not stop the reset.
-        int consumed = await LiveToken(user.Id, tokenHash)
-            .ExecuteDeleteAsync(CancellationToken.None);
+        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(user.Id, tokenHash);
+        int consumed = await tokensToConsume.ExecuteDeleteAsync(CancellationToken.None);
         if (consumed == 0)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
 
+        return await RevokeSessionsAndResetMfa(user);
+    }
+
+    // Not cancellable: the link is already used up.
+    private async Task<Result<CompleteMfaResetError>> RevokeSessionsAndResetMfa(User user)
+    {
         // Before Cognito, so a failure part-way through cannot leave old sessions alive.
         await _appDbContext.RevokeIssuedTokens(
             user.Id,
@@ -157,7 +169,11 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             CancellationToken.None
         );
 
-        if (!await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None))
+        bool mfaReset = await _identityService.ResetUserMfa(
+            user.CognitoUsername,
+            CancellationToken.None
+        );
+        if (!mfaReset)
         {
             LogMfaResetCognitoUserNotFound(user.Id);
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
@@ -169,7 +185,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         return Result<CompleteMfaResetError>.Ok();
     }
 
-    private IQueryable<UserMfaResetToken> LiveToken(int userId, string tokenHash)
+    private IQueryable<UserMfaResetToken> GetLiveTokens(int userId, string tokenHash)
     {
         DateTime now = _dateTimeProvider.GetUtcNow();
         return _appDbContext.UserMfaResetTokens.Where(x =>
