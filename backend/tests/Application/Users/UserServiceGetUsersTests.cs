@@ -830,6 +830,43 @@ public sealed class UserServiceGetUsersTests
         user.Actions.Contains(UserMembershipAction.RemoveUser).ShouldBe(shouldOfferRemoval);
     }
 
+    [Theory]
+    [InlineData(UserRole.Super, UserOrgStatus.AwaitingSetup, true)]
+    [InlineData(UserRole.Super, UserOrgStatus.Active, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Inactive, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Deactivated, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Removed, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.AwaitingSetup, true)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Active, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Inactive, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Deactivated, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Removed, false)]
+    public async Task GetUsers_ShouldOfferResendingInvitationOnlyForPendingUsers(
+        UserRole callerRole,
+        UserOrgStatus status,
+        bool shouldOfferResend
+    )
+    {
+        (User target, UserOrgMembership membership) = _seed.TargetMemberships[
+            ((UserOrgMembershipStatus)status, UserRole.Standard)
+        ];
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                UserRole = callerRole,
+                OrganisationId = membership.OrganisationId,
+            }
+        );
+
+        var result = await Service.GetUsers(
+            CreateGetUsersQuery(organisationId: membership.OrganisationId, email: target.WorkEmail),
+            TestContext.Current.CancellationToken
+        );
+
+        UserListItemDto user = result.ShouldBeSuccess().Items.Single();
+        user.Actions.Contains(UserMembershipAction.ResendInvitation).ShouldBe(shouldOfferResend);
+    }
+
     [Fact]
     public async Task GetUsers_OnlyManagingOwnDetailsIsPermittedForTheCurrentUser()
     {
@@ -864,6 +901,7 @@ public sealed class UserServiceGetUsersTests
     [InlineData(UserOrgStatus.Deactivated, UserMembershipAction.DeactivateMembership, false)]
     [InlineData(UserOrgStatus.RequestedAccess, UserMembershipAction.ApproveMembership, true)]
     [InlineData(UserOrgStatus.RequestedAccess, UserMembershipAction.RejectMembership, true)]
+    [InlineData(UserOrgStatus.RequestedAccess, UserMembershipAction.ResendInvitation, false)]
     [InlineData(UserOrgStatus.Deactivated, UserMembershipAction.ReactivateMembership, true)]
     [InlineData(UserOrgStatus.Active, UserMembershipAction.ManageUserDetails, true)]
     [InlineData(UserOrgStatus.Inactive, UserMembershipAction.ManageUserDetails, true)]
