@@ -65,7 +65,7 @@ Links to other rows are real FK columns rather than IDs in `notes`, so they're e
 | `role_changed` | A membership's role changed |
 | `enabled`, `disabled` | A membership reactivated or deactivated |
 | `deleted` | A user removed |
-| `mfa_reset` | A super user reset a user's MFA |
+| `mfa_reset` | A super user reset a user's MFA. `notes` is set if the reset failed part-way |
 | `terms_requested`, `terms_signed`, `terms_expired` | An agreement was sent, signed, or expired |
 | `registration_approved`, `registration_rejected`, `rejection_overturned` | An [approval body](approval-bodies.md#how-decisions-are-recorded) decided a registration. The row carries the status change |
 | `scope_changed` | An approval body changed an organisation's scope. `field_path` `Scope`, values are registration types |

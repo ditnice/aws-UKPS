@@ -3985,6 +3985,7 @@ public class UserServiceTests : DatabaseTestBase
         audit.UserId.ShouldBe(target.Id);
         audit.UpdatedBy.ShouldBe(caller.Id);
         audit.UpdatedAt.ShouldBe(_currentDateTime);
+        audit.Notes.ShouldBeNull();
     }
 
     [Fact]
@@ -4180,6 +4181,59 @@ public class UserServiceTests : DatabaseTestBase
         );
 
         await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCognitoFailsPartWay_ShouldAuditTheIncompleteReset()
+    {
+        User caller = await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Cognito.Mock.AdminUserGlobalSignOutAsync(
+                Arg.Any<AdminUserGlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("Slow down"));
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, Ct)
+        );
+
+        await ShouldHaveAuditedIncompleteMfaReset(target, caller);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCancelledPartWay_ShouldAuditTheIncompleteReset()
+    {
+        User caller = await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _harness
+            .Cognito.Mock.AdminUserGlobalSignOutAsync(
+                Arg.Any<AdminUserGlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns<AdminUserGlobalSignOutResponse>(_ =>
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            });
+
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, cancellation.Token)
+        );
+
+        await ShouldHaveAuditedIncompleteMfaReset(target, caller);
+    }
+
+    private async Task ShouldHaveAuditedIncompleteMfaReset(User target, User caller)
+    {
+        UserAudit audit = (await GetMfaResetAudits()).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(target.Id);
+        audit.UpdatedBy.ShouldBe(caller.Id);
+        audit.Notes.ShouldBe(MfaAuditWriter.MfaResetIncompleteNote);
     }
 
     private Task<List<UserAudit>> GetMfaResetAudits() =>

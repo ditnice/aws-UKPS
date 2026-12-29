@@ -1180,8 +1180,9 @@ internal partial class UserService(
         // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
         await dbContext.RevokeIssuedTokens(user.Id, timeProvider.GetUtcNow(), cancellationToken);
 
-        bool cognitoUserExists = await identityService.ResetUserMfa(
-            user.CognitoUsername,
+        bool cognitoUserExists = await ResetCognitoMfaWithAudit(
+            user,
+            consumedToken.UserId,
             cancellationToken
         );
 
@@ -1191,9 +1192,36 @@ internal partial class UserService(
             return Result<ResetUserMfaError>.Err(new ResetUserMfaError.UserNotFound(userId));
         }
 
-        await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, consumedToken.UserId);
-
         return await SendMfaRecoveryEmail(user);
+    }
+
+    private async Task<bool> ResetCognitoMfaWithAudit(
+        User user,
+        int resetByUserId,
+        CancellationToken cancellationToken
+    )
+    {
+        bool cognitoUserExists;
+        try
+        {
+            cognitoUserExists = await identityService.ResetUserMfa(
+                user.CognitoUsername,
+                cancellationToken
+            );
+        }
+        catch
+        {
+            // The reset is several Cognito calls, so some may already have taken effect.
+            await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, resetByUserId, completed: false);
+            throw;
+        }
+
+        if (cognitoUserExists)
+        {
+            await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, resetByUserId, completed: true);
+        }
+
+        return cognitoUserExists;
     }
 
     /// <summary>
