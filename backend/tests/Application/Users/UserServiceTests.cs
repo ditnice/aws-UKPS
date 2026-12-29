@@ -3993,16 +3993,15 @@ public class UserServiceTests : DatabaseTestBase
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), Ct);
         AddCognitoAccount(target, mfaSetup: true);
-        var factory = Substitute.For<IDbContextFactory<AppDbContext>>();
-        factory
-            .CreateDbContextAsync(Arg.Any<CancellationToken>())
-            .ThrowsAsync(new InvalidOperationException("Database unavailable"));
-        _harness.ConfigureServices(services => services.AddSingleton(factory));
+        var factory = new FailingDbContextFactory();
+        _harness.ConfigureServices(services =>
+            services.AddSingleton<IDbContextFactory<AppDbContext>>(factory)
+        );
 
         var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
 
         result.ShouldBeSuccess();
-        await factory.Received(1).CreateDbContextAsync(Arg.Any<CancellationToken>());
+        factory.CallCount.ShouldBe(1);
         _harness.Emails.SentCommands.ShouldHaveSingleItem();
     }
 
