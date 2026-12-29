@@ -16,10 +16,6 @@ using UKPS.Api.Application.InternalServices.UserOnboarding;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
-using InitiateAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
->;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
     System.Guid,
     UKPS.Api.Application.Authentication.Errors.ResendSetupTokenError
@@ -967,7 +963,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        InitiateAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
             preferredMfaMethod: null,
@@ -979,10 +975,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             err =>
                 err.Match(
                     unauthorised: () => SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised()),
-                    verificationRequired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a verification required error occurred on a newly setup user."
-                        ),
                     challenge: challenge =>
                         challenge.ChallengeType
                         == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
@@ -992,11 +984,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                                     AuthenticationSession = challenge.AuthenticationSession,
                                 }
                             )
-                            : SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised()),
-                    pendingEmailExpired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
-                        )
+                            : SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised())
                 )
         );
     }
@@ -1007,7 +995,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult result = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
             preferredMfaMethod: null,
@@ -1016,13 +1004,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         return result.Match(
             _ => true,
-            err =>
-                err.Match(
-                    unauthorised: () => false,
-                    verificationRequired: () => true,
-                    challenge: _ => true,
-                    pendingEmailExpired: () => true
-                )
+            err => err.Match(unauthorised: () => false, challenge: _ => true)
         );
     }
 

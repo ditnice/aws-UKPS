@@ -1,4 +1,5 @@
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.InternalServices.Identity;
 
 namespace UKPS.Api.Application.Authentication.Dtos;
 
@@ -20,5 +21,5 @@ public sealed record ReauthenticationChallengeDto
     /// <summary>
     /// Gets the user's other MFA methods, to restart with as <c>Preference</c> if this one is unavailable.
     /// </summary>
-    public required IReadOnlyList<MfaMethod> AlternativeMfaMethods { get; init; }
+    public required IReadOnlyList<AuthenticationAction> AlternativeMfaMethods { get; init; }
 }

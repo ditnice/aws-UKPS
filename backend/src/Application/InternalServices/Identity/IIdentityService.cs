@@ -1,10 +1,10 @@
+global using IdentityAuthenticationResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.InternalServices.Identity.IdentityAuthenticationError
+>;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Persistence.Entities.Identity;
 using CreateNewUserResult = UKPS.Api.Application.Common.Result<UKPS.Api.Application.InternalServices.Identity.CreateNewUserError>;
-using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
->;
 using RefreshAuthenticationTokenResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
     UKPS.Api.Application.Authentication.Errors.RefreshAuthenticationTokenError
@@ -28,7 +28,7 @@ internal interface IIdentityService
 
     Task DeleteUser(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
 
-    Task<InitiatedAuthenticationResult> InitiateAuthentication(
+    Task<IdentityAuthenticationResult> InitiateAuthentication(
         CognitoUsername cognitoUsername,
         string newPassword,
         MfaMethod? preferredMfaMethod,
@@ -43,7 +43,7 @@ internal interface IIdentityService
 
     Task RevokeRefreshToken(string refreshToken, CancellationToken cancellationToken);
 
-    Task<InitiatedAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
+    Task<IdentityAuthenticationResult> RespondToMultiFactorAuthenticationChallenge(
         CognitoUsername cognitoUsername,
         string authenticationSession,
         string code,
