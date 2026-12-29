@@ -19,21 +19,16 @@ internal static class IdentityAuthenticationResultExtensions
                 InitiatedAuthenticationResult.Err(
                     error.Match<InitiateAuthenticationError>(
                         unauthorised: () => new InitiateAuthenticationError.Unauthorised(),
-                        verificationRequired: () =>
-                            new InitiateAuthenticationError.VerificationRequired(),
                         challenge: c => new InitiateAuthenticationError.Challenge
                         {
                             ChallengeType = c.ChallengeType,
                             AuthenticationSession = c.AuthenticationSession,
-                            OtpAuthUri = c.OtpAuthUri,
                             AlternativeMfaMethods = c
                                 .AlternativeMfaMethods?.Select<MfaMethod, AuthenticationAction>(x =>
                                     x
                                 )
                                 .ToArray(),
-                        },
-                        pendingEmailExpired: () =>
-                            new InitiateAuthenticationError.PendingEmailExpired()
+                        }
                     )
                 )
         );

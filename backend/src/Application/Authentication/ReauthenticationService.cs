@@ -10,10 +10,6 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Entities.Identity;
-using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
->;
 
 namespace UKPS.Api.Application.Authentication;
 
@@ -60,17 +56,15 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         // has an MFA method. A TOTP device enrolled through the sign-in MFA_SETUP challenge never
         // appears in UserMFASettingList, yet Cognito still challenges for it. The pool requires
         // MFA, so a user with no method gets MFA_SETUP (refused below) rather than being signed in.
-        InitiatedAuthenticationResult result;
+        IdentityAuthenticationResult result;
         try
         {
-            IdentityAuthenticationResult identityResult =
-                await _identityService.InitiateAuthentication(
-                    username,
-                    command.Password,
-                    command.Preference,
-                    cancellationToken
-                );
-            result = identityResult.ToInitiatedAuthenticationResult();
+            result = await _identityService.InitiateAuthentication(
+                username,
+                command.Password,
+                command.Preference,
+                cancellationToken
+            );
         }
         catch (Exception ex) when (ToStartError(ex) is { } error)
         {
@@ -105,24 +99,22 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
-        InitiatedAuthenticationResult result;
+        IdentityAuthenticationResult result;
         try
         {
             // Answer the challenge Start was given rather than working it out again from
             // AdminGetUser, which misses TOTP devices enrolled through MFA_SETUP. Cognito checks
             // the session against USERNAME, so a session started by another user cannot be
             // completed here.
-            IdentityAuthenticationResult identityResult =
-                await _identityService.RespondToMultiFactorAuthenticationChallenge(
-                    username,
-                    command.AuthenticationSession,
-                    command.Code,
-                    command.ChallengeType == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
-                        ? MfaMethod.Sms
-                        : MfaMethod.AuthenticatorApp,
-                    cancellationToken
-                );
-            result = identityResult.ToInitiatedAuthenticationResult();
+            result = await _identityService.RespondToMultiFactorAuthenticationChallenge(
+                username,
+                command.AuthenticationSession,
+                command.Code,
+                command.ChallengeType == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
+                    ? MfaMethod.Sms
+                    : MfaMethod.AuthenticatorApp,
+                cancellationToken
+            );
         }
         catch (Exception ex) when (ToCompleteError(ex) is { } error)
         {
@@ -350,13 +342,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         );
     }
 
-    private static StartReauthenticationResult ToStartResult(InitiateAuthenticationError error) =>
+    private static StartReauthenticationResult ToStartResult(IdentityAuthenticationError error) =>
         error.Match(
             unauthorised: () =>
-                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
-            verificationRequired: () =>
-                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
-            pendingEmailExpired: () =>
                 StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
             challenge: challenge =>
                 challenge.ChallengeType
@@ -367,7 +355,13 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                         {
                             ChallengeType = challenge.ChallengeType,
                             AuthenticationSession = challenge.AuthenticationSession,
-                            AlternativeMfaMethods = challenge.AlternativeMfaMethods ?? [],
+                            AlternativeMfaMethods =
+                                challenge
+                                    .AlternativeMfaMethods?.Select<MfaMethod, AuthenticationAction>(
+                                        x => x
+                                    )
+                                    .ToArray()
+                                ?? [],
                         }
                     )
                     : StartReauthenticationResult.Err(
