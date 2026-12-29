@@ -62,7 +62,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         if (
             user is null
             || !user.HasEnabledMembership()
-            || !await _passwordSignInTracker.IsPasswordFullyVerified(user.Id)
+            || !await _passwordSignInTracker.IsPasswordFullyVerified(user.Id, cancellationToken)
         )
         {
             return;
