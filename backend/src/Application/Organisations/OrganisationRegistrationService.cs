@@ -23,6 +23,13 @@ internal sealed class OrganisationRegistrationService(
     {
         string organisationName = command.OrganisationName.Trim();
 
+        // An approval under this name finishes first, so the checks below see its outcome, or
+        // waits until this registration is saved, and supersedes it.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            cancellationToken
+        );
+        await dbContext.LockOrganisationName(organisationName, cancellationToken);
+
         // Only an approved organisation holds its name. Registrations awaiting review may share
         // one, so a registration in another organisation's name cannot block the genuine one.
         bool nameHeld = await dbContext
@@ -63,6 +70,7 @@ internal sealed class OrganisationRegistrationService(
         // The organisation is saved awaiting review, so it does not hold the name and cannot clash
         // with the unique index; a clash is only possible when an organisation is approved.
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         await SendReceivedEmail(request, cancellationToken);
 
         return Result<RegisterOrganisationError>.Ok();

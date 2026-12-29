@@ -88,4 +88,10 @@ public enum IamEventType
 
     /// <summary>NICE restored a removed organisation's access.</summary>
     AccessRestored = 17,
+
+    /// <summary>
+    /// Another organisation with the same name was approved, so this organisation's latest
+    /// registration was superseded and the organisation rejected.
+    /// </summary>
+    RegistrationSuperseded = 18,
 }
