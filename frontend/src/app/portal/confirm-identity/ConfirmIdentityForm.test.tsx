@@ -223,7 +223,7 @@ describe('code step', () => {
     [429, errorMessages.tooManyIdentityAttempts],
     [500, errorMessages.mfaCodeRequestFailed],
   ])('shows an error when switching method returns %s', async (status, message) => {
-    mockStart({ ...appChallenge, alternativeMfaMethods: ['Sms'] })
+    mockStart({ ...appChallenge, alternativeMfaMethods: [{ $type: 'MfaMethod', method: 'Sms' }] })
     await submitPassword()
     await screen.findByLabelText('Security code')
     mockStartFailure(status)
@@ -234,7 +234,7 @@ describe('code step', () => {
   })
 
   it('clears a code error when switching method fails', async () => {
-    mockStart({ ...appChallenge, alternativeMfaMethods: ['Sms'] })
+    mockStart({ ...appChallenge, alternativeMfaMethods: [{ $type: 'MfaMethod', method: 'Sms' }] })
     await submitPassword()
     await submitCode('123')
     expect(await screen.findByText(errorMessages.securityCodeFormat)).toBeVisible()
