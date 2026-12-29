@@ -173,7 +173,7 @@ No agreement is written yet.
 
 `updated_by` is NULL because nobody is signed in. A single `created` row stands for every value on the new row, as `record_field_audit` does for a new record.
 
-**Emails:** Jo is told the registration was received. Proposed: every enabled member of the managing body is told a request is awaiting their review.
+**Emails:** Jo is told the registration was received, and every enabled member of the managing body is told a request is awaiting their review.
 
 <br>
 
