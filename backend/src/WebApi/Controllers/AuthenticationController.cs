@@ -655,6 +655,62 @@ public class AuthenticationController : ControllerBase
     }
 
     /// <summary>
+    /// Uses an emailed link to reset a signed-out user's MFA and end their sessions.
+    /// </summary>
+    /// <remarks>
+    /// The user must set up MFA again the next time they sign in.
+    /// </remarks>
+    /// <param name="command">The link's token and the user's password.</param>
+    /// <param name="cancellationToken">A token that can be used to cancel the operation.</param>
+    /// <returns>An empty <c>200 OK</c> response, or problem details describing the failure.</returns>
+    /// <response code="200">The user's MFA was reset.</response>
+    /// <response code="400">
+    /// The request is malformed or the password is incorrect. The link can still be used.
+    /// </response>
+    /// <response code="410">The link cannot be used. The user must request a new one.</response>
+    /// <response code="429">Too many requests were made. The link can still be used.</response>
+    [HttpPost("complete-mfa-reset", Name = nameof(CompleteMfaReset))]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status410Gone)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult> CompleteMfaReset(
+        CompleteMfaResetCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<CompleteMfaResetError> result = await _mfaRecoveryService.CompleteMfaReset(
+            command,
+            cancellationToken
+        );
+
+        return result.Match(
+            Ok,
+            err =>
+                err.Match<ActionResult>(
+                    invalidLink: _ =>
+                        Problem(
+                            title: "Invalid MFA reset link",
+                            detail: "The MFA reset link is invalid or has expired. Request a new link and try again.",
+                            statusCode: StatusCodes.Status410Gone
+                        ),
+                    incorrectPassword: _ =>
+                        CreateValidationProblem(
+                            "Incorrect password",
+                            nameof(command.Password),
+                            "The password is incorrect"
+                        ),
+                    tooManyRequests: _ =>
+                        Problem(
+                            title: "Too many requests",
+                            detail: "Too many MFA reset attempts have been made. Please try again later.",
+                            statusCode: StatusCodes.Status429TooManyRequests
+                        )
+                )
+        );
+    }
+
+    /// <summary>
     /// Confirms a password reset by validating the confirmation code and setting a new password.
     /// </summary>
     /// <param name="value">
