@@ -1624,6 +1624,66 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ConfirmNewPassword_ShouldDeleteTheMfaResetLinkBeforeChangingThePassword()
+    {
+        DateTime expiresAt = _testTime.AddMinutes(30);
+        await Context.Database.ExecuteSqlInterpolatedAsync(
+            $"INSERT INTO ukps.user_mfa_reset_token (user_id, token_hash, issued_at, expires_at) VALUES ({_user.Id}, {UserMfaResetToken.Hash("token")}, {_testTime}, {expiresAt})",
+            Ct
+        );
+        bool? linkExistedDuringChange = null;
+        _harness
+            .Cognito.Mock.ConfirmForgotPasswordAsync(
+                Arg.Any<ConfirmForgotPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async _ =>
+            {
+                linkExistedDuringChange = await _harness
+                    .GetClearedContext()
+                    .UserMfaResetTokens.AnyAsync(Ct);
+                return new ConfirmForgotPasswordResponse();
+            });
+
+        (await MakeValidConfirmPasswordRequest()).ShouldBeSuccess();
+
+        linkExistedDuringChange.ShouldBe(false);
+    }
+
+    [Fact]
+    public async Task ConfirmNewPassword_WhenTheClientDisconnects_ShouldStillTrackThePasswordChange()
+    {
+        using var client = new CancellationTokenSource();
+        _harness
+            .Cognito.Mock.ConfirmForgotPasswordAsync(
+                Arg.Any<ConfirmForgotPasswordRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async x =>
+            {
+                await client.CancelAsync();
+                x.Arg<CancellationToken>().ThrowIfCancellationRequested();
+                return new ConfirmForgotPasswordResponse();
+            });
+
+        await _harness.Service.ConfirmNewPassword(
+            new()
+            {
+                Email = _user.WorkEmail,
+                ConfirmationCode = _harness.Cognito.ValidForgotPasswordCode,
+                NewPassword = "new-password",
+            },
+            client.Token
+        );
+
+        User user = await _harness
+            .GetClearedContext()
+            .Users.AsNoTracking()
+            .SingleAsync(x => x.Id == _user.Id, Ct);
+        user.PasswordChangedAt.ShouldBe(_testTime);
+    }
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenPasswordUpdateFails_ShouldNotDeleteThePasswordSignInAttempts()
     {
         await _harness.PasswordSignIns.TrackPasswordChecked(

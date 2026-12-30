@@ -83,7 +83,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             return;
         }
 
-        string? token = await TryIssueToken(user, cancellationToken);
+        string? token = await TryIssueToken(user);
         if (token is not null)
         {
             await SendMfaResetEmail(user, token);
@@ -91,18 +91,20 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     }
 
     // A failure is only logged: surfacing it would reveal that the account exists.
-    private async Task<string?> TryIssueToken(User user, CancellationToken cancellationToken)
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task<string?> TryIssueToken(User user)
     {
         try
         {
-            return await IssueToken(user, cancellationToken);
+            return await IssueToken(user);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
             LogMfaResetTokenFailed(ex, user.Id);
             return null;
         }
     }
+#pragma warning restore CA1031
 
     public async Task<Result<CompleteMfaResetError>> CompleteMfaReset(
         CompleteMfaResetCommand command,
@@ -123,7 +125,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
 
         // Otherwise mailbox access alone would be enough: request a link, then reset the password.
-        bool userHasFullyVerifiedPassword = await _passwordSignInTracker.IsPasswordFullyVerified(
+        // Throws if the lookup fails, so a live link is not reported as invalid.
+        bool userHasFullyVerifiedPassword = await _passwordSignInTracker.CheckPasswordFullyVerified(
             user.Id,
             cancellationToken
         );
@@ -143,19 +146,40 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
 
         // Not cancellable from here: the link is used up, so a dropped request must not stop the reset.
-        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(tokenHash)
-            .Where(x => x.UserId == user.Id);
-        // Expired rather than deleted, so a restore can tell if it was revoked or replaced since.
-        int consumed = await tokensToConsume.ExecuteUpdateAsync(
-            s => s.SetProperty(x => x.ExpiresAt, x => x.IssuedAt),
-            CancellationToken.None
-        );
-        if (consumed == 0)
+        bool consumed = await TryConsumeToken(user.Id, tokenHash);
+        if (!consumed)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
 
         return await ResetMfaOrRestoreToken(user, liveToken);
+    }
+
+    private async Task<bool> TryConsumeToken(int userId, string tokenHash)
+    {
+        // Rechecks the sign-in, as the password just verified may have been set since the first check.
+        // Must match PasswordSignInAttempt.CompletedSignInAfter.
+        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(tokenHash)
+            .Where(x =>
+                x.UserId == userId
+                && x.User!.PasswordSignInAttempts.Any(a =>
+                    a.PasswordCheckPassedAt != null
+                    && a.MfaCompletedAt != null
+                    && (
+                        x.User.PasswordChangedAt == null
+                        || (
+                            a.PasswordCheckPassedAt > x.User.PasswordChangedAt
+                            && a.MfaCompletedAt > x.User.PasswordChangedAt
+                        )
+                    )
+                )
+            );
+        // Expired rather than deleted, so a restore can tell if it was revoked or replaced since.
+        int consumed = await tokensToConsume.ExecuteUpdateAsync(
+            s => s.SetProperty(x => x.ExpiresAt, x => x.IssuedAt),
+            CancellationToken.None
+        );
+        return consumed > 0;
     }
 
     private async Task<Result<CompleteMfaResetError>> ResetMfaOrRestoreToken(
@@ -200,7 +224,24 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             keepMfaResetToken: true
         );
 
-        return await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None);
+        return await ResetCognitoMfa(user);
+    }
+
+    private async Task<bool> ResetCognitoMfa(User user)
+    {
+        try
+        {
+            return await _identityService.ResetUserMfa(
+                user.CognitoUsername,
+                CancellationToken.None
+            );
+        }
+        catch
+        {
+            // The reset is several Cognito calls, so some may already have taken effect.
+            await _mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, user.Id, completed: false);
+            throw;
+        }
     }
 
     private IQueryable<UserMfaResetToken> GetLiveTokens(string tokenHash)
@@ -262,7 +303,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     }
 
     // Null when the user's email has changed since they were read, as the link would go to the old one.
-    private async Task<string?> IssueToken(User user, CancellationToken cancellationToken)
+    private async Task<string?> IssueToken(User user)
     {
         string token = VerificationTokenGenerator.Generate();
         string tokenHash = UserMfaResetToken.Hash(token);
@@ -281,7 +322,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             ON CONFLICT (user_id) DO UPDATE
             SET token_hash = EXCLUDED.token_hash, issued_at = EXCLUDED.issued_at, expires_at = EXCLUDED.expires_at
             """,
-            cancellationToken
+            CancellationToken.None
         );
 
         return issued == 0 ? null : token;
