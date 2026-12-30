@@ -14,13 +14,6 @@ public sealed record CompleteMfaResetCommand
     public required string Token { get; init; }
 
     /// <summary>
-    /// Gets the work email address of the user.
-    /// </summary>
-    [EmailAddress]
-    [Required]
-    public required string Email { get; init; }
-
-    /// <summary>
     /// Gets the user's current password.
     /// </summary>
     [Required]

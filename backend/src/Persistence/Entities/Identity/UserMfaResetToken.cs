@@ -11,6 +11,9 @@ internal sealed class UserMfaResetToken
     public int UserId { get; private set; }
 
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
+    public User? User { get; private set; }
+
+    [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]
     public string TokenHash { get; private set; } = null!;
 
     [SuppressMessage("Minor Code Smell", "S1144", Justification = "Set by EF Core.")]

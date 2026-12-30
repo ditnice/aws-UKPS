@@ -272,10 +272,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             _harness.Cognito.SetSoftwareTokenMfa(user.CognitoUsername.Value, enabled: true);
         }
 
-        Result<CompleteMfaResetError> result = await Complete(
-            user.WorkEmail.ToUpper(CultureInfo.InvariantCulture),
-            token
-        );
+        Result<CompleteMfaResetError> result = await Complete(token);
 
         result.IsOk.ShouldBeTrue();
         (await GetTokens()).ShouldBeEmpty();
@@ -299,7 +296,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         (User user, string token) = await AddUserWithLink();
         _harness.Cognito.SetSoftwareTokenMfa(user.CognitoUsername.Value, enabled: true);
 
-        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (await Complete(token)).IsOk.ShouldBeTrue();
 
         await _harness
             .Cognito.Mock.Received(1)
@@ -310,30 +307,25 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task CompleteMfaReset_WhenEmailIsUnknown_ShouldRefuseWithoutCheckingThePassword()
-    {
-        (User user, string token) = await AddUserWithLink();
-
-        await ShouldRefuseLink("unknown@example.com", token, user);
-    }
-
-    [Fact]
     public async Task CompleteMfaReset_WhenTokenIsWrong_ShouldRefuseWithoutCheckingThePassword()
     {
         (User user, _) = await AddUserWithLink();
 
-        await ShouldRefuseLink(user.WorkEmail, "wrong-token", user);
+        await ShouldRefuseLink("wrong-token", user);
         (await GetTokens()).ShouldHaveSingleItem();
     }
 
     [Fact]
-    public async Task CompleteMfaReset_WhenTokenBelongsToAnotherUser_ShouldRefuse()
+    public async Task CompleteMfaReset_WhenSeveralUsersHaveLinks_ShouldResetOnlyTheTokensUser()
     {
-        (User user, _) = await AddUserWithLink();
-        (_, string otherToken) = await AddUserWithLink();
+        (User user, string token) = await AddUserWithLink();
+        (User other, _) = await AddUserWithLink();
 
-        await ShouldRefuseLink(user.WorkEmail, otherToken, user);
-        (await GetTokens()).Count.ShouldBe(2);
+        (await Complete(token)).IsOk.ShouldBeTrue();
+
+        _harness.Cognito.GloballySignedOutUsers.ShouldBe([user.CognitoUsername.Value]);
+        (await GetUser(other.Id)).TokensValidAfter.ShouldBeNull();
+        (await GetTokens()).ShouldHaveSingleItem().UserId.ShouldBe(other.Id);
     }
 
     [Fact]
@@ -342,7 +334,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         (User user, string token) = await AddUserWithLink();
         _harness.UpdateCurrentTime(_testTime.AddMinutes(30));
 
-        await ShouldRefuseLink(user.WorkEmail, token, user);
+        await ShouldRefuseLink(token, user);
     }
 
     [Fact]
@@ -351,7 +343,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         (User user, string token) = await AddUserWithLink();
         await Request(user.WorkEmail);
 
-        await ShouldRefuseLink(user.WorkEmail, token, user);
+        await ShouldRefuseLink(token, user);
     }
 
     [Fact]
@@ -366,7 +358,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 Ct
             );
 
-        await ShouldRefuseLink(user.WorkEmail, token, user);
+        await ShouldRefuseLink(token, user);
     }
 
     // The change is recorded directly, so the link is still live: deleting it is only best effort.
@@ -382,7 +374,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 Ct
             );
 
-        await ShouldRefuseLink(user.WorkEmail, token, user);
+        await ShouldRefuseLink(token, user);
         (await GetTokens()).ShouldHaveSingleItem();
     }
 
@@ -411,10 +403,10 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     [Fact]
     public async Task CompleteMfaReset_WhenLinkIsReused_ShouldRefuse()
     {
-        (User user, string token) = await AddUserWithLink();
-        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (_, string token) = await AddUserWithLink();
+        (await Complete(token)).IsOk.ShouldBeTrue();
 
-        Result<CompleteMfaResetError> result = await Complete(user.WorkEmail, token);
+        Result<CompleteMfaResetError> result = await Complete(token);
 
         result.Error.ShouldBeOfType<CompleteMfaResetError.InvalidLink>();
         (await GetResetAudits()).ShouldHaveSingleItem();
@@ -439,7 +431,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 };
             });
 
-        Result<CompleteMfaResetError> result = await Complete(user.WorkEmail, token);
+        Result<CompleteMfaResetError> result = await Complete(token);
 
         result.Error.ShouldBeOfType<CompleteMfaResetError.InvalidLink>();
         await ShouldNotHaveReset(user);
@@ -451,14 +443,13 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         (User user, string token) = await AddUserWithLink();
 
         Result<CompleteMfaResetError> result = await Complete(
-            user.WorkEmail,
             token,
             _harness.Cognito.InvalidPassword
         );
 
         result.Error.ShouldBeOfType<CompleteMfaResetError.IncorrectPassword>();
         await ShouldNotHaveReset(user);
-        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (await Complete(token)).IsOk.ShouldBeTrue();
     }
 
     [Fact]
@@ -472,7 +463,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             )
             .ThrowsAsync(new TooManyRequestsException("Slow down"));
 
-        Result<CompleteMfaResetError> result = await Complete(user.WorkEmail, token);
+        Result<CompleteMfaResetError> result = await Complete(token);
 
         result.Error.ShouldBeOfType<CompleteMfaResetError.TooManyRequests>();
         await ShouldNotHaveReset(user);
@@ -497,7 +488,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 _ => Task.FromResult(new AdminDeleteUserAttributesResponse())
             );
 
-        await Should.ThrowAsync<InternalErrorException>(() => Complete(user.WorkEmail, token));
+        await Should.ThrowAsync<InternalErrorException>(() => Complete(token));
 
         UserMfaResetToken restored = (await GetTokens()).ShouldHaveSingleItem();
         restored.ShouldBeEquivalentTo(original);
@@ -505,7 +496,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         (await GetResetAudits()).ShouldBeEmpty();
         _harness.Emails.Sent.OfType<MfaResetCompletedEmail>().ShouldBeEmpty();
 
-        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (await Complete(token)).IsOk.ShouldBeTrue();
         (await GetTokens()).ShouldBeEmpty();
     }
 
@@ -524,7 +515,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 throw new InternalErrorException("Cognito unavailable");
             });
 
-        await Should.ThrowAsync<InternalErrorException>(() => Complete(user.WorkEmail, token));
+        await Should.ThrowAsync<InternalErrorException>(() => Complete(token));
 
         string newToken = SentTokens()[^1];
         newToken.ShouldNotBe(token);
@@ -548,12 +539,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
 
         await Should.ThrowAsync<InternalErrorException>(() =>
             harness.Service.CompleteMfaReset(
-                new()
-                {
-                    Email = user.WorkEmail,
-                    Token = token,
-                    Password = "current-password",
-                },
+                new() { Token = token, Password = "current-password" },
                 Ct
             )
         );
@@ -580,7 +566,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         );
         _harness.ConfigureServices(x => x.AddSingleton<IDbContextFactory<AppDbContext>>(factory));
 
-        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (await Complete(token)).IsOk.ShouldBeTrue();
 
         _harness.Emails.Sent.OfType<MfaResetCompletedEmail>().ShouldHaveSingleItem();
         ShouldHaveLoggedOneErrorFor(user);
@@ -594,26 +580,16 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException("Email service unavailable"));
 
-        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (await Complete(token)).IsOk.ShouldBeTrue();
 
         (await GetResetAudits()).ShouldHaveSingleItem();
         ShouldHaveLoggedOneErrorFor(user);
     }
 
     private Task<Result<CompleteMfaResetError>> Complete(
-        string email,
         string token,
         string password = "current-password"
-    ) =>
-        _harness.Service.CompleteMfaReset(
-            new()
-            {
-                Email = email,
-                Token = token,
-                Password = password,
-            },
-            Ct
-        );
+    ) => _harness.Service.CompleteMfaReset(new() { Token = token, Password = password }, Ct);
 
     private async Task<(User User, string Token)> AddUserWithLink()
     {
@@ -645,9 +621,9 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             .Where(x => x.EventType == IamEventType.MfaReset)
             .ToListAsync(Ct);
 
-    private async Task ShouldRefuseLink(string email, string token, User user)
+    private async Task ShouldRefuseLink(string token, User user)
     {
-        Result<CompleteMfaResetError> result = await Complete(email, token);
+        Result<CompleteMfaResetError> result = await Complete(token);
 
         result.Error.ShouldBeOfType<CompleteMfaResetError.InvalidLink>();
         await _harness

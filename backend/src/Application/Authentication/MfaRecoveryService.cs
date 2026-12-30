@@ -109,23 +109,15 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         CancellationToken cancellationToken
     )
     {
-        User? user = await _appDbContext
-            .Users.AsNoTracking()
-            .Include(x => x.UserOrgMemberships)
-            .GetByEmailOrDefault(command.Email, cancellationToken);
-
-        if (user is null || !user.HasEnabledMembership())
-        {
-            return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
-        }
-
         // Checked before the password, so passwords cannot be tested without a live link.
         string tokenHash = UserMfaResetToken.Hash(command.Token);
-        IQueryable<UserMfaResetToken> tokensToCheck = GetLiveTokens(user.Id, tokenHash);
+        IQueryable<UserMfaResetToken> tokensToCheck = GetLiveTokens(tokenHash);
         UserMfaResetToken? liveToken = await tokensToCheck
             .AsNoTracking()
+            .Include(x => x.User)
+                .ThenInclude(x => x!.UserOrgMemberships)
             .SingleOrDefaultAsync(cancellationToken);
-        if (liveToken is null)
+        if (liveToken?.User is not { } user || !user.HasEnabledMembership())
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
@@ -151,7 +143,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
 
         // Not cancellable from here: the link is used up, so a dropped request must not stop the reset.
-        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(user.Id, tokenHash);
+        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(tokenHash)
+            .Where(x => x.UserId == user.Id);
         int consumed = await tokensToConsume.ExecuteDeleteAsync(CancellationToken.None);
         if (consumed == 0)
         {
@@ -203,11 +196,11 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         return await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None);
     }
 
-    private IQueryable<UserMfaResetToken> GetLiveTokens(int userId, string tokenHash)
+    private IQueryable<UserMfaResetToken> GetLiveTokens(string tokenHash)
     {
         DateTime now = _dateTimeProvider.GetUtcNow();
         return _appDbContext.UserMfaResetTokens.Where(x =>
-            x.UserId == userId && x.TokenHash == tokenHash && x.ExpiresAt > now
+            x.TokenHash == tokenHash && x.ExpiresAt > now
         );
     }
 
