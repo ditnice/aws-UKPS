@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.RecordForms.Dtos;
 using UKPS.Api.Application.Records.Dtos;
@@ -24,7 +25,8 @@ internal sealed class QaReviewService(
     ICurrentUserInfoService currentUserInfoService,
     CurrentDbUserEntityService currentDbUserEntityService,
     IRecordViewService recordViewService,
-    RecordNotificationSender notificationSender
+    RecordNotificationOutbox notificationOutbox,
+    IOutbox outbox
 ) : IQaReviewService
 {
     public async Task<GetReviewResult> GetReview(int recordId, CancellationToken cancellationToken)
@@ -123,14 +125,17 @@ internal sealed class QaReviewService(
             return DecideResult.Err(new QaReviewError.NotInQaReview());
         }
 
+        await notificationOutbox.AddEmailsToChampionsAnd(
+            loaded.Record,
+            BuildEmail(kind, recordId, details),
+            [submission.SubmittedBy],
+            cancellationToken
+        );
+
         DecideResult saved = await Save(cancellationToken);
         if (saved.IsOk)
         {
-            await notificationSender.SendToChampionsAnd(
-                loaded.Record,
-                BuildEmail(kind, recordId, details),
-                [submission.SubmittedBy]
-            );
+            outbox.TriggerDrain();
         }
 
         return saved;
