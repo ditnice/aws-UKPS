@@ -1068,6 +1068,37 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_ShouldDeleteOnlyThatUsersMfaResetLink()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        User currentUser = await CreateExistingCurrentUser();
+        User otherUser = await AddEntity(new UserFaker().Generate(), ct);
+        await RequestAndVerifyEmailUpdate(currentUser, "testupdate@email.com");
+        foreach (int userId in new[] { currentUser.Id, otherUser.Id })
+        {
+            string tokenHash = UserMfaResetToken.Hash($"token-{userId}");
+            await Context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO ukps.user_mfa_reset_token (user_id, token_hash, issued_at, expires_at)
+                VALUES ({userId}, {tokenHash}, {_currentDateTime}, {_currentDateTime.AddMinutes(
+                    30
+                )})
+                """,
+                ct
+            );
+        }
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(currentUser.Id, ct);
+
+        result.ShouldBeSuccess();
+        List<UserMfaResetToken> tokens = await _harness
+            .GetClearedContext()
+            .UserMfaResetTokens.AsNoTracking()
+            .ToListAsync(ct);
+        tokens.ShouldHaveSingleItem().UserId.ShouldBe(otherUser.Id);
+    }
+
+    [Fact]
     public async Task UpdateEmailToCompletePendingEmailChange_ShouldCallCognitoToUpdateEmail()
     {
         const string updateEmail = "testupdate@email.com";

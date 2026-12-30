@@ -146,11 +146,13 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     /// a stale row version can fail it; a tracked User is left stale. Token timestamps only have
     /// whole-second precision, so the cutoff is truncated and sessions authenticated in that same
     /// second are also rejected.
+    /// Only completing an MFA reset keeps the MFA reset token, as it may need to restore it.
     /// </summary>
     internal async Task RevokeIssuedTokens(
         int userId,
         DateTime dateTime,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool keepMfaResetToken = false
     )
     {
         DateTime cutoff = new(
@@ -178,9 +180,12 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             throw new InvalidOperationException($"User {userId} not found.");
         }
         await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
-        await UserMfaResetTokens
-            .Where(x => x.UserId == userId)
-            .ExecuteDeleteAsync(cancellationToken);
+        if (!keepMfaResetToken)
+        {
+            await UserMfaResetTokens
+                .Where(x => x.UserId == userId)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }

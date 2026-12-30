@@ -28,6 +28,7 @@ public sealed class MfaResetRequestEmailTests
             .GetHtmlContent(new EmailContextData { HelpDeskEmail = HelpDeskEmail });
 
         html.ShouldContain($"""<a href="{ResetLink}">Reset multi-factor authentication</a>""");
+        html.ShouldContain("enter your password to continue");
         html.ShouldContain("This link will expire in 30 minutes.");
         html.ShouldContain($"""<a href="mailto:{HelpDeskEmail}">{HelpDeskEmail}</a>""");
     }

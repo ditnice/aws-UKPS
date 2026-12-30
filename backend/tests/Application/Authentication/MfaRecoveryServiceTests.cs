@@ -5,6 +5,7 @@ using Amazon.CognitoIdentityProvider.Model;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -231,6 +232,44 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         log.LogLevel.ShouldBe(LogLevel.Error);
         log.Message.ShouldContain($"user {user.Id}");
         log.Message.ShouldNotContain(user.WorkEmail);
+    }
+
+    [Fact]
+    public async Task RequestMfaReset_WhenTheEmailChangesDuringTheRequest_ShouldNotSendALink()
+    {
+        User user = await AddUser(UserOrgMembershipStatus.Active);
+        await SignIn(user);
+        await using AppDbContext context = Fixture.CreateContext(
+            new BeforeCommandInterceptor(
+                "INSERT INTO ukps.user_mfa_reset_token",
+                () => ChangeEmail(Context, user)
+            )
+        );
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
+
+        await harness.Service.RequestMfaReset(new() { Email = user.WorkEmail }, Ct);
+
+        harness.Emails.Sent.ShouldBeEmpty();
+        (await GetTokens()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RequestMfaReset_WhenAnEmailChangeIsUncommitted_ShouldWaitAndNotSendALink()
+    {
+        User user = await AddUser(UserOrgMembershipStatus.Active);
+        await SignIn(user);
+        await using AppDbContext changeContext = Fixture.CreateContext();
+        await using IDbContextTransaction transaction =
+            await changeContext.Database.BeginTransactionAsync(Ct);
+        await ChangeEmail(changeContext, user);
+
+        Task request = Request(user.WorkEmail);
+        Task firstToFinish = await Task.WhenAny(request, Task.Delay(500, Ct));
+        firstToFinish.ShouldNotBe(request);
+        await transaction.CommitAsync(Ct);
+        await request;
+
+        await ShouldHaveDoneNothing();
     }
 
     [Theory]
@@ -524,10 +563,12 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task CompleteMfaReset_WhenTheLinkCannotBeRestored_ShouldLogAndThrowTheCognitoError()
+    public async Task CompleteMfaReset_WhenTheCognitoResetFailsAfterANewLinkIsSentBeforeSessionsEnd_ShouldKeepTheNewLink()
     {
         (User user, string token) = await AddUserWithLink();
-        await using AppDbContext context = Fixture.CreateContext(new FailingTokenInterceptor());
+        await using AppDbContext context = Fixture.CreateContext(
+            new BeforeCommandInterceptor("UPDATE ukps.app_user", () => Request(user.WorkEmail))
+        );
         ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
         AddCognitoUser(harness, user);
         harness
@@ -544,7 +585,65 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             )
         );
 
+        string newToken = SentTokens()[^1];
+        newToken.ShouldNotBe(token);
+        UserMfaResetToken stored = (await GetTokens()).ShouldHaveSingleItem();
+        stored.TokenHash.ShouldBe(UserMfaResetToken.Hash(newToken));
+        stored.ExpiresAt.ShouldBeGreaterThan(_testTime);
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenTheCognitoResetFailsAfterSessionsAreRevoked_ShouldNotRestoreTheLink()
+    {
+        (User user, string token) = await AddUserWithLink();
+        _harness
+            .Cognito.Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns<Task<AdminDeleteUserAttributesResponse>>(async _ =>
+            {
+                await _harness.GetClearedContext().RevokeIssuedTokens(user.Id, _testTime, Ct);
+                throw new InternalErrorException("Cognito unavailable");
+            });
+
+        await Should.ThrowAsync<InternalErrorException>(() => Complete(token));
+
         (await GetTokens()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenTheLinkCannotBeRestored_ShouldLogAndThrowTheCognitoError()
+    {
+        (User user, string token) = await AddUserWithLink();
+        int tokenUpdates = 0;
+        // The first update uses up the link, the second restores it.
+        await using AppDbContext context = Fixture.CreateContext(
+            new BeforeCommandInterceptor(
+                "UPDATE ukps.user_mfa_reset_token",
+                () =>
+                    ++tokenUpdates == 2
+                        ? throw new InvalidOperationException("Token could not be restored")
+                        : Task.CompletedTask
+            )
+        );
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
+        AddCognitoUser(harness, user);
+        harness
+            .Cognito.Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InternalErrorException("Cognito unavailable"));
+
+        await Should.ThrowAsync<InternalErrorException>(() =>
+            harness.Service.CompleteMfaReset(
+                new() { Token = token, Password = "current-password" },
+                Ct
+            )
+        );
+
+        (await GetTokens()).ShouldHaveSingleItem().ExpiresAt.ShouldBe(_testTime);
         harness
             .Logs.Entries.Where(x =>
                 x.Message.Contains("restore the MFA reset token", StringComparison.Ordinal)
@@ -649,6 +748,12 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             .ShouldHaveSingleItem()
             .Message.ShouldContain($"user {user.Id}");
 
+    private static Task<int> ChangeEmail(AppDbContext context, User user) =>
+        context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE ukps.app_user SET work_email = {"new-" + user.WorkEmail} WHERE id = {user.Id}",
+            Ct
+        );
+
     private Task Request(string email) =>
         _harness.Service.RequestMfaReset(new() { Email = email }, Ct);
 
@@ -691,19 +796,27 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         (await GetTokens()).ShouldBeEmpty();
     }
 
-    private sealed class FailingTokenInterceptor : DbCommandInterceptor
+    private sealed class FailingTokenInterceptor()
+        : BeforeCommandInterceptor(
+            "INSERT INTO ukps.user_mfa_reset_token",
+            () => throw new InvalidOperationException("Token could not be stored")
+        );
+
+    private class BeforeCommandInterceptor(string commandText, Func<Task> action)
+        : DbCommandInterceptor
     {
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command,
             CommandEventData eventData,
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default
-        ) =>
-            command.CommandText.Contains(
-                "INSERT INTO ukps.user_mfa_reset_token",
-                StringComparison.Ordinal
-            )
-                ? throw new InvalidOperationException("Token could not be stored")
-                : ValueTask.FromResult(result);
+        )
+        {
+            if (command.CommandText.Contains(commandText, StringComparison.Ordinal))
+            {
+                await action();
+            }
+            return result;
+        }
     }
 }

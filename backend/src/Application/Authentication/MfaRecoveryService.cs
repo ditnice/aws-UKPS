@@ -83,7 +83,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             return;
         }
 
-        string? token = await TryIssueToken(user.Id, cancellationToken);
+        string? token = await TryIssueToken(user, cancellationToken);
         if (token is not null)
         {
             await SendMfaResetEmail(user, token);
@@ -91,15 +91,15 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     }
 
     // A failure is only logged: surfacing it would reveal that the account exists.
-    private async Task<string?> TryIssueToken(int userId, CancellationToken cancellationToken)
+    private async Task<string?> TryIssueToken(User user, CancellationToken cancellationToken)
     {
         try
         {
-            return await IssueToken(userId, cancellationToken);
+            return await IssueToken(user, cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            LogMfaResetTokenFailed(ex, userId);
+            LogMfaResetTokenFailed(ex, user.Id);
             return null;
         }
     }
@@ -145,7 +145,11 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         // Not cancellable from here: the link is used up, so a dropped request must not stop the reset.
         IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(tokenHash)
             .Where(x => x.UserId == user.Id);
-        int consumed = await tokensToConsume.ExecuteDeleteAsync(CancellationToken.None);
+        // Expired rather than deleted, so a restore can tell if it was revoked or replaced since.
+        int consumed = await tokensToConsume.ExecuteUpdateAsync(
+            s => s.SetProperty(x => x.ExpiresAt, x => x.IssuedAt),
+            CancellationToken.None
+        );
         if (consumed == 0)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
@@ -171,6 +175,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             throw;
         }
 
+        await TryDeleteTokens(user.Id);
+
         if (!mfaReset)
         {
             LogMfaResetCognitoUserNotFound(user.Id);
@@ -190,7 +196,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         await _appDbContext.RevokeIssuedTokens(
             user.Id,
             _dateTimeProvider.GetUtcNow(),
-            CancellationToken.None
+            CancellationToken.None,
+            keepMfaResetToken: true
         );
 
         return await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None);
@@ -254,7 +261,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         );
     }
 
-    private async Task<string> IssueToken(int userId, CancellationToken cancellationToken)
+    // Null when the user's email has changed since they were read, as the link would go to the old one.
+    private async Task<string?> IssueToken(User user, CancellationToken cancellationToken)
     {
         string token = VerificationTokenGenerator.Generate();
         string tokenHash = UserMfaResetToken.Hash(token);
@@ -262,17 +270,21 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         DateTime expiresAt = issuedAt + _options.MfaResetTokenLifetime;
 
         // Upsert, so concurrent requests cannot conflict: the last token issued is the live one.
-        await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
+        // The lock waits for any email change in progress, then rechecks the email.
+        int issued = await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""
             INSERT INTO ukps.user_mfa_reset_token (user_id, token_hash, issued_at, expires_at)
-            VALUES ({userId}, {tokenHash}, {issuedAt}, {expiresAt})
+            SELECT id, {tokenHash}, {issuedAt}, {expiresAt}
+            FROM ukps.app_user
+            WHERE id = {user.Id} AND work_email = {user.WorkEmail}
+            FOR SHARE
             ON CONFLICT (user_id) DO UPDATE
             SET token_hash = EXCLUDED.token_hash, issued_at = EXCLUDED.issued_at, expires_at = EXCLUDED.expires_at
             """,
             cancellationToken
         );
 
-        return token;
+        return issued == 0 ? null : token;
     }
 
     // Any earlier link has already been replaced, so a dropped request must not stop this email.
@@ -327,19 +339,34 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     {
         try
         {
-            // A link requested in the meantime wins.
-            await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
-                $"""
-                INSERT INTO ukps.user_mfa_reset_token (user_id, token_hash, issued_at, expires_at)
-                VALUES ({token.UserId}, {token.TokenHash}, {token.IssuedAt}, {token.ExpiresAt})
-                ON CONFLICT (user_id) DO NOTHING
-                """,
-                CancellationToken.None
-            );
+            // Matches nothing if the link was revoked or a newer one was requested in the meantime.
+            await _appDbContext
+                .UserMfaResetTokens.Where(x =>
+                    x.UserId == token.UserId && x.TokenHash == token.TokenHash
+                )
+                .ExecuteUpdateAsync(
+                    s => s.SetProperty(x => x.ExpiresAt, token.ExpiresAt),
+                    CancellationToken.None
+                );
         }
         catch (Exception ex)
         {
             LogMfaResetTokenRestoreFailed(ex, token.UserId);
+        }
+    }
+
+    // A failure is only logged: MFA has already been reset and the used link has expired.
+    private async Task TryDeleteTokens(int userId)
+    {
+        try
+        {
+            await _appDbContext
+                .UserMfaResetTokens.Where(x => x.UserId == userId)
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            LogMfaResetTokenDeleteFailed(ex, userId);
         }
     }
 #pragma warning restore CA1031
@@ -355,6 +382,12 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         Message = "Failed to restore the MFA reset token for user {UserId}."
     )]
     private partial void LogMfaResetTokenRestoreFailed(Exception ex, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to delete the MFA reset tokens for user {UserId}."
+    )]
+    private partial void LogMfaResetTokenDeleteFailed(Exception ex, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,
