@@ -4,9 +4,8 @@ import { useCallback, useRef } from 'react'
 
 import { Alert } from '@/components/Alert/Alert'
 
+import { useCountdown } from '../../_lib/countdown'
 import ResetPasswordForm from '../ResetPasswordForm'
-
-import { useCountdown } from './countdown'
 
 type ResendPasswordLinkSectionProps = {
   email: string

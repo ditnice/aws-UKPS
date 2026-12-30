@@ -6,6 +6,8 @@ import { PageHeader } from '@/components/PageHeader/PageHeader'
 import { getSignInPageHref } from '../../navigation'
 import { getSignInMfaChallenge } from '../_components/signInMfaChallenge'
 
+import { ResendMfaResetSection } from './ResendMfaResetSection'
+
 const MfaResetRequested = async () => {
   const challenge = await getSignInMfaChallenge()
 
@@ -19,11 +21,7 @@ const MfaResetRequested = async () => {
         heading="Check your email"
         backLink={<BackLink href={getSignInPageHref()}>Back</BackLink>}
       />
-      <p>
-        If your account is eligible, we have sent an email to <strong>{challenge.username}</strong>{' '}
-        with a link to reset your multi-factor authentication.
-      </p>
-      <p>If you cannot find the email, check your spam or junk folder.</p>
+      <ResendMfaResetSection email={challenge.username} />
     </>
   )
 }

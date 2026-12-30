@@ -1,16 +1,16 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useCountdown } from '../../_lib/countdown'
 import ResetPasswordForm from '../ResetPasswordForm'
 
-import { useCountdown } from './countdown'
 import ResendPasswordLinkSection from './ResendPasswordLinkSection'
 
 vi.mock('../ResetPasswordForm', () => ({
   default: vi.fn(() => <div data-testid="reset-password-form" />),
 }))
 
-vi.mock('./countdown', () => ({
+vi.mock('../../_lib/countdown', () => ({
   useCountdown: vi.fn(),
 }))
 
