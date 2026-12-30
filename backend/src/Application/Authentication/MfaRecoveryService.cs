@@ -83,7 +83,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             return;
         }
 
-        string? token = await TryIssueToken(user, cancellationToken);
+        string? token = await TryIssueToken(user);
         if (token is not null)
         {
             await SendMfaResetEmail(user, token);
@@ -91,18 +91,20 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     }
 
     // A failure is only logged: surfacing it would reveal that the account exists.
-    private async Task<string?> TryIssueToken(User user, CancellationToken cancellationToken)
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task<string?> TryIssueToken(User user)
     {
         try
         {
-            return await IssueToken(user, cancellationToken);
+            return await IssueToken(user);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
             LogMfaResetTokenFailed(ex, user.Id);
             return null;
         }
     }
+#pragma warning restore CA1031
 
     public async Task<Result<CompleteMfaResetError>> CompleteMfaReset(
         CompleteMfaResetCommand command,
@@ -262,7 +264,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     }
 
     // Null when the user's email has changed since they were read, as the link would go to the old one.
-    private async Task<string?> IssueToken(User user, CancellationToken cancellationToken)
+    private async Task<string?> IssueToken(User user)
     {
         string token = VerificationTokenGenerator.Generate();
         string tokenHash = UserMfaResetToken.Hash(token);
@@ -281,7 +283,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             ON CONFLICT (user_id) DO UPDATE
             SET token_hash = EXCLUDED.token_hash, issued_at = EXCLUDED.issued_at, expires_at = EXCLUDED.expires_at
             """,
-            cancellationToken
+            CancellationToken.None
         );
 
         return issued == 0 ? null : token;
