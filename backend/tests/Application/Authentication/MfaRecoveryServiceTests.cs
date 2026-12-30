@@ -476,6 +476,39 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         await ShouldNotHaveReset(user);
     }
 
+    // The change is recorded directly, so only the sign-in recheck can refuse the link.
+    [Fact]
+    public async Task CompleteMfaReset_WhenPasswordChangesDuringThePasswordCheck_ShouldRefuse()
+    {
+        (User user, string token) = await AddUserWithLink();
+        _harness
+            .Cognito.Mock.AdminInitiateAuthAsync(
+                Arg.Any<AdminInitiateAuthRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async _ =>
+            {
+                await _harness
+                    .GetClearedContext()
+                    .Users.Where(x => x.Id == user.Id)
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(x => x.PasswordChangedAt, _testTime.AddMinutes(1)),
+                        Ct
+                    );
+                return new AdminInitiateAuthResponse
+                {
+                    ChallengeName = "SOFTWARE_TOKEN_MFA",
+                    Session = Session,
+                };
+            });
+
+        Result<CompleteMfaResetError> result = await Complete(token);
+
+        result.Error.ShouldBeOfType<CompleteMfaResetError.InvalidLink>();
+        await ShouldNotHaveReset(user);
+        (await GetTokens()).ShouldHaveSingleItem().ExpiresAt.ShouldBeGreaterThan(_testTime);
+    }
+
     [Fact]
     public async Task CompleteMfaReset_WhenPasswordIsWrong_ShouldKeepTheLinkUsable()
     {

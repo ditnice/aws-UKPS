@@ -146,19 +146,40 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
 
         // Not cancellable from here: the link is used up, so a dropped request must not stop the reset.
-        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(tokenHash)
-            .Where(x => x.UserId == user.Id);
-        // Expired rather than deleted, so a restore can tell if it was revoked or replaced since.
-        int consumed = await tokensToConsume.ExecuteUpdateAsync(
-            s => s.SetProperty(x => x.ExpiresAt, x => x.IssuedAt),
-            CancellationToken.None
-        );
-        if (consumed == 0)
+        bool consumed = await TryConsumeToken(user.Id, tokenHash);
+        if (!consumed)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
 
         return await ResetMfaOrRestoreToken(user, liveToken);
+    }
+
+    private async Task<bool> TryConsumeToken(int userId, string tokenHash)
+    {
+        // Rechecks the sign-in, as the password just verified may have been set since the first check.
+        // Must match PasswordSignInAttempt.CompletedSignInAfter.
+        IQueryable<UserMfaResetToken> tokensToConsume = GetLiveTokens(tokenHash)
+            .Where(x =>
+                x.UserId == userId
+                && x.User!.PasswordSignInAttempts.Any(a =>
+                    a.PasswordCheckPassedAt != null
+                    && a.MfaCompletedAt != null
+                    && (
+                        x.User.PasswordChangedAt == null
+                        || (
+                            a.PasswordCheckPassedAt > x.User.PasswordChangedAt
+                            && a.MfaCompletedAt > x.User.PasswordChangedAt
+                        )
+                    )
+                )
+            );
+        // Expired rather than deleted, so a restore can tell if it was revoked or replaced since.
+        int consumed = await tokensToConsume.ExecuteUpdateAsync(
+            s => s.SetProperty(x => x.ExpiresAt, x => x.IssuedAt),
+            CancellationToken.None
+        );
+        return consumed > 0;
     }
 
     private async Task<Result<CompleteMfaResetError>> ResetMfaOrRestoreToken(
