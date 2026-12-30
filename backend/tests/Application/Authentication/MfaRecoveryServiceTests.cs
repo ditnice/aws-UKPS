@@ -480,7 +480,37 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task CompleteMfaReset_WhenTheCognitoResetFails_ShouldStillEndSessionsAndUseUpTheLink()
+    public async Task CompleteMfaReset_WhenTheCognitoResetFails_ShouldEndSessionsAndKeepTheLinkUsable()
+    {
+        (User user, string token) = await AddUserWithLink();
+        UserMfaResetToken original = (await GetTokens()).ShouldHaveSingleItem();
+        _harness
+            .Cognito.Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(
+                _ =>
+                    Task.FromException<AdminDeleteUserAttributesResponse>(
+                        new InternalErrorException("Cognito unavailable")
+                    ),
+                _ => Task.FromResult(new AdminDeleteUserAttributesResponse())
+            );
+
+        await Should.ThrowAsync<InternalErrorException>(() => Complete(user.WorkEmail, token));
+
+        UserMfaResetToken restored = (await GetTokens()).ShouldHaveSingleItem();
+        restored.ShouldBeEquivalentTo(original);
+        (await GetUser(user.Id)).TokensValidAfter.ShouldBe(_testTime);
+        (await GetResetAudits()).ShouldBeEmpty();
+        _harness.Emails.Sent.OfType<MfaResetCompletedEmail>().ShouldBeEmpty();
+
+        (await Complete(user.WorkEmail, token)).IsOk.ShouldBeTrue();
+        (await GetTokens()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenTheCognitoResetFailsAfterANewLinkIsSent_ShouldKeepTheNewLink()
     {
         (User user, string token) = await AddUserWithLink();
         _harness
@@ -488,14 +518,53 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 Arg.Any<AdminDeleteUserAttributesRequest>(),
                 Arg.Any<CancellationToken>()
             )
-            .ThrowsAsync(new InternalErrorException("Cognito unavailable"));
+            .Returns<Task<AdminDeleteUserAttributesResponse>>(async _ =>
+            {
+                await Request(user.WorkEmail);
+                throw new InternalErrorException("Cognito unavailable");
+            });
 
         await Should.ThrowAsync<InternalErrorException>(() => Complete(user.WorkEmail, token));
 
+        string newToken = SentTokens()[^1];
+        newToken.ShouldNotBe(token);
+        UserMfaResetToken stored = (await GetTokens()).ShouldHaveSingleItem();
+        stored.TokenHash.ShouldBe(UserMfaResetToken.Hash(newToken));
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenTheLinkCannotBeRestored_ShouldLogAndThrowTheCognitoError()
+    {
+        (User user, string token) = await AddUserWithLink();
+        await using AppDbContext context = Fixture.CreateContext(new FailingTokenInterceptor());
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
+        AddCognitoUser(harness, user);
+        harness
+            .Cognito.Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new InternalErrorException("Cognito unavailable"));
+
+        await Should.ThrowAsync<InternalErrorException>(() =>
+            harness.Service.CompleteMfaReset(
+                new()
+                {
+                    Email = user.WorkEmail,
+                    Token = token,
+                    Password = "current-password",
+                },
+                Ct
+            )
+        );
+
         (await GetTokens()).ShouldBeEmpty();
-        (await GetUser(user.Id)).TokensValidAfter.ShouldBe(_testTime);
-        (await GetResetAudits()).ShouldBeEmpty();
-        _harness.Emails.Sent.OfType<MfaResetCompletedEmail>().ShouldBeEmpty();
+        harness
+            .Logs.Entries.Where(x =>
+                x.Message.Contains("restore the MFA reset token", StringComparison.Ordinal)
+            )
+            .ShouldHaveSingleItem()
+            .Message.ShouldContain($"user {user.Id}");
     }
 
     [Fact]
@@ -549,7 +618,14 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     private async Task<(User User, string Token)> AddUserWithLink()
     {
         User user = await AddUser(UserOrgMembershipStatus.Active);
-        _harness.Cognito.AddCurrentUser(
+        AddCognitoUser(_harness, user);
+        await SignIn(user);
+        await Request(user.WorkEmail);
+        return (user, SentTokens()[^1]);
+    }
+
+    private static void AddCognitoUser(ServiceTestHarness<MfaRecoveryService> harness, User user) =>
+        harness.Cognito.AddCurrentUser(
             new MockUser
             {
                 Username = user.CognitoUsername.Value,
@@ -558,10 +634,6 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
                 EmailVerified = true,
             }
         );
-        await SignIn(user);
-        await Request(user.WorkEmail);
-        return (user, SentTokens()[^1]);
-    }
 
     private Task<User> GetUser(int userId) =>
         _harness.GetClearedContext().Users.AsNoTracking().SingleAsync(x => x.Id == userId, Ct);

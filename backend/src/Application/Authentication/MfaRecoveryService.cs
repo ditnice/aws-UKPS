@@ -122,8 +122,10 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         // Checked before the password, so passwords cannot be tested without a live link.
         string tokenHash = UserMfaResetToken.Hash(command.Token);
         IQueryable<UserMfaResetToken> tokensToCheck = GetLiveTokens(user.Id, tokenHash);
-        bool hasLiveToken = await tokensToCheck.AnyAsync(cancellationToken);
-        if (!hasLiveToken)
+        UserMfaResetToken? liveToken = await tokensToCheck
+            .AsNoTracking()
+            .SingleOrDefaultAsync(cancellationToken);
+        if (liveToken is null)
         {
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
@@ -156,23 +158,26 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             return Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink());
         }
 
-        return await RevokeSessionsAndResetMfa(user);
+        return await ResetMfaOrRestoreToken(user, liveToken);
     }
 
-    // Not cancellable: the link is already used up.
-    private async Task<Result<CompleteMfaResetError>> RevokeSessionsAndResetMfa(User user)
+    private async Task<Result<CompleteMfaResetError>> ResetMfaOrRestoreToken(
+        User user,
+        UserMfaResetToken token
+    )
     {
-        // Before Cognito, so a failure part-way through cannot leave old sessions alive.
-        await _appDbContext.RevokeIssuedTokens(
-            user.Id,
-            _dateTimeProvider.GetUtcNow(),
-            CancellationToken.None
-        );
+        bool mfaReset;
+        try
+        {
+            mfaReset = await RevokeSessionsAndResetMfa(user);
+        }
+        catch (Exception)
+        {
+            // Safe even if Cognito was partly updated: the reset can be repeated.
+            await TryRestoreToken(token);
+            throw;
+        }
 
-        bool mfaReset = await _identityService.ResetUserMfa(
-            user.CognitoUsername,
-            CancellationToken.None
-        );
         if (!mfaReset)
         {
             LogMfaResetCognitoUserNotFound(user.Id);
@@ -183,6 +188,19 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         await SendMfaResetCompletedEmail(user);
 
         return Result<CompleteMfaResetError>.Ok();
+    }
+
+    // Not cancellable: the link is already used up.
+    private async Task<bool> RevokeSessionsAndResetMfa(User user)
+    {
+        // Before Cognito, so a failure part-way through cannot leave old sessions alive.
+        await _appDbContext.RevokeIssuedTokens(
+            user.Id,
+            _dateTimeProvider.GetUtcNow(),
+            CancellationToken.None
+        );
+
+        return await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None);
     }
 
     private IQueryable<UserMfaResetToken> GetLiveTokens(int userId, string tokenHash)
@@ -310,6 +328,27 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             LogMfaResetCompletedEmailFailed(ex, user.Id);
         }
     }
+
+    // A failure is only logged, so it does not hide why the reset failed.
+    private async Task TryRestoreToken(UserMfaResetToken token)
+    {
+        try
+        {
+            // A link requested in the meantime wins.
+            await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO ukps.user_mfa_reset_token (user_id, token_hash, issued_at, expires_at)
+                VALUES ({token.UserId}, {token.TokenHash}, {token.IssuedAt}, {token.ExpiresAt})
+                ON CONFLICT (user_id) DO NOTHING
+                """,
+                CancellationToken.None
+            );
+        }
+        catch (Exception ex)
+        {
+            LogMfaResetTokenRestoreFailed(ex, token.UserId);
+        }
+    }
 #pragma warning restore CA1031
 
     [LoggerMessage(
@@ -317,6 +356,12 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         Message = "Failed to issue an MFA reset token for user {UserId}."
     )]
     private partial void LogMfaResetTokenFailed(Exception ex, int userId);
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Failed to restore the MFA reset token for user {UserId}."
+    )]
+    private partial void LogMfaResetTokenRestoreFailed(Exception ex, int userId);
 
     [LoggerMessage(
         Level = LogLevel.Error,
