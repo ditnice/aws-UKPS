@@ -270,11 +270,19 @@ internal partial class LoginService : ILoginService
     {
         var user = await _appDbContext.Users.GetByEmailOrDefault(command.Email, cancellationToken);
         var username = user is not null ? user.CognitoUsername : CreateDummyUsername(command.Email);
+
+        // Before Cognito, so an MFA reset link cannot be used with the new password before the change
+        // is tracked. Runs for unknown users too, so timing does not reveal whether the account exists.
+        await _appDbContext
+            .UserMfaResetTokens.Where(x => x.User!.CognitoUsername == username)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        // Not cancellable: a dropped request must not leave a changed password untracked.
         var result = await _identityService.ConfirmNewPassword(
             username,
             command.ConfirmationCode,
             command.NewPassword,
-            cancellationToken
+            CancellationToken.None
         );
 
         if (user is null || !result.IsOk)

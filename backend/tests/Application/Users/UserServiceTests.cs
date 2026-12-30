@@ -1072,6 +1072,37 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task UpdateEmailToCompletePendingEmailChange_ShouldDeleteOnlyThatUsersMfaResetLink()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        User currentUser = await CreateExistingCurrentUser();
+        User otherUser = await AddEntity(new UserFaker().Generate(), ct);
+        await RequestAndVerifyEmailUpdate(currentUser, "testupdate@email.com");
+        foreach (int userId in new[] { currentUser.Id, otherUser.Id })
+        {
+            string tokenHash = UserMfaResetToken.Hash($"token-{userId}");
+            await Context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                INSERT INTO ukps.user_mfa_reset_token (user_id, token_hash, issued_at, expires_at)
+                VALUES ({userId}, {tokenHash}, {_currentDateTime}, {_currentDateTime.AddMinutes(
+                    30
+                )})
+                """,
+                ct
+            );
+        }
+
+        var result = await Service.UpdateEmailToCompletePendingEmailChange(currentUser.Id, ct);
+
+        result.ShouldBeSuccess();
+        List<UserMfaResetToken> tokens = await _harness
+            .GetClearedContext()
+            .UserMfaResetTokens.AsNoTracking()
+            .ToListAsync(ct);
+        tokens.ShouldHaveSingleItem().UserId.ShouldBe(otherUser.Id);
+    }
+
+    [Fact]
     public async Task UpdateEmailToCompletePendingEmailChange_ShouldCallCognitoToUpdateEmail()
     {
         const string updateEmail = "testupdate@email.com";
@@ -1902,6 +1933,46 @@ public class UserServiceTests : DatabaseTestBase
             .ShouldBeSuccess()
             .Actions.Contains(UserMembershipAction.RemoveUser)
             .ShouldBe(shouldOfferRemoval);
+    }
+
+    [Theory]
+    [InlineData(UserRole.Super, UserOrgStatus.AwaitingSetup, true)]
+    [InlineData(UserRole.Super, UserOrgStatus.Active, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Inactive, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Deactivated, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Removed, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.AwaitingSetup, true)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Active, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Inactive, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Deactivated, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Removed, false)]
+    public async Task GetUserDetailsWithinOrganisation_ShouldOfferResendingInvitationOnlyForPendingUsers(
+        UserRole callerRole,
+        UserOrgStatus status,
+        bool shouldOfferResend
+    )
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership(
+            status: (UserOrgMembershipStatus)status
+        );
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                UserRole = callerRole,
+                OrganisationId = membership.OrganisationId,
+            }
+        );
+
+        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
+            user.Id,
+            membership.OrganisationId,
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeSuccess()
+            .Actions.Contains(UserMembershipAction.ResendInvitation)
+            .ShouldBe(shouldOfferResend);
     }
 
     [Theory]
