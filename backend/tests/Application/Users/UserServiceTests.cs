@@ -3915,7 +3915,7 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ResetUserMfa_WhenSuccessful_ShouldRevokeAccessTokensAlreadyIssued()
+    public async Task ResetUserMfa_WhenSuccessful_ShouldRevokeAccessTokensAndMarkResetPending()
     {
         await AddCallerUser();
         User target = await AddEntity(_userFaker.Generate(), TestContext.Current.CancellationToken);
@@ -3930,6 +3930,7 @@ public class UserServiceTests : DatabaseTestBase
             .SingleAsync(u => u.Id == target.Id, TestContext.Current.CancellationToken);
         // Truncated to whole seconds to match the precision of a JWT's iat claim.
         databaseUser.TokensValidAfter.ShouldBe(_currentDateTime);
+        databaseUser.IsMfaResetPending.ShouldBeTrue();
     }
 
     [Fact]
@@ -4181,6 +4182,63 @@ public class UserServiceTests : DatabaseTestBase
         );
 
         await ShouldHaveConsumedStepUpTokenWithoutRestoring();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCallingCognito_ShouldAlreadyBeMarkedPending()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        bool? pendingDuringReset = null;
+        _harness
+            .Cognito.Mock.When(x =>
+                x.AdminUserGlobalSignOutAsync(
+                    Arg.Any<AdminUserGlobalSignOutRequest>(),
+                    Arg.Any<CancellationToken>()
+                )
+            )
+            .Do(_ =>
+                pendingDuringReset = Context
+                    .Users.AsNoTracking()
+                    .Single(u => u.Id == target.Id)
+                    .IsMfaResetPending
+            );
+
+        (await Service.ResetUserMfa(target.Id, StepUpToken, Ct)).ShouldBeSuccess();
+
+        pendingDuringReset.ShouldBe(true);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResetUserMfa_WhenCognitoFails_ShouldLeaveResetPendingAsItWas(
+        bool wasAlreadyPending
+    )
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        if (wasAlreadyPending)
+        {
+            await Context.MarkMfaResetPending(target.Id, Ct);
+        }
+        _harness
+            .Cognito.Mock.AdminDeleteSoftwareTokenAsync(
+                Arg.Any<AdminDeleteSoftwareTokenRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("Slow down"));
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, Ct)
+        );
+
+        User databaseUser = await Context
+            .Users.AsNoTracking()
+            .SingleAsync(u => u.Id == target.Id, Ct);
+        databaseUser.IsMfaResetPending.ShouldBe(wasAlreadyPending);
     }
 
     [Fact]

@@ -83,10 +83,9 @@ internal partial class LoginService : ILoginService
         }
 
         DateTime passwordCheckedAt = _dateTimeProvider.GetUtcNow();
-        IdentityAuthenticationResult identityResult = await _identityService.InitiateAuthentication(
-            lookupResult.User.CognitoUsername,
-            request.Password,
-            request.Preference,
+        IdentityAuthenticationResult identityResult = await InitiateAuthentication(
+            lookupResult.User,
+            request,
             cancellationToken
         );
         InitiateAuthenticationResult result = await _identityAuthenticationResultMapper.Map(
@@ -158,6 +157,8 @@ internal partial class LoginService : ILoginService
         {
             return InitiateAuthenticationResult.Err(new InitiateAuthenticationError.Unauthorised());
         }
+
+        await RemoveUnconfirmedPhoneNumber(user);
 
         // Verified: authenticator registered in Cognito, so finish regardless of client cancel.
         // Audit only once Cognito confirms the MFA preference.
@@ -365,6 +366,12 @@ internal partial class LoginService : ILoginService
             return result;
         }
 
+        // Saved now as the pending email checks below can return early.
+        if (userLookupResult.User.CompleteMfaReset())
+        {
+            await _appDbContext.SaveChangesAsync(CancellationToken.None);
+        }
+
         if (userLookupResult.FoundFromPendingEmail)
         {
             var emailUpdateResult = await _userService.UpdateEmailToCompletePendingEmailChange(
@@ -406,6 +413,43 @@ internal partial class LoginService : ILoginService
         await ResetCurrentOrganisation(userLookupResult.User, cancellationToken);
 
         return result;
+    }
+
+    private async Task<IdentityAuthenticationResult> InitiateAuthentication(
+        User user,
+        LoginRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        IdentityAuthenticationResult result = await _identityService.InitiateAuthentication(
+            user.CognitoUsername,
+            request.Password,
+            request.Preference,
+            cancellationToken
+        );
+
+        bool hasUnconfirmedPhoneNumber =
+            user.IsMfaUnconfirmed
+            && result.IsErr
+            && result.Error
+                is IdentityAuthenticationError.Challenge
+                {
+                    ChallengeType: UkpsChallengeType.SmsMultiFactorAuthenticationRequired,
+                };
+        if (!hasUnconfirmedPhoneNumber)
+        {
+            return result;
+        }
+
+        // SMS setup enables the number before its code is entered, so it may be mistyped. Only
+        // cleared once the password is accepted, so nobody else can trigger it.
+        await _identityService.ResetUserMfa(user.CognitoUsername, cancellationToken);
+        return await _identityService.InitiateAuthentication(
+            user.CognitoUsername,
+            request.Password,
+            request.Preference,
+            cancellationToken
+        );
     }
 
     private async Task<InitiateAuthenticationResult> StartMultiFactorAuthenticationSetup(
@@ -496,6 +540,19 @@ internal partial class LoginService : ILoginService
     }
 
     private sealed record UserLookupResult(User User, bool FoundFromPendingEmail);
+
+    // SMS setup may have been abandoned part-way, leaving an unconfirmed number enabled. Not best
+    // effort: signing in would complete setup and make that number a permanent factor.
+    private async Task RemoveUnconfirmedPhoneNumber(User user)
+    {
+        if (user.CanSetupMfa)
+        {
+            await _identityService.RemoveMfaPhoneNumber(
+                user.CognitoUsername,
+                CancellationToken.None
+            );
+        }
+    }
 
     // Best effort: the user is already authenticated, so a failure here shouldn't fail sign-in.
     private async Task<bool> ApplyTotpMfaPreferenceAsync(

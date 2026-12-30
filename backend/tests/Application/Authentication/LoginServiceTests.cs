@@ -128,6 +128,66 @@ public class LoginServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task Login_WhenMfaResetIsPendingWithAnUnconfirmedPhoneNumber_ShouldRemoveItAndOfferSetupAgain()
+    {
+        await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        challenge.OtpAuthUri.ShouldNotBeNull();
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Login_WhenOnboardingWithAnUnconfirmedPhoneNumber_ShouldRemoveItAndOfferSetupAgain()
+    {
+        await AddMembershipAwaitingSetup();
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.MultiFactorAuthenticationSetupRequired);
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Login_WhenSmsMfaIsConfirmed_ShouldKeepThePhoneNumber(bool hasMembership)
+    {
+        if (hasMembership)
+        {
+            await AddMemberships(UserOrgStatus.Active);
+        }
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        challenge.ChallengeType.ShouldBe(UkpsChallengeType.SmsMultiFactorAuthenticationRequired);
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Login_WhenMfaResetIsPendingAndPasswordIsIncorrect_ShouldKeepThePhoneNumber()
+    {
+        await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        LoginResult result = await _harness.Service.Login(
+            _defaultLoginRequest with
+            {
+                Password = _harness.Cognito.InvalidPassword,
+            },
+            Ct
+        );
+
+        result.ShouldBeError().ShouldBeOfType<InitiateAuthenticationError.Unauthorised>();
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Login_WhenUserMustSelectAnMfaTypeAndPrefersSms_ShouldRespondWithAnSmsMfaChallenge()
     {
         RequireMfaTypeSelection("SMS_MFA", "SOFTWARE_TOKEN_MFA");
@@ -809,6 +869,104 @@ public class LoginServiceTests : DatabaseTestBase
         );
 
         (await GetLastActive()).ShouldBe(_testTime);
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenMfaResetIsPending_ShouldCompleteTheReset()
+    {
+        await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        User saved = await _harness
+            .GetClearedContext()
+            .Users.AsNoTracking()
+            .SingleAsync(x => x.Id == _user.Id, Ct);
+        saved.IsMfaResetPending.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSmsSetupWasAbandoned_ShouldRemoveTheUnconfirmedPhoneNumber(
+        bool isReset
+    )
+    {
+        await AddMembershipForMfaSetup(isReset);
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeFalse();
+        await _harness
+            .Cognito.Mock.Received()
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Is<AdminSetUserMFAPreferenceRequest>(r => r.SMSMfaSettings.Enabled == false),
+                Arg.Any<CancellationToken>()
+            );
+        await _harness
+            .Cognito.Mock.DidNotReceive()
+            .AdminSetUserMFAPreferenceAsync(
+                Arg.Is<AdminSetUserMFAPreferenceRequest>(r => r.SMSMfaSettings.Enabled == true),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenTheUnconfirmedPhoneNumberCannotBeRemoved_ShouldNotCompleteTheReset()
+    {
+        await AddMembershipForMfaSetup(isReset: true);
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        _harness
+            .Cognito.Mock.AdminDeleteUserAttributesAsync(
+                Arg.Any<AdminDeleteUserAttributesRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("Slow down"));
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            )
+        );
+
+        User saved = await _harness
+            .GetClearedContext()
+            .Users.AsNoTracking()
+            .SingleAsync(x => x.Id == _user.Id, Ct);
+        saved.IsMfaResetPending.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RespondToMultiFactorAuthenticationSetupChallenge_WhenSmsWasConfirmedMeanwhile_ShouldKeepThePhoneNumber()
+    {
+        await AddMemberships(UserOrgStatus.Active);
+        InitiateAuthenticationError.Challenge challenge = await AttemptLoginAndGetChallenge();
+        _harness.Cognito.SetPhoneNumber(_user.CognitoUsername, "+447700900123");
+        _harness.Cognito.MarkPhoneNumberAsVerified(_user.CognitoUsername);
+
+        LoginResult result =
+            await _harness.Service.RespondToMultiFactorAuthenticationSetupChallenge(
+                CreateSetupCommand(challenge),
+                Ct
+            );
+
+        result.ShouldBeSuccess();
+        _harness.Cognito.HasPhoneNumber(_user.CognitoUsername).ShouldBeTrue();
     }
 
     [Fact]
@@ -1987,6 +2145,19 @@ public class LoginServiceTests : DatabaseTestBase
             Code = _harness.Cognito.ValidMfaCode,
             AuthenticationSession = challenge.AuthenticationSession,
         };
+
+    private async Task AddMembershipForMfaSetup(bool isReset)
+    {
+        if (isReset)
+        {
+            await AddMemberships(UserOrgStatus.Active);
+            await _harness.GetClearedContext().MarkMfaResetPending(_user.Id, Ct);
+        }
+        else
+        {
+            await AddMembershipAwaitingSetup();
+        }
+    }
 
     private async Task<UserOrgMembership> AddMembershipAwaitingSetup()
     {

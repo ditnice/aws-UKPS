@@ -123,6 +123,11 @@ internal interface IIdentityService
     /// <returns><c>false</c> when the user does not exist in the identity provider.</returns>
     Task<bool> ResetUserMfa(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Disables SMS MFA and removes the phone number. Does nothing when there is no number.
+    /// </summary>
+    Task RemoveMfaPhoneNumber(CognitoUsername cognitoUsername, CancellationToken cancellationToken);
+
     Task<SendSmsVerificationCodeResult> InitiateUserPhoneNumberChange(
         CognitoUsername cognitoUsername,
         string phoneNumber,

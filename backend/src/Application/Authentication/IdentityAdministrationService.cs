@@ -817,9 +817,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             return SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised());
         }
 
-        // Only checked once setup is complete: setup marks the number verified before the code is
+        // Only checked once MFA is set up: setup marks the number verified before the code is
         // entered, so earlier a retry would be blocked by its own previous attempt.
-        if (userRecord.ResultingUser.IsSetupComplete)
+        if (!userRecord.ResultingUser.CanSetupMfa)
         {
             return await _identityService.IsPhoneNumberVerified(cognitoUsername, cancellationToken)
                 ? SetupSmsMfaResult.Err(new SetupSmsMfaError.PhoneNumberAlreadyVerified())
@@ -871,7 +871,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             );
         }
 
-        if (userRecord.ResultingUser.IsSetupComplete)
+        if (!userRecord.ResultingUser.CanSetupMfa)
         {
             return VerifySmsMultiFactorAuthenticationResult.Err(
                 new VerifyMultiFactorAuthenticationError.AlreadyCompleted()
@@ -1144,8 +1144,8 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
         catch (Exception ex) when (ex is NotAuthorizedException or ExpiredCodeException)
         {
-            await RevertSmsMfaPreferenceAsync(cognitoUsername);
-
+            // Don't touch the MFA preference: the caller is unauthenticated and the session may
+            // not be this user's.
             return VerifySmsMultiFactorAuthenticationResult.Err(
                 new VerifyMultiFactorAuthenticationError.SessionExpired()
             );
@@ -1163,7 +1163,9 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         DateTime now = _dateTimeProvider.GetUtcNow();
-        userRecord.ResultingUser!.FinaliseSetup(now);
+        // Nothing is outstanding when setting up again after an MFA reset.
+        userRecord.ResultingUser!.FinaliseOutstandingSetup(now);
+        userRecord.ResultingUser.CompleteMfaReset();
         userRecord.ResultingUser.RecordSignIn(now);
         // Cognito has issued credentials, so a client cancel must not skip finalisation.
         await _appDbContext.SaveChangesAsync(CancellationToken.None);
