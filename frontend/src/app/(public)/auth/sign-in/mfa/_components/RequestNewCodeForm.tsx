@@ -19,7 +19,7 @@ import PendingEmailExpiredAlert from '../../../PendingEmailExpiredAlert'
 import { buildSignInMfaHref } from '../navigation'
 import { buildSignInMfaSmsHref } from '../sms/navigation'
 
-import { getAlternativeMfaMethods } from './getAlternativeMfaMethods'
+import { canResetMfa, getAlternativeMfaMethods } from './getAlternativeMfaMethods'
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 
 const requestFailedMessage = 'We could not request a new security code. Try again later.'
@@ -87,6 +87,7 @@ export function RequestNewCodeForm({ username, returnTo }: RequestNewCodeFormPro
           username,
           session: authenticationSession,
           alternativeAvailableMethods: getAlternativeMfaMethods(alternativeMfaMethods),
+          canResetMfa: canResetMfa(alternativeMfaMethods),
         })
         setPassword(submittedPassword)
         router.push(mfaPath)

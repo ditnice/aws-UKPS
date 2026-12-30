@@ -272,6 +272,7 @@ describe('SignInForm', () => {
       expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
         username: 'name@example.com',
         session: 'test-authentication-session',
+        canResetMfa: false,
       })
       expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa')
     })
@@ -297,6 +298,7 @@ describe('SignInForm', () => {
       expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
         username: 'name@example.com',
         session: 'test-authentication-session',
+        canResetMfa: false,
       })
       expect(router.push).toHaveBeenCalledWith('/auth/sign-in/mfa/sms')
     })

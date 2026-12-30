@@ -118,6 +118,7 @@ describe('RequestNewCodeForm', () => {
     expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
       username: 'user@email.com',
       session: 'new-session',
+      canResetMfa: false,
     })
   })
 
@@ -135,6 +136,7 @@ describe('RequestNewCodeForm', () => {
     expect(setSignInMfaChallengeAction).toHaveBeenCalledWith({
       username: 'user@email.com',
       session: 'new-session',
+      canResetMfa: false,
     })
   })
 

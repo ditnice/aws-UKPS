@@ -33,6 +33,14 @@ describe('setSignInMfaChallengeAction', () => {
     )
   })
 
+  it('keeps whether MFA can be reset', async () => {
+    const challenge = { username: 'name@example.com', session: 'test-session', canResetMfa: true }
+    await setSignInMfaChallengeAction(challenge)
+    mocks.cookieGet.mockReturnValue({ value: mocks.cookieSet.mock.calls[0]?.[1] })
+
+    await expect(getSignInMfaChallenge()).resolves.toEqual(challenge)
+  })
+
   it('rejects an empty session', async () => {
     await expect(
       setSignInMfaChallengeAction({ username: 'name@example.com', session: '' }),

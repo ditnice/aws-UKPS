@@ -37,6 +37,7 @@ export default async function SignInSmsMfa({
         username={challenge.username}
         session={challenge.session}
         alternativeAvailableMethods={challenge.alternativeAvailableMethods}
+        canResetMfa={challenge.canResetMfa}
         returnTo={getSafeReturnTo(returnTo)}
       />
     </>
