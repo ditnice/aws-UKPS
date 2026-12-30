@@ -224,7 +224,24 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             keepMfaResetToken: true
         );
 
-        return await _identityService.ResetUserMfa(user.CognitoUsername, CancellationToken.None);
+        return await ResetCognitoMfa(user);
+    }
+
+    private async Task<bool> ResetCognitoMfa(User user)
+    {
+        try
+        {
+            return await _identityService.ResetUserMfa(
+                user.CognitoUsername,
+                CancellationToken.None
+            );
+        }
+        catch
+        {
+            // The reset is several Cognito calls, so some may already have taken effect.
+            await _mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, user.Id, completed: false);
+            throw;
+        }
     }
 
     private IQueryable<UserMfaResetToken> GetLiveTokens(string tokenHash)

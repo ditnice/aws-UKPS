@@ -543,7 +543,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task CompleteMfaReset_WhenTheCognitoResetFails_ShouldEndSessionsAndKeepTheLinkUsable()
+    public async Task CompleteMfaReset_WhenTheCognitoResetFails_ShouldEndSessionsAuditAndKeepTheLinkUsable()
     {
         (User user, string token) = await AddUserWithLink();
         UserMfaResetToken original = (await GetTokens()).ShouldHaveSingleItem();
@@ -565,11 +565,45 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         UserMfaResetToken restored = (await GetTokens()).ShouldHaveSingleItem();
         restored.ShouldBeEquivalentTo(original);
         (await GetUser(user.Id)).TokensValidAfter.ShouldBe(_testTime);
-        (await GetResetAudits()).ShouldBeEmpty();
+        UserAudit audit = (await GetResetAudits()).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(user.Id);
+        audit.UpdatedBy.ShouldBe(user.Id);
+        audit.Notes.ShouldBe(MfaAuditWriter.MfaResetIncompleteNote);
         _harness.Emails.Sent.OfType<MfaResetCompletedEmail>().ShouldBeEmpty();
 
         (await Complete(token)).IsOk.ShouldBeTrue();
         (await GetTokens()).ShouldBeEmpty();
+        List<UserAudit> audits = await GetResetAudits();
+        audits
+            .Select(x => x.Notes)
+            .ShouldBe([MfaAuditWriter.MfaResetIncompleteNote, null], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenSessionsCannotBeRevoked_ShouldNotAuditAndKeepTheLink()
+    {
+        (User user, string token) = await AddUserWithLink();
+        UserMfaResetToken original = (await GetTokens()).ShouldHaveSingleItem();
+        await using AppDbContext context = Fixture.CreateContext(
+            new BeforeCommandInterceptor(
+                "UPDATE ukps.app_user",
+                () => throw new InvalidOperationException("Sessions could not be revoked")
+            )
+        );
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
+        AddCognitoUser(harness, user);
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            harness.Service.CompleteMfaReset(
+                new() { Token = token, Password = "current-password" },
+                Ct
+            )
+        );
+
+        await ShouldNotHaveReset(user);
+        harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        UserMfaResetToken restored = (await GetTokens()).ShouldHaveSingleItem();
+        restored.ShouldBeEquivalentTo(original);
     }
 
     [Fact]
