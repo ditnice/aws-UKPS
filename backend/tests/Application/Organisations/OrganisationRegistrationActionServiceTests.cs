@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Logging;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Shouldly;
@@ -13,6 +12,7 @@ using UKPS.Api.Application.Organisations.Errors;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Entities.Outbox;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Fixtures;
@@ -133,11 +133,13 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         );
         ActAs(ApprovalBody.Abpi);
         (await Approve(request.Id)).ShouldBeSuccess();
+        await _harness.DrainOutbox();
         _harness.Emails.Clear();
 
         var result = await Approve(request.Id);
 
         result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
+        await _harness.DrainOutbox();
         _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
@@ -185,7 +187,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.ApprovedPendingSignature),
             request.Id
         );
-        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
+        await ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
     }
 
     [Fact]
@@ -211,6 +213,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             .ShouldBeOfType<OrganisationRegistrationActionError.OrganisationNameConflict>();
         (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
         (await Audits(organisation)).ShouldBeEmpty();
+        await _harness.DrainOutbox();
         _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
@@ -292,6 +295,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         (await Reload(unrelated)).Status.ShouldBe(UserOrgStatus.RequestedAccess);
         (await Reload(unrelatedRequest)).Status.ShouldBe(RegistrationRequestStatus.Pending);
 
+        await _harness.DrainOutbox();
         // Only the champions still waiting for a decision are told.
         List<SendEmailCommand> sent = [.. _harness.Emails.SentCommands];
         sent.Where(c => c.Email is OrganisationRegistrationRejectedEmail)
@@ -334,7 +338,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
         (await Reload(duplicate)).Status.ShouldBe(RegistrationRequestStatus.Superseded);
-        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
+        await ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
     }
 
     [Theory]
@@ -360,6 +364,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
         (await Reload(pending)).Status.ShouldBe(RegistrationRequestStatus.Superseded);
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.Where(c => c.Email is OrganisationRegistrationRejectedEmail)
             .ShouldHaveSingleItem()
@@ -418,7 +423,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.Rejected),
             request.Id
         );
-        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationRejectedEmail));
+        await ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationRejectedEmail));
     }
 
     [Fact]
@@ -444,7 +449,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.ApprovedPendingSignature),
             request.Id
         );
-        ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
+        await ShouldHaveEmailedTheChampion(request, typeof(OrganisationRegistrationApprovedEmail));
     }
 
     [Fact]
@@ -516,11 +521,12 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(UserOrgStatus.ApprovedPendingSignature),
             request.Id
         );
-        ShouldHaveEmailedTheChampion(
+        await ShouldHaveEmailedTheChampion(
             request,
             typeof(OrganisationTypeChangedEmail),
             typeof(OrganisationRegistrationApprovedEmail)
         );
+        await _harness.DrainOutbox();
         _harness
             .Emails.Sent.First()
             .ShouldBeOfType<OrganisationTypeChangedEmail>()
@@ -553,6 +559,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             nameof(OrganisationRegistrationType.TreatmentMedicinesAndPreventativeVaccines),
             requestId: null
         );
+        await _harness.DrainOutbox();
         _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
@@ -576,6 +583,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
+        await _harness.DrainOutbox();
         List<SendEmailCommand> sent = [.. _harness.Emails.SentCommands];
         SendEmailCommand toChampion = sent.Where(c => c.Email is OrganisationTypeChangedEmail)
             .ShouldHaveSingleItem();
@@ -620,7 +628,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeSuccess();
-        ShouldHaveEmailedTheChampion(request, typeof(OrganisationTypeChangedEmail));
+        await ShouldHaveEmailedTheChampion(request, typeof(OrganisationTypeChangedEmail));
     }
 
     [Theory]
@@ -674,6 +682,7 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<OrganisationRegistrationActionError.NotPermitted>();
         (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.Rejected);
         (await Audits(organisation)).ShouldBeEmpty();
+        await _harness.DrainOutbox();
         _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 
@@ -815,16 +824,13 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task Approve_WhenTheEmailsCannotBeQueued_ShouldKeepTheDecisionAndLogTheFailure()
+    public async Task Approve_WhenTheEmailsCannotBeQueued_ShouldKeepTheDecisionAndTheEmailsToRetry()
     {
         (Organisation organisation, OrganisationRegistrationRequest request) =
             await AddRegistration(PharmaceuticalEntity.Medicines, UserOrgStatus.RequestedAccess);
         ActAs(ApprovalBody.Abpi);
         _harness
-            .Emails.Mock.SendEmails(
-                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
-                Arg.Any<CancellationToken>()
-            )
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         var result = await Approve(request.Id);
@@ -832,31 +838,12 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
         result.ShouldBeSuccess();
         (await Reload(organisation)).Status.ShouldBe(UserOrgStatus.ApprovedPendingSignature);
         (await Audits(organisation)).ShouldHaveSingleItem();
-        _harness.Logs.Entries.ShouldContain(e =>
-            e.LogLevel == LogLevel.Error
-            && string.Equals(
-                e.CategoryName,
-                typeof(OrganisationRegistrationActionService).FullName,
-                StringComparison.Ordinal
-            )
-            && e.Exception is InvalidOperationException
-        );
-    }
-
-    [Fact]
-    public async Task Approve_ShouldNotLetTheCallerCancelTheEmailsOnceDecided()
-    {
-        (_, OrganisationRegistrationRequest request) = await AddRegistration(
-            PharmaceuticalEntity.Medicines,
-            UserOrgStatus.RequestedAccess
-        );
-        ActAs(ApprovalBody.Abpi);
-
-        (await Approve(request.Id)).ShouldBeSuccess();
-
-        await _harness
-            .Emails.Mock.Received(1)
-            .SendEmails(Arg.Any<IReadOnlyCollection<SendEmailCommand>>(), CancellationToken.None);
+        await _harness.DrainOutbox();
+        OutboxMessage message = await Context
+            .OutboxMessages.AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        message.EntityKey.ShouldBe($"organisation-registration:{request.Id}");
+        message.AttemptCount.ShouldBe(1);
     }
 
     public static TheoryData<OrganisationRegistrationAction> Actions() =>
@@ -902,11 +889,12 @@ public class OrganisationRegistrationActionServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
-    private void ShouldHaveEmailedTheChampion(
+    private async Task ShouldHaveEmailedTheChampion(
         OrganisationRegistrationRequest request,
         params Type[] emailTypes
     )
     {
+        await _harness.DrainOutbox();
         IReadOnlyCollection<SendEmailCommand> sent = _harness.Emails.SentCommands;
         sent.Select(c => c.Email.GetType()).ShouldBe(emailTypes);
         sent.ShouldAllBe(c =>

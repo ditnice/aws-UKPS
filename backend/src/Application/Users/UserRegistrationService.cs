@@ -5,6 +5,7 @@ using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.InternalServices.UserOnboarding;
 using UKPS.Api.Application.Organisations;
@@ -22,7 +23,7 @@ internal class UserRegistrationService : IUserRegistrationService
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly UserOnboardingService _userOnboardingService;
     private readonly CurrentDbUserEntityService _currentDbUserEntityService;
-    private readonly IEmailService _emailService;
+    private readonly IOutbox _outbox;
     private readonly ISetupLinkCreator _setupLinkCreator;
     private readonly AppDbContext _dbContext;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -34,7 +35,7 @@ internal class UserRegistrationService : IUserRegistrationService
         ICurrentUserInfoService currentUserInfoService,
         UserOnboardingService userOnboardingService,
         CurrentDbUserEntityService currentDbUserEntityService,
-        IEmailService emailService,
+        IOutbox outbox,
         ISetupLinkCreator setupLinkCreator
     )
     {
@@ -44,7 +45,7 @@ internal class UserRegistrationService : IUserRegistrationService
         _currentUserInfoService = currentUserInfoService;
         _userOnboardingService = userOnboardingService;
         _currentDbUserEntityService = currentDbUserEntityService;
-        _emailService = emailService;
+        _outbox = outbox;
         _setupLinkCreator = setupLinkCreator;
     }
 
@@ -68,6 +69,10 @@ internal class UserRegistrationService : IUserRegistrationService
                 WorkEmail = registerUserCommandDto.WorkEmail,
                 CreatedAt = _dateTimeProvider.GetUtcNow(),
             };
+            // The email needs the request's ID, so it takes a second save.
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+                cancellationToken
+            );
             _dbContext.UserRegistrationRequests.Add(userRegister);
             await _dbContext.SaveChangesAsync(cancellationToken);
             var request = await _dbContext
@@ -76,19 +81,19 @@ internal class UserRegistrationService : IUserRegistrationService
                 .SingleAsync(x => x.Id == userRegister.Id, cancellationToken);
 
             var dto = MapToConfirmationDto(request);
-            await _emailService.SendEmail(
-                new SendEmailCommand()
+            await AddEmail(
+                userRegister.Id,
+                PersonIdentifier.FromRegistrationId(userRegister.Id),
+                userRegister.WorkEmail,
+                new UserRegisterEmail()
                 {
-                    PersonIdentifier = PersonIdentifier.FromRegistrationId(userRegister.Id),
-                    RecipientAddress = userRegister.WorkEmail,
-                    Email = new UserRegisterEmail()
-                    {
-                        OrganisationName = request.Organisation!.OrganisationName,
-                    },
-                    RelatedEntity = new(EmailRelatedEntityType.UserRegistration, userRegister.Id),
+                    OrganisationName = request.Organisation!.OrganisationName,
                 },
                 cancellationToken
             );
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            _outbox.TriggerDrain();
 
             return Result<RegisterUserConfirmationDto, RegisterUserError>.Ok(dto);
         }
@@ -230,6 +235,13 @@ internal class UserRegistrationService : IUserRegistrationService
 
         var currentUser = await _currentDbUserEntityService.GetCurrentUser(cancellationToken);
         registrationRequest.Reject(currentUser, _dateTimeProvider.GetUtcNow());
+        await AddEmail(
+            registrationRequest.Id,
+            PersonIdentifier.FromRegistrationId(registrationRequest.Id),
+            registrationRequest.WorkEmail,
+            new UserMembershipRequestRejectedNotificationEmail(),
+            cancellationToken
+        );
 
         try
         {
@@ -239,19 +251,7 @@ internal class UserRegistrationService : IUserRegistrationService
         {
             return Result<RejectRequestError>.Err(new RejectRequestError.ConcurrencyError());
         }
-        await _emailService.SendEmail(
-            new()
-            {
-                PersonIdentifier = PersonIdentifier.FromRegistrationId(registrationRequest.Id),
-                RecipientAddress = registrationRequest.WorkEmail,
-                Email = new UserMembershipRequestRejectedNotificationEmail(),
-                RelatedEntity = new(
-                    EmailRelatedEntityType.UserRegistration,
-                    registrationRequest.Id
-                ),
-            },
-            cancellationToken
-        );
+        _outbox.TriggerDrain();
         return Result<RejectRequestError>.Ok();
     }
 
@@ -277,53 +277,65 @@ internal class UserRegistrationService : IUserRegistrationService
     )
     {
         registrationRequest.ResultingUser = outcome.User;
+        await AddEmail(
+            registrationRequest.Id,
+            outcome.User.CognitoUsername,
+            outcome.User.WorkEmail,
+            await BuildApprovalEmail(registrationRequest, outcome, cancellationToken),
+            cancellationToken
+        );
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        _outbox.TriggerDrain();
+        return Result<ApproveRequestError>.Ok();
+    }
 
+    private async Task<IEmail> BuildApprovalEmail(
+        UserRegistrationRequest registrationRequest,
+        UserOnboardingOutcome outcome,
+        CancellationToken cancellationToken
+    )
+    {
         if (outcome.IsNewUser)
         {
             // TODO 536: Update AWS cognito approach so that it is more failure tolerant and ensure consistency
             Uri link = _setupLinkCreator.GetSetupLink(outcome.User.OnboardingRecord!.SetupToken);
-            await _emailService.SendEmail(
-                new()
-                {
-                    RecipientAddress = outcome.User.WorkEmail,
-                    PersonIdentifier = outcome.User.CognitoUsername,
-                    Email = new UserMembershipRequestApprovedNotificationEmail() { Link = link },
-                    RelatedEntity = new(
-                        EmailRelatedEntityType.UserRegistration,
-                        registrationRequest.Id
-                    ),
-                },
-                cancellationToken
-            );
+            return new UserMembershipRequestApprovedNotificationEmail() { Link = link };
         }
-        else
-        {
-            string organisationName = await _dbContext
-                .Organisations.Where(o => o.Id == registrationRequest.OrganisationId)
-                .Select(o => o.OrganisationName)
-                .SingleAsync(cancellationToken);
 
-            await _emailService.SendEmail(
-                new()
+        string organisationName = await _dbContext
+            .Organisations.Where(o => o.Id == registrationRequest.OrganisationId)
+            .Select(o => o.OrganisationName)
+            .SingleAsync(cancellationToken);
+        return new UserMembershipRequestApprovedExistingUserEmail()
+        {
+            OrganisationName = organisationName,
+        };
+    }
+
+    private Task AddEmail(
+        int registrationRequestId,
+        PersonIdentifier recipient,
+        string recipientAddress,
+        IEmail email,
+        CancellationToken cancellationToken
+    ) =>
+        _outbox.AddEmails(
+            OutboxEntityKey.ForUserRegistration(registrationRequestId),
+            [
+                new SendEmailCommand()
                 {
-                    RecipientAddress = outcome.User.WorkEmail,
-                    PersonIdentifier = outcome.User.CognitoUsername,
-                    Email = new UserMembershipRequestApprovedExistingUserEmail()
-                    {
-                        OrganisationName = organisationName,
-                    },
+                    PersonIdentifier = recipient,
+                    RecipientAddress = recipientAddress,
+                    Email = email,
                     RelatedEntity = new(
                         EmailRelatedEntityType.UserRegistration,
-                        registrationRequest.Id
+                        registrationRequestId
                     ),
                 },
-                cancellationToken
-            );
-        }
-        await transaction.CommitAsync(cancellationToken);
-        return Result<ApproveRequestError>.Ok();
-    }
+            ],
+            cancellationToken
+        );
 
     private static async Task<Result<ApproveRequestError>> HandleUserOnBoardingError(
         IDbContextTransaction transaction,

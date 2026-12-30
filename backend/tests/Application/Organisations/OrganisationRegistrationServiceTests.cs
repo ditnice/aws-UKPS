@@ -184,6 +184,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         OrganisationRegistrationRequest request = await _harness
             .GetClearedContext()
             .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        await _harness.DrainOutbox();
         SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
         sent.RecipientAddress.ShouldBe("jo.bloggs@acme.example");
         sent.PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
@@ -210,6 +211,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         OrganisationRegistrationRequest request = await _harness
             .GetClearedContext()
             .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        await _harness.DrainOutbox();
         List<SendEmailCommand> sent = [.. _harness.Emails.SentCommands];
         sent.Where(c => c.Email is OrganisationRegistrationReceivedEmail)
             .ShouldHaveSingleItem()
@@ -237,28 +239,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task RegisterOrganisation_ReviewerEmailsCannotBeQueued_KeepsTheRegistrationAndLogsTheFailure()
-    {
-        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
-        _harness
-            .Emails.Mock.SendEmails(
-                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
-                Arg.Any<CancellationToken>()
-            )
-            .ThrowsAsync(new InvalidOperationException());
-
-        Result<RegisterOrganisationError> result = await Register(CreateCommand());
-
-        result.ShouldBeSuccess();
-        await ShouldHaveSavedOneRequest();
-        _harness
-            .Emails.SentCommands.ShouldHaveSingleItem()
-            .Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
-        ShouldHaveLoggedTheEmailFailure();
-    }
-
-    [Fact]
-    public async Task RegisterOrganisation_ChampionEmailCannotBeQueued_StillEmailsTheManagingBody()
+    public async Task RegisterOrganisation_EmailsCannotBeQueued_KeepsTheRegistrationAndTheEmailsToRetry()
     {
         await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
         _harness
@@ -269,36 +250,11 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
         await ShouldHaveSavedOneRequest();
-        _harness
-            .Emails.SentCommands.ShouldHaveSingleItem()
-            .Email.ShouldBeOfType<OrganisationAwaitingApprovalEmail>();
-        ShouldHaveLoggedTheEmailFailure();
-    }
-
-    [Fact]
-    public async Task RegisterOrganisation_OnceSaved_DoesNotLetTheCallerCancelTheEmails()
-    {
-        await AddMember(await AddApprovalBody(ApprovalBody.Abpi), UserOrgMembershipStatus.Active);
-        using var caller = new CancellationTokenSource();
-        // The caller disconnects while the first email is being sent.
-        _harness
-            .Emails.Mock.When(x =>
-                x.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
-            )
-            .Do(_ => caller.Cancel());
-
-        Result<RegisterOrganisationError> result = await _harness.Service.RegisterOrganisation(
-            CreateCommand(),
-            caller.Token
+        await _harness.DrainOutbox();
+        int waiting = await Context.OutboxMessages.CountAsync(
+            TestContext.Current.CancellationToken
         );
-
-        result.ShouldBeSuccess();
-        await _harness
-            .Emails.Mock.Received(1)
-            .SendEmail(Arg.Any<SendEmailCommand>(), CancellationToken.None);
-        await _harness
-            .Emails.Mock.Received(1)
-            .SendEmails(Arg.Any<IReadOnlyCollection<SendEmailCommand>>(), CancellationToken.None);
+        waiting.ShouldBe(2);
     }
 
     [Fact]
@@ -315,6 +271,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         OrganisationRegistrationRequest request = await _harness
             .GetClearedContext()
             .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .Email.ShouldBeOfType<OrganisationRegistrationReceivedEmail>();
@@ -359,6 +316,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
             .OrganisationRegistrationRequests.SingleAsync(TestContext.Current.CancellationToken);
         // The rejected organisation was reopened, not registered afresh.
         request.OrganisationId.ShouldBe(rejected.Id);
+        await _harness.DrainOutbox();
         SendEmailCommand toReviewer = _harness
             .Emails.SentCommands.Where(c => c.Email is OrganisationAwaitingApprovalEmail)
             .ShouldHaveSingleItem();
@@ -374,17 +332,6 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
                 .GetClearedContext()
                 .OrganisationRegistrationRequests.CountAsync(TestContext.Current.CancellationToken)
         ).ShouldBe(1);
-
-    private void ShouldHaveLoggedTheEmailFailure() =>
-        _harness.Logs.Entries.ShouldContain(e =>
-            e.LogLevel == LogLevel.Error
-            && string.Equals(
-                e.CategoryName,
-                typeof(OrganisationRegistrationService).FullName,
-                StringComparison.Ordinal
-            )
-            && e.Exception is InvalidOperationException
-        );
 
     [Theory]
     [InlineData(
@@ -453,6 +400,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
                 TestContext.Current.CancellationToken
             )
         ).ShouldBe(1);
+        await _harness.DrainOutbox();
         _harness.Emails.SentCommands.ShouldHaveSingleItem();
     }
 
@@ -483,6 +431,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         (
             await context.OrganisationAudits.CountAsync(TestContext.Current.CancellationToken)
         ).ShouldBe(0);
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -548,6 +497,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         request.ChampionEmail.ShouldBe("jo.bloggs@acme.example");
         request.OrganisationType.ShouldBe(OrganisationType.PharmaCompany);
         request.AllowedPharmaceuticalEntity.ShouldBe(PharmaceuticalEntity.Vaccines);
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .PersonIdentifier.ShouldBe(PersonIdentifier.FromOrganisationRegistrationId(request.Id));
@@ -701,6 +651,7 @@ public class OrganisationRegistrationServiceTests : DatabaseTestBase
         (
             await context.OrganisationRegistrationRequests.AnyAsync(cancellationToken)
         ).ShouldBeFalse();
+        await _harness.DrainOutbox();
         _harness.Emails.SentCommands.ShouldBeEmpty();
     }
 

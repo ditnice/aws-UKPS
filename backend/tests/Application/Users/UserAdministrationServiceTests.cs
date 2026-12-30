@@ -141,6 +141,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
         );
         result.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
         UserSignUpRequestEmail email = sent.Email.ShouldBeOfType<UserSignUpRequestEmail>();
 
@@ -435,6 +436,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         SendEmailCommand sent = _harness.Emails.SentCommands.ShouldHaveSingleItem();
         UserAddedToOrganisationEmail email =
             sent.Email.ShouldBeOfType<UserAddedToOrganisationEmail>();
@@ -481,6 +483,7 @@ public class UserAdministrationServiceTests : DatabaseTestBase
 
         result.ShouldBeError().ShouldBeOfType<OnboardUserError.UserAlreadyInOrganisation>();
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -901,8 +904,13 @@ public class UserAdministrationServiceTests : DatabaseTestBase
     private async Task<OnboardUserCommandDto> OnboardExistingUser()
     {
         OnboardUserCommandDto firstCommand = await GenerateValidOnboardingCommand();
-        OnboardUserResult setupResult = await GetTestHarness()
-            .Service.OnboardUser(firstCommand, TestContext.Current.CancellationToken);
+        var setupHarness = GetTestHarness();
+        OnboardUserResult setupResult = await setupHarness.Service.OnboardUser(
+            firstCommand,
+            TestContext.Current.CancellationToken
+        );
+        // Sent with this harness, so that only the emails under test reach the shared one.
+        await setupHarness.DrainOutbox();
         setupResult.ShouldBeSuccess();
         return firstCommand;
     }

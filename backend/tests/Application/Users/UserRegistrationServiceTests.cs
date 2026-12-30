@@ -1,5 +1,6 @@
 using Bogus;
 using Microsoft.EntityFrameworkCore;
+using NSubstitute;
 using Shouldly;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
@@ -151,6 +152,7 @@ public class UserRegistrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         SendEmailCommand command = _harness.Emails.SentCommands.Single();
         command.Email.ShouldBeOfType<UserRegisterEmail>();
         int requestId = await Context
@@ -474,6 +476,41 @@ public class UserRegistrationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task RejectRequest_WhenTheEmailCannotBeQueued_ShouldSucceedAndSendItOnceTheQueueRecovers()
+    {
+        var request = await CreateRegistrationRequest();
+        await _harness.DrainOutbox();
+        _harness.Emails.Clear();
+        int attempts = 0;
+        _harness
+            .Emails.Mock.When(x =>
+                x.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
+            )
+            .Do(_ =>
+            {
+                if (++attempts == 1)
+                {
+                    throw new InvalidOperationException("Queue unavailable.");
+                }
+            });
+
+        var result = await _harness.Service.RejectRequest(
+            _organisation.Id,
+            request.Id,
+            TestContext.Current.CancellationToken
+        );
+        await _harness.DrainOutbox();
+
+        result.ShouldBeSuccess();
+        attempts.ShouldBe(1);
+        _harness.UpdateCurrentTime(_harness.CurrentTime.AddHours(1));
+        await _harness.DrainOutbox();
+        attempts.ShouldBe(2);
+        bool waiting = await Context.OutboxMessages.AnyAsync(TestContext.Current.CancellationToken);
+        waiting.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task ApproveRequest_ShouldSendTheUserAnEmailNotifyingThemThatTheirRequestHasBeenApproved()
     {
         var request = await CreateRegistrationRequest();
@@ -483,6 +520,7 @@ public class UserRegistrationServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.Count.ShouldBe(2);
         _harness.Emails.Sent.First().ShouldBeOfType<UserRegisterEmail>();
         _harness
@@ -514,6 +552,7 @@ public class UserRegistrationServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.Count.ShouldBe(2);
         _harness.Emails.Sent.First().ShouldBeOfType<UserRegisterEmail>();
         UserMembershipRequestApprovedExistingUserEmail email = _harness
@@ -569,6 +608,7 @@ public class UserRegistrationServiceTests : DatabaseTestBase
         resultA.ShouldBeSuccess();
         resultB.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.Count.ShouldBe(2);
     }
 
@@ -605,6 +645,7 @@ public class UserRegistrationServiceTests : DatabaseTestBase
             TestContext.Current.CancellationToken
         );
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.Count.ShouldBe(2);
         _harness.Emails.Sent.First().ShouldBeOfType<UserRegisterEmail>();
         _harness
