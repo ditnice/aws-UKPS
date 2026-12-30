@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -11,7 +12,6 @@ using UKPS.Api.Persistence.Configurations.Identity;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
 using ActionOutcome = UKPS.Api.Application.Common.Result<UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError>;
-using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 using ScopeResult = UKPS.Api.Application.Common.Result<
     UKPS.Api.Application.Organisations.Dtos.OrganisationRegistrationType,
     UKPS.Api.Application.Organisations.Errors.OrganisationRegistrationActionError
@@ -27,15 +27,13 @@ namespace UKPS.Api.Application.Organisations;
 // as only one of them can hold it.
 // A request is found as the review list shows it: by the organisation's scope while it is the
 // latest, or its own once superseded, when nothing can be done with it.
-// Emails are sent once the decision is committed, so nobody hears of one that was rolled back.
-// A failure to send them is logged, not thrown: the decision stands either way.
-internal sealed partial class OrganisationRegistrationActionService(
+// Emails are saved in the outbox with the decision, so nobody hears of one that was rolled back.
+internal sealed class OrganisationRegistrationActionService(
     AppDbContext dbContext,
     ICurrentUserInfoService currentUserInfoService,
     CurrentDbUserEntityService currentDbUserEntityService,
     IDateTimeProvider dateTimeProvider,
-    IEmailService emailService,
-    ILogger<OrganisationRegistrationActionService> logger
+    IOutbox outbox
 ) : IOrganisationRegistrationActionService
 {
     public Task<ActionOutcome> Approve(int id, CancellationToken cancellationToken) =>
@@ -212,6 +210,7 @@ internal sealed partial class OrganisationRegistrationActionService(
                 ? await SupersedeNamesakes(namesakes, target, cancellationToken)
                 : [];
 
+        await AddEmails(notice, request, supersededPending, cancellationToken);
         if (!await TrySave(cancellationToken))
         {
             return ActionOutcome.Err(
@@ -219,7 +218,7 @@ internal sealed partial class OrganisationRegistrationActionService(
             );
         }
         await transaction.CommitAsync(cancellationToken);
-        await Send(notice, request, supersededPending);
+        outbox.TriggerDrain();
         return ActionOutcome.Ok();
     }
 
@@ -273,45 +272,17 @@ internal sealed partial class OrganisationRegistrationActionService(
         return wasPending;
     }
 
-    // Runs after the decision is committed, so it isn't cancelled with the request and a failure
-    // is logged rather than thrown.
-    private async Task Send(
+    private async Task AddEmails(
         Notice notice,
         OrganisationRegistrationRequest request,
-        List<OrganisationRegistrationRequest> supersededPending
+        List<OrganisationRegistrationRequest> supersededPending,
+        CancellationToken cancellationToken
     )
     {
-        try
-        {
-            await SendUnguarded(notice, request, supersededPending);
-        }
-#pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception ex)
-        {
-            LogNoticeFailed(ex, request.Id);
-        }
-#pragma warning restore CA1031 // Do not catch general exception types
-    }
-
-    private async Task SendUnguarded(
-        Notice notice,
-        OrganisationRegistrationRequest request,
-        List<OrganisationRegistrationRequest> supersededPending
-    )
-    {
-        var related = new EmailRelatedEntity(
-            EmailRelatedEntityType.OrganisationRegistration,
-            request.Id
-        );
-        List<SendEmailCommand> commands = notice
-            .ToChampion.Select(email => new SendEmailCommand
-            {
-                PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
-                RecipientAddress = request.ChampionEmail,
-                Email = email,
-                RelatedEntity = related,
-            })
-            .ToList();
+        List<SendEmailCommand> commands =
+        [
+            .. notice.ToChampion.Select(email => NewChampionEmail(request, email)),
+        ];
         if (notice.ToBody is { } body)
         {
             commands.AddRange(
@@ -319,44 +290,46 @@ internal sealed partial class OrganisationRegistrationActionService(
                     dbContext.UserOrgMemberships,
                     body,
                     request.Id,
-                    CancellationToken.None
+                    cancellationToken
                 )
             );
         }
-        // A champion who also made the approved request has just heard it was approved.
-        commands.AddRange(
-            supersededPending
-                .Where(superseded =>
-                    !string.Equals(
-                        superseded.ChampionEmail,
-                        request.ChampionEmail,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
-                .Select(superseded => new SendEmailCommand
-                {
-                    PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(
-                        superseded.Id
-                    ),
-                    RecipientAddress = superseded.ChampionEmail,
-                    Email = new OrganisationRegistrationRejectedEmail(),
-                    RelatedEntity = new(
-                        EmailRelatedEntityType.OrganisationRegistration,
-                        superseded.Id
-                    ),
-                })
+        await outbox.AddEmails(
+            OutboxEntityKey.ForOrganisationRegistration(request.Id),
+            commands,
+            cancellationToken
         );
-        if (commands.Count > 0)
+
+        // A champion who also made the approved request has just heard it was approved.
+        IEnumerable<OrganisationRegistrationRequest> otherChampions = supersededPending.Where(
+            superseded =>
+                !string.Equals(
+                    superseded.ChampionEmail,
+                    request.ChampionEmail,
+                    StringComparison.OrdinalIgnoreCase
+                )
+        );
+        foreach (OrganisationRegistrationRequest superseded in otherChampions)
         {
-            await emailService.SendEmails(commands, CancellationToken.None);
+            await outbox.AddEmails(
+                OutboxEntityKey.ForOrganisationRegistration(superseded.Id),
+                [NewChampionEmail(superseded, new OrganisationRegistrationRejectedEmail())],
+                cancellationToken
+            );
         }
     }
 
-    [LoggerMessage(
-        Level = LogLevel.Error,
-        Message = "Emails for the decision on registration request {RequestId} could not be sent."
-    )]
-    private partial void LogNoticeFailed(Exception ex, int requestId);
+    private static SendEmailCommand NewChampionEmail(
+        OrganisationRegistrationRequest request,
+        IEmail email
+    ) =>
+        new()
+        {
+            PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
+            RecipientAddress = request.ChampionEmail,
+            Email = email,
+            RelatedEntity = new(EmailRelatedEntityType.OrganisationRegistration, request.Id),
+        };
 
     // The organisation's current scope, when the body can see the request and take the action.
     private static ScopeResult CheckPermitted(

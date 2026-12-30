@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -12,12 +13,11 @@ using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace UKPS.Api.Application.Organisations;
 
-// Emails are sent once the registration is saved. A failure to send them is logged, not thrown: the
-// registration stands either way, and an error would invite a duplicate.
+// Emails are saved in the outbox with the registration, so they are sent if and only if it is saved.
 internal sealed partial class OrganisationRegistrationService(
     AppDbContext dbContext,
     IDateTimeProvider dateTimeProvider,
-    IEmailService emailService,
+    IOutbox outbox,
     ILogger<OrganisationRegistrationService> logger
 ) : IOrganisationRegistrationService
 {
@@ -75,12 +75,11 @@ internal sealed partial class OrganisationRegistrationService(
         // The organisation is saved awaiting review, so it does not hold the name and cannot clash
         // with the unique index; a clash is only possible when an organisation is approved.
         await dbContext.SaveChangesAsync(cancellationToken);
+        // The emails need the request's ID, so they take a second save.
+        await AddEmails(request, command.OrganisationType, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        await TrySend(request.Id, () => SendReceivedEmail(request));
-        await TrySend(
-            request.Id,
-            () => SendAwaitingApprovalEmails(request.Id, command.OrganisationType)
-        );
+        outbox.TriggerDrain();
 
         return Result<RegisterOrganisationError>.Ok();
     }
@@ -197,58 +196,38 @@ internal sealed partial class OrganisationRegistrationService(
             NewValue = newValue,
         };
 
-    // Each send is guarded separately, so a failure to tell the managing body doesn't stop the
-    // champion being told, or the reverse.
-    private async Task TrySend(int requestId, Func<Task> send)
+    private async Task AddEmails(
+        OrganisationRegistrationRequest request,
+        OrganisationRegistrationType scope,
+        CancellationToken cancellationToken
+    )
     {
-        try
+        var received = new SendEmailCommand
         {
-            await send();
-        }
-#pragma warning disable CA1031 // Do not catch general exception types
-        catch (Exception ex)
-        {
-            LogEmailsFailed(ex, requestId);
-        }
-#pragma warning restore CA1031 // Do not catch general exception types
-    }
-
-    // The sends run after the registration is saved, so they aren't cancelled with the request.
-    private Task SendReceivedEmail(OrganisationRegistrationRequest request) =>
-        emailService.SendEmail(
-            new()
-            {
-                PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
-                RecipientAddress = request.ChampionEmail,
-                Email = new OrganisationRegistrationReceivedEmail(),
-                RelatedEntity = new(EmailRelatedEntityType.OrganisationRegistration, request.Id),
-            },
-            CancellationToken.None
-        );
-
-    private async Task SendAwaitingApprovalEmails(int requestId, OrganisationRegistrationType scope)
-    {
+            PersonIdentifier = PersonIdentifier.FromOrganisationRegistrationId(request.Id),
+            RecipientAddress = request.ChampionEmail,
+            Email = new OrganisationRegistrationReceivedEmail(),
+            RelatedEntity = new(EmailRelatedEntityType.OrganisationRegistration, request.Id),
+        };
         ApprovalBody managingBody = RegistrationReviewPolicy.GetManagingBody(scope);
-        IReadOnlyCollection<SendEmailCommand> commands =
+        IReadOnlyCollection<SendEmailCommand> awaitingApproval =
             await AwaitingApprovalEmails.BuildForEnabledMembers(
                 dbContext.UserOrgMemberships,
                 managingBody,
-                requestId,
-                CancellationToken.None
+                request.Id,
+                cancellationToken
             );
-        if (commands.Count == 0)
+        if (awaitingApproval.Count == 0)
         {
-            LogNoReviewers(requestId, managingBody);
-            return;
+            LogNoReviewers(request.Id, managingBody);
         }
-        await emailService.SendEmails(commands, CancellationToken.None);
-    }
 
-    [LoggerMessage(
-        Level = LogLevel.Error,
-        Message = "Emails for new registration request {RequestId} could not be sent."
-    )]
-    private partial void LogEmailsFailed(Exception ex, int requestId);
+        await outbox.AddEmails(
+            OutboxEntityKey.ForOrganisationRegistration(request.Id),
+            [received, .. awaitingApproval],
+            cancellationToken
+        );
+    }
 
     [LoggerMessage(
         Level = LogLevel.Warning,

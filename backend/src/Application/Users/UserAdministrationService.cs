@@ -4,6 +4,7 @@ using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.UserOnboarding;
 using UKPS.Api.Application.Users.Dtos;
 using UKPS.Api.Application.Users.Errors;
@@ -24,6 +25,7 @@ internal sealed partial class UserAdministrationService(
     IOrganisationAuthoriser organisationAuthoriser,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
+    IOutbox outbox,
     ISetupLinkCreator setupLinkCreator,
     UserOnboardingService userOnboardingService,
     ILogger<UserAdministrationService> logger
@@ -44,6 +46,11 @@ internal sealed partial class UserAdministrationService(
         {
             return OnboardingUserResult.Err(new OnboardUserError.NotAllowed());
         }
+        // Onboarding joins this transaction, so the user and their email are saved together.
+        // Disposing it without committing rolls back any changes.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            cancellationToken
+        );
         Result<UserOnboardingOutcome, OnboardUserError> onboardingResult =
             await userOnboardingService.OnboardUserToOrganisation(
                 command,
@@ -53,22 +60,26 @@ internal sealed partial class UserAdministrationService(
         return await onboardingResult.Match(
             onOk: async outcome =>
             {
+                // Not cancellable: a new user now exists in Cognito, so must be saved here too.
                 if (outcome.IsNewUser)
                 {
-                    await SendUserSignUpRequestedEmail(
+                    await AddUserSignUpRequestedEmail(
                         outcome.User,
                         command.OrganisationId,
-                        cancellationToken
+                        CancellationToken.None
                     );
                 }
                 else
                 {
-                    await SendUserAddedToOrganisationEmail(
+                    await AddUserAddedToOrganisationEmail(
                         outcome.User,
                         command.OrganisationId,
-                        cancellationToken
+                        CancellationToken.None
                     );
                 }
+                await dbContext.SaveChangesAsync(CancellationToken.None);
+                await transaction.CommitAsync(CancellationToken.None);
+                outbox.TriggerDrain();
                 return OnboardingUserResult.Ok(outcome.User.Id);
             },
             onErr: err => Task.FromResult(OnboardingUserResult.Err(err))
@@ -190,7 +201,7 @@ internal sealed partial class UserAdministrationService(
     }
 #pragma warning restore CA1031
 
-    private async Task SendUserAddedToOrganisationEmail(
+    private async Task AddUserAddedToOrganisationEmail(
         User user,
         int organisationId,
         CancellationToken cancellationToken
@@ -201,19 +212,25 @@ internal sealed partial class UserAdministrationService(
             .Select(o => o.OrganisationName)
             .SingleAsync(cancellationToken);
 
-        await emailService.SendEmail(
-            new SendEmailCommand()
-            {
-                PersonIdentifier = user.CognitoUsername,
-                RecipientAddress = user.WorkEmail,
-                Email = new UserAddedToOrganisationEmail() { OrganisationName = organisationName },
-                RelatedEntity = new(EmailRelatedEntityType.Organisation, organisationId),
-            },
+        await outbox.AddEmails(
+            OutboxEntityKey.ForUser(user.Id),
+            [
+                new SendEmailCommand()
+                {
+                    PersonIdentifier = user.CognitoUsername,
+                    RecipientAddress = user.WorkEmail,
+                    Email = new UserAddedToOrganisationEmail()
+                    {
+                        OrganisationName = organisationName,
+                    },
+                    RelatedEntity = new(EmailRelatedEntityType.Organisation, organisationId),
+                },
+            ],
             cancellationToken
         );
     }
 
-    private async Task SendUserSignUpRequestedEmail(
+    private async Task AddUserSignUpRequestedEmail(
         User user,
         int organisationId,
         CancellationToken cancellationToken
@@ -224,14 +241,17 @@ internal sealed partial class UserAdministrationService(
         {
             throw new InvalidOperationException("Onboarding record was not set as expected.");
         }
-        await emailService.SendEmail(
-            new SendEmailCommand()
-            {
-                PersonIdentifier = user.CognitoUsername,
-                RecipientAddress = user.WorkEmail,
-                Email = new UserSignUpRequestEmail() { Link = link },
-                RelatedEntity = new(EmailRelatedEntityType.Organisation, organisationId),
-            },
+        await outbox.AddEmails(
+            OutboxEntityKey.ForUser(user.Id),
+            [
+                new SendEmailCommand()
+                {
+                    PersonIdentifier = user.CognitoUsername,
+                    RecipientAddress = user.WorkEmail,
+                    Email = new UserSignUpRequestEmail() { Link = link },
+                    RelatedEntity = new(EmailRelatedEntityType.Organisation, organisationId),
+                },
+            ],
             cancellationToken
         );
         string sanitisedGuid = Sanitise(user.OnboardingRecord.SetupToken);
@@ -240,7 +260,7 @@ internal sealed partial class UserAdministrationService(
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "User onboarding email sent [Token = {token}...]."
+        Message = "User onboarding email added to the outbox [Token = {token}...]."
     )]
     private partial void LogSendingUserSignUpRequestEmail(string token);
 
