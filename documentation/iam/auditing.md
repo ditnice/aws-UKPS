@@ -21,6 +21,7 @@ What `user_audits` and `organisation_audits` record for each onboarding and acce
 | A user completes setup, or signs in to an inactive membership | `user_audits` | `User.FinaliseSetup`, `User.RecordSignIn` |
 | A membership's role changes, or it is deactivated or reactivated | `user_audits` | `UserOrgMembership` `ChangeRole`, `TryDeactivate`, `TryReactivate` |
 | A user changes their details or completes an email change | `user_audits` | `User.UpdateDetails`, `User.CompletePendingEmail` |
+| A user resets their own MFA | `user_audits` | `MfaAuditWriter` |
 | A super user removes a user | `user_audits` | `UserService.AddUserRemovedAudit` |
 | A super user resets a user's MFA | `user_audits` | `MfaAuditWriter` |
 | An approval body approves, rejects, overturns a rejection or changes the scope | `organisation_audits` | `Organisation` `TryApprove`, `TryReject`, `TryOverturnRejection`, `TryChangeScope` |
@@ -66,7 +67,7 @@ Links to other rows are real FK columns rather than IDs in `notes`, so they're e
 | `role_changed` | A membership's role changed |
 | `enabled`, `disabled` | A membership reactivated or deactivated |
 | `deleted` | A user removed |
-| `mfa_reset` | A super user reset a user's MFA. `notes` is set if the reset failed part-way |
+| `mfa_reset` | A user reset their own MFA with an emailed link, or a super user reset it for them. `notes` is set if a super user's reset failed part-way |
 | `terms_requested`, `terms_signed`, `terms_expired` | An agreement was sent, signed, or expired |
 | `registration_approved`, `registration_rejected`, `rejection_overturned` | An [approval body](approval-bodies.md#how-decisions-are-recorded) decided a registration. The row carries the status change |
 | `scope_changed` | An approval body changed an organisation's scope. `field_path` `Scope`, values are registration types |
@@ -127,6 +128,7 @@ Every onboarding and access action, its audit rows, and where it stands. "Organi
 | Membership marked active on sign-in | User | `status_changed` `Membership.Status` | The user | Built | Built |
 | User details changed | User | `field_updated` per field, `organisation_id` NULL | The user | Built | Built |
 | Email change completed | User | `field_updated` `WorkEmail`, `organisation_id` NULL | The user | Built | Built |
+| User resets their own MFA | User | `mfa_reset`, `organisation_id` NULL | The user | Built, except the endpoint | Built |
 | User removed | User | `deleted`, `organisation_id` NULL | Super user | Built | Built |
 | User's MFA reset | User | `mfa_reset`, `organisation_id` NULL | Super user | Built | Built |
 

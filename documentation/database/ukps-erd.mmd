@@ -127,7 +127,7 @@ erDiagram
             integer user_id PK, FK
             timestamptz expires_at
             timestamptz issued_at
-            varchar(64) token_hash
+            varchar(64) token_hash UK
         }
         user_onboarding_records:::identity {
             uuid setup_token PK

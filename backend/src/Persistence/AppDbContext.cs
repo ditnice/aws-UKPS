@@ -141,16 +141,18 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     }
 
     /// <summary>
-    /// Ends every session authenticated up to now and deletes the step-up token. The only way to
-    /// revoke, so the token cannot be missed. Done in SQL so neither a concurrent token delete nor
+    /// Ends every session authenticated up to now and deletes the step-up and MFA reset tokens.
+    /// The only way to revoke, so neither token can be missed. Done in SQL so neither a concurrent token delete nor
     /// a stale row version can fail it; a tracked User is left stale. Token timestamps only have
     /// whole-second precision, so the cutoff is truncated and sessions authenticated in that same
     /// second are also rejected.
+    /// Only completing an MFA reset keeps the MFA reset token, as it may need to restore it.
     /// </summary>
     internal async Task RevokeIssuedTokens(
         int userId,
         DateTime dateTime,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool keepMfaResetToken = false
     )
     {
         DateTime cutoff = new(
@@ -178,6 +180,12 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             throw new InvalidOperationException($"User {userId} not found.");
         }
         await UserStepUpTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+        if (!keepMfaResetToken)
+        {
+            await UserMfaResetTokens
+                .Where(x => x.UserId == userId)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
     }
 }

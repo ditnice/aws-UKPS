@@ -14,7 +14,7 @@ internal sealed record MfaResetRequestEmail : IEmail
     {
         return $"""
             <p>Hello,</p>
-            <p>You have requested to reset your multi-factor authentication for UK PharmaScan. Please follow the link below and enter your email address and password to continue.</p>
+            <p>You have requested to reset your multi-factor authentication for UK PharmaScan. Please follow the link below and enter your password to continue.</p>
             <p><a href="{MfaResetLink.AbsoluteUri}">Reset multi-factor authentication</a></p>
             <p>This link will expire in {ExpiryFormatter.Format(ExpiryTimespan)}.</p>
             <p>If you have not requested this, please contact the UK PharmaScan helpdesk by emailing {contextData.HelpDeskEmailLink}.</p>

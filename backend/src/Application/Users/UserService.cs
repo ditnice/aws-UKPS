@@ -856,6 +856,10 @@ internal partial class UserService(
                 async _ =>
                 {
                     await dbContext.SaveChangesAsync(cancellationToken);
+                    // Any MFA reset link was sent to the old address.
+                    await dbContext
+                        .UserMfaResetTokens.Where(x => x.UserId == userId)
+                        .ExecuteDeleteAsync(cancellationToken);
                     await HandleUserEvents(user, cancellationToken);
                     await transaction.CommitAsync(cancellationToken);
                     return UpdateEmailToCompletePendingEmailChangeResult.Ok();

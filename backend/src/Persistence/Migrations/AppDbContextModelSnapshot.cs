@@ -1020,6 +1020,10 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasKey("UserId")
                         .HasName("pk_user_mfa_reset_token");
 
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_mfa_reset_token_token_hash");
+
                     b.ToTable("user_mfa_reset_token", "ukps");
                 });
 
@@ -3460,12 +3464,14 @@ namespace UKPS.Api.Persistence.Migrations
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", b =>
                 {
-                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "User")
                         .WithOne()
                         .HasForeignKey("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_user_mfa_reset_token_app_user_user_id");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserOnboardingRecord", b =>
