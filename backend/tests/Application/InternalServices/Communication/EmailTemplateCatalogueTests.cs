@@ -89,6 +89,22 @@ public class EmailTemplateCatalogueTests
             .ShouldBe(Enum.GetValues<EmailTemplateType>(), ignoreOrder: true);
     }
 
+    // An unregistered email throws when QueuedEmailService serialises it.
+    [Fact]
+    public void EveryEmail_IsRegisteredForSerialisation()
+    {
+        IEnumerable<Type> emailTypes = typeof(IEmail)
+            .Assembly.GetTypes()
+            .Where(t =>
+                t is { IsClass: true, IsAbstract: false } && t.IsAssignableTo(typeof(IEmail))
+            );
+
+        typeof(IEmail)
+            .GetCustomAttributes<JsonDerivedTypeAttribute>()
+            .Select(a => a.DerivedType)
+            .ShouldBe(emailTypes, ignoreOrder: true);
+    }
+
     // Templates only depend on constant data, so an uninitialised instance is enough.
     [Theory]
     [MemberData(nameof(EmailTypeNames))]

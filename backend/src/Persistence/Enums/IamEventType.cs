@@ -96,7 +96,7 @@ public enum IamEventType
     RegistrationSuperseded = 18,
 
     /// <summary>
-    /// Indicates that an admin has reset the user's multi-factor authentication.
+    /// The user's multi-factor authentication was reset, by themselves or an admin, so they must set it up again.
     /// </summary>
     MfaReset = 19,
 }
