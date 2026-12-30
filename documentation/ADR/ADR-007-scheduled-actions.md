@@ -55,6 +55,10 @@ organisation's champions (`UserOrgMemberships.EnabledChampions`).
 `RecordDiscardedWarning`, `RecordDiscarded`, `RecordOnHoldReminder`, `RecordUpdateReminder`,
 `VaccineRecordUpdateReminder` and `ServiceReadinessMandatory`.
 
+[ADR-008](ADR-008-transactional-outbox.md) proposes a transactional outbox for side effects such
+as queuing an email: the intent is saved in the same transaction as the state change, and a drain
+in the API performs it afterwards.
+
 Inactivity is tracked per organisation membership. `UserOrgMembershipStatus` has an `Inactive`
 status and the membership state machine a `MarkedAsInactive` command, but nothing triggers it
 yet. Signing in sets `User.LastActive` and makes inactive memberships active again.
@@ -104,14 +108,14 @@ flowchart LR
     subgraph API["Backend API (ECS task)"]
         JL["ScheduledJobListener"]
         JOB["IScheduledJob<br/>e.g. archive-availability"]
-        DISP["Outbox dispatcher"]
+        DISP["Outbox drain<br/>(ADR-008)"]
         EL["EmailQueueListener<br/>(existing)"]
     end
 
     subgraph DB["Postgres"]
         DATA[("records, users,<br/>terms_acceptances")]
         LOG[("scheduled_action_log")]
-        OUT[("email_outbox")]
+        OUT[("outbox_messages<br/>(ADR-008)")]
     end
 
     EB -- "1. on schedule: { jobType, scheduledFor }" --> JQ
@@ -119,10 +123,10 @@ flowchart LR
     JQ -. "fails max_receives times" .-> JDLQ
     JL -- "3. run job" --> JOB
     JOB -- "4. find what is due,<br/>skip what is already logged" --> DATA
-    JOB -- "5. one transaction per item:<br/>state change + log row + emails" --> LOG
+    JOB -- "5. one transaction per item:<br/>state change + log row + email messages" --> LOG
     JOB --> OUT
-    DISP -- "6. pick up pending emails" --> OUT
-    DISP -- "7. IEmailService.SendEmails" --> EQ
+    DISP -- "6. drain pending messages" --> OUT
+    DISP -- "7. email handler publishes" --> EQ
     EQ --> EL -- "8. send (unchanged)" --> SES
 ```
 
@@ -132,10 +136,10 @@ flowchart LR
 3. **The job asks the database what is due now** (for example, "published medicines whose UK
    availability date was more than 90 days ago"), and leaves out anything the action log says
    has already been done.
-4. **Each item is handled in one transaction.** The state change (if any), the log row and the
-   emails for the outbox are written together, or not at all.
-5. **The outbox dispatcher hands the emails to the existing email queue.** From there, the
-   current listener sends them through SES exactly as it does today.
+4. **Each item is handled in one transaction.** The state change (if any), the log row and an
+   outbox message for each email are written together, or not at all.
+5. **The ADR-008 outbox drain publishes the emails to the existing email queue.** From there,
+   the current listener sends them through SES exactly as it does today.
 
 Because nothing stores "send this email on 3 March", a missed run catches up on the next one,
 and editing a date on a record needs no rescheduling.
@@ -218,7 +222,7 @@ sequenceDiagram
     DB-->>Job: record 42 (anchor 1 July)
     Job->>DB: log row for (hold_reminder, record 42, 1 July)?
     DB-->>Job: none
-    Job->>DB: BEGIN: insert log row + outbox emails, COMMIT
+    Job->>DB: BEGIN: insert log row + outbox messages, COMMIT
 
     Note over EB,DB: 2 July: still due, already done
     EB->>Job: run hold-reminder
@@ -245,6 +249,10 @@ no reminders would go out.
 no sooner than 7 days after that warning was sent.**
 
 - The action becomes eligible at `max(threshold date, warning.performed_at + 7 days)`.
+- The action also waits while the warning's outbox message is still pending or has failed. ADR-008
+  deletes a message once it succeeds, so a remaining message means the warning has not reached
+  the email queue, and a failed one raises an alert. The 7 days count from when the warning was
+  logged, so a short delay in draining is accepted.
 - If the warning was late (a missed run) or the anchor changed (the UK availability date was
   edited), the action slips. Users always get a full week's notice.
 - The action, its log row and its confirmation email are written in one transaction (see
@@ -258,7 +266,7 @@ flowchart TD
     B -- no --> Z["Nothing yet"]
     B -- yes --> C{"Warning logged<br/>for this anchor?"}
     C -- no --> W["Send warning now<br/>(log row + outbox email)"]
-    C -- yes --> D{"Availability + 90 days passed<br/>AND warning + 7 days passed?"}
+    C -- yes --> D{"Availability + 90 days passed<br/>AND warning + 7 days passed<br/>AND warning message drained?"}
     D -- no --> Z
     D -- yes --> E{"Latest revision<br/>in QA review?"}
     E -- yes --> Z
@@ -275,20 +283,26 @@ A worked example, with a UK availability date of 1 January, so the archive is du
 
 ### Email outbox
 
-**Scheduled emails are written to an `email_outbox` table in the same transaction as the action,
-then dispatched to the existing email queue.** Writing a log row and putting a message on SQS
+**Scheduled emails go through the transactional outbox from
+[ADR-008](ADR-008-transactional-outbox.md).** Writing a log row and putting a message on SQS
 can't be one atomic step, so the job writes, in one DB transaction:
 
 - the state change (if any);
 - the `scheduled_action_log` row;
-- one `email_outbox` row per recipient (the serialised `SendEmailCommand`, including its
-  template and `RelatedEntity`, so the email audit is unchanged, and a status).
+- one outbox message per recipient, holding the `SendEmailCommand` with its template,
+  `RelatedEntity` and the recipient's address copied in, as ADR-008 requires for data that can
+  change.
 
-A dispatcher pushes pending outbox rows to the existing email queue through `IEmailService`, then
-marks them dispatched. Delivery is **at least once**: an email is never lost, but a crash between
-pushing and marking can rarely cause one duplicate. `EmailAudit` stays the record of what SES
-actually sent. The existing SQS → listener → SES send path is unchanged, and existing
-user-triggered notifications are not moved onto the outbox by this ADR.
+ADR-008's drain and email handler publish the messages to the existing email queue, and the
+SQS → listener → SES send path is unchanged. `EmailAudit` stays the record of what SES actually
+sent. Retries, alerts for failed messages, replay and at-least-once delivery all come from
+ADR-008; this ADR adds no outbox of its own.
+
+- **Entity key.** A message's entity key is the job's subject (the record, user or user
+  agreement). ADR-008 handles messages for one entity in order, so a record's archive
+  confirmation can never overtake its warning.
+- **Draining.** A sweep triggers a drain once per batch, after its transactions commit. Anything
+  it misses is caught by ADR-008's scheduled drain.
 
 ### Rules in code, durations in configuration
 
@@ -362,32 +376,39 @@ user-triggered notifications are not moved onto the outbox by this ADR.
 - **Queueing emails straight after commit, without an outbox.** Simpler. Rejected because a
   failure between commit and queueing loses the email, which for a warning means the promised
   notice is never given.
+- **A separate outbox for scheduled emails.** Rejected because ADR-008 already provides one, with
+  retries, ordering and alerting that a second outbox would duplicate.
 
 ## Consequences
 
 - **Positive:**
   - One mechanism for every time-based rule, including the ones not built yet.
   - Safe at any ECS task count, with no locking code.
-  - Missed runs catch up, the unique log stops duplicates, and the outbox means no lost emails.
+  - Missed runs catch up, the unique log stops duplicates, and the ADR-008 outbox means no lost
+    emails.
   - Users always get at least a week's notice before archive or discard.
   - Each rule is testable in isolation with a fake clock, and end to end with shortened
     durations.
   - It follows the SQS consumer pattern the team already knows.
-- **Negative: new infrastructure and tables.** Each environment gets the Scheduler schedules, an
-  IAM role, and the jobs queue and its DLQ. The database gets `scheduled_action_log` and
-  `email_outbox`, and the API a dispatcher to run.
+- **Negative: new infrastructure and a table.** Each environment gets the Scheduler schedules, an
+  IAM role, and the jobs queue and its DLQ. The database gets `scheduled_action_log`.
+- **Depends on ADR-008.** Scheduled emails need the ADR-008 outbox to be built first. If ADR-008
+  is not accepted, this ADR needs its own outbox again.
 - **Negative: actions can slip.** An action can happen up to a week later than its nominal date
   when a warning was late.
-- **Negative: rare duplicate emails.** At-least-once delivery means a crash at the wrong moment
-  can send one email twice.
+- **Negative: rare duplicate emails.** ADR-008 delivers at least once, so a crash at the wrong
+  moment can send one email twice.
+- **Negative: a failed email holds back its subject.** Under ADR-008, a failed message holds back
+  later messages for the same entity, and the warning rule above holds back the action, until the
+  DIT team replays or deletes it.
 - **Long sweeps must fit the visibility timeout.** A sweep has to finish within the queue's
   visibility timeout, or extend it as it goes. Batching keeps each unit of work small.
 - **Local development has no EventBridge.** Jobs are started by putting a message on the queue
   by hand, or through a dev-only endpoint.
 - **Monitoring is needed.** The jobs queue reuses the existing
-  `infrastructure/modules/cloudwatch/sqs-alerts` module for its DLQ alarm. A new alarm covers
-  outbox rows left undispatched past a threshold. Each job run logs its counts: eligible, warned, actioned and
-  skipped.
+  `infrastructure/modules/cloudwatch/sqs-alerts` module for its DLQ alarm. Failed outbox messages
+  and old pending ones are alerted by ADR-008. Each job run logs its counts: eligible, warned,
+  actioned and skipped.
 - **Not yet settled, and needed before the affected jobs are built:**
   - **Record "last activity".** For drafts, lifecycle.md defines it as the latest
     `record_field_audit.changed_at`, or `record_revisions.created_at` if there is none. For
@@ -416,9 +437,6 @@ user-triggered notifications are not moved onto the outbox by this ADR.
 
 ## Future consideration
 
-- `RecordNotificationSender` sends its immediate notifications after the change is saved, and
-  logs and swallows any failure, so a notification can be lost. Moving it onto the email outbox
-  would give user-triggered notifications the same no-loss guarantee as scheduled ones.
 - The action log could feed the record timeline, so users can see when a warning or reminder was
   sent for their record.
 
