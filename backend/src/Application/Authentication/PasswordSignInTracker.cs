@@ -37,16 +37,14 @@ internal sealed partial class PasswordSignInTracker
             nameof(IsPasswordFullyVerified),
             userId,
             fallback: false,
-            async (context, ct) =>
-            {
-                User user = await context
-                    .Users.AsNoTracking()
-                    .Include(x => x.PasswordSignInAttempts)
-                    .SingleAsync(x => x.Id == userId, ct);
-                return user.PasswordSignInAttempts.Any(x =>
-                    x.CompletedSignInAfter(user.PasswordChangedAt)
-                );
-            },
+            (context, ct) => QueryPasswordFullyVerified(context, userId, ct),
+            cancellationToken
+        );
+
+    // Unlike IsPasswordFullyVerified, throws when the lookup failed.
+    public Task<bool> CheckPasswordFullyVerified(int userId, CancellationToken cancellationToken) =>
+        ExecuteWithRetry(
+            (context, ct) => QueryPasswordFullyVerified(context, userId, ct),
             cancellationToken
         );
 
@@ -175,6 +173,27 @@ internal sealed partial class PasswordSignInTracker
                     )
                     .ExecuteDeleteAsync(ct)
         );
+
+        await TryExecute(
+            nameof(TrackPasswordChanged),
+            userId,
+            fallback: 0,
+            (context, ct) =>
+                context.UserMfaResetTokens.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct)
+        );
+    }
+
+    private static async Task<bool> QueryPasswordFullyVerified(
+        AppDbContext context,
+        int userId,
+        CancellationToken cancellationToken
+    )
+    {
+        User user = await context
+            .Users.AsNoTracking()
+            .Include(x => x.PasswordSignInAttempts)
+            .SingleAsync(x => x.Id == userId, cancellationToken);
+        return user.PasswordSignInAttempts.Any(x => x.CompletedSignInAfter(user.PasswordChangedAt));
     }
 
     private static Task<DateTime?> GetPasswordChangedAt(

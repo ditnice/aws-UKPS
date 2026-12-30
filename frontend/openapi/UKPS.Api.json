@@ -1481,6 +1481,62 @@
         }
       }
     },
+    "/auth/request-mfa-reset": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Emails an MFA reset link to a signed-out user who can no longer use their MFA device.",
+        "description": "The response is the same whether or not an email was sent, so that it does not reveal\nwhether an account exists.",
+        "operationId": "RequestMfaReset",
+        "requestBody": {
+          "description": "A token that can be used to cancel the operation.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request was accepted."
+          },
+          "400": {
+            "description": "The email address is missing or malformed.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/confirm-new-password": {
       "post": {
         "tags": [
@@ -8627,6 +8683,122 @@
         }
       }
     },
+    "/users/{userId}/organisations/{organisationId}/onboarding-email/resend": {
+      "post": {
+        "tags": [
+          "UserCreation"
+        ],
+        "summary": "Resends the onboarding email to a user who has not yet set up their account. A new setup\nlink is issued, so any previously sent link stops working.",
+        "operationId": "ResendOnboardingEmail",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "description": "The unique identifier of the user to resend the email to.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "organisationId",
+            "in": "path",
+            "description": "The organisation the resend is being made on behalf of.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The onboarding email was resent."
+          },
+          "404": {
+            "description": "The user does not exist in this organisation or is not accessible to the caller (ADR-004).",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The user's account setup is not pending (code `SetupNotPending`), or the organisation\nis not the caller's selected organisation (code `SelectedOrganisationMismatch`).",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The email was not sent. The previous setup link no longer works, so the request should be retried.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organisations/{organisationId}/membership-requests": {
       "post": {
         "tags": [
@@ -11952,6 +12124,19 @@
         },
         "description": "The result of removing a user."
       },
+      "RequestMfaResetCommand": {
+        "required": [
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Gets the work email address of the user."
+          }
+        },
+        "description": "Represents a request from a signed-out user to reset their own MFA."
+      },
       "ResendSetupTokenCommand": {
         "type": "object",
         "properties": {
@@ -12727,7 +12912,8 @@
           "ReactivateMembership",
           "EditUserRole",
           "RemoveUser",
-          "ManageUserDetails"
+          "ManageUserDetails",
+          "ResendInvitation"
         ],
         "type": "string",
         "description": "Defines the actions that can be performed on a user or their membership."
