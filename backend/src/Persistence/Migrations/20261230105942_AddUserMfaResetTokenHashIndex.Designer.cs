@@ -13,8 +13,8 @@ using UKPS.Api.Persistence;
 namespace UKPS.Api.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261230120517_AddOutboxMessages")]
-    partial class AddOutboxMessages
+    [Migration("20261230105942_AddUserMfaResetTokenHashIndex")]
+    partial class AddUserMfaResetTokenHashIndex
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -26,8 +26,6 @@ namespace UKPS.Api.Persistence.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-            modelBuilder.HasSequence("outbox_message_sequence");
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Email.EmailAudit", b =>
                 {
@@ -1002,6 +1000,36 @@ namespace UKPS.Api.Persistence.Migrations
                     b.ToTable("user_audits", "ukps");
                 });
 
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTime>("IssuedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("issued_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_user_mfa_reset_token");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_mfa_reset_token_token_hash");
+
+                    b.ToTable("user_mfa_reset_token", "ukps");
+                });
+
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserOnboardingRecord", b =>
                 {
                     b.Property<Guid>("SetupToken")
@@ -1825,70 +1853,6 @@ namespace UKPS.Api.Persistence.Migrations
                         .HasDatabaseName("ix_medicines_treatment_detail_revision_id");
 
                     b.ToTable("medicines_treatment_details", "ukps");
-                });
-
-            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Outbox.OutboxMessage", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<int>("AttemptCount")
-                        .HasColumnType("integer")
-                        .HasColumnName("attempt_count");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Data")
-                        .IsRequired()
-                        .HasColumnType("json")
-                        .HasColumnName("data");
-
-                    b.Property<string>("EntityKey")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("entity_key");
-
-                    b.Property<DateTime?>("FailedAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("failed_at");
-
-                    b.Property<string>("LastError")
-                        .HasColumnType("text")
-                        .HasColumnName("last_error");
-
-                    b.Property<DateTime?>("LockedUntil")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("locked_until");
-
-                    b.Property<DateTime>("NextAttemptAt")
-                        .HasColumnType("timestamptz")
-                        .HasColumnName("next_attempt_at");
-
-                    b.Property<long>("Sequence")
-                        .HasColumnType("bigint")
-                        .HasColumnName("sequence");
-
-                    b.Property<string>("Type")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("type");
-
-                    b.HasKey("Id")
-                        .HasName("pk_outbox_messages");
-
-                    b.HasIndex("Sequence")
-                        .IsUnique()
-                        .HasDatabaseName("ix_outbox_messages_sequence");
-
-                    b.HasIndex("EntityKey", "Sequence")
-                        .HasDatabaseName("ix_outbox_messages_entity_key_sequence");
-
-                    b.ToTable("outbox_messages", "ukps");
                 });
 
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.RecordWorkflow.QaReview", b =>
@@ -3497,6 +3461,18 @@ namespace UKPS.Api.Persistence.Migrations
                     b.Navigation("Organisation");
 
                     b.Navigation("UpdatedByUser");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", b =>
+                {
+                    b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", "User")
+                        .WithOne()
+                        .HasForeignKey("UKPS.Api.Persistence.Entities.Identity.UserMfaResetToken", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_mfa_reset_token_app_user_user_id");
 
                     b.Navigation("User");
                 });

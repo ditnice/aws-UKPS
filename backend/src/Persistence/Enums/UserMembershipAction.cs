@@ -39,4 +39,9 @@ public enum UserMembershipAction
     /// Manages the user's details and sign in methods
     /// </summary>
     ManageUserDetails = 6,
+
+    /// <summary>
+    /// Resends the invitation to a user who hasn't set up their account yet.
+    /// </summary>
+    ResendInvitation = 7,
 }
