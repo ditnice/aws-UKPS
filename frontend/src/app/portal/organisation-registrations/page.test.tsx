@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import { useSearchParams } from 'next/navigation'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getOrganisationRegistrationScopes } from '@/client/generated'
@@ -20,7 +21,14 @@ vi.mock('@/client/server-api', () => ({
   createServerApiClient: vi.fn(() => Promise.resolve({})),
 }))
 
-vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
+vi.mock('next/navigation', async () => {
+  const navigation = await import('@/test-utils/nextNavigation')
+
+  return {
+    ...navigation,
+    useSearchParams: vi.fn(() => new URLSearchParams()),
+  }
+})
 
 vi.mock('@/app/portal/components/_components/TableAndFiltersGrid', () => ({
   TableAndFiltersGrid: ({
@@ -59,7 +67,21 @@ vi.mock('./_components/RegistrationsTable', () => ({
 }))
 
 async function renderPage(searchParams: Record<string, string> = {}) {
-  render(await OrganisationRegistrationsPage({ searchParams: Promise.resolve(searchParams) }))
+  const urlSearchParams = new URLSearchParams(searchParams)
+
+  vi.mocked(useSearchParams).mockReturnValue(urlSearchParams as ReturnType<typeof useSearchParams>)
+
+  window.history.replaceState(
+    null,
+    '',
+    `/portal/organisation-registrations?${urlSearchParams.toString()}`,
+  )
+
+  render(
+    await OrganisationRegistrationsPage({
+      searchParams: Promise.resolve(searchParams),
+    }),
+  )
 }
 
 beforeEach(() => {
@@ -83,6 +105,32 @@ describe('OrganisationRegistrationsPage', () => {
         'Manage the organisations that have requested to register for UK PharmaScan.',
       ),
     ).toHaveClass('lead')
+  })
+
+  it('does not show the success banner when no organisation type change has been confirmed', async () => {
+    await renderPage()
+
+    expect(
+      screen.queryByRole('heading', { name: 'Organisation type request updated' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows the success banner after a successful organisation type change', async () => {
+    await renderPage({ action: 'pre-registration' })
+
+    expect(screen.getByRole('heading', { name: 'Organisation type request updated' })).toBeVisible()
+
+    expect(
+      screen.getByText("We've notified the relevant approval body of the request."),
+    ).toBeVisible()
+  })
+
+  it('does not show the success banner when the action is invalid', async () => {
+    await renderPage({ action: 'invalid' })
+
+    expect(
+      screen.queryByRole('heading', { name: 'Organisation type request updated' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows the filters, results summary and table', async () => {

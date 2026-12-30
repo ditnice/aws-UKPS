@@ -76,6 +76,8 @@ namespace UKPS.Api.Persistence.Migrations
                     b.HasIndex("RelatedEntityType", "RelatedEntityId")
                         .HasDatabaseName("ix_email_audits_related_entity_type_related_entity_id");
 
+
+
                     b.ToTable("email_audits", "ukps");
                 });
 
