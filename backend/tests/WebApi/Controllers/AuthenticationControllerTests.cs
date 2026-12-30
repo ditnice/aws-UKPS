@@ -54,6 +54,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     private const string ResendSetupTokenUrl = "/auth/resend-setup-token";
     private const string SetupUserUrl = "/auth/setup-user";
     private const string RequestMfaResetUrl = "/auth/request-mfa-reset";
+    private const string CompleteMfaResetUrl = "/auth/complete-mfa-reset";
 
     private readonly DateTime _currentDateTime = new(2024, 6, 1, 12, 0, 0, DateTimeKind.Utc);
     private DateTimeOffset CurrentDateTimOffset => new(_currentDateTime, TimeSpan.Zero);
@@ -985,6 +986,82 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     }
 
     [Fact]
+    public async Task CompleteMfaReset_WhenSuccessful_ShouldPassCommandToServiceAndReturnAnEmptyOk()
+    {
+        MockCompleteMfaResetResponse(Result<CompleteMfaResetError>.Ok());
+
+        HttpResponseMessage response = await SendCompleteMfaResetRequest();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        string body = await response.Content.ReadAsStringAsync(
+            TestContext.Current.CancellationToken
+        );
+        body.ShouldBeEmpty();
+        await _mockedMfaRecoveryService
+            .Received(1)
+            .CompleteMfaReset(
+                Arg.Is<CompleteMfaResetCommand>(x =>
+                    x.Token == "token" && x.Password == "password"
+                ),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Theory]
+    [InlineData(null, "password")]
+    [InlineData("", "password")]
+    [InlineData("token", null)]
+    [InlineData("token", " ")]
+    public async Task CompleteMfaReset_WhenRequestIsInvalid_ShouldReturnBadRequest(
+        string? token,
+        string? password
+    )
+    {
+        HttpResponseMessage response = await SendCompleteMfaResetRequest(token, password);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await _mockedMfaRecoveryService
+            .DidNotReceiveWithAnyArgs()
+            .CompleteMfaReset(default!, TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenLinkIsInvalid_ShouldReturnGone()
+    {
+        MockCompleteMfaResetResponse(
+            Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.InvalidLink())
+        );
+
+        HttpResponseMessage response = await SendCompleteMfaResetRequest();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Gone);
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenPasswordIsIncorrect_ShouldReturnAPasswordValidationError()
+    {
+        MockCompleteMfaResetResponse(
+            Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.IncorrectPassword())
+        );
+
+        HttpResponseMessage response = await SendCompleteMfaResetRequest();
+
+        await AssertValidationProblem(response, nameof(CompleteMfaResetCommand.Password));
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenThrottled_ShouldReturnTooManyRequests()
+    {
+        MockCompleteMfaResetResponse(
+            Result<CompleteMfaResetError>.Err(new CompleteMfaResetError.TooManyRequests())
+        );
+
+        HttpResponseMessage response = await SendCompleteMfaResetRequest();
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
     public async Task ConfirmNewPassword_WhenServiceReturnSuccess_ShouldReturn200Ok()
     {
         var response = await SendConfirmPasswordRequest();
@@ -1142,6 +1219,21 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         _client.PostAsJsonAsync(
             new Uri(RequestMfaResetUrl, UriKind.Relative),
             body,
+            TestContext.Current.CancellationToken
+        );
+
+    private void MockCompleteMfaResetResponse(Result<CompleteMfaResetError> result) =>
+        _mockedMfaRecoveryService
+            .CompleteMfaReset(Arg.Any<CompleteMfaResetCommand>(), Arg.Any<CancellationToken>())
+            .Returns(result);
+
+    private Task<HttpResponseMessage> SendCompleteMfaResetRequest(
+        string? token = "token",
+        string? password = "password"
+    ) =>
+        _client.PostAsJsonAsync(
+            new Uri(CompleteMfaResetUrl, UriKind.Relative),
+            new { token, password },
             TestContext.Current.CancellationToken
         );
 
