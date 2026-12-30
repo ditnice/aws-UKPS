@@ -33,6 +33,7 @@ internal partial class LoginService : ILoginService
     private readonly IUserService _userService;
     private readonly MfaAuditWriter _mfaAuditWriter;
     private readonly PasswordSignInTracker _passwordSignInTracker;
+    private readonly IdentityAuthenticationResultMapper _identityAuthenticationResultMapper;
     private readonly AppDbContext _appDbContext;
     private readonly IEmailService _emailService;
     private readonly IDateTimeProvider _dateTimeProvider;
@@ -45,6 +46,7 @@ internal partial class LoginService : ILoginService
         IUserService userService,
         MfaAuditWriter mfaAuditWriter,
         PasswordSignInTracker passwordSignInTracker,
+        IdentityAuthenticationResultMapper identityAuthenticationResultMapper,
         AppDbContext appDbContext,
         IEmailService emailService,
         IDateTimeProvider dateTimeProvider,
@@ -57,6 +59,7 @@ internal partial class LoginService : ILoginService
         _userService = userService;
         _mfaAuditWriter = mfaAuditWriter;
         _passwordSignInTracker = passwordSignInTracker;
+        _identityAuthenticationResultMapper = identityAuthenticationResultMapper;
         _appDbContext = appDbContext;
         _emailService = emailService;
         _dateTimeProvider = dateTimeProvider;
@@ -86,7 +89,11 @@ internal partial class LoginService : ILoginService
             request.Preference,
             cancellationToken
         );
-        InitiateAuthenticationResult result = identityResult.ToInitiatedAuthenticationResult();
+        InitiateAuthenticationResult result = await _identityAuthenticationResultMapper.Map(
+            identityResult,
+            lookupResult.User.Id,
+            cancellationToken
+        );
 
         if (
             result.IsErr
@@ -196,7 +203,11 @@ internal partial class LoginService : ILoginService
                 command.MfaMethod,
                 cancellationToken
             );
-        var result = identityResult.ToInitiatedAuthenticationResult();
+        var result = await _identityAuthenticationResultMapper.Map(
+            identityResult,
+            lookupResult.User.Id,
+            cancellationToken
+        );
 
         result = await HandlePostAuthentication(result, lookupResult, cancellationToken);
 

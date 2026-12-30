@@ -10,6 +10,10 @@ using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Entities.Identity;
+using InitiatedAuthenticationResult = UKPS.Api.Application.Common.Result<
+    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
+    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
+>;
 
 namespace UKPS.Api.Application.Authentication;
 
@@ -21,7 +25,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 {
     private readonly IIdentityService _identityService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
+    private readonly CurrentDbUserEntityService _currentDbUserEntityService;
     private readonly AppDbContext _appDbContext;
+    private readonly IdentityAuthenticationResultMapper _identityAuthenticationResultMapper;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ReauthenticationOptions _options;
     private readonly ILogger<ReauthenticationService> _logger;
@@ -30,6 +36,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         IIdentityService identityService,
         ICurrentUserInfoService currentUserInfoService,
         AppDbContext appDbContext,
+        IdentityAuthenticationResultMapper identityAuthenticationResultMapper,
+        CurrentDbUserEntityService currentDbUserEntityService,
         IDateTimeProvider dateTimeProvider,
         IOptions<ReauthenticationOptions> options,
         ILogger<ReauthenticationService> logger
@@ -38,6 +46,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         _identityService = identityService;
         _currentUserInfoService = currentUserInfoService;
         _appDbContext = appDbContext;
+        _identityAuthenticationResultMapper = identityAuthenticationResultMapper;
+        _currentDbUserEntityService = currentDbUserEntityService;
         _dateTimeProvider = dateTimeProvider;
         _options = options.Value;
         _logger = logger;
@@ -52,17 +62,27 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
+        // Before Cognito signs in: a failure afterwards would skip revoking an unchallenged session.
+        User user = await _currentDbUserEntityService.GetCurrentUser(cancellationToken);
+
         // Cognito's challenge, not AdminGetUser's UserMFASettingList, decides whether the user
         // has an MFA method. A TOTP device enrolled through the sign-in MFA_SETUP challenge never
         // appears in UserMFASettingList, yet Cognito still challenges for it. The pool requires
         // MFA, so a user with no method gets MFA_SETUP (refused below) rather than being signed in.
-        IdentityAuthenticationResult result;
+        InitiatedAuthenticationResult result;
         try
         {
-            result = await _identityService.InitiateAuthentication(
-                username,
-                command.Password,
-                command.Preference,
+            IdentityAuthenticationResult identityResult =
+                await _identityService.InitiateAuthentication(
+                    username,
+                    command.Password,
+                    command.Preference,
+                    cancellationToken
+                );
+
+            result = await _identityAuthenticationResultMapper.Map(
+                identityResult,
+                user.Id,
                 cancellationToken
             );
         }
@@ -342,9 +362,13 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         );
     }
 
-    private static StartReauthenticationResult ToStartResult(IdentityAuthenticationError error) =>
+    private static StartReauthenticationResult ToStartResult(InitiateAuthenticationError error) =>
         error.Match(
             unauthorised: () =>
+                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
+            verificationRequired: () =>
+                StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
+            pendingEmailExpired: () =>
                 StartReauthenticationResult.Err(new StartReauthenticationError.IncorrectPassword()),
             challenge: challenge =>
                 challenge.ChallengeType
@@ -355,13 +379,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
                         {
                             ChallengeType = challenge.ChallengeType,
                             AuthenticationSession = challenge.AuthenticationSession,
-                            AlternativeMfaMethods =
-                                challenge
-                                    .AlternativeMfaMethods?.Select<MfaMethod, AuthenticationAction>(
-                                        x => x
-                                    )
-                                    .ToArray()
-                                ?? [],
+                            AlternativeMfaMethods = challenge.AlternativeMfaMethods ?? [],
                         }
                     )
                     : StartReauthenticationResult.Err(

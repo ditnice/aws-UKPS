@@ -3377,7 +3377,7 @@ namespace UKPS.Api.Persistence.Migrations
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.PasswordSignInAttempt", b =>
                 {
                     b.HasOne("UKPS.Api.Persistence.Entities.Identity.User", null)
-                        .WithMany()
+                        .WithMany("PasswordSignInAttempts")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
@@ -4317,6 +4317,8 @@ namespace UKPS.Api.Persistence.Migrations
             modelBuilder.Entity("UKPS.Api.Persistence.Entities.Identity.User", b =>
                 {
                     b.Navigation("OnboardingRecord");
+
+                    b.Navigation("PasswordSignInAttempts");
 
                     b.Navigation("StepUpToken");
 
