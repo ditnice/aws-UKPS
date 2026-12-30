@@ -162,6 +162,13 @@ internal sealed partial class User
         return true;
     }
 
+    internal bool HasEnabledMembership()
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+
+        return UserOrgMemberships.Any(x => x.IsAuthorised());
+    }
+
     internal bool CanSelectAsCurrentOrganisation(int organisationId) =>
         FindSelectableMembership(organisationId) is not null;
 

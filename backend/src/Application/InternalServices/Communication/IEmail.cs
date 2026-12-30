@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.SecurityNotification;
 using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Records;
@@ -18,6 +19,7 @@ namespace UKPS.Api.Application.InternalServices.Communication;
 [JsonDerivedType(typeof(RecordArchivedNotificationEmail), "RecordArchivedNotification")]
 [JsonDerivedType(typeof(RecordOnHoldNotificationEmail), "RecordOnHoldNotification")]
 [JsonDerivedType(typeof(MfaRecoveryEmail), "MfaRecoveryEmail")]
+[JsonDerivedType(typeof(MfaResetRequestEmail), "MfaResetRequestEmail")]
 [JsonDerivedType(
     typeof(UserMembershipRequestApprovedExistingUserEmail),
     "UserMembershipRequestApprovedExistingUser"
