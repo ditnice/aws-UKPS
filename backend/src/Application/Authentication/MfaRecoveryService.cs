@@ -68,7 +68,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             return;
         }
 
-        string? token = await TryIssueToken(user.Id, cancellationToken);
+        string? token = await TryIssueToken(user.Id);
         if (token is not null)
         {
             await SendMfaResetEmail(user, token);
@@ -76,20 +76,22 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
     }
 
     // A failure is only logged: surfacing it would reveal that the account exists.
-    private async Task<string?> TryIssueToken(int userId, CancellationToken cancellationToken)
+#pragma warning disable CA1031 // Do not catch general exception types
+    private async Task<string?> TryIssueToken(int userId)
     {
         try
         {
-            return await IssueToken(userId, cancellationToken);
+            return await IssueToken(userId);
         }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
             LogMfaResetTokenFailed(ex, userId);
             return null;
         }
     }
+#pragma warning restore CA1031
 
-    private async Task<string> IssueToken(int userId, CancellationToken cancellationToken)
+    private async Task<string> IssueToken(int userId)
     {
         string token = VerificationTokenGenerator.Generate();
         string tokenHash = UserMfaResetToken.Hash(token);
@@ -104,7 +106,7 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
             ON CONFLICT (user_id) DO UPDATE
             SET token_hash = EXCLUDED.token_hash, issued_at = EXCLUDED.issued_at, expires_at = EXCLUDED.expires_at
             """,
-            cancellationToken
+            CancellationToken.None
         );
 
         return token;
