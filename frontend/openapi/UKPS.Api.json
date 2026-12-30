@@ -1537,6 +1537,102 @@
         }
       }
     },
+    "/auth/complete-mfa-reset": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Uses an emailed link to reset a signed-out user's MFA and end their sessions.",
+        "description": "The user must set up MFA again the next time they sign in.",
+        "operationId": "CompleteMfaReset",
+        "requestBody": {
+          "description": "A token that can be used to cancel the operation.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteMfaResetCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteMfaResetCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteMfaResetCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The user's MFA was reset."
+          },
+          "400": {
+            "description": "The request is malformed or the password is incorrect. The link can still be used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link cannot be used. The user must request a new one.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests were made. The link can still be used.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/confirm-new-password": {
       "post": {
         "tags": [
@@ -9394,6 +9490,25 @@
           }
         },
         "description": "The company codes already used on an organisation's records, offered as suggestions while a\nuser types a company code."
+      },
+      "CompleteMfaResetCommand": {
+        "required": [
+          "token",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Gets the token from the emailed link."
+          },
+          "password": {
+            "pattern": ".*\\S.*",
+            "type": "string",
+            "description": "Gets the user's current password."
+          }
+        },
+        "description": "Represents a signed-out user's use of an emailed link to reset their own MFA."
       },
       "CompleteReauthenticationCommand": {
         "required": [
