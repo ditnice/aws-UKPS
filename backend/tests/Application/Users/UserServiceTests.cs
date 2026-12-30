@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Diagnostics;
+using System.Text.Json;
 using Amazon.CognitoIdentityProvider;
 using Amazon.CognitoIdentityProvider.Model;
 using Bogus;
@@ -17,6 +18,8 @@ using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
+using UKPS.Api.Application.Organisations;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Users;
 using UKPS.Api.Application.Users.Dtos;
@@ -24,6 +27,7 @@ using UKPS.Api.Application.Users.Errors;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
+using UKPS.Api.Persistence.Entities.Outbox;
 using UKPS.Api.Persistence.Enums;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
 using UKPS.Api.Tests.Utilities.Data;
@@ -3225,6 +3229,50 @@ public class UserServiceTests : DatabaseTestBase
         request.Approve(approver, _currentDateTime);
         return await AddEntity(request, TestContext.Current.CancellationToken);
     }
+
+    [Fact]
+    public async Task RemoveUser_ShouldDeleteOnlyTheTargetsUnsentEmails()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(
+            new UserFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
+        User other = await AddEntity(
+            new UserFaker().Generate(),
+            TestContext.Current.CancellationToken
+        );
+        await AddEntities(
+            [NewOutboxEmail(target, 1), NewOutboxEmail(other, 2)],
+            TestContext.Current.CancellationToken
+        );
+
+        var result = await Service.RemoveUser(target.Id, TestContext.Current.CancellationToken);
+
+        result.ShouldBeSuccess();
+        OutboxMessage remaining = await Context
+            .OutboxMessages.AsNoTracking()
+            .SingleAsync(TestContext.Current.CancellationToken);
+        remaining.EntityKey.ShouldBe($"user:{other.Id}");
+    }
+
+    private OutboxMessage NewOutboxEmail(User recipient, long sequence) =>
+        new()
+        {
+            Type = OutboxMessageTypes.SendEmail,
+            EntityKey = OutboxEntityKey.ForUser(recipient.Id).ToString(),
+            Sequence = sequence,
+            Data = JsonSerializer.Serialize(
+                new SendEmailCommand
+                {
+                    PersonIdentifier = recipient.CognitoUsername,
+                    RecipientAddress = recipient.WorkEmail,
+                    Email = new UserRegisterEmail { OrganisationName = "Acme" },
+                }
+            ),
+            CreatedAt = _currentDateTime,
+            NextAttemptAt = _currentDateTime,
+        };
 
     [Fact]
     public async Task RemoveUser_ShouldReturnTheAnonymisedDisplayName()

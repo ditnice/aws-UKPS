@@ -5,6 +5,7 @@ using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.InternalServices.UserOnboarding;
 using UKPS.Api.Application.Organisations;
@@ -58,6 +59,7 @@ internal static class DependencyInjectionManager
         services.TryAddScoped<IRecordCreationService, RecordCreationService>();
         services.AddAuthenticationServices();
         services.AddEmailServices();
+        services.AddOutboxServices();
         services.AddRecordFormServices();
         services.TryAddScoped<IUserAdministrationService, UserAdministrationService>();
         services.TryAddScoped<IIdentityAdministrationService, IdentityAdministrationService>();

@@ -510,7 +510,7 @@ Removing a user also anonymises them:
 - approved `user_registration_requests`
 - `old_value` and `new_value` on that user's audit rows for personal fields (`UserAuditFieldPaths.PersonalFields`)
 
-It also deletes their `user_onboarding_records` row and their Cognito user. The `deleted` row is written before the audit history is anonymised, and it has no field values, so nothing in it needs anonymising. Whether a removed champion's `organisation_registration_requests` rows are anonymised too is an [open question](auditing.md#anonymisation).
+It also deletes their `user_onboarding_records` row, any emails to them still in `outbox_messages`, and their Cognito user. The `deleted` row is written before the audit history is anonymised, and it has no field values, so nothing in it needs anonymising. Whether a removed champion's `organisation_registration_requests` rows are anonymised too is an [open question](auditing.md#anonymisation).
 
 **Emails:** deactivation and reactivation each send a notice. Removal sends none.
 

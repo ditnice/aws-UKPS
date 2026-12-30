@@ -1,6 +1,6 @@
 # ADR-008: Transactional outbox for external side effects
 
-**Status:** Proposed
+**Status:** Accepted
 
 ## Context
 
@@ -80,6 +80,12 @@ same transaction as the state change, and a background process performs it after
   time and failed time, and the next drain picks it up, followed by any messages it was holding back.
   If it should not be replayed, deleting it releases them. This is a manual database update following
   a runbook; an admin screen can be added if it is needed often.
+- **Blocking.** A failed message holds back every later message for its entity, whatever their type, as
+  this is the only way to guarantee order. The catch is that one failed email could hold up a later
+  Cognito update for the same user. Ordering per entity and side effect type would avoid that, but
+  loses the order between types.
+- **Retention.** A failed message is deleted 30 days after it failed, as it can hold personal data. This
+  also releases any messages it was holding back.
 
 ### Rules for handlers
 
@@ -138,8 +144,8 @@ own transaction, so it must first be changed to join an existing one.
   messages and for the age of the oldest pending message.
 - **Negative: duplicates are possible**, including the occasional repeated email.
 - **Negative: personal data at rest.** Copying mutable data means pending and failed messages can hold
-  personal data, such as email addresses, as well as live links. Failed messages need a retention
-  limit, and removing a user must account for them.
+  personal data, such as email addresses, as well as live links. Failed messages are deleted after
+  30 days, and removing a user deletes the emails waiting to be sent to them.
 - **Negative: limited throughput.** With one message handled at a time, a slow handler delays every
   message behind it.
 - **Negative: a failed message blocks its entity.** Later messages for that entity wait until it is
@@ -155,10 +161,3 @@ own transaction, so it must first be changed to join an existing one.
 - **Split messages across multiple queues** if one process cannot keep up. Each queue has its own
   single process, and messages for the same entity always go to the same queue, for example by hashing
   the entity key, so they are still consumed in order.
-
-## Unanswered questions
-
-- **Should a failed message block its entity until the DIT team replays or deletes it?** This ADR
-  assumes yes, as it is the only way to guarantee order. The catch is that one failed email could
-  hold up a later Cognito update for the same user. Ordering per entity and side effect type, such as
-  a user's Cognito updates, would avoid that, but loses the order between types.

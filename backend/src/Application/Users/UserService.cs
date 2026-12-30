@@ -12,6 +12,7 @@ using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Users.Dtos;
@@ -54,6 +55,7 @@ internal partial class UserService(
     CurrentDbUserEntityService currentDbUserEntityService,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
+    IOutbox outbox,
     IEmailVerificationLinkCreator emailVerificationLinkCreator,
     ISignInLinkCreator signInLinkCreator,
     AuthorisedUserActionsFinder authorisedUserActionsFinder,
@@ -1414,6 +1416,15 @@ internal partial class UserService(
         {
             registrationRequest.Anonymise(user.Id);
         }
+
+        // Waiting and failed emails hold the user's email address and may hold live links.
+        await outbox.DeleteEmailsTo(
+            [
+                user.CognitoUsername,
+                .. registrationRequests.Select(x => PersonIdentifier.FromRegistrationId(x.Id)),
+            ],
+            cancellationToken
+        );
 
         UserOnboardingRecord? onboardingRecord = await dbContext
             .UserOnboardingRecords.Where(x => x.ResultingUserId == user.Id)
