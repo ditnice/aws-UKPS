@@ -8,6 +8,8 @@
 !playwright.config.ts
 !tsconfig.json
 !tests/e2e/**
+!src/app/(public)/auth/account-recovery/reset-mfa/navigation.ts
+!src/app/(public)/auth/account-recovery/reset-mfa/invalid-link/navigation.ts
 !src/app/portal/organisations/*/_lib/userActionAlert.ts
 !src/app/portal/organisations/*/_lib/userLabels.ts
 !src/app/portal/user/me/navigation.ts

@@ -50,6 +50,26 @@ export const clearFormApiErrors = (): Updater<AnyFieldLikeMetaBase> => {
   })
 }
 
+type ServerErrorState = { errorMap?: { onServer?: { fields?: Record<string, unknown> } } }
+
+/**
+ * The server's errors as each shown field's own `onServer` error, so each clears only when its own
+ * field changes (see `clearServerFieldError`) rather than all clearing together.
+ */
+export const getServerFieldMeta = (state: unknown, fieldNames: readonly string[]) => {
+  const fields = (state as ServerErrorState).errorMap?.onServer?.fields
+  return Object.fromEntries(
+    fieldNames.map((name) => [name, { errorMap: { onServer: fields?.[name] } }]),
+  )
+}
+
+export const clearServerFieldError = (): Updater<AnyFieldLikeMetaBase> => {
+  return (meta) => ({
+    ...meta,
+    errorMap: { ...meta.errorMap, onServer: undefined },
+  })
+}
+
 /**
  * Clears the errors the server set on any field, before the form is submitted again. Only a change
  * to the field removes them otherwise, so resubmitting an unchanged field would be blocked.

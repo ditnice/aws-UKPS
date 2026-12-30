@@ -6,28 +6,14 @@ import { ChangeEvent, startTransition, useActionState } from 'react'
 import { Button } from '@/components/Button/Button'
 import { Input } from '@/components/Input/Input'
 import { PasswordInput } from '@/components/PasswordInput/PasswordInput'
-import { submitForm } from '@/lib/form/formErrorHandling'
+import { clearServerFieldError, getServerFieldMeta, submitForm } from '@/lib/form/formErrorHandling'
 import FormLevelErrors from '@/lib/form/FormLevelErrors'
 import { getFieldErrorMessage } from '@/lib/form/getFieldErrorMessage'
 
 import { confirmResetPasswordAction } from './confirmResetPasswordAction'
 import { confirmPasswordResetFormOptions } from './confirmResetPasswordShared'
 
-type ServerErrorState = { errorMap?: { onServer?: { fields?: Record<string, unknown> } } }
-
 const shownFields = ['confirmationCode', 'newPassword'] as const
-type ShownField = (typeof shownFields)[number]
-
-/**
- * The server's errors as each shown field's own `onServer` error, so each clears only when its own
- * field changes (see `clearServerError`) rather than all clearing together.
- */
-const serverFieldMeta = (state: unknown) => {
-  const fields = (state as ServerErrorState).errorMap?.onServer?.fields
-  return Object.fromEntries(
-    shownFields.map((name) => [name, { errorMap: { onServer: fields?.[name] } }]),
-  )
-}
 
 type ConfirmResetPasswordFormProps = {
   email: string
@@ -49,7 +35,7 @@ const ConfirmResetPasswordForm = ({ email }: ConfirmResetPasswordFormProps) => {
             ...state?.values,
             email,
           },
-          fieldMetaBase: serverFieldMeta(state) as never,
+          fieldMetaBase: getServerFieldMeta(state, shownFields) as never,
         }),
       [state],
     ),
@@ -61,12 +47,6 @@ const ConfirmResetPasswordForm = ({ email }: ConfirmResetPasswordFormProps) => {
     },
   })
 
-  const clearServerError = (name: ShownField) =>
-    form.setFieldMeta(name, (meta) => ({
-      ...meta,
-      errorMap: { ...meta.errorMap, onServer: undefined },
-    }))
-
   return (
     <form
       action={action as never}
@@ -74,7 +54,7 @@ const ConfirmResetPasswordForm = ({ email }: ConfirmResetPasswordFormProps) => {
       onSubmit={(e) => {
         e.preventDefault()
         // The server checks again, so an earlier server error must not stop the submission.
-        shownFields.forEach(clearServerError)
+        shownFields.forEach((name) => form.setFieldMeta(name, clearServerFieldError()))
         void submitForm(form, { formData: new FormData(e.currentTarget) })
       }}
     >
@@ -84,7 +64,9 @@ const ConfirmResetPasswordForm = ({ email }: ConfirmResetPasswordFormProps) => {
       </form.Field>
       <form.Field
         name="confirmationCode"
-        listeners={{ onChange: () => clearServerError('confirmationCode') }}
+        listeners={{
+          onChange: () => form.setFieldMeta('confirmationCode', clearServerFieldError()),
+        }}
       >
         {(field) => {
           const errorMessage = getFieldErrorMessage(field.state.meta.errors)
@@ -109,7 +91,7 @@ const ConfirmResetPasswordForm = ({ email }: ConfirmResetPasswordFormProps) => {
       </form.Field>
       <form.Field
         name="newPassword"
-        listeners={{ onChange: () => clearServerError('newPassword') }}
+        listeners={{ onChange: () => form.setFieldMeta('newPassword', clearServerFieldError()) }}
       >
         {(field) => {
           const errorMessage = getFieldErrorMessage(field.state.meta.errors)

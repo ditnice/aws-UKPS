@@ -37,6 +37,9 @@ COPY src/app/portal/organisations/[[]id]/_lib/userActionAlert.ts ./src/app/porta
 COPY src/app/portal/organisations/[[]id]/_lib/userLabels.ts ./src/app/portal/organisations/[id]/_lib/userLabels.ts
 # The me page object builds its URL with the app's own href helper.
 COPY src/app/portal/user/me/navigation.ts ./src/app/portal/user/me/navigation.ts
+# The MFA reset tests build their URLs with the app's own href helpers.
+COPY src/app/(public)/auth/account-recovery/reset-mfa/navigation.ts ./src/app/(public)/auth/account-recovery/reset-mfa/navigation.ts
+COPY src/app/(public)/auth/account-recovery/reset-mfa/invalid-link/navigation.ts ./src/app/(public)/auth/account-recovery/reset-mfa/invalid-link/navigation.ts
 # registration-request.e2e.test.ts checks the form's error messages.
 COPY src/lib/form/errorMessages.ts ./src/lib/form/errorMessages.ts
 # success-banner.authenticated.e2e.test.ts builds the task list URL with the app's href helper.
