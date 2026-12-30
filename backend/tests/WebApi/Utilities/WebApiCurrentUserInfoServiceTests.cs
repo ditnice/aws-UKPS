@@ -19,6 +19,7 @@ public class WebApiCurrentUserInfoServiceTests
         new Claim(UkpsClaimTypes.OrganisationType, nameof(OrganisationType.Internal)),
         new Claim(UkpsClaimTypes.Email, "example.user@email.com"),
         new Claim(UkpsClaimTypes.Username, "24a97ae0-d7d2-4c6b-88de-d835b13e8038"),
+        new Claim(UkpsClaimTypes.SessionId, "test-session"),
     ];
 
     [Fact]
@@ -82,6 +83,7 @@ public class WebApiCurrentUserInfoServiceTests
     [InlineData(UkpsClaimTypes.OrganisationType)]
     [InlineData(UkpsClaimTypes.Email)]
     [InlineData(UkpsClaimTypes.Username)]
+    [InlineData(UkpsClaimTypes.SessionId)]
     public void GetCurrentUserInfo_ShouldThrow_WhenExpectedClaimIsMissing(string missingClaimType)
     {
         var service = CreateServiceWithoutParams(missingClaimType);
@@ -119,6 +121,14 @@ public class WebApiCurrentUserInfoServiceTests
         var exception = Should.Throw<InvalidOperationException>(() => service.GetCurrentUserInfo());
 
         exception.Message.ShouldBe($"Invalid {UkpsClaimTypes.UserRole} claim value.");
+    }
+
+    [Fact]
+    public void GetCurrentUserInfo_ShouldReturnSessionIdFromSidClaim()
+    {
+        var service = CreateServiceWithOverrides(new Claim("sid", "session-1"));
+
+        service.GetCurrentUserInfo().CurrentSessionId.ShouldBe(CognitoSessionId.Parse("session-1"));
     }
 
     [Fact]
@@ -170,6 +180,20 @@ public class WebApiCurrentUserInfoServiceTests
         var service = new WebApiCurrentUserInfoService(accessor);
 
         Should.Throw<InvalidOperationException>(() => service.GetCurrentUserInfo());
+    }
+
+    [Fact]
+    public void GetCurrentSessionId_ShouldReturnSessionId_WhenOnlyTheSessionClaimIsPresent()
+    {
+        var service = CreateService(new Claim(UkpsClaimTypes.SessionId, "session-1"));
+
+        service.GetCurrentSessionId().ShouldBe(CognitoSessionId.Parse("session-1"));
+    }
+
+    [Fact]
+    public void GetCurrentSessionId_ShouldReturnNull_WhenClaimMissing()
+    {
+        CreateService().GetCurrentSessionId().ShouldBeNull();
     }
 
     [Fact]

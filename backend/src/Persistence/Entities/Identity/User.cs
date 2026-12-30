@@ -85,6 +85,7 @@ internal sealed partial class User
     // Navigation
     public ICollection<UserOrgMembership>? UserOrgMemberships { get; private init; }
     public ICollection<UserAudit> UserAudits { get; private init; } = [];
+    public ICollection<PasswordSignInAttempt> PasswordSignInAttempts { get; private init; } = [];
 
     private readonly List<IUserDomainEvent> _events = new List<IUserDomainEvent>();
     private string _fullName = null!;
@@ -176,6 +177,13 @@ internal sealed partial class User
         foundMembership.IsSelectedAsCurrentOrganisation = true;
 
         return true;
+    }
+
+    internal bool HasEnabledMembership()
+    {
+        GuardAgainstUserMembershipsNotLoaded();
+
+        return UserOrgMemberships.Any(x => x.IsAuthorised());
     }
 
     internal bool CanSelectAsCurrentOrganisation(int organisationId) =>

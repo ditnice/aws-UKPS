@@ -26,4 +26,20 @@ public interface IUserAdministrationService
         OnboardUserCommandDto command,
         CancellationToken cancellationToken
     );
+
+    /// <summary>
+    /// Resends the onboarding email to a user who has not yet set up their account. A new setup
+    /// link is issued, so any previously sent link stops working.
+    /// </summary>
+    /// <param name="command">The user and organisation the resend is for.</param>
+    /// <param name="cancellationToken">
+    /// A token used to cancel the asynchronous operation.
+    /// </param>
+    /// <returns>
+    /// A result indicating whether the email was resent or the reason it was not.
+    /// </returns>
+    Task<Result<ResendOnboardingEmailError>> ResendOnboardingEmail(
+        ResendOnboardingEmailCommandDto command,
+        CancellationToken cancellationToken
+    );
 }

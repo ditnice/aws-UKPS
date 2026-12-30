@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    awscc = {
+      source  = "hashicorp/awscc"
+      version = "~> 1.111"
+    }
     random = {
       source  = "hashicorp/random"
       version = "~> 3.7"
@@ -23,4 +27,8 @@ provider "aws" {
       ManagedBy   = "Terraform"
     }
   }
+}
+
+provider "awscc" {
+  region = var.region
 }

@@ -13,9 +13,11 @@ public sealed class OrganisationStateMachineTests
         [(UserOrgStatus.RequestedAccess, Command.Approve)] = UserOrgStatus.ApprovedPendingSignature,
         [(UserOrgStatus.RequestedAccess, Command.Reject)] = UserOrgStatus.Rejected,
         [(UserOrgStatus.RequestedAccess, Command.ChangeScope)] = UserOrgStatus.RequestedAccess,
+        [(UserOrgStatus.RequestedAccess, Command.Supersede)] = UserOrgStatus.Rejected,
         [(UserOrgStatus.Rejected, Command.OverturnRejection)] =
             UserOrgStatus.ApprovedPendingSignature,
         [(UserOrgStatus.Rejected, Command.ChangeScope)] = UserOrgStatus.ApprovedPendingSignature,
+        [(UserOrgStatus.Rejected, Command.Supersede)] = UserOrgStatus.Rejected,
         [(UserOrgStatus.Active, Command.ChangeScope)] = UserOrgStatus.Active,
     };
 

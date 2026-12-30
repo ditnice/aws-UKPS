@@ -24,6 +24,7 @@ import { buildSignInMfaHref } from '../navigation'
 import { buildSignInMfaSmsHref } from '../sms/navigation'
 import { buildSignInSmsMfaRequestNewCodeHref } from '../sms/request-new-code/navigation'
 
+import { getAlternativeMfaMethods } from './getAlternativeMfaMethods'
 import { setSignInMfaChallengeAction } from './setSignInMfaChallengeAction'
 import styles from './SignInMfaForm.module.scss'
 
@@ -107,7 +108,7 @@ export function SignInMfaForm({
         await setSignInMfaChallengeAction({
           username,
           session: authenticationSession,
-          alternativeAvailableMethods: alternativeMfaMethods,
+          alternativeAvailableMethods: getAlternativeMfaMethods(alternativeMfaMethods),
         })
         const mfaPath =
           challengeType === 'SmsMultiFactorAuthenticationRequired'

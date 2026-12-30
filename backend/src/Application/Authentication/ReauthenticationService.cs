@@ -25,7 +25,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 {
     private readonly IIdentityService _identityService;
     private readonly ICurrentUserInfoService _currentUserInfoService;
+    private readonly CurrentDbUserEntityService _currentDbUserEntityService;
     private readonly AppDbContext _appDbContext;
+    private readonly IdentityAuthenticationResultMapper _identityAuthenticationResultMapper;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ReauthenticationOptions _options;
     private readonly ILogger<ReauthenticationService> _logger;
@@ -34,6 +36,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         IIdentityService identityService,
         ICurrentUserInfoService currentUserInfoService,
         AppDbContext appDbContext,
+        IdentityAuthenticationResultMapper identityAuthenticationResultMapper,
+        CurrentDbUserEntityService currentDbUserEntityService,
         IDateTimeProvider dateTimeProvider,
         IOptions<ReauthenticationOptions> options,
         ILogger<ReauthenticationService> logger
@@ -42,6 +46,8 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         _identityService = identityService;
         _currentUserInfoService = currentUserInfoService;
         _appDbContext = appDbContext;
+        _identityAuthenticationResultMapper = identityAuthenticationResultMapper;
+        _currentDbUserEntityService = currentDbUserEntityService;
         _dateTimeProvider = dateTimeProvider;
         _options = options.Value;
         _logger = logger;
@@ -56,6 +62,9 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
+        // Before Cognito signs in: a failure afterwards would skip revoking an unchallenged session.
+        User user = await _currentDbUserEntityService.GetCurrentUser(cancellationToken);
+
         // Cognito's challenge, not AdminGetUser's UserMFASettingList, decides whether the user
         // has an MFA method. A TOTP device enrolled through the sign-in MFA_SETUP challenge never
         // appears in UserMFASettingList, yet Cognito still challenges for it. The pool requires
@@ -63,10 +72,17 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
         InitiatedAuthenticationResult result;
         try
         {
-            result = await _identityService.InitiateAuthentication(
-                username,
-                command.Password,
-                command.Preference,
+            IdentityAuthenticationResult identityResult =
+                await _identityService.InitiateAuthentication(
+                    username,
+                    command.Password,
+                    command.Preference,
+                    cancellationToken
+                );
+
+            result = await _identityAuthenticationResultMapper.Map(
+                identityResult,
+                user.Id,
                 cancellationToken
             );
         }
@@ -103,7 +119,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
         CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
 
-        InitiatedAuthenticationResult result;
+        IdentityAuthenticationResult result;
         try
         {
             // Answer the challenge Start was given rather than working it out again from
@@ -149,6 +165,21 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             : CompleteReauthenticationResult.Err(new CompleteReauthenticationError.InvalidCode());
     }
 
+    public async Task<bool> IsStepUpTokenValid(
+        string? stepUpToken,
+        CancellationToken cancellationToken
+    )
+    {
+        if (string.IsNullOrWhiteSpace(stepUpToken))
+        {
+            return false;
+        }
+
+        StoredStepUpToken? stored = await FindStoredStepUpToken(cancellationToken);
+
+        return stored is not null && IsValid(stored, stepUpToken);
+    }
+
     public async Task<ConsumedStepUpToken?> TryConsumeStepUpToken(
         string? stepUpToken,
         CancellationToken cancellationToken
@@ -159,28 +190,14 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             return null;
         }
 
-        CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
-
-        var stored = await _appDbContext
-            .UserStepUpTokens.AsNoTracking()
-            .Join(
-                _appDbContext.Users.Where(u => u.CognitoUsername == username),
-                t => t.UserId,
-                u => u.Id,
-                (t, u) => new { Token = t, u.TokensValidAfter }
-            )
-            .SingleOrDefaultAsync(cancellationToken);
+        StoredStepUpToken? stored = await FindStoredStepUpToken(cancellationToken);
 
         if (stored?.Token is not { ExpiresAt: { } storedExpiresAt } token)
         {
             return null;
         }
 
-        bool isValid = token.IsValid(
-            Hash(stepUpToken),
-            _dateTimeProvider.GetUtcNow(),
-            stored.TokensValidAfter
-        );
+        bool isValid = IsValid(stored, stepUpToken);
 
         // Use up the token we read whatever the outcome, so a token is presented at most once and
         // a wrong guess burns the real one. Only the expiry is cleared: the hash stays to mark
@@ -257,31 +274,64 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
             .ExecuteDeleteAsync(CancellationToken.None);
     }
 
-    // Null when the current session was revoked.
+    private sealed record StoredStepUpToken(UserStepUpToken Token, DateTime? TokensValidAfter);
+
+    private async Task<StoredStepUpToken?> FindStoredStepUpToken(
+        CancellationToken cancellationToken
+    )
+    {
+        CognitoUsername username = _currentUserInfoService.GetCurrentCognitoUsername();
+
+        return await _appDbContext
+            .UserStepUpTokens.AsNoTracking()
+            .Join(
+                _appDbContext.Users.Where(u => u.CognitoUsername == username),
+                t => t.UserId,
+                u => u.Id,
+                (t, u) => new StoredStepUpToken(t, u.TokensValidAfter)
+            )
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    private bool IsValid(StoredStepUpToken stored, string stepUpToken) =>
+        stored.Token.IsValid(
+            Hash(stepUpToken),
+            _dateTimeProvider.GetUtcNow(),
+            stored.TokensValidAfter,
+            _currentUserInfoService.GetCurrentSessionId(),
+            _currentUserInfoService.GetCurrentSessionAuthenticatedAt()
+        );
+
+    // Null when the current session was revoked or has no ID to bind the token to.
     private async Task<StepUpTokenDto?> IssueStepUpToken(
         CognitoUsername username,
         CancellationToken cancellationToken
     )
     {
+        if (_currentUserInfoService.GetCurrentSessionId() is not { } sessionId)
+        {
+            LogStepUpTokenIssueRefused();
+            return null;
+        }
+
         string token = VerificationTokenGenerator.Generate();
         DateTime issuedAt = _dateTimeProvider.GetUtcNow();
         DateTime expiresAt = issuedAt + _options.StepUpTokenLifetime;
 
         string tokenHash = Hash(token);
-        DateTime? sessionAuthenticatedAt =
-            _currentUserInfoService.GetCurrentSessionAuthenticatedAt();
+        DateTime? authenticatedAt = _currentUserInfoService.GetCurrentSessionAuthenticatedAt();
 
         // Upsert: only one token is live per user, so concurrent completions simply leave the last
         // token issued live. Skipped if this session was revoked mid-verification, so it cannot
         // overwrite a valid token from a newer session (mirrors UserStepUpToken.IsValid).
         int updated = await _appDbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""
-            INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at, session_authenticated_at)
-            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionAuthenticatedAt} FROM ukps.app_user
+            INSERT INTO ukps.user_step_up_token (user_id, token_hash, expires_at, issued_at, session_id)
+            SELECT id, {tokenHash}, {expiresAt}, {issuedAt}, {sessionId.Value} FROM ukps.app_user
             WHERE cognito_username = {username.Value}
-              AND (tokens_valid_after IS NULL OR tokens_valid_after < {sessionAuthenticatedAt})
+              AND (tokens_valid_after IS NULL OR tokens_valid_after < {authenticatedAt})
             ON CONFLICT (user_id) DO UPDATE
-            SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, issued_at = EXCLUDED.issued_at, session_authenticated_at = EXCLUDED.session_authenticated_at
+            SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, issued_at = EXCLUDED.issued_at, session_id = EXCLUDED.session_id
             """,
             cancellationToken
         );
@@ -375,7 +425,7 @@ internal sealed partial class ReauthenticationService : IReauthenticationService
 
     [LoggerMessage(
         Level = LogLevel.Warning,
-        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication."
+        Message = "Refused to issue a step-up token because the user's session was revoked during re-authentication or has no ID."
     )]
     private partial void LogStepUpTokenIssueRefused();
 

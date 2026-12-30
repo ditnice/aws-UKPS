@@ -61,6 +61,7 @@ internal class DevAuthenticationClaims
         new Claim(UkpsClaimTypes.OrganisationId, $"{DefaultOrganisationId}"),
         new Claim(UkpsClaimTypes.Email, DefaultUserEmail),
         new Claim(UkpsClaimTypes.Username, DefaultUserCognitoUsername.Value),
+        new Claim(UkpsClaimTypes.SessionId, "dev-session"),
     ];
     public ICollection<Claim> Claims { get; } = DefaultClaims.ToList();
 

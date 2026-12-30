@@ -322,7 +322,10 @@ describe('SignInMfaForm', () => {
         error: {
           challengeType: 'SmsMultiFactorAuthenticationRequired',
           authenticationSession: 'new-sms-session',
-          alternativeMfaMethods: ['AuthenticatorApp', 'Sms'],
+          alternativeMfaMethods: [
+            { $type: 'MfaMethod', method: 'AuthenticatorApp' },
+            { $type: 'MfaMethod', method: 'Sms' },
+          ],
           status: 401,
         },
         data: undefined,

@@ -50,6 +50,7 @@ internal partial class UserService(
     IDateTimeProvider timeProvider,
     IIdentityService identityService,
     IReauthenticationService reauthenticationService,
+    MfaAuditWriter mfaAuditWriter,
     CurrentDbUserEntityService currentDbUserEntityService,
     ICurrentUserInfoService currentUserInfoService,
     IEmailService emailService,
@@ -1165,7 +1166,7 @@ internal partial class UserService(
         // a refused request, and never needs restoring, which would let it be used on another user.
         if (
             await reauthenticationService.TryConsumeStepUpToken(stepUpToken, cancellationToken)
-            is null
+            is not { } consumedToken
         )
         {
             return Result<ResetUserMfaError>.Err(
@@ -1179,7 +1180,11 @@ internal partial class UserService(
         // before Cognito is changed, so a failure part-way through cannot leave old sessions alive.
         await dbContext.RevokeIssuedTokens(user.Id, timeProvider.GetUtcNow(), cancellationToken);
 
-        bool cognitoUserExists = await MarkPendingAndResetCognitoMfa(user, cancellationToken);
+        bool cognitoUserExists = await MarkPendingAndResetCognitoMfa(
+            user,
+            consumedToken.UserId,
+            cancellationToken
+        );
 
         if (!cognitoUserExists)
         {
@@ -1192,6 +1197,7 @@ internal partial class UserService(
 
     private async Task<bool> MarkPendingAndResetCognitoMfa(
         User user,
+        int resetByUserId,
         CancellationToken cancellationToken
     )
     {
@@ -1207,6 +1213,12 @@ internal partial class UserService(
                 cancellationToken
             );
         }
+        catch
+        {
+            // The reset is several Cognito calls, so some may already have taken effect.
+            await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, resetByUserId, completed: false);
+            throw;
+        }
         finally
         {
             // An earlier reset stays pending, as the user still has to finish it.
@@ -1214,6 +1226,11 @@ internal partial class UserService(
             {
                 await dbContext.ClearMfaResetPending(user.Id, CancellationToken.None);
             }
+        }
+
+        if (cognitoUserExists)
+        {
+            await mfaAuditWriter.TryAddMfaResetAuditAsync(user.Id, resetByUserId, completed: true);
         }
 
         return cognitoUserExists;

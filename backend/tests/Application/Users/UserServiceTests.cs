@@ -80,16 +80,7 @@ public class UserServiceTests : DatabaseTestBase
     {
         Randomizer.Seed = new Random(342);
 
-        _mockReauthenticationService
-            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
-            .Returns(
-                new ConsumedStepUpToken(
-                    userId: 1,
-                    tokenHash: "hash",
-                    expiresAt: _currentDateTime.AddMinutes(5),
-                    tokensValidAfter: null
-                )
-            );
+        AcceptStepUpTokenFor(userId: 1);
         _harness = new ServiceTestHarness<IUserService>(Context)
             .UpdateCurrentTime(_currentDateTime)
             .ConfigureServices(services =>
@@ -3032,8 +3023,21 @@ public class UserServiceTests : DatabaseTestBase
                 UserRole = UserRole.Super,
             }
         );
+        AcceptStepUpTokenFor(caller.Id);
         return caller;
     }
+
+    private void AcceptStepUpTokenFor(int userId) =>
+        _mockReauthenticationService
+            .TryConsumeStepUpToken(StepUpToken, Arg.Any<CancellationToken>())
+            .Returns(
+                new ConsumedStepUpToken(
+                    userId: userId,
+                    tokenHash: "hash",
+                    expiresAt: _currentDateTime.AddMinutes(5),
+                    tokensValidAfter: null
+                )
+            );
 
     [Fact]
     public async Task RemoveUser_ShouldAnonymiseTheUsersPersonalDetails()
@@ -3969,6 +3973,41 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task ResetUserMfa_WhenSuccessful_ShouldAddMfaResetAudit()
+    {
+        User caller = await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
+
+        result.ShouldBeSuccess();
+        UserAudit audit = (await GetMfaResetAudits()).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(target.Id);
+        audit.UpdatedBy.ShouldBe(caller.Id);
+        audit.UpdatedAt.ShouldBe(_currentDateTime);
+        audit.Notes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenTheAuditCannotBeSaved_ShouldStillSendTheRecoveryEmail()
+    {
+        await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        var factory = new FailingDbContextFactory();
+        _harness.ConfigureServices(services =>
+            services.AddSingleton<IDbContextFactory<AppDbContext>>(factory)
+        );
+
+        var result = await Service.ResetUserMfa(target.Id, StepUpToken, Ct);
+
+        result.ShouldBeSuccess();
+        factory.CallCount.ShouldBe(1);
+        _harness.Emails.SentCommands.ShouldHaveSingleItem();
+    }
+
+    [Fact]
     public async Task ResetUserMfa_WhenTheEmailCannotBeSent_ShouldReturnRecoveryEmailNotSent()
     {
         await AddCallerUser();
@@ -3998,6 +4037,7 @@ public class UserServiceTests : DatabaseTestBase
         result.ShouldBeError();
         (await SignInChallenge(target)).ShouldBe(ChallengeNameType.MFA_SETUP);
         _harness.Cognito.GloballySignedOutUsers.ShouldContain(target.CognitoUsername.Value);
+        (await GetMfaResetAudits()).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -4053,6 +4093,7 @@ public class UserServiceTests : DatabaseTestBase
 
         result.ShouldBeError().ShouldBeOfType<ResetUserMfaError.UserNotFound>();
         _harness.Emails.Sent.ShouldBeEmpty();
+        (await GetMfaResetAudits()).ShouldBeEmpty();
         await ShouldHaveConsumedStepUpTokenWithoutRestoring();
     }
 
@@ -4199,6 +4240,65 @@ public class UserServiceTests : DatabaseTestBase
             .SingleAsync(u => u.Id == target.Id, Ct);
         databaseUser.IsMfaResetPending.ShouldBe(wasAlreadyPending);
     }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCognitoFailsPartWay_ShouldAuditTheIncompleteReset()
+    {
+        User caller = await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        _harness
+            .Cognito.Mock.AdminUserGlobalSignOutAsync(
+                Arg.Any<AdminUserGlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .ThrowsAsync(new TooManyRequestsException("Slow down"));
+
+        await Should.ThrowAsync<TooManyRequestsException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, Ct)
+        );
+
+        await ShouldHaveAuditedIncompleteMfaReset(target, caller);
+    }
+
+    [Fact]
+    public async Task ResetUserMfa_WhenCancelledPartWay_ShouldAuditTheIncompleteReset()
+    {
+        User caller = await AddCallerUser();
+        User target = await AddEntity(_userFaker.Generate(), Ct);
+        AddCognitoAccount(target, mfaSetup: true);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        _harness
+            .Cognito.Mock.AdminUserGlobalSignOutAsync(
+                Arg.Any<AdminUserGlobalSignOutRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns<AdminUserGlobalSignOutResponse>(_ =>
+            {
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            });
+
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            Service.ResetUserMfa(target.Id, StepUpToken, cancellation.Token)
+        );
+
+        await ShouldHaveAuditedIncompleteMfaReset(target, caller);
+    }
+
+    private async Task ShouldHaveAuditedIncompleteMfaReset(User target, User caller)
+    {
+        UserAudit audit = (await GetMfaResetAudits()).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(target.Id);
+        audit.UpdatedBy.ShouldBe(caller.Id);
+        audit.Notes.ShouldBe(MfaAuditWriter.MfaResetIncompleteNote);
+    }
+
+    private Task<List<UserAudit>> GetMfaResetAudits() =>
+        Context
+            .UserAudits.AsNoTracking()
+            .Where(x => x.EventType == IamEventType.MfaReset)
+            .ToListAsync(Ct);
 
     private async Task ShouldNotHaveConsumedStepUpToken() =>
         await _mockReauthenticationService

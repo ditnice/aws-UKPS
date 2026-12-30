@@ -53,12 +53,15 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
     private const string ValidateSetupTokenUrl = "/auth/validate-setup-token";
     private const string ResendSetupTokenUrl = "/auth/resend-setup-token";
     private const string SetupUserUrl = "/auth/setup-user";
+    private const string RequestMfaResetUrl = "/auth/request-mfa-reset";
 
     private readonly DateTime _currentDateTime = new(2024, 6, 1, 12, 0, 0, DateTimeKind.Utc);
     private DateTimeOffset CurrentDateTimOffset => new(_currentDateTime, TimeSpan.Zero);
     private readonly IIdentityAdministrationService _mockedAuthorisationService =
         Substitute.For<IIdentityAdministrationService>();
     private readonly ILoginService _mockedLoginService = Substitute.For<ILoginService>();
+    private readonly IMfaRecoveryService _mockedMfaRecoveryService =
+        Substitute.For<IMfaRecoveryService>();
     private readonly Guid _defaultSetupToken = Guid.Parse("48b5becd-f98c-4897-98aa-be37eecb6a68");
     private readonly HttpClient _client;
     private readonly LoginRequest _defaultLoginRequest = new()
@@ -99,8 +102,10 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
                 {
                     services.RemoveAll<ILoginService>();
                     services.RemoveAll<IIdentityAdministrationService>();
+                    services.RemoveAll<IMfaRecoveryService>();
                     services.AddSingleton(_mockedLoginService);
                     services.AddSingleton(_mockedAuthorisationService);
+                    services.AddSingleton(_mockedMfaRecoveryService);
                     services.AddSingleton<IDateTimeProvider>(
                         new FakeDateTimeProvider(_currentDateTime)
                     );
@@ -120,9 +125,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
                 Arg.Any<CancellationToken>()
             )
             .Returns(RefreshAuthenticationTokenResult.Ok(_validAuthenticationCredentials));
-        _mockedLoginService
-            .SignOut(Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(Task.CompletedTask);
+        _mockedLoginService.SignOut(Arg.Any<string>()).Returns(Task.CompletedTask);
         _mockedLoginService
             .InitiateForgottenPasswordProcedure(
                 Arg.Any<InitiateForgottenPasswordProcedureCommand>(),
@@ -265,6 +268,43 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         body.RootElement.GetProperty("authenticationSession").GetString().ShouldBe("session-id");
         new Uri(body.RootElement.GetProperty("otpAuthUri").GetString()!).ShouldBe(otpAuthUri);
         AssertCookiesDoNotExist(response.Headers);
+    }
+
+    [Fact]
+    public async Task Login_WhenAlternativeActionsAreAvailable_ShouldReturnThemWithTypeDiscriminators()
+    {
+        _mockedLoginService
+            .Login(Arg.Any<LoginRequest>(), Arg.Any<CancellationToken>())
+            .Returns(
+                InitiatedAuthenticationResult.Err(
+                    new InitiateAuthenticationError.Challenge(
+                        UkpsChallengeType.MultiFactorAuthenticationRequired,
+                        "session"
+                    )
+                    {
+                        AlternativeMfaMethods =
+                        [
+                            MfaMethod.Sms,
+                            new AuthenticationAction.AccountRecoveryResetMfaAction(),
+                        ],
+                    }
+                )
+            );
+
+        HttpResponseMessage response = await _client.PostAsJsonAsync(
+            new Uri(LoginUrl, UriKind.Relative),
+            _defaultLoginRequest,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using JsonDocument body = JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)
+        );
+        body.RootElement.GetProperty("alternativeMfaMethods")
+            .EnumerateArray()
+            .Select(x => x.GetProperty("$type").GetString())
+            .ShouldBe(["MfaMethod", "AccountRecoveryResetMfa"]);
     }
 
     [Fact]
@@ -818,9 +858,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         AssertCookiesAreCleared(response.Headers);
 
-        await _mockedLoginService
-            .Received(1)
-            .SignOut("test-refresh-token", Arg.Any<CancellationToken>());
+        await _mockedLoginService.Received(1).SignOut("test-refresh-token");
     }
 
     [Fact]
@@ -831,7 +869,7 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         AssertCookiesAreCleared(response.Headers);
 
-        await _mockedLoginService.Received(1).SignOut(string.Empty, Arg.Any<CancellationToken>());
+        await _mockedLoginService.Received(1).SignOut(string.Empty);
     }
 
     [Fact]
@@ -911,6 +949,39 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
         var response = await SendInitiateForgottenPasswordProcedureRequest();
 
         response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
+    [Fact]
+    public async Task RequestMfaReset_WhenSignedOut_ShouldPassCommandToServiceAndReturnAnEmptyOk()
+    {
+        const string email = "someone@example.com";
+
+        HttpResponseMessage response = await SendRequestMfaResetRequest(new { email });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (
+            await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)
+        ).ShouldBeEmpty();
+        await _mockedMfaRecoveryService
+            .Received(1)
+            .RequestMfaReset(
+                Arg.Is<RequestMfaResetCommand>(x => x.Email == email),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not-an-email")]
+    public async Task RequestMfaReset_WhenEmailIsInvalid_ShouldReturnBadRequest(string? email)
+    {
+        HttpResponseMessage response = await SendRequestMfaResetRequest(new { email });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        await _mockedMfaRecoveryService
+            .DidNotReceiveWithAnyArgs()
+            .RequestMfaReset(default!, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -1066,6 +1137,13 @@ public class AuthenticationControllerTests : IClassFixture<WebApplicationFactory
             TestContext.Current.CancellationToken
         );
     }
+
+    private Task<HttpResponseMessage> SendRequestMfaResetRequest(object body) =>
+        _client.PostAsJsonAsync(
+            new Uri(RequestMfaResetUrl, UriKind.Relative),
+            body,
+            TestContext.Current.CancellationToken
+        );
 
     private Task<HttpResponseMessage> SendRefreshRequest(
         string? csrfCookie = "test-csrf-token",

@@ -12,14 +12,10 @@ using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
 using UKPS.Api.Application.InternalServices.Temporal;
-using UKPS.Api.Application.Users;
+using UKPS.Api.Application.InternalServices.UserOnboarding;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Enums;
-using InitiateAuthenticationResult = UKPS.Api.Application.Common.Result<
-    UKPS.Api.Application.Authentication.Dtos.AuthenticationCredentialsDto,
-    UKPS.Api.Application.InternalServices.Identity.InitiateAuthenticationError
->;
 using ResendSetupTokenResult = UKPS.Api.Application.Common.Result<
     System.Guid,
     UKPS.Api.Application.Authentication.Errors.ResendSetupTokenError
@@ -53,6 +49,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     private readonly ICurrentUserInfoService _currentUserInfoService;
     private readonly IReauthenticationService _reauthenticationService;
     private readonly EmailOptions _configuration;
+    private readonly UserOnboardingService _userOnboardingService;
     private readonly ILogger<IdentityAdministrationService> _logger;
 
     public IdentityAdministrationService(
@@ -67,6 +64,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         ICurrentUserInfoService currentUserInfoService,
         IReauthenticationService reauthenticationService,
         IOptions<EmailOptions> configuration,
+        UserOnboardingService userOnboardingService,
         ILogger<IdentityAdministrationService> logger
     )
     {
@@ -81,6 +79,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         _currentUserInfoService = currentUserInfoService;
         _reauthenticationService = reauthenticationService;
         _configuration = configuration.Value;
+        _userOnboardingService = userOnboardingService;
         _logger = logger;
     }
 
@@ -415,23 +414,40 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         }
 
         User user = userRecord.ResultingUser!;
-        UserOnboardingRecord? newRecord = await ReplaceUnusedOnboardingRecord(
+        var newRecord = await _userOnboardingService.ReplaceUnusedOnboardingRecord(
             userRecord,
+            userRecord.ResendCount + 1,
             cancellationToken
         );
-
         if (newRecord is null)
         {
-            return ResendSetupTokenResult.Err(new ResendSetupTokenError.Consumed());
+            return await GetLostRaceResult(userRecord.SetupToken, cancellationToken);
         }
 
-        await SendSetupLinkEmail(user, newRecord.SetupToken, cancellationToken);
-
+        // The old link is already dead, so the caller disconnecting must not stop the new one being sent.
+        await SendSetupLinkEmail(user, newRecord.SetupToken, CancellationToken.None);
         return ResendSetupTokenResult.Ok(
             newRecord.CorrelationId
                 ?? throw new UnreachableException(
                     "ReplaceUnusedOnboardingRecord always assigns a CorrelationId to the new record."
                 )
+        );
+    }
+
+    private async Task<ResendSetupTokenResult> GetLostRaceResult(
+        Guid setupToken,
+        CancellationToken cancellationToken
+    )
+    {
+        // Consumed records are kept, whereas replaced ones are deleted.
+        bool stillExists = await _appDbContext.UserOnboardingRecords.AnyAsync(
+            x => x.SetupToken == setupToken,
+            cancellationToken
+        );
+        return ResendSetupTokenResult.Err(
+            stillExists
+                ? new ResendSetupTokenError.Consumed()
+                : new ResendSetupTokenError.DoesNotExist()
         );
     }
 
@@ -755,51 +771,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
     )]
     private partial void LogMfaPreferenceUpdateFailed(Exception ex);
 
-    // Returns null if the existing record was claimed by a setup request before it could be
-    // removed. The delete only matches an Unused record, so it cannot race with a claim.
-    private async Task<UserOnboardingRecord?> ReplaceUnusedOnboardingRecord(
-        UserOnboardingRecord existingRecord,
-        CancellationToken cancellationToken
-    )
-    {
-        var newRecord = new UserOnboardingRecord()
-        {
-            OnboardingFlow = existingRecord.OnboardingFlow,
-            SetupToken = Guid.CreateVersion7(),
-            CorrelationId = Guid.CreateVersion7(),
-            CreatedByUserId = existingRecord.CreatedByUserId,
-            CreatedAt = _dateTimeProvider.GetUtcNow(),
-            ResultingUserId = existingRecord.ResultingUserId,
-            ResendCount = existingRecord.ResendCount + 1,
-        };
-
-        // Disposing the transaction without committing rolls back any changes.
-        await using var transaction = await _appDbContext.Database.BeginTransactionAsync(
-            cancellationToken
-        );
-
-        int deletedCount = await _appDbContext
-            .UserOnboardingRecords.Where(x =>
-                x.SetupToken == existingRecord.SetupToken
-                && x.ConsumedAt == null
-                && x.ConsumptionState == UserOnboardingRecord.SetupTokenConsumptionState.Unused
-            )
-            .ExecuteDeleteAsync(cancellationToken);
-
-        if (deletedCount != 1)
-        {
-            return null;
-        }
-
-        // The existing record is already deleted, so stop tracking it.
-        _appDbContext.Entry(existingRecord).State = EntityState.Detached;
-        _appDbContext.UserOnboardingRecords.Add(newRecord);
-        await _appDbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-
-        return newRecord;
-    }
-
     private async Task SendSetupLinkEmail(
         User user,
         Guid setupToken,
@@ -812,17 +783,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                 "User's onboarding record was not set as expected."
             );
         Uri link = _setupLinkCreator.GetSetupLink(setupToken);
-        IEmail email = onboardingFlow switch
-        {
-            OnboardingFlow.Invite => new UserSignUpRequestEmail() { Link = link },
-            OnboardingFlow.SelfSignUp => new UserMembershipRequestApprovedNotificationEmail()
-            {
-                Link = link,
-            },
-            _ => throw new UnreachableException(
-                $"Unexpected onboarding flow [{user.OnboardingRecord.OnboardingFlow}] encountered when sending setup link email."
-            ),
-        };
+        IEmail email = UserOnboardingService.CreateSetupLinkEmail(onboardingFlow, link);
         await _emailService.SendEmail(
             new SendEmailCommand()
             {
@@ -1002,7 +963,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        InitiateAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult restartResult = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
             preferredMfaMethod: null,
@@ -1014,10 +975,6 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
             err =>
                 err.Match(
                     unauthorised: () => SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised()),
-                    verificationRequired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a verification required error occurred on a newly setup user."
-                        ),
                     challenge: challenge =>
                         challenge.ChallengeType
                         == UkpsChallengeType.SmsMultiFactorAuthenticationRequired
@@ -1027,11 +984,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
                                     AuthenticationSession = challenge.AuthenticationSession,
                                 }
                             )
-                            : SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised()),
-                    pendingEmailExpired: () =>
-                        throw new InvalidOperationException(
-                            "Invalid operation occurred as a pending email expired error occurred on a newly setup user."
-                        )
+                            : SetupSmsMfaResult.Err(new SetupSmsMfaError.Unauthorised())
                 )
         );
     }
@@ -1042,7 +995,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
         CancellationToken cancellationToken
     )
     {
-        InitiateAuthenticationResult result = await _identityService.InitiateAuthentication(
+        IdentityAuthenticationResult result = await _identityService.InitiateAuthentication(
             cognitoUsername,
             password,
             preferredMfaMethod: null,
@@ -1051,13 +1004,7 @@ internal partial class IdentityAdministrationService : IIdentityAdministrationSe
 
         return result.Match(
             _ => true,
-            err =>
-                err.Match(
-                    unauthorised: () => false,
-                    verificationRequired: () => true,
-                    challenge: _ => true,
-                    pendingEmailExpired: () => true
-                )
+            err => err.Match(unauthorised: () => false, challenge: _ => true)
         );
     }
 

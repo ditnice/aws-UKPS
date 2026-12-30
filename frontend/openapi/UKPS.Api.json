@@ -1481,6 +1481,62 @@
         }
       }
     },
+    "/auth/request-mfa-reset": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Emails an MFA reset link to a signed-out user who can no longer use their MFA device.",
+        "description": "The response is the same whether or not an email was sent, so that it does not reveal\nwhether an account exists.",
+        "operationId": "RequestMfaReset",
+        "requestBody": {
+          "description": "A token that can be used to cancel the operation.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestMfaResetCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request was accepted."
+          },
+          "400": {
+            "description": "The email address is missing or malformed.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/confirm-new-password": {
       "post": {
         "tags": [
@@ -5023,6 +5079,90 @@
           },
           "429": {
             "description": "Too many requests were made.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reauthenticate/step-up-token": {
+      "get": {
+        "tags": [
+          "Reauthentication"
+        ],
+        "summary": "Checks the caller's step-up token without using it up, so a protected page can be refused\nbefore it is shown. The protected request must still send the token.",
+        "operationId": "ValidateStepUpToken",
+        "parameters": [
+          {
+            "name": "X-Step-Up-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The step-up token is valid."
+          },
+          "403": {
+            "description": "The step-up token is missing, wrong, expired, revoked or already used.",
             "content": {
               "text/plain": {
                 "schema": {
@@ -9011,6 +9151,57 @@
         ],
         "type": "string"
       },
+      "AuthenticationAction": {
+        "required": [
+          "$type"
+        ],
+        "type": "object",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/AuthenticationActionMfaMethodAction"
+          },
+          {
+            "$ref": "#/components/schemas/AuthenticationActionAccountRecoveryResetMfaAction"
+          }
+        ],
+        "description": "Represents an action the user can take during authentication.",
+        "discriminator": {
+          "propertyName": "$type",
+          "mapping": {
+            "MfaMethod": "#/components/schemas/AuthenticationActionMfaMethodAction",
+            "AccountRecoveryResetMfa": "#/components/schemas/AuthenticationActionAccountRecoveryResetMfaAction"
+          }
+        }
+      },
+      "AuthenticationActionAccountRecoveryResetMfaAction": {
+        "properties": {
+          "$type": {
+            "enum": [
+              "AccountRecoveryResetMfa"
+            ],
+            "type": "string"
+          }
+        },
+        "description": "Reset MFA through account recovery."
+      },
+      "AuthenticationActionMfaMethodAction": {
+        "required": [
+          "method"
+        ],
+        "properties": {
+          "$type": {
+            "enum": [
+              "MfaMethod"
+            ],
+            "type": "string"
+          },
+          "method": {
+            "description": "Gets the MFA method to switch to.",
+            "$ref": "#/components/schemas/MfaMethod"
+          }
+        },
+        "description": "Switch to another MFA method."
+      },
       "AuthenticationFailCode": {
         "enum": [
           "NoDbUserExistsWithUsername",
@@ -9098,7 +9289,7 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/MfaMethod"
+              "$ref": "#/components/schemas/AuthenticationAction"
             },
             "description": "Gets the other MFA methods the user can switch to instead of the current challenge."
           },
@@ -10596,7 +10787,7 @@
           "alternativeMfaMethods": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MfaMethod"
+              "$ref": "#/components/schemas/AuthenticationAction"
             },
             "description": "Gets the user's other MFA methods, to restart with as `Preference` if this one is unavailable."
           }
@@ -11816,6 +12007,19 @@
           }
         },
         "description": "The result of removing a user."
+      },
+      "RequestMfaResetCommand": {
+        "required": [
+          "email"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Gets the work email address of the user."
+          }
+        },
+        "description": "Represents a request from a signed-out user to reset their own MFA."
       },
       "ResendSetupTokenCommand": {
         "type": "object",

@@ -166,6 +166,16 @@ resource "aws_cognito_user_pool" "users" {
   }
 }
 
+# Adds the sid claim to tokens. Uses awscc because the aws provider does not support it yet.
+resource "awscc_cognito_user_pool_session_configuration_attachment" "users" {
+  user_pool_id          = aws_cognito_user_pool.users.id
+  user_session_tracking = "ENABLED"
+
+  token_session = {
+    max_per_user = 20
+  }
+}
+
 resource "aws_cognito_user_pool_client" "backend" {
   name         = "${local.name_prefix}-backend"
   user_pool_id = aws_cognito_user_pool.users.id

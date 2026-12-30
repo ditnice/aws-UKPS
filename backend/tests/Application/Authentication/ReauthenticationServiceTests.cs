@@ -9,6 +9,8 @@ using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.Authentication.Dtos;
 using UKPS.Api.Application.Authentication.Errors;
+using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Fakers;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Tests.Utilities.AssertionHelpers;
@@ -30,6 +32,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    private static readonly CognitoSessionId _otherSession = CognitoSessionId.Parse(
+        "other-session"
+    );
     private readonly DateTime _testTime = new(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc);
     private readonly IServiceTestHarness<IReauthenticationService> _harness;
     private User _user = null!;
@@ -132,6 +137,65 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         challenge.AlternativeMfaMethods.ShouldBe([expectedAlternative]);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Start_ShouldOnlyOfferMfaResetWhenAPreviousSignInCompletedMfa(
+        bool mfaCompleted
+    )
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+        await TrackSignIn(_user.Id, mfaCompleted);
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        AuthenticationAction[] expected = mfaCompleted
+            ? [MfaMethod.Sms, new AuthenticationAction.AccountRecoveryResetMfaAction()]
+            : [MfaMethod.Sms];
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("SOFTWARE_TOKEN_MFA", true)]
+    [InlineData("SMS_MFA", true)]
+    [InlineData("SMS_MFA", false)]
+    public async Task Start_WhenUserHasOneMfaMethod_ShouldOnlyOfferMfaResetWhenAPreviousSignInCompletedMfa(
+        string cognitoChallenge,
+        bool mfaCompleted
+    )
+    {
+        ReturnChallengeOnInitiateAuth(new ChallengeNameType(cognitoChallenge), "session-1");
+        await TrackSignIn(_user.Id, mfaCompleted);
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        AuthenticationAction[] expected = mfaCompleted
+            ? [new AuthenticationAction.AccountRecoveryResetMfaAction()]
+            : [];
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Start_WhenOnlyAnotherUserCompletedASignIn_ShouldNotOfferMfaReset()
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        await TrackSignIn(otherUser.Id, mfaCompleted: true);
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
+    }
+
     [Fact]
     public async Task Start_WhenPasswordIncorrect_ShouldReturnIncorrectPassword()
     {
@@ -222,6 +286,61 @@ public class ReauthenticationServiceTests : DatabaseTestBase
                 Arg.Is<RevokeTokenRequest>(r => r.Token == Cognito.RefreshToken),
                 Arg.Any<CancellationToken>()
             );
+    }
+
+    [Fact]
+    public async Task Start_WhenSignedInWithoutChallengeAndRequestCancelled_ShouldStillRevokeSession()
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        FailingDbContextFactory factory = UseFailingTrackerDatabase();
+        Cognito
+            .Mock.AdminInitiateAuthAsync(
+                Arg.Any<AdminInitiateAuthRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(_ =>
+            {
+                cancellation.Cancel();
+                return new AdminInitiateAuthResponse
+                {
+                    AuthenticationResult = new AuthenticationResultType
+                    {
+                        AccessToken = "access-token",
+                        RefreshToken = Cognito.RefreshToken,
+                    },
+                };
+            });
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            cancellation.Token
+        );
+
+        result
+            .ShouldBeError()
+            .ShouldBeOfType<StartReauthenticationError.MultiFactorAuthenticationNotConfigured>();
+        factory.CallCount.ShouldBe(0);
+        await Cognito
+            .Mock.Received(1)
+            .RevokeTokenAsync(
+                Arg.Is<RevokeTokenRequest>(r => r.Token == Cognito.RefreshToken),
+                Arg.Any<CancellationToken>()
+            );
+    }
+
+    [Fact]
+    public async Task Start_WhenTrackerDatabaseFails_ShouldStillReturnTheChallengeWithoutMfaReset()
+    {
+        Cognito.RequireMfaTypeSelection(_user.CognitoUsername, "SOFTWARE_TOKEN_MFA", "SMS_MFA");
+        await TrackSignIn(_user.Id, mfaCompleted: true);
+        UseFailingTrackerDatabase();
+
+        StartReauthenticationResult result = await _harness.Service.Start(
+            new StartReauthenticationCommand { Password = TestUserPassword },
+            Ct
+        );
+
+        result.ShouldBeSuccess().AlternativeMfaMethods.ShouldBe([MfaMethod.Sms]);
     }
 
     [Fact]
@@ -357,6 +476,88 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task IsStepUpTokenValid_WhenValid_ShouldNotConsumeTheToken()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeTrue();
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeTrue();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not-the-token")]
+    public async Task IsStepUpTokenValid_WhenMissingOrWrong_ShouldFailAndKeepTheRealToken(
+        string? token
+    )
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+
+        (await _harness.Service.IsStepUpTokenValid(token, Ct)).ShouldBeFalse();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task IsStepUpTokenValid_WhenExpired_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        _harness.UpdateCurrentTime(_testTime.AddMinutes(5));
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task IsStepUpTokenValid_WhenConsumed_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldNotBeNull();
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task IsStepUpTokenValid_WhenIssuedToAnotherUser_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
+        _harness.UpdateCurrentUser(x => x with { CognitoUsername = otherUser.CognitoUsername });
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task IsStepUpTokenValid_WhenEarningSessionRevoked_ShouldFail()
+    {
+        DateTime authenticatedAt = _testTime.AddMinutes(-10);
+        _harness.UpdateSessionAuthenticatedAt(authenticatedAt);
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await SetTokensValidAfter(authenticatedAt);
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task IsStepUpTokenValid_WhenEarnedInAnotherSession_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        _harness.UpdateSessionId(_otherSession);
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
+    }
+
+    // Revoking sessions deletes the row, but the browser keeps the cookie.
+    [Fact]
+    public async Task IsStepUpTokenValid_WhenDeleted_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await Context.UserStepUpTokens.Where(x => x.UserId == _user.Id).ExecuteDeleteAsync(Ct);
+
+        (await _harness.Service.IsStepUpTokenValid(dto.StepUpToken, Ct)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task TryConsumeStepUpToken_WhenValid_ShouldSucceedOnlyOnce()
     {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
@@ -398,6 +599,15 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
         User otherUser = await AddEntity(new UserFaker().Generate(), Ct);
         _harness.UpdateCurrentUser(x => x with { CognitoUsername = otherUser.CognitoUsername });
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenEarnedInAnotherSession_ShouldFail()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        _harness.UpdateSessionId(_otherSession);
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
@@ -497,7 +707,7 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         _harness.UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
         StepUpTokenDto newer = (await CompleteWithValidCode()).ShouldBeSuccess();
 
-        _harness.UpdateSessionAuthenticatedAt(oldAuthenticatedAt);
+        _harness.UpdateSessionId(_otherSession).UpdateSessionAuthenticatedAt(oldAuthenticatedAt);
         (await CompleteWithValidCode())
             .ShouldBeError()
             .ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
@@ -505,7 +715,9 @@ public class ReauthenticationServiceTests : DatabaseTestBase
         (await ReloadStepUpToken())
             .ShouldNotBeNull()
             .ExpiresAt.ShouldBe(newer.ExpiresAt.UtcDateTime);
-        _harness.UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
+        _harness
+            .UpdateSessionId(AuthorisationTestConstants.DefaultCurrentUser.CurrentSessionId)
+            .UpdateSessionAuthenticatedAt(cutoff.AddSeconds(1));
         (await _harness.Service.TryConsumeStepUpToken(newer.StepUpToken, Ct)).ShouldNotBeNull();
     }
 
@@ -521,17 +733,48 @@ public class ReauthenticationServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task TryConsumeStepUpToken_WhenSessionAuthTimeUnknownAndRevoked_ShouldReject()
+    public async Task Complete_WhenSessionIdUnknown_ShouldRefuse()
     {
-        _harness.UpdateSessionAuthenticatedAt(null);
+        _harness.UpdateSessionId(null);
+
+        (await CompleteWithValidCode())
+            .ShouldBeError()
+            .ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
+        (await ReloadStepUpToken()).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenSessionIdUnknown_ShouldReject()
+    {
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
-        await SetTokensValidAfter(_testTime.AddMinutes(-30));
+        _harness.UpdateSessionId(null);
 
         (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
     }
 
     [Fact]
-    public async Task TryConsumeStepUpToken_WhenSessionAuthTimeUnknownAndNeverRevoked_ShouldAccept()
+    public async Task Complete_WhenAuthTimeUnknownAndSessionsRevoked_ShouldRefuse()
+    {
+        await SetTokensValidAfter(_testTime);
+        _harness.UpdateSessionAuthenticatedAt(null);
+
+        (await CompleteWithValidCode())
+            .ShouldBeError()
+            .ShouldBeOfType<CompleteReauthenticationError.InvalidCode>();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenAuthTimeUnknownAndSessionsRevoked_ShouldReject()
+    {
+        StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
+        await SetTokensValidAfter(_testTime);
+        _harness.UpdateSessionAuthenticatedAt(null);
+
+        (await _harness.Service.TryConsumeStepUpToken(dto.StepUpToken, Ct)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task TryConsumeStepUpToken_WhenAuthTimeUnknownAndNothingRevoked_ShouldAccept()
     {
         _harness.UpdateSessionAuthenticatedAt(null);
         StepUpTokenDto dto = (await CompleteWithValidCode()).ShouldBeSuccess();
@@ -781,6 +1024,30 @@ public class ReauthenticationServiceTests : DatabaseTestBase
             nameof(LimitExceededException) => new LimitExceededException(name),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, null),
         };
+
+    private FailingDbContextFactory UseFailingTrackerDatabase()
+    {
+        var factory = new FailingDbContextFactory();
+        _harness.ConfigureServices(services =>
+            services.AddSingleton<IDbContextFactory<AppDbContext>>(factory)
+        );
+        return factory;
+    }
+
+    private async Task TrackSignIn(int userId, bool mfaCompleted)
+    {
+        await _harness.PasswordSignIns.TrackPasswordChecked(
+            userId,
+            "previous-session",
+            _harness.CurrentTime
+        );
+        if (mfaCompleted)
+        {
+            (
+                await _harness.PasswordSignIns.TrackMfaCompleted(userId, "previous-session")
+            ).ShouldBeTrue();
+        }
+    }
 
     private Task<CompleteReauthenticationResult> CompleteWithValidCode() =>
         _harness.Service.Complete(

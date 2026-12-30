@@ -122,7 +122,10 @@ describe('SignInSmsMfa (direct invocation)', () => {
       error: {
         challengeType: 'MultiFactorAuthenticationRequired',
         authenticationSession: 'new-auth-session',
-        alternativeMfaMethods: ['AuthenticatorApp', 'Sms'],
+        alternativeMfaMethods: [
+          { $type: 'MfaMethod', method: 'AuthenticatorApp' },
+          { $type: 'MfaMethod', method: 'Sms' },
+        ],
         status: 401,
       },
       data: undefined,

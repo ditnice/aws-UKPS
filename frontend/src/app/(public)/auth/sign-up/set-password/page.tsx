@@ -1,5 +1,6 @@
 import { BackLink } from '@/components/BackLink/BackLink'
 import { PageHeader } from '@/components/PageHeader/PageHeader'
+import { getServerEnv } from '@/env/server'
 
 import { SignUpSetPasswordForm } from './_components/SignUpSetPasswordForm'
 
@@ -32,7 +33,10 @@ export default async function SignUpSetPassword({ searchParams }: SignUpSetPassw
         backLink={<BackLink href={termsHref}>Back</BackLink>}
       ></PageHeader>
 
-      <SignUpSetPasswordForm setupToken={setupToken} />
+      <SignUpSetPasswordForm
+        setupToken={setupToken}
+        supportEmail={getServerEnv().QA_SUPPORT_EMAIL}
+      />
     </>
   )
 }

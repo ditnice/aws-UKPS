@@ -31,6 +31,12 @@ internal static class UkpsClaimTypes
     public const string Username = "username";
 
     /// <summary>
+    /// The claim type representing the user's sign-in session. Set by Cognito and shared by all
+    /// tokens refreshed from the same sign-in.
+    /// </summary>
+    public const string SessionId = "sid";
+
+    /// <summary>
     /// The claim type indicating that the user is authenticated but an organisation could not be
     /// resolved for them. The value is the name of the relevant <see cref="AuthenticationFailCode"/>.
     /// </summary>
