@@ -6,6 +6,10 @@ internal static class OutboxDependencyInjectionManager
     {
         services.AddSingleton<OutboxDrainSignal>();
         services.AddScoped<IOutbox, OutboxWriter>();
+        services.AddScoped<IOutboxMessageHandler, SendEmailOutboxHandler>();
+        services.AddScoped<OutboxDrainer>();
+        services.AddScoped<OutboxMonitor>();
+        services.AddHostedService<OutboxDrainService>();
         return services;
     }
 }
