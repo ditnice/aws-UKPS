@@ -3,6 +3,7 @@ using System.Text.Json;
 using Shouldly;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Seeding;
 using UKPS.Api.WebApi.InternalServices.Authentication;
@@ -27,6 +28,7 @@ public sealed class AppSettingsTests
             (DatabaseOptions.SectionName, typeof(DatabaseOptions)),
             (DevAuthenticationOptions.SectionName, typeof(DevAuthenticationOptions)),
             (EmailOptions.SectionName, typeof(EmailOptions)),
+            (OutboxOptions.SectionName, typeof(OutboxOptions)),
             (SeedingOptions.SectionName, typeof(SeedingOptions)),
             (UserOnboardingOptions.SectionName, typeof(UserOnboardingOptions)),
         ];

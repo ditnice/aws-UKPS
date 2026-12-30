@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Hosting;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Communication;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Persistence;
 using UKPS.Api.Persistence.Data.Seeding;
 using UKPS.Api.WebApi.Validators;
@@ -46,6 +47,10 @@ public static class WebApiTestConfigurations
 
         builder.UseSetting(
             $"{EmailOptions.SectionName}:{nameof(EmailOptions.ListenerEnabled)}",
+            $"{false}"
+        );
+        builder.UseSetting(
+            $"{OutboxOptions.SectionName}:{nameof(OutboxOptions.DrainEnabled)}",
             $"{false}"
         );
     }
