@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Organisations.Dtos;
 using UKPS.Api.Application.Organisations.Errors;
@@ -29,7 +30,7 @@ internal sealed class OrganisationMembershipService(
     ICurrentUserInfoService currentUserInfoService,
     CurrentDbUserEntityService currentDbUserEntityService,
     IDateTimeProvider dateTimeProvider,
-    IEmailService emailService
+    IOutbox outbox
 ) : IOrganisationMembershipService
 {
     public async Task<UpdateUserRoleResult> UpdateUserRole(
@@ -150,12 +151,13 @@ internal sealed class OrganisationMembershipService(
                 )
             );
         }
-        await dbContext.SaveChangesAsync(cancellationToken);
 
         if (result.HasChanged)
         {
-            await SendDeactivationNotification(membership, cancellationToken);
+            await AddEmail(membership, NewDeactivatedEmail(membership), cancellationToken);
         }
+        await dbContext.SaveChangesAsync(cancellationToken);
+        outbox.TriggerDrain();
 
         return DeactivateUserResult.Ok(MapToDto(membership));
     }
@@ -201,27 +203,13 @@ internal sealed class OrganisationMembershipService(
                 )
             );
         }
-        await dbContext.SaveChangesAsync(cancellationToken);
 
         if (result.HasChanged)
         {
-            await emailService.SendEmail(
-                new SendEmailCommand()
-                {
-                    PersonIdentifier = membership.User!.CognitoUsername,
-                    RecipientAddress = membership.User.WorkEmail,
-                    Email = new ReactivatedUserNotificationEmail()
-                    {
-                        OrganisationName = membership.Organisation!.OrganisationName,
-                    },
-                    RelatedEntity = new(
-                        EmailRelatedEntityType.Organisation,
-                        membership.OrganisationId
-                    ),
-                },
-                cancellationToken
-            );
+            await AddEmail(membership, NewReactivatedEmail(membership), cancellationToken);
         }
+        await dbContext.SaveChangesAsync(cancellationToken);
+        outbox.TriggerDrain();
         return ReactivateUserResult.Ok(MapToDto(membership));
     }
 
@@ -242,21 +230,33 @@ internal sealed class OrganisationMembershipService(
             cancellationToken
         );
 
-    private Task SendDeactivationNotification(
+    private static DeactivatedUserNotificationEmail NewDeactivatedEmail(
+        UserOrgMembership membership
+    ) => new() { OrganisationName = membership.Organisation!.OrganisationName };
+
+    private static ReactivatedUserNotificationEmail NewReactivatedEmail(
+        UserOrgMembership membership
+    ) => new() { OrganisationName = membership.Organisation!.OrganisationName };
+
+    private Task AddEmail(
         UserOrgMembership membership,
+        IEmail email,
         CancellationToken cancellationToken
     ) =>
-        emailService.SendEmail(
-            new SendEmailCommand()
-            {
-                PersonIdentifier = membership.User!.CognitoUsername,
-                RecipientAddress = membership.User.WorkEmail,
-                Email = new DeactivatedUserNotificationEmail()
+        outbox.AddEmails(
+            OutboxEntityKey.ForUser(membership.UserId),
+            [
+                new SendEmailCommand()
                 {
-                    OrganisationName = membership.Organisation!.OrganisationName,
+                    PersonIdentifier = membership.User!.CognitoUsername,
+                    RecipientAddress = membership.User.WorkEmail,
+                    Email = email,
+                    RelatedEntity = new(
+                        EmailRelatedEntityType.Organisation,
+                        membership.OrganisationId
+                    ),
                 },
-                RelatedEntity = new(EmailRelatedEntityType.Organisation, membership.OrganisationId),
-            },
+            ],
             cancellationToken
         );
 

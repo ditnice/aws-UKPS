@@ -14,6 +14,12 @@ internal interface IServiceTestHarness
     PasswordSignInTracker PasswordSignIns { get; }
     DateTime CurrentTime { get; }
     AppDbContext GetClearedContext();
+
+    /// <summary>
+    /// Handles the messages waiting in the outbox, as the background drain would, so that emails sent
+    /// through it reach <see cref="Emails"/>.
+    /// </summary>
+    Task DrainOutbox();
 }
 
 internal interface IServiceTestHarness<TService> : IServiceTestHarness

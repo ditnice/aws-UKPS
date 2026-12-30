@@ -189,6 +189,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         Record saved = await LoadRecord(record.Id);
         saved.RecordStatus.ShouldBe(RecordStatus.Unpublished);
         saved.Revisions.ShouldHaveSingleItem().WorkflowStatus.ShouldBe(WorkflowStatus.QAReview);
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -219,6 +220,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         result.ShouldBeError().ShouldBeOfType<QaReviewError.DetailsRequired>();
         Record saved = await LoadRecord(record.Id);
         saved.Revisions.ShouldHaveSingleItem().WorkflowStatus.ShouldBe(WorkflowStatus.QAReview);
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -238,6 +240,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         var result = await Decide(record.Id, QaDecision.Approve);
 
         result.ShouldBeError().ShouldBeOfType<QaReviewError.NotInQaReview>();
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -365,6 +368,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         var result = await Decide(record.Id, QaDecision.Approve);
 
         result.ShouldBeSuccess();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.Select(c => c.RecipientAddress)
             .ShouldBe(
@@ -375,14 +379,11 @@ public class QaReviewServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task Decide_WhenTheEmailsCannotBeQueued_ShouldStillRecordTheDecision()
+    public async Task Decide_WhenTheEmailsCannotBeQueued_ShouldRecordTheDecisionAndKeepThemToRetry()
     {
         Record record = await AddQaRecord();
         _harness
-            .Emails.Mock.SendEmails(
-                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
-                Arg.Any<CancellationToken>()
-            )
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         var result = await Decide(record.Id, QaDecision.Approve);
@@ -391,31 +392,11 @@ public class QaReviewServiceTests : DatabaseTestBase
         Record saved = await LoadRecord(record.Id);
         saved.RecordStatus.ShouldBe(RecordStatus.Published);
         saved.Revisions.ShouldHaveSingleItem().WorkflowStatus.ShouldBe(WorkflowStatus.Published);
-    }
-
-    [Fact]
-    public async Task Decide_WhenTheEmailsCannotBeQueued_ShouldLogTheFailure()
-    {
-        Record record = await AddQaRecord();
-        _harness
-            .Emails.Mock.SendEmails(
-                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
-                Arg.Any<CancellationToken>()
-            )
-            .ThrowsAsync(new InvalidOperationException());
-
-        var result = await Decide(record.Id, QaDecision.Approve);
-
-        result.ShouldBeSuccess();
-        _harness.Logs.Entries.ShouldContain(e =>
-            e.LogLevel == Microsoft.Extensions.Logging.LogLevel.Error
-            && string.Equals(
-                e.CategoryName,
-                typeof(RecordNotificationSender).FullName,
-                StringComparison.Ordinal
-            )
-            && e.Exception is InvalidOperationException
+        await _harness.DrainOutbox();
+        bool stillWaiting = await Context.OutboxMessages.AnyAsync(
+            TestContext.Current.CancellationToken
         );
+        stillWaiting.ShouldBeTrue();
     }
 
     [Fact]
@@ -426,6 +407,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         var result = await Decide(record.Id, QaDecision.ApproveWithChanges, "Fix the brand name");
 
         result.ShouldBeSuccess();
+        await _harness.DrainOutbox();
         RecordApprovedWithChangesNotificationEmail email = _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .Email.ShouldBeOfType<RecordApprovedWithChangesNotificationEmail>();
@@ -441,6 +423,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         var result = await Decide(record.Id, QaDecision.Reject, "Missing indication");
 
         result.ShouldBeSuccess();
+        await _harness.DrainOutbox();
         RecordRejectedNotificationEmail email = _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .Email.ShouldBeOfType<RecordRejectedNotificationEmail>();
@@ -465,6 +448,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         var result = await Decide(record.Id, QaDecision.Approve);
 
         result.ShouldBeSuccess();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .RecipientAddress.ShouldBe(_submitter.WorkEmail);
@@ -479,6 +463,7 @@ public class QaReviewServiceTests : DatabaseTestBase
         var result = await Decide(record.Id, QaDecision.Approve);
 
         result.ShouldBeSuccess();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .RecipientAddress.ShouldBe(_submitter.WorkEmail);

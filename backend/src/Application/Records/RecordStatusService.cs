@@ -4,6 +4,7 @@ using UKPS.Api.Application.Common;
 using UKPS.Api.Application.InternalServices.Authorisation;
 using UKPS.Api.Application.InternalServices.Communication;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Application.Records.Dtos;
 using UKPS.Api.Application.Records.Errors;
@@ -20,7 +21,8 @@ internal sealed class RecordStatusService(
     IDateTimeProvider timeProvider,
     IOrganisationAuthoriser organisationAuthoriser,
     ICurrentUserInfoService currentUserInfoService,
-    RecordNotificationSender notificationSender,
+    RecordNotificationOutbox notificationOutbox,
+    IOutbox outbox,
     CurrentDbUserEntityService currentDbUserEntityService
 ) : IRecordStatusService
 {
@@ -102,10 +104,20 @@ internal sealed class RecordStatusService(
             );
         }
 
-        ChangeRecordStatusResult saved = await Save(latestRevision, cancellationToken);
-        if (saved.IsOk && NotificationFor(change, record.Id) is { } email)
+        if (NotificationFor(change, record.Id) is { } email)
         {
-            await notificationSender.SendToChampionsAnd(record, email, [currentUser]);
+            await notificationOutbox.AddEmailsToChampionsAnd(
+                record,
+                email,
+                [currentUser],
+                cancellationToken
+            );
+        }
+
+        ChangeRecordStatusResult saved = await Save(latestRevision, cancellationToken);
+        if (saved.IsOk)
+        {
+            outbox.TriggerDrain();
         }
 
         return saved;

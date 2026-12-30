@@ -400,6 +400,7 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
             result.ShouldBeSuccess();
         }
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.Count.ShouldBe(1);
     }
 
@@ -420,6 +421,7 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         SendEmailCommand command = _harness.Emails.SentCommands.Single();
         command.Email.ShouldBeOfType<DeactivatedUserNotificationEmail>();
         command.RelatedEntity.ShouldBe(
@@ -564,6 +566,7 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
             result.ShouldBeSuccess();
         }
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.Count.ShouldBe(1);
     }
 
@@ -725,6 +728,7 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
 
         result.ShouldBeSuccess();
 
+        await _harness.DrainOutbox();
         SendEmailCommand command = _harness.Emails.SentCommands.Single();
         var email = command.Email.ShouldBeOfType<ReactivatedUserNotificationEmail>();
         email.OrganisationName.ShouldBe(userOrgMembership.Organisation!.OrganisationName);
@@ -1000,6 +1004,7 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
             .ShouldBeOfType<OrganisationMembershipUpdateUserRoleError.LastRemainingChampion>()
             .MembershipId.ShouldBe(membership.Id);
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
 
         await using AppDbContext verifyContext = Fixture.CreateContext();
@@ -1056,6 +1061,7 @@ public class OrganisationMembershipServiceTests : DatabaseTestBase
             .ShouldBeOfType<OrganisationMembershipDeactivateUserError.LastRemainingChampion>()
             .MembershipId.ShouldBe(membership.Id);
 
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
 
         await using AppDbContext verifyContext = Fixture.CreateContext();

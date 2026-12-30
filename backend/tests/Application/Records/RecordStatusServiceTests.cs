@@ -211,14 +211,11 @@ public class RecordStatusServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task ChangeStatus_WhenTheEmailsCannotBeQueued_ShouldStillArchiveTheRecord()
+    public async Task ChangeStatus_WhenTheEmailsCannotBeQueued_ShouldArchiveTheRecordAndKeepThemToRetry()
     {
         Record record = await AddRecord(RecordStatus.Published, [WorkflowStatus.Published]);
         _harness
-            .Emails.Mock.SendEmails(
-                Arg.Any<IReadOnlyCollection<SendEmailCommand>>(),
-                Arg.Any<CancellationToken>()
-            )
+            .Emails.Mock.SendEmail(Arg.Any<SendEmailCommand>(), Arg.Any<CancellationToken>())
             .ThrowsAsync(new InvalidOperationException());
 
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
@@ -227,6 +224,11 @@ public class RecordStatusServiceTests : DatabaseTestBase
         (await LoadRecord(record.Id, TestContext.Current.CancellationToken)).RecordStatus.ShouldBe(
             RecordStatus.Archived
         );
+        await _harness.DrainOutbox();
+        bool stillWaiting = await Context.OutboxMessages.AnyAsync(
+            TestContext.Current.CancellationToken
+        );
+        stillWaiting.ShouldBeTrue();
     }
 
     [Fact]
@@ -237,6 +239,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         SendEmailCommand command = _harness.Emails.SentCommands.ShouldHaveSingleItem();
         command.RecipientAddress.ShouldBe(_user.WorkEmail);
         command
@@ -257,6 +260,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.Select(c => c.RecipientAddress)
             .ShouldBe(
@@ -283,6 +287,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .RecipientAddress.ShouldBe(_user.WorkEmail);
@@ -297,6 +302,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .RecipientAddress.ShouldBe(_user.WorkEmail);
@@ -315,6 +321,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.ShouldHaveSingleItem()
             .RecipientAddress.ShouldBe(_user.WorkEmail);
@@ -328,6 +335,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         SendEmailCommand command = _harness.Emails.SentCommands.ShouldHaveSingleItem();
         command.RecipientAddress.ShouldBe(_user.WorkEmail);
         command.Email.ShouldBeOfType<RecordOnHoldNotificationEmail>().RecordId.ShouldBe(record.Id);
@@ -343,6 +351,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         _harness
             .Emails.SentCommands.Select(c => c.RecipientAddress)
             .ShouldBe(
@@ -360,6 +369,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await PutOnHold(record.Id);
 
         result.ShouldBeError().ShouldBeOfType<ChangeRecordStatusError.TransitionNotPermitted>();
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -378,6 +388,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         );
 
         result.IsOk.ShouldBeTrue();
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -390,6 +401,7 @@ public class RecordStatusServiceTests : DatabaseTestBase
         Result<ChangeRecordStatusError> result = await Archive(record.Id);
 
         result.ShouldBeError().ShouldBeOfType<ChangeRecordStatusError.TransitionNotPermitted>();
+        await _harness.DrainOutbox();
         _harness.Emails.Sent.ShouldBeEmpty();
     }
 
@@ -815,6 +827,9 @@ public class RecordStatusServiceTests : DatabaseTestBase
         );
 
         result.ShouldBeError().ShouldBeOfType<ChangeRecordStatusError.ConcurrencyError>();
+        // The email was part of the save that failed.
+        await _harness.DrainOutbox();
+        _harness.Emails.Sent.ShouldBeEmpty();
         await ShouldBeUnchanged(record.Id, RecordStatus.Published);
     }
 
@@ -1032,12 +1047,19 @@ public class RecordStatusServiceTests : DatabaseTestBase
         return record;
     }
 
+    // Makes the change once, the first time the time is read.
     private sealed class ChangeWhenTimeIsReadProvider(Action change, DateTime now)
         : IDateTimeProvider
     {
+        private bool _changed;
+
         public DateTime GetUtcNow()
         {
-            change();
+            if (!_changed)
+            {
+                _changed = true;
+                change();
+            }
             return now;
         }
 

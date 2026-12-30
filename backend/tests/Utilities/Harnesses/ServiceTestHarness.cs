@@ -7,6 +7,7 @@ using UKPS.Api.Application;
 using UKPS.Api.Application.Authentication;
 using UKPS.Api.Application.InternalServices.Hosting;
 using UKPS.Api.Application.InternalServices.Identity;
+using UKPS.Api.Application.InternalServices.Outbox;
 using UKPS.Api.Application.InternalServices.Temporal;
 using UKPS.Api.Persistence;
 using UKPS.Api.Tests.Utilities.MockInternalServices;
@@ -81,6 +82,19 @@ internal sealed class ServiceTestHarness<TService> : IServiceTestHarness<TServic
         context.GetService<IDbContextOptions>() is DbContextOptions<AppDbContext> options
             ? options
             : throw new InvalidOperationException("AppDbContext has no typed options.");
+
+    public async Task DrainOutbox()
+    {
+        await using ServiceProvider provider = _serviceCollection.BuildServiceProvider();
+        await using AsyncServiceScope scope = provider.CreateAsyncScope();
+        bool drained = await scope
+            .ServiceProvider.GetRequiredService<OutboxDrainer>()
+            .Drain(TestContext.Current.CancellationToken);
+        if (!drained)
+        {
+            throw new InvalidOperationException("Another drain is running.");
+        }
+    }
 
     public AppDbContext GetClearedContext()
     {
