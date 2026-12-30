@@ -125,7 +125,8 @@ internal sealed partial class MfaRecoveryService : IMfaRecoveryService
         }
 
         // Otherwise mailbox access alone would be enough: request a link, then reset the password.
-        bool userHasFullyVerifiedPassword = await _passwordSignInTracker.IsPasswordFullyVerified(
+        // Throws if the lookup fails, so a live link is not reported as invalid.
+        bool userHasFullyVerifiedPassword = await _passwordSignInTracker.CheckPasswordFullyVerified(
             user.Id,
             cancellationToken
         );

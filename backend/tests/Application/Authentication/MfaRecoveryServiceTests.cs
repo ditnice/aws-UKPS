@@ -653,6 +653,21 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     }
 
     [Fact]
+    public async Task CompleteMfaReset_WhenTheSignInLookupFails_ShouldThrowAndKeepTheLink()
+    {
+        (User user, string token) = await AddUserWithLink();
+        DateTime expiresAt = (await GetTokens()).ShouldHaveSingleItem().ExpiresAt;
+        _harness.ConfigureServices(x =>
+            x.AddSingleton<IDbContextFactory<AppDbContext>>(new FailingDbContextFactory())
+        );
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Complete(token));
+
+        await ShouldNotHaveReset(user);
+        (await GetTokens()).ShouldHaveSingleItem().ExpiresAt.ShouldBe(expiresAt);
+    }
+
+    [Fact]
     public async Task CompleteMfaReset_WhenTheAuditFails_ShouldStillSucceedAndNotify()
     {
         (User user, string token) = await AddUserWithLink();
