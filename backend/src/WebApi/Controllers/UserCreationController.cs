@@ -100,8 +100,8 @@ public class UserCreationController(IUserAdministrationService userAdministratio
     /// <response code="200">The onboarding email was resent.</response>
     /// <response code="404">The user does not exist in this organisation or is not accessible to the caller (ADR-004).</response>
     /// <response code="409">
-    /// The user's account setup is not pending, or the organisation is not the caller's selected
-    /// organisation.
+    /// The user's account setup is not pending (code <c>SetupNotPending</c>), or the organisation
+    /// is not the caller's selected organisation (code <c>SelectedOrganisationMismatch</c>).
     /// </response>
     /// <response code="503">
     /// The email was not sent. The previous setup link no longer works, so the request should be retried.
@@ -138,10 +138,10 @@ public class UserCreationController(IUserAdministrationService userAdministratio
                     notAllowed: _ => UserNotFound(),
                     userNotFound: _ => UserNotFound(),
                     setupNotPending: _ =>
-                        Problem(
-                            title: "Setup not pending",
-                            detail: "This user's account setup is not pending.",
-                            statusCode: StatusCodes.Status409Conflict
+                        this.ConflictProblem(
+                            "SetupNotPending",
+                            "This user's account setup is not pending.",
+                            title: "Setup not pending"
                         ),
                     emailNotSent: _ =>
                         Problem(

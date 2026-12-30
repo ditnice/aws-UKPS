@@ -8681,7 +8681,7 @@
             }
           },
           "409": {
-            "description": "The user's account setup is not pending, or the organisation is not the caller's selected\norganisation.",
+            "description": "The user's account setup is not pending (code `SetupNotPending`), or the organisation\nis not the caller's selected organisation (code `SelectedOrganisationMismatch`).",
             "content": {
               "text/plain": {
                 "schema": {

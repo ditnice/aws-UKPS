@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,6 +27,7 @@ public class UserCreationControllerTests : IClassFixture<WebApplicationFactory<P
     private const string ResendEndpoint = "users/7/organisations/3/onboarding-email/resend";
 
     private readonly OnboardUserCommandDtoFaker _onboardUserCommandDtoFaker = new();
+    private readonly WebApplicationFactory<Program> _factory;
     private readonly HttpClient _client;
     private readonly IUserAdministrationService _mockService =
         Substitute.For<IUserAdministrationService>();
@@ -37,22 +39,25 @@ public class UserCreationControllerTests : IClassFixture<WebApplicationFactory<P
         _mockService
             .OnboardUser(Arg.Any<OnboardUserCommandDto>(), Arg.Any<CancellationToken>())
             .Returns(UserOnboardingResult.Ok(1));
-        _client = factory
-            .WithWebHostBuilder(builder =>
-            {
-                builder.ConfigureServices(services =>
-                {
-                    services.RemoveAll<IUserAdministrationService>();
-                    services.AddSingleton(_mockService);
-                });
-                builder.ConfigureNoDatabase();
-                builder.UseSetting("AWS:LoadSecrets", $"{false}");
-                builder.UseSetting(
-                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
-                    $"{true}"
-                );
-            })
-            .CreateClient();
+        _factory = factory;
+        _client = CreateClient(devAuthenticationEnabled: true);
+    }
+
+    [Theory]
+    [InlineData(OnboardEndpoint)]
+    [InlineData(ResendEndpoint)]
+    public async Task Endpoints_WhenNotAuthenticated_ShouldReturn401AndNotCallService(string path)
+    {
+        using HttpClient client = CreateClient(devAuthenticationEnabled: false);
+
+        var response = await client.PostAsync(
+            new Uri(path, UriKind.Relative),
+            content: null,
+            TestContext.Current.CancellationToken
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        _mockService.ReceivedCalls().ShouldBeEmpty();
     }
 
     [Fact]
@@ -242,7 +247,13 @@ public class UserCreationControllerTests : IClassFixture<WebApplicationFactory<P
         );
 
         response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
-        (await ReadProblem(response)).Title.ShouldBe("Setup not pending");
+        JsonObject problem = (
+            await response.Content.ReadFromJsonAsync<JsonObject>(
+                TestContext.Current.CancellationToken
+            )
+        ).ShouldNotBeNull();
+        problem["title"].ShouldNotBeNull().GetValue<string>().ShouldBe("Setup not pending");
+        problem["code"].ShouldNotBeNull().GetValue<string>().ShouldBe("SetupNotPending");
     }
 
     [Fact]
@@ -255,6 +266,24 @@ public class UserCreationControllerTests : IClassFixture<WebApplicationFactory<P
         response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         (await ReadProblem(response)).Title.ShouldBe("Email not sent");
     }
+
+    private HttpClient CreateClient(bool devAuthenticationEnabled) =>
+        _factory
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<IUserAdministrationService>();
+                    services.AddSingleton(_mockService);
+                });
+                builder.ConfigureNoDatabase();
+                builder.UseSetting("AWS:LoadSecrets", $"{false}");
+                builder.UseSetting(
+                    $"{DevAuthenticationOptions.SectionName}:{nameof(DevAuthenticationOptions.IsEnabled)}",
+                    $"{devAuthenticationEnabled}"
+                );
+            })
+            .CreateClient();
 
     private async Task<HttpResponseMessage> PostResend(ResendOnboardingEmailResult result)
     {
