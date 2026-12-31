@@ -63,6 +63,24 @@ describe('ResetMfaForm', () => {
     expect(mockAction).not.toHaveBeenCalled()
   })
 
+  it('submits a password autofilled without firing an input event', async () => {
+    const { user } = setup()
+
+    // The native setter bypasses React's change tracking, as browser autofill can.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      getPassword(),
+      'Passw0rd!',
+    )
+    await user.click(getSubmit())
+
+    await vi.waitFor(() => expect(mockAction).toHaveBeenCalledOnce())
+    expect(Object.fromEntries(mockAction.mock.calls[0][0])).toEqual({
+      token,
+      password: 'Passw0rd!',
+    })
+    expect(screen.queryByText(errorMessages.passwordRequired)).not.toBeInTheDocument()
+  })
+
   it('shows form-level errors', () => {
     mockActionState({ errors: [errorMessages.tooManyMfaResetAttempts] })
 
