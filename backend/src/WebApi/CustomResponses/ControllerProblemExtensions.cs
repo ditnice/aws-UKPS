@@ -37,17 +37,19 @@ internal static class ControllerProblemExtensions
     /// <param name="controller">The controller handling the request.</param>
     /// <param name="code">The machine-readable conflict code.</param>
     /// <param name="detail">What conflicted.</param>
+    /// <param name="title">The problem title.</param>
     /// <returns>The 409 result.</returns>
     public static ObjectResult ConflictProblem(
         this ControllerBase controller,
         string code,
-        string detail
+        string detail,
+        string title = "Conflict"
     )
     {
         ProblemDetails problem = controller.ProblemDetailsFactory.CreateProblemDetails(
             controller.HttpContext,
             statusCode: StatusCodes.Status409Conflict,
-            title: "Conflict",
+            title: title,
             detail: detail
         );
         problem.Extensions[CodeExtension] = code;

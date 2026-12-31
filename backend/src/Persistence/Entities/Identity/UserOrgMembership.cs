@@ -198,10 +198,16 @@ internal sealed class UserOrgMembership
         UserOrgMembershipStatus status
     )
     {
-        UserMembershipAction[] nonCommandRelatedActions =
-            status == UserOrgMembershipStatus.Active || status == UserOrgMembershipStatus.Inactive
-                ? [UserMembershipAction.EditUserRole, UserMembershipAction.ManageUserDetails]
-                : [];
+        UserMembershipAction[] nonCommandRelatedActions = status switch
+        {
+            UserOrgMembershipStatus.Active or UserOrgMembershipStatus.Inactive =>
+            [
+                UserMembershipAction.EditUserRole,
+                UserMembershipAction.ManageUserDetails,
+            ],
+            UserOrgMembershipStatus.AwaitingSetup => [UserMembershipAction.ResendInvitation],
+            _ => [],
+        };
         var statusManager = new UserOrgMembershipStateMachine(status);
         IEnumerable<UserOrgMembershipStateMachine.Command> permittedCommands =
             statusManager.GetPermittedStateChangingCommands();

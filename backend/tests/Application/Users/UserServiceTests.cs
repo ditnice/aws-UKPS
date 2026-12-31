@@ -1932,6 +1932,46 @@ public class UserServiceTests : DatabaseTestBase
     }
 
     [Theory]
+    [InlineData(UserRole.Super, UserOrgStatus.AwaitingSetup, true)]
+    [InlineData(UserRole.Super, UserOrgStatus.Active, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Inactive, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Deactivated, false)]
+    [InlineData(UserRole.Super, UserOrgStatus.Removed, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.AwaitingSetup, true)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Active, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Inactive, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Deactivated, false)]
+    [InlineData(UserRole.Champion, UserOrgStatus.Removed, false)]
+    public async Task GetUserDetailsWithinOrganisation_ShouldOfferResendingInvitationOnlyForPendingUsers(
+        UserRole callerRole,
+        UserOrgStatus status,
+        bool shouldOfferResend
+    )
+    {
+        (User user, UserOrgMembership membership) = await AddUserWithMembership(
+            status: (UserOrgMembershipStatus)status
+        );
+        _harness.UpdateCurrentUser(x =>
+            x with
+            {
+                UserRole = callerRole,
+                OrganisationId = membership.OrganisationId,
+            }
+        );
+
+        GetUserInformationResult result = await Service.GetUserDetailsWithinOrganisation(
+            user.Id,
+            membership.OrganisationId,
+            TestContext.Current.CancellationToken
+        );
+
+        result
+            .ShouldBeSuccess()
+            .Actions.Contains(UserMembershipAction.ResendInvitation)
+            .ShouldBe(shouldOfferResend);
+    }
+
+    [Theory]
     [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Active, true)]
     [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.Inactive, true)]
     [InlineData(UserRole.Super, (int)UserOrgMembershipStatus.AwaitingSetup, false)]
