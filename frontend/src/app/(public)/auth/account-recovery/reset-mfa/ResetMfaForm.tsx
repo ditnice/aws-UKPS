@@ -71,7 +71,7 @@ const ResetMfaForm = ({ token }: ResetMfaFormProps) => {
                 field.handleChange(event.target.value)
               }
               value={field.state.value}
-              width="full"
+              width="one-third"
             />
           )
         }}
