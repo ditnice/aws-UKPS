@@ -9,7 +9,7 @@ test.describe('reset MFA without JavaScript', () => {
     await page.goto(createResetMfaHref({ token: 'test-token' }))
     await page.getByRole('button', { name: 'Reset multi-factor authentication' }).click()
 
-    await expect(page.getByText('Enter your password')).toBeVisible()
+    await expect(page.getByText('Enter your password', { exact: true })).toBeVisible()
   })
 
   test('explains when the link cannot be used', async ({ page }) => {
