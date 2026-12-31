@@ -10,6 +10,15 @@
 !tests/e2e/**
 !src/app/(public)/auth/account-recovery/reset-mfa/navigation.ts
 !src/app/(public)/auth/account-recovery/reset-mfa/invalid-link/navigation.ts
+!src/app/(public)/auth/account-recovery/navigation.ts
+!src/app/(public)/auth/account-recovery/reset-mfa/success/navigation.ts
+!src/app/(public)/auth/reset-password/navigation.ts
+!src/app/(public)/auth/reset-password/confirm/navigation.ts
+!src/app/(public)/auth/reset-password/success/navigation.ts
+!src/app/(public)/auth/sign-in/mfa/reset-requested/navigation.ts
+!src/app/(public)/auth/sign-in/mfa/setup/navigation.ts
+!src/app/(public)/auth/sign-in/mfa/sms/navigation.ts
+!src/lib/auth/cookies.ts
 !src/app/portal/organisations/*/_lib/userActionAlert.ts
 !src/app/portal/organisations/*/_lib/userLabels.ts
 !src/app/portal/user/me/navigation.ts

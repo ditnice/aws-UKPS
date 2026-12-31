@@ -207,6 +207,9 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.20.0
+        version: 8.20.0
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
@@ -240,6 +243,9 @@ importers:
       otpauth:
         specifier: ^9.6.0
         version: 9.6.0
+      pg:
+        specifier: 8.20.0
+        version: 8.20.0
       prettier:
         specifier: ^3.10.3
         version: 3.10.3
