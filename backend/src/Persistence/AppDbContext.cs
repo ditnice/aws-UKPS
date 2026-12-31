@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UKPS.Api.Persistence.Entities.Email;
 using UKPS.Api.Persistence.Entities.Identity;
 using UKPS.Api.Persistence.Entities.MedicinesRevisionContent;
+using UKPS.Api.Persistence.Entities.Outbox;
 using UKPS.Api.Persistence.Entities.RecordWorkflow;
 using UKPS.Api.Persistence.Entities.ReferenceData;
 using UKPS.Api.Persistence.Entities.Reporting;
@@ -111,6 +112,9 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
     public DbSet<EmailTemplate> EmailTemplates => Set<EmailTemplate>();
     public DbSet<EmailAudit> EmailAudits => Set<EmailAudit>();
 
+    // ── Outbox ───────────────────────────────────────────────────────────────
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+
     // ── User Features ────────────────────────────────────────────────────────
     public DbSet<RecordWatchlist> RecordWatchlists => Set<RecordWatchlist>();
 
@@ -135,6 +139,8 @@ internal sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbC
             )
             .HasName("normalise_organisation_name")
             .HasSchema("ukps");
+
+        modelBuilder.HasSequence<long>("outbox_message_sequence");
 
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

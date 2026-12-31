@@ -113,6 +113,12 @@ groups:
       - email_audits
       - email_templates
 
+  outbox:
+    title: Outbox
+    colour: "#fee2e2"
+    tables:
+      - outbox_messages
+
   user_features:
     title: User Features
     colour: "#ccfbf1"
