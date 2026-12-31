@@ -18,8 +18,8 @@ importers:
   .:
     dependencies:
       '@aws-sdk/client-secrets-manager':
-        specifier: ^3.1196.0
-        version: 3.1196.0
+        specifier: ^3.1197.0
+        version: 3.1197.0
       '@nice-digital/design-system':
         specifier: 5.6.2
         version: 5.6.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -294,8 +294,8 @@ packages:
     resolution: {integrity: sha512-fWUO6pa4z2WBAWbcHsfWIT7SVqjzxi/kqd0M92naZNEcgKO7RQ57IuMTesH5+3bnhO+b41nT6qGYTB8Di4JRUw==}
     engines: {node: ^22.22.2 || ^24.15.0 || >=26.0.0}
 
-  '@aws-sdk/client-secrets-manager@3.1196.0':
-    resolution: {integrity: sha512-cDsvojHiLtRk/8WAXeeLMZ+bJkpDPmUIiGrM9f8rACL0FmoUrhFcv9tEjcmHlAzSsDlkb7URAVVBBUaVWtErJA==}
+  '@aws-sdk/client-secrets-manager@3.1197.0':
+    resolution: {integrity: sha512-IG4YfacX0lwxrymvCIgciTyL2ehAzKqEtiiEH5ln7/cVbGP9sOGUZaecEABOkdyDtfB0QFgjBkzyylQoBppsRA==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.982.2':
@@ -5546,7 +5546,7 @@ snapshots:
       is-potential-custom-element-name: 1.0.1
       lru-cache: 11.5.3
 
-  '@aws-sdk/client-secrets-manager@3.1196.0':
+  '@aws-sdk/client-secrets-manager@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
