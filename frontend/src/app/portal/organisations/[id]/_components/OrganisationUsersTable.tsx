@@ -21,6 +21,7 @@ import {
 } from '../_lib/userLabels'
 import { buildUserListSearchParams, type UserListQuery } from '../_lib/userListQuery'
 import styles from '../page.module.scss'
+import { buildResendInvitationHref } from '../users/[userId]/resend-invitation/navigation'
 
 import { ApplicationTableWithPagination } from './ApplicationTable'
 import { UserFilterSummary } from './UserFilterSummary'
@@ -85,6 +86,14 @@ function renderActions(
       key: 'reactivate',
       label: 'Reactivate',
       href: `/portal/organisations/${organisationId}/users/${user.userId}/reactivate`,
+    })
+  }
+
+  if (user.actions.includes('ResendInvitation') && user.userId) {
+    links.push({
+      key: 'resend-invitation',
+      label: 'Resend invitation',
+      href: buildResendInvitationHref({ organisationId, userId: user.userId }),
     })
   }
 

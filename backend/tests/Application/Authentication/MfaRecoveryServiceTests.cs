@@ -476,6 +476,39 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         await ShouldNotHaveReset(user);
     }
 
+    // The change is recorded directly, so only the sign-in recheck can refuse the link.
+    [Fact]
+    public async Task CompleteMfaReset_WhenPasswordChangesDuringThePasswordCheck_ShouldRefuse()
+    {
+        (User user, string token) = await AddUserWithLink();
+        _harness
+            .Cognito.Mock.AdminInitiateAuthAsync(
+                Arg.Any<AdminInitiateAuthRequest>(),
+                Arg.Any<CancellationToken>()
+            )
+            .Returns(async _ =>
+            {
+                await _harness
+                    .GetClearedContext()
+                    .Users.Where(x => x.Id == user.Id)
+                    .ExecuteUpdateAsync(
+                        s => s.SetProperty(x => x.PasswordChangedAt, _testTime.AddMinutes(1)),
+                        Ct
+                    );
+                return new AdminInitiateAuthResponse
+                {
+                    ChallengeName = "SOFTWARE_TOKEN_MFA",
+                    Session = Session,
+                };
+            });
+
+        Result<CompleteMfaResetError> result = await Complete(token);
+
+        result.Error.ShouldBeOfType<CompleteMfaResetError.InvalidLink>();
+        await ShouldNotHaveReset(user);
+        (await GetTokens()).ShouldHaveSingleItem().ExpiresAt.ShouldBeGreaterThan(_testTime);
+    }
+
     [Fact]
     public async Task CompleteMfaReset_WhenPasswordIsWrong_ShouldKeepTheLinkUsable()
     {
@@ -510,7 +543,7 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
     }
 
     [Fact]
-    public async Task CompleteMfaReset_WhenTheCognitoResetFails_ShouldEndSessionsAndKeepTheLinkUsable()
+    public async Task CompleteMfaReset_WhenTheCognitoResetFails_ShouldEndSessionsAuditAndKeepTheLinkUsable()
     {
         (User user, string token) = await AddUserWithLink();
         UserMfaResetToken original = (await GetTokens()).ShouldHaveSingleItem();
@@ -532,11 +565,45 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
         UserMfaResetToken restored = (await GetTokens()).ShouldHaveSingleItem();
         restored.ShouldBeEquivalentTo(original);
         (await GetUser(user.Id)).TokensValidAfter.ShouldBe(_testTime);
-        (await GetResetAudits()).ShouldBeEmpty();
+        UserAudit audit = (await GetResetAudits()).ShouldHaveSingleItem();
+        audit.UserId.ShouldBe(user.Id);
+        audit.UpdatedBy.ShouldBe(user.Id);
+        audit.Notes.ShouldBe(MfaAuditWriter.MfaResetIncompleteNote);
         _harness.Emails.Sent.OfType<MfaResetCompletedEmail>().ShouldBeEmpty();
 
         (await Complete(token)).IsOk.ShouldBeTrue();
         (await GetTokens()).ShouldBeEmpty();
+        List<UserAudit> audits = await GetResetAudits();
+        audits
+            .Select(x => x.Notes)
+            .ShouldBe([MfaAuditWriter.MfaResetIncompleteNote, null], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenSessionsCannotBeRevoked_ShouldNotAuditAndKeepTheLink()
+    {
+        (User user, string token) = await AddUserWithLink();
+        UserMfaResetToken original = (await GetTokens()).ShouldHaveSingleItem();
+        await using AppDbContext context = Fixture.CreateContext(
+            new BeforeCommandInterceptor(
+                "UPDATE ukps.app_user",
+                () => throw new InvalidOperationException("Sessions could not be revoked")
+            )
+        );
+        ServiceTestHarness<MfaRecoveryService> harness = CreateHarness(context);
+        AddCognitoUser(harness, user);
+
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            harness.Service.CompleteMfaReset(
+                new() { Token = token, Password = "current-password" },
+                Ct
+            )
+        );
+
+        await ShouldNotHaveReset(user);
+        harness.Cognito.GloballySignedOutUsers.ShouldBeEmpty();
+        UserMfaResetToken restored = (await GetTokens()).ShouldHaveSingleItem();
+        restored.ShouldBeEquivalentTo(original);
     }
 
     [Fact]
@@ -650,6 +717,21 @@ public class MfaRecoveryServiceTests : DatabaseTestBase
             )
             .ShouldHaveSingleItem()
             .Message.ShouldContain($"user {user.Id}");
+    }
+
+    [Fact]
+    public async Task CompleteMfaReset_WhenTheSignInLookupFails_ShouldThrowAndKeepTheLink()
+    {
+        (User user, string token) = await AddUserWithLink();
+        DateTime expiresAt = (await GetTokens()).ShouldHaveSingleItem().ExpiresAt;
+        _harness.ConfigureServices(x =>
+            x.AddSingleton<IDbContextFactory<AppDbContext>>(new FailingDbContextFactory())
+        );
+
+        await Should.ThrowAsync<InvalidOperationException>(() => Complete(token));
+
+        await ShouldNotHaveReset(user);
+        (await GetTokens()).ShouldHaveSingleItem().ExpiresAt.ShouldBe(expiresAt);
     }
 
     [Fact]

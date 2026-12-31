@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
+import { createAccountRecoveryHref } from '../../../account-recovery/navigation'
 import { getSignInPageHref } from '../../navigation'
 import { getSignInMfaChallenge } from '../_components/signInMfaChallenge'
 
@@ -22,6 +23,10 @@ describe('MfaResetRequested', () => {
     expect(screen.getByRole('heading', { name: 'Check your email' })).toBeInTheDocument()
     expect(screen.getByText(/name@example\.com/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', getSignInPageHref())
+    expect(screen.getByRole('link', { name: 'contact the support team' })).toHaveAttribute(
+      'href',
+      createAccountRecoveryHref(),
+    )
   })
 
   it('is not found without the challenge cookie', async () => {

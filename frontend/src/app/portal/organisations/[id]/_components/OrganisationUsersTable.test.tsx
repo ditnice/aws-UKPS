@@ -7,6 +7,7 @@ import { getUsers } from '@/client/generated/sdk.gen'
 import type { CurrentUserInformationDto, UserListItemDto } from '@/client/generated/types.gen'
 
 import { parseUserListQuery } from '../_lib/userListQuery'
+import { buildResendInvitationHref } from '../users/[userId]/resend-invitation/navigation'
 
 import { OrganisationUsersTable } from './OrganisationUsersTable'
 
@@ -96,6 +97,28 @@ describe('OrganisationUsersTable', () => {
     expect(screen.queryByRole('link', { name: 'Remove user' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Reactivate' })).toBeInTheDocument()
+  })
+
+  it('links to resend the invitation when permitted', async () => {
+    mockUsersResponse([
+      { ...removedUser, status: 'AwaitingSetup', actions: ['RemoveUser', 'ResendInvitation'] },
+    ])
+
+    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
+
+    expect(screen.getByRole('link', { name: 'Resend invitation' })).toHaveAttribute(
+      'href',
+      buildResendInvitationHref({ organisationId: 2, userId: 5 }),
+    )
+    expect(screen.getByRole('link', { name: 'Edit' })).toBeInTheDocument()
+  })
+
+  it('does not link to resend the invitation when not permitted', async () => {
+    mockUsersResponse([{ ...removedUser, status: 'Active', actions: ['EditUserRole'] }])
+
+    render(await OrganisationUsersTable({ apiClient, organisationId: 2, query, currentUser }))
+
+    expect(screen.queryByRole('link', { name: 'Resend invitation' })).not.toBeInTheDocument()
   })
 
   it('renders a single Edit link when several manage-access actions are permitted', async () => {

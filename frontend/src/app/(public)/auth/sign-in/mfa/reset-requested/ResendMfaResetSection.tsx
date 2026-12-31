@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useRef, useState, useTransition } from 'react'
 
 import { Button } from '@/components/Button/Button'
@@ -7,6 +8,7 @@ import { ErrorState } from '@/components/Placeholder/ErrorState'
 import { errorMessages } from '@/lib/form/errorMessages'
 
 import { useCountdown } from '../../../_lib/countdown'
+import { createAccountRecoveryHref } from '../../../account-recovery/navigation'
 
 import { resendMfaResetAction } from './resendMfaResetAction'
 
@@ -48,7 +50,9 @@ export const ResendMfaResetSection = ({ email }: ResendMfaResetSectionProps) => 
         <p>
           If you cannot find the email, check your spam or junk folder. If you still do not receive
           it, you can request another link
-          {isCountingDown && <strong> in {seconds} seconds</strong>}.
+          {isCountingDown && <strong> in {seconds} seconds</strong>}, or{' '}
+          <Link href={createAccountRecoveryHref()}>contact the support team</Link> to recover your
+          account.
         </p>
       </div>
 

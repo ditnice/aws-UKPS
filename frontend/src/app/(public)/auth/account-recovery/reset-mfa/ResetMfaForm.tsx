@@ -47,9 +47,12 @@ const ResetMfaForm = ({ token }: ResetMfaFormProps) => {
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
+        const formData = new FormData(e.currentTarget)
+        // Re-sync the password in case the browser has autofilled it.
+        form.setFieldValue('password', String(formData.get('password') ?? ''))
         // The server checks again, so an earlier server error must not stop the submission.
         form.setFieldMeta('password', clearServerFieldError())
-        void submitForm(form, { formData: new FormData(e.currentTarget) })
+        void submitForm(form, { formData })
       }}
     >
       <FormLevelErrors errors={state.errors} />
@@ -71,7 +74,7 @@ const ResetMfaForm = ({ token }: ResetMfaFormProps) => {
                 field.handleChange(event.target.value)
               }
               value={field.state.value}
-              width="full"
+              width="one-third"
             />
           )
         }}
