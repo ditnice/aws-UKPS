@@ -52,7 +52,7 @@ export function ContentBlock({ block, id }: ContentBlockProps) {
       return (
         <Panel variant={block.variant === 'default' ? undefined : block.variant}>
           <h2>{block.heading}</h2>
-          <PlainTextContent text={block.body} />
+          <PlainTextContent allowLinks text={block.body} />
         </Panel>
       )
 
@@ -71,7 +71,7 @@ export function ContentBlock({ block, id }: ContentBlockProps) {
           title={block.heading}
           variant={block.variant}
         >
-          <PlainTextContent text={block.body} />
+          <PlainTextContent allowLinks text={block.body} />
         </ActionBanner>
       )
 
@@ -80,7 +80,7 @@ export function ContentBlock({ block, id }: ContentBlockProps) {
       return (
         <Alert nonIntrusive type={block.type}>
           <h2 className="h4">{block.heading}</h2>
-          <PlainTextContent text={block.body} />
+          <PlainTextContent allowLinks text={block.body} />
         </Alert>
       )
 
@@ -142,7 +142,7 @@ export function ContentBlock({ block, id }: ContentBlockProps) {
           <Container>
             <section aria-labelledby={headingId}>
               <h2 id={headingId}>{block.heading}</h2>
-              <PlainTextContent text={block.body} />
+              <PlainTextContent allowLinks text={block.body} />
             </section>
           </Container>
         </FullBleed>
