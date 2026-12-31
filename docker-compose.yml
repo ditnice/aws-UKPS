@@ -52,8 +52,8 @@ services:
     volumes:
       - ./scripts/floci/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
     healthcheck:
-      # Healthy once the init script has finished: the user pool is the last thing it creates.
-      test: ["CMD-SHELL", "aws --endpoint-url http://localhost:4566 cognito-idp describe-user-pool --user-pool-id eu-west-2_e2e > /dev/null"]
+      # Healthy once the init script has finished: the app client is the last thing it creates.
+      test: ["CMD-SHELL", "aws --endpoint-url http://localhost:4566 cognito-idp describe-user-pool-client --user-pool-id eu-west-2_e2e --client-id e2e > /dev/null"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -84,7 +84,9 @@ services:
       Cognito__Region: eu-west-2
       Cognito__UserPoolId: eu-west-2_e2e
       Cognito__ClientId: e2e
-      Cognito__ClientSecret: e2e
+      Cognito__ClientSecret: e2e_client_secret_not_a_secret
+      # Links in emails open the frontend.
+      Hosting__HostUri: ${UKPS_FRONTEND_ORIGIN:-http://localhost:3000}
       Email__FromAddress: no-reply@ukps.invalid
       Email__HelpDeskAddress: helpdesk@ukps.invalid
       # Created by scripts/floci/init-aws.sh. 000000000000 is Floci's default account ID.
@@ -146,6 +148,9 @@ services:
       # Postgres and Floci reset on every start, so tests tagged @mutates-data or @visual may run.
       E2E_EPHEMERAL_STACK: "true"
       E2E_ORGANISATION_ID: "1"
+      # The account recovery tests create their own users, and read the emails and codes sent.
+      E2E_FLOCI_URL: http://floci:4566
+      E2E_DATABASE_URL: postgres://postgres:postgres@postgres:5432/ukps_backend
       # Playwright deletes and recreates its output folders, so they must sit inside the
       # mount rather than be mount points themselves.
       PLAYWRIGHT_OUTPUT_DIR: e2e-results/test-results
