@@ -173,8 +173,8 @@ UK PharmaScan is a database of information on new medicines, indications, and fo
 Early engagement and NHS planning have been shown to improve the speed of medicines uptake. By regularly entering comprehensive information on pipeline medicines into UK PharmaScan, product developers ensure the NHS horizon scanning organisations have the information they need.
 
 Read more about:
-[Read access routes in England](https://www.google.com/)
-[Read access routes in Scotland and Wales](https://www.google.com/)
+[Read access routes in England](https://example.com/)
+[Read access routes in Scotland and Wales](https://example.com/)
 
 There is no charge for pharmaceutical companies to use UK PharmaScan.
 `,
