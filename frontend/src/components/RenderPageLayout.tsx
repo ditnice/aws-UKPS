@@ -23,7 +23,9 @@ export default function RenderPageLayout({ blocks, pageHeader, title }: RenderPa
         preheading={pageHeader?.preheading}
         lead={pageHeader?.lead}
         description={
-          pageHeader?.description ? <PlainTextContent text={pageHeader.description} /> : undefined
+          pageHeader?.description ? (
+            <PlainTextContent allowLinks text={pageHeader.description} />
+          ) : undefined
         }
       />
       {blocks.map((block, index) => {
@@ -42,7 +44,7 @@ export default function RenderPageLayout({ blocks, pageHeader, title }: RenderPa
                 key={key}
               >
                 <h2 id={`${key}-heading`}>{block.heading}</h2>
-                <PlainTextContent text={block.body} />
+                <PlainTextContent allowLinks text={block.body} />
               </section>
             )
 

@@ -9,6 +9,6 @@ export function isAllowedLinkUrl(value: string): boolean {
   if (/[\s\\\p{Cc}]/u.test(value)) return false
   if (value.startsWith('/')) return !value.startsWith('//')
 
-  const url = URL.parse(value)
-  return url !== null && allowedProtocols.has(url.protocol)
+  // Not URL.parse: this also runs in the browser, and Safari before 18 lacks it.
+  return URL.canParse(value) && allowedProtocols.has(new URL(value).protocol)
 }

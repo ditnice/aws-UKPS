@@ -61,4 +61,66 @@ describe('PlainTextContent', () => {
     expect(screen.getByText(text)).toBeInTheDocument()
     expect(container.querySelector('script, img')).toBeNull()
   })
+
+  describe('links', () => {
+    it.each([
+      'https://www.england.nhs.uk/',
+      'https://example.com/wiki/Aspirin_(drug)',
+      'mailto:test@example.com',
+      '/example',
+    ])('renders a link to %s when links are allowed', (url) => {
+      const { container } = render(
+        <PlainTextContent allowLinks text={`Before [label](${url}), after`} />,
+      )
+
+      expect(screen.getByRole('link', { name: 'label' })).toHaveAttribute('href', url)
+      expect(container).toHaveTextContent('Before label, after')
+    })
+
+    it('renders several links in paragraphs and lists', () => {
+      render(
+        <PlainTextContent
+          allowLinks
+          text={'[One](/one) and [Two](/two)\n\n- [Three](/three)\n- Four'}
+        />,
+      )
+
+      expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual([
+        'One',
+        'Two',
+        'Three',
+      ])
+    })
+
+    it.each([
+      '[label](javascript:alert)',
+      '[label](http://example.com)',
+      '[label](//example.com)',
+      '[label](example)',
+      '[label]()',
+      '[ ](/example)',
+      '[label] (/example)',
+    ])('leaves %s as text', (text) => {
+      const { container } = render(<PlainTextContent allowLinks text={text} />)
+
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(container.textContent).toBe(text)
+    })
+
+    it('keeps a safe link that follows an unsafe one', () => {
+      const { container } = render(
+        <PlainTextContent allowLinks text="[Bad](javascript:x) then [Good](/good)" />,
+      )
+
+      expect(screen.getAllByRole('link')).toHaveLength(1)
+      expect(container).toHaveTextContent('[Bad](javascript:x) then Good')
+    })
+
+    it('does not render links by default', () => {
+      render(<PlainTextContent text="[label](/example)" />)
+
+      expect(screen.queryByRole('link')).not.toBeInTheDocument()
+      expect(screen.getByText('[label](/example)')).toBeInTheDocument()
+    })
+  })
 })
