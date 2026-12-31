@@ -205,3 +205,52 @@ dotnet dev-certs https --check --trust
 
 The frontend also needs to run over HTTPS to work with these cookies locally — see
 [`frontend.md#certificates`](./frontend.md#certificates) for the remaining setup.
+
+### Coding Standards
+
+The following is a collection of agreed coding standards.
+
+#### Problem details
+
+1. Every error response with a body must be a problem details response with `type`, `title`, `status`,
+   `detail` and `traceId`.
+2. Build them through `ProblemDetailsFactory`, never by returning `new ProblemDetails` directly. The
+   factory supplies `type` and `traceId`, but **not** `detail`, so always pass one. Validation problems are
+   exempt, as `errors` carries the detail.
+3. When a resource's existence must be concealed, return the same 404 with the same neutral `title` and
+   `detail` whether it is missing or not allowed, see
+   [ADR-004](./ADR/ADR-004-authorisation-failures-and-resource-concealment.md).
+
+| Scenario | Use |
+| --- | --- |
+| 403, 404, or 409 with a `code` | `this.ForbiddenProblem`, `this.NotFoundProblem`, `this.ConflictProblem` |
+| Any status needing its own `type` or `title` | `Problem(type: ..., title: ..., ...)` |
+| Other statuses | `Problem(...)` |
+| Invalid input | `ValidationProblem(ModelState)` |
+| Prebuilt `ValidationProblemDetails` or custom `ProblemDetails` subclass | `this.ProblemResult(problem)` |
+| Outside a controller (filters, authentication handlers) | Inject `ProblemDetailsFactory`, add custom members through `Extensions` |
+
+`Problem` and `ValidationProblem` are the `ControllerBase` methods. The `this.` helpers are in
+`ControllerProblemExtensions`.
+
+- The frontend matches on custom `type` values, so keep them when migrating a response.
+- Set `Status` before calling `this.ProblemResult`. If it is null, the response is sent as a 200.
+- The factory has no defaults for 429, so pass `type` and `title`.
+
+```csharp
+// NO: not problem details
+BadRequest("The supplied phone number is invalid.")
+
+// NO: no detail
+NotFound()
+
+// NO: no type or traceId
+NotFound(new ProblemDetails { Title = "Not Found", Detail = "Record not found." })
+
+// NO: this overload bypasses the factory, so no type or traceId
+ValidationProblem(new ValidationProblemDetails(errors) { Status = 400 })
+
+// YES
+this.NotFoundProblem("Record not found.")
+this.ProblemResult(new ValidationProblemDetails(errors) { Status = 400 })
+```
