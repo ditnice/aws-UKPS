@@ -19,6 +19,8 @@ type RenderTextProps = {
 // The URL may contain one level of brackets, e.g. /wiki/Aspirin_(drug)
 const linkPattern = /\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g
 
+const isExternalUrl = (url: string) => /^https:/i.test(url)
+
 const renderLine = ({ text, allowLinks }: RenderTextProps): ReactNode => {
   if (!allowLinks) return text
 
@@ -31,9 +33,15 @@ const renderLine = ({ text, allowLinks }: RenderTextProps): ReactNode => {
 
     parts.push(
       text.slice(position, match.index),
-      <Link href={url} key={match.index}>
-        {label}
-      </Link>,
+      isExternalUrl(url) ? (
+        <a href={url} key={match.index} target="_blank" rel="noopener noreferrer">
+          {label} (opens in a new tab)
+        </a>
+      ) : (
+        <Link href={url} key={match.index}>
+          {label}
+        </Link>
+      ),
     )
     position = match.index + source.length
   }

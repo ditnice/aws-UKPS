@@ -63,17 +63,29 @@ describe('PlainTextContent', () => {
   })
 
   describe('links', () => {
-    it.each([
-      'https://www.england.nhs.uk/',
-      'https://example.com/wiki/Aspirin_(drug)',
-      'mailto:test@example.com',
-      '/example',
-    ])('renders a link to %s when links are allowed', (url) => {
+    it.each(['https://www.england.nhs.uk/', 'https://example.com/wiki/Aspirin_(drug)'])(
+      'opens %s in a new tab',
+      (url) => {
+        const { container } = render(
+          <PlainTextContent allowLinks text={`Before [label](${url}), after`} />,
+        )
+
+        const link = screen.getByRole('link', { name: 'label (opens in a new tab)' })
+        expect(link).toHaveAttribute('href', url)
+        expect(link).toHaveAttribute('target', '_blank')
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+        expect(container).toHaveTextContent('Before label (opens in a new tab), after')
+      },
+    )
+
+    it.each(['mailto:test@example.com', '/example'])('opens %s in the same tab', (url) => {
       const { container } = render(
         <PlainTextContent allowLinks text={`Before [label](${url}), after`} />,
       )
 
-      expect(screen.getByRole('link', { name: 'label' })).toHaveAttribute('href', url)
+      const link = screen.getByRole('link', { name: 'label' })
+      expect(link).toHaveAttribute('href', url)
+      expect(link).not.toHaveAttribute('target')
       expect(container).toHaveTextContent('Before label, after')
     })
 
