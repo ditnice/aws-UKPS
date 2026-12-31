@@ -13,6 +13,8 @@ export const errorMessages = {
   mfaCodeRequestFailed: 'We could not request a new security code. Try again later.',
   mfaResetRequestFailed:
     'We could not request a multi-factor authentication reset. Try again later.',
+  mfaResetSignInExpired:
+    'Your sign-in has expired. Return to the sign-in page and sign in again to request a link.',
   tooManyMfaResetAttempts:
     'Too many attempts to reset your multi-factor authentication. Try again later.',
   mfaCodeVerificationFailed: 'We could not verify your authentication code. Try again later.',

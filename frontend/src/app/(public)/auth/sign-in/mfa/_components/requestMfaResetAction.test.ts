@@ -42,11 +42,11 @@ describe('requestMfaResetAction', () => {
     expect(redirect).toHaveBeenCalledWith(buildMfaResetRequestedHref())
   })
 
-  it('returns an error without the challenge cookie', async () => {
+  it('tells the user to sign in again without the challenge cookie', async () => {
     vi.mocked(getSignInMfaChallenge).mockResolvedValue(null)
 
     await expect(requestMfaResetAction()).resolves.toEqual({
-      error: errorMessages.mfaResetRequestFailed,
+      error: errorMessages.mfaResetSignInExpired,
     })
     expect(requestMfaReset).not.toHaveBeenCalled()
   })

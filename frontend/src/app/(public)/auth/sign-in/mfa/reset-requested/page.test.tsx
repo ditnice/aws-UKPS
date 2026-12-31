@@ -8,6 +8,7 @@ import { getSignInMfaChallenge } from '../_components/signInMfaChallenge'
 import MfaResetRequested from './page'
 
 vi.mock('../_components/signInMfaChallenge', () => ({ getSignInMfaChallenge: vi.fn() }))
+vi.mock('./resendMfaResetAction', () => ({ resendMfaResetAction: vi.fn() }))
 vi.mock('next/navigation', () => import('@/test-utils/nextNavigation'))
 
 describe('MfaResetRequested', () => {
